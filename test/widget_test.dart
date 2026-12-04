@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show Size;
+import 'dart:ui' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexauren_discover/app.dart';
 
