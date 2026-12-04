@@ -66,10 +66,16 @@ class Creation {
         .where((url) => url.startsWith('https://'))
         .toList(growable: false);
     final tagNames = tags is List
-        ? tags.whereType<Map<String, dynamic>>()
-            .map((row) => _readString(row['name_pt']).isNotEmpty
-                ? _readString(row['name_pt'])
-                : _readString(row['name_en']))
+        ? tags
+            .map((tag) {
+              if (tag is String) return tag.trim();
+              if (tag is Map<String, dynamic>) {
+                return _readString(tag['name_pt']).isNotEmpty
+                    ? _readString(tag['name_pt'])
+                    : _readString(tag['name_en']);
+              }
+              return '';
+            })
             .where((tag) => tag.isNotEmpty)
             .toList(growable: false)
         : base.tags;
