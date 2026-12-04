@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/services/discover_api.dart';
+import 'creator_draft_editor_page.dart';
 
 class CreatorStudioPage extends StatefulWidget {
   const CreatorStudioPage({
@@ -38,6 +39,24 @@ class _CreatorStudioPageState extends State<CreatorStudioPage> {
   Future<void> _refresh() async {
     setState(() => _discoveriesFuture = _loadDiscoveries());
     await _discoveriesFuture;
+  }
+
+  Future<void> _openDraft(Map<String, dynamic> item) async {
+    final id = (item['id'] as String?) ?? '';
+    if (id.isEmpty || item['status'] != 'draft') return;
+
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => CreatorDraftEditorPage(
+          api: widget.api,
+          user: widget.user,
+          discoveryId: id,
+        ),
+      ),
+    );
+    if (changed == true && mounted) {
+      await _refresh();
+    }
   }
 
   Future<void> _newDraft() async {
@@ -150,7 +169,7 @@ class _CreatorStudioPageState extends State<CreatorStudioPage> {
             final discoveries = snapshot.data ?? const <Map<String, dynamic>>[];
             final drafts = discoveries.where((item) => item['status'] == 'draft').length;
             final published = discoveries.where((item) => item['status'] == 'published').length;
-            final pending = discoveries.where((item) => item['status'] == 'pending_review').length;
+            final pending = discoveries.where((item) => item['submission_status'] == 'pending_review' || item['status'] == 'pending_review').length;
 
             return ListView(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
@@ -259,19 +278,25 @@ class _CreatorStudioPageState extends State<CreatorStudioPage> {
                   )
                 else
                   ...discoveries.map((item) {
-                    final status = (item['status'] as String?) ?? 'draft';
+                    final rawStatus = (item['status'] as String?) ?? 'draft';
+                    final status = item['submission_status'] == 'pending_review' ? 'pending_review' : rawStatus;
                     final title = (item['title'] as String?) ?? 'Projeto sem título';
                     final tagline = (item['tagline'] as String?) ?? '';
                     final type = (item['item_type'] as String?) ?? 'other';
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 11),
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surface,
+                    return Material(
+                      color: theme.colorScheme.surface,
+                      borderRadius: BorderRadius.circular(19),
+                      child: InkWell(
                         borderRadius: BorderRadius.circular(19),
-                        border: Border.all(color: theme.dividerColor),
-                      ),
-                      child: Row(
+                        onTap: rawStatus == 'draft' ? () => _openDraft(item) : null,
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 11),
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(19),
+                            border: Border.all(color: theme.dividerColor),
+                          ),
+                          child: Row(
                         children: [
                           Container(
                             width: 48,
@@ -310,14 +335,20 @@ class _CreatorStudioPageState extends State<CreatorStudioPage> {
                               ],
                             ),
                           ),
-                          const Icon(Icons.chevron_right_rounded),
-                        ],
+                            Icon(
+                              rawStatus == 'draft'
+                                  ? Icons.chevron_right_rounded
+                                  : Icons.check_circle_outline_rounded,
+                            ),
+                          ],
+                          ),
+                        ),
                       ),
                     );
                   }),
                 const SizedBox(height: 18),
                 Text(
-                  'Nota: esta primeira versão guarda rascunhos no D1. A edição completa, imagens, categorias e envio para moderação serão ativados nas próximas etapas.',
+                  'Os rascunhos ficam no Firestore. Abre um rascunho para editar a descrição, categoria, etiquetas e ligações. O envio passa por revisão e não publica automaticamente. As imagens podem usar uma ligação HTTPS; o upload do Storage fica opcional enquanto não houver configuração de faturação.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
                     height: 1.4,
