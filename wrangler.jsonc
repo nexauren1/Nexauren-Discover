@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "discover",
+  "main": "./worker/index.js",
+  "compatibility_date": "2026-12-04",
+  "assets": {
+    "directory": "./build/web",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "nexauren-discover",
+      "database_id": "0f463701-ec25-4415-87f2-f575bedf73d7"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}
