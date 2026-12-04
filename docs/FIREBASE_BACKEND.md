@@ -88,6 +88,7 @@ The implementation intentionally avoids a live stream for the public catalogue.
 - Creator Studio loads at most 100 creator project summaries.
 - Saved items are loaded only when the user opens the Saved tab and are capped at 40.
 - The feed uses one-shot Firestore reads rather than an always-on listener.
+- Public feed cover images are disabled by default; the user can opt in, or open a discovery to load its media.
 - Android Firestore persistence is enabled by the Firebase SDK default, allowing cached reads and queued offline writes.
 - Web keeps the SDK's default memory-only cache; it does not persist signed-in account records to disk on a shared computer.
 - Draft images are capped at 3 MiB and accepted only as JPG, PNG or WebP.
