@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/data/creation_catalog.dart';
 import '../../core/models/creation.dart';
 import '../../core/models/discover_category.dart';
 import '../../core/services/discover_api.dart';
@@ -139,10 +138,18 @@ class _DiscoverShellState extends State<DiscoverShell> {
     });
   }
 
+  Future<List<Creation>> _searchDiscoveries(String query) async {
+    final result = await _api.getDiscoveries(
+      query: query,
+      limit: 40,
+    );
+    return result.items;
+  }
+
   Future<void> _openSearch() async {
     final result = await showSearch<Creation?>(
       context: context,
-      delegate: CreationSearchDelegate(creations: _creations),
+      delegate: CreationSearchDelegate(search: _searchDiscoveries),
     );
     if (!mounted || result == null) return;
     _openCreation(result);
