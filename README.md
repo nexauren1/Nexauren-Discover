@@ -14,12 +14,17 @@ The web version is a Flutter Web application, not a separate HTML/CSS clone. Res
 
 ## Run locally
 
-Install the Flutter stable SDK. Because the repository keeps the shared Dart source separate from generated platform wrappers, create the Android and Web host folders once after cloning:
+Install the Flutter stable SDK, then run:
 
 ```bash
-flutter create . --platforms=android,web
 flutter pub get
 flutter run
+```
+
+The repository includes the generated Android and Web platform wrappers alongside the shared Dart code. If you remove either platform folder locally, regenerate it with:
+
+```bash
+flutter create . --platforms=android,web --project-name=nexauren_discover --org=com.nexauren --android-language=java
 ```
 
 Run the web version:
