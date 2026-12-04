@@ -34,6 +34,8 @@ class _DiscoverShellState extends State<DiscoverShell> {
   int _selectedIndex = 0;
   String _activeCategory = 'Todos';
   final Set<String> _savedIds = <String>{};
+  List<Creation> _savedItems = const [];
+  String? _savedItemsUid;
   late final DiscoverApi _api = widget.api ?? DiscoverApi();
   List<Creation> _creations = const [];
   List<DiscoverCategory> _categories = const [];
@@ -56,9 +58,7 @@ class _DiscoverShellState extends State<DiscoverShell> {
     return null;
   }
 
-  List<Creation> get _savedCreations => _creations
-      .where((creation) => _savedIds.contains(creation.id))
-      .toList();
+  List<Creation> get _savedCreations => _savedItems;
 
   @override
   void initState() {
@@ -138,12 +138,83 @@ class _DiscoverShellState extends State<DiscoverShell> {
     }
   }
 
-  void _toggleSaved(Creation creation) {
-    setState(() {
-      if (!_savedIds.add(creation.id)) {
-        _savedIds.remove(creation.id);
+  void _selectTab(int index) {
+    setState(() => _selectedIndex = index);
+    if (index == 3) _loadSavedItems();
+  }
+
+  Future<void> _loadSavedItems() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || !user.emailVerified) {
+      if (mounted) {
+        setState(() {
+          _savedItems = const [];
+          _savedIds.clear();
+          _savedItemsUid = null;
+        });
       }
-    });
+      return;
+    }
+    if (_savedItemsUid == user.uid) return;
+
+    try {
+      final token = await user.getIdToken();
+      if (token == null || token.isEmpty) {
+        throw const DiscoverApiException('A sessão expirou. Inicia sessão novamente.');
+      }
+      final saved = await _api.getMySavedDiscoveries(token);
+      if (!mounted) return;
+      setState(() {
+        _savedItems = saved;
+        _savedIds
+          ..clear()
+          ..addAll(saved.map((item) => item.id));
+        _savedItemsUid = user.uid;
+      });
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível carregar os guardados: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _toggleSaved(Creation creation) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || !user.emailVerified) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Inicia sessão e confirma o email para guardar descobertas.')),
+        );
+      }
+      await _openAuth();
+      return;
+    }
+
+    try {
+      final token = await user.getIdToken();
+      if (token == null || token.isEmpty) {
+        throw const DiscoverApiException('A sessão expirou. Inicia sessão novamente.');
+      }
+      await _api.toggleSavedDiscovery(token, creation);
+      if (!mounted) return;
+      setState(() {
+        if (_savedIds.remove(creation.id)) {
+          _savedItems = _savedItems.where((item) => item.id != creation.id).toList();
+        } else {
+          _savedIds.add(creation.id);
+          _savedItems = [creation, ..._savedItems.where((item) => item.id != creation.id)];
+        }
+        _savedItemsUid = user.uid;
+      });
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível atualizar os guardados: $error')),
+        );
+      }
+    }
   }
 
   Future<List<Creation>> _searchDiscoveries(String query) async {
@@ -242,8 +313,7 @@ class _DiscoverShellState extends State<DiscoverShell> {
             if (wide) ...[
               _SideNavigation(
                 selectedIndex: _selectedIndex,
-                onDestinationSelected: (index) =>
-                    setState(() => _selectedIndex = index),
+                onDestinationSelected: _selectTab,
               ),
               VerticalDivider(
                 width: 1,
@@ -261,8 +331,7 @@ class _DiscoverShellState extends State<DiscoverShell> {
           ? null
           : NavigationBar(
               selectedIndex: _selectedIndex,
-              onDestinationSelected: (index) =>
-                  setState(() => _selectedIndex = index),
+              onDestinationSelected: _selectTab,
               destinations: const [
                 NavigationDestination(
                   icon: Icon(Icons.explore_outlined),
