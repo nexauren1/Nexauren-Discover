@@ -14,9 +14,10 @@ Enabling Google and Email/Password in Firebase Authentication enables those prov
 
 Repository audit on this branch found:
 - Worker-side Firebase ID token verification is present.
-- No `firebase_core` or `firebase_auth` dependency was present in `pubspec.yaml`.
-- No generated `firebase_options.dart` was present.
-- No Android `google-services.json` was present.
+- Flutter now includes `firebase_core`, `firebase_auth` and `google_sign_in`.
+- Firebase initialization reads platform-specific client options from Dart compile-time defines.
+- The repository intentionally does not contain a Firebase service-account key or private credential.
+- The Android app ID currently in Gradle is `com.nexauren.nexauren_discover`; register that exact package in the existing Firebase project until a deliberate pre-release package change is made.
 
 Do not create a second Firebase project. Use the existing one and select the existing registered Android/Web apps when configuring FlutterFire.
 
@@ -73,3 +74,17 @@ Do not make duplicate Firebase accounts.
 - `firebase_options.dart` contains client configuration, not an Admin SDK private key; review the repository's publication policy before committing it.
 - Never put Cloudflare API tokens, D1 credentials or ImageKit private keys in Flutter assets or source.
 - Use separate test Firebase users and do not put real user passwords or tokens in issue reports or screenshots.
+
+
+## Implemented client flow (feature branch)
+
+The current implementation provides:
+- Firebase initialization before Flutter renders, with public discovery still available when client config is not supplied.
+- Email/password registration and sign-in.
+- Email verification and resend/refresh actions.
+- Password reset.
+- Google sign-in on Web and Android.
+- Firebase ID token exchange with the existing Worker `GET /api/v1/discover/me` route. This is what creates/updates the user's row in D1.
+- Creator onboarding through the existing `POST /api/v1/discover/me/creator-profile` route.
+
+A regular user and a creator use one Firebase identity. A creator profile is an optional public profile record linked to that user; client-selected administrator roles are never accepted.
