@@ -437,12 +437,23 @@ class _CategoriesPage extends StatelessWidget {
         return Icons.apps_rounded;
       case 'Ferramentas':
         return Icons.handyman_outlined;
+      case 'Websites':
+        return Icons.language_rounded;
       case 'Educação':
         return Icons.school_outlined;
       case 'Design':
+      case 'Arte':
         return Icons.palette_outlined;
       case 'Música':
         return Icons.music_note_rounded;
+      case 'Vídeos':
+        return Icons.play_circle_outline_rounded;
+      case 'Livros':
+        return Icons.menu_book_rounded;
+      case 'Produtos':
+        return Icons.shopping_bag_outlined;
+      case 'Serviços':
+        return Icons.work_outline_rounded;
       case 'Jogos':
         return Icons.sports_esports_rounded;
       default:
