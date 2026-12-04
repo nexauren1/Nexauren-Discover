@@ -29,6 +29,8 @@ class DiscoverPage extends StatelessWidget {
         : demoCreations
             .where((creation) => creation.category == activeCategory)
             .toList();
+    final otherCreations =
+        creations.where((creation) => !creation.featured).toList();
 
     return SafeArea(
       child: LayoutBuilder(
@@ -76,16 +78,18 @@ class DiscoverPage extends StatelessWidget {
                             : creations,
                         onOpen: onOpenCreation,
                       ),
-                    const SizedBox(height: 30),
-                    const _SectionHeading(
-                      title: 'Mais para descobrir',
-                      subtitle: 'Projetos que também merecem a tua atenção',
-                    ),
-                    const SizedBox(height: 14),
-                    _CreationGrid(
-                      creations: creations,
-                      onOpen: onOpenCreation,
-                    ),
+                    if (otherCreations.isNotEmpty) ...[
+                      const SizedBox(height: 30),
+                      const _SectionHeading(
+                        title: 'Outras descobertas',
+                        subtitle: 'Mais projetos para conhecer',
+                      ),
+                      const SizedBox(height: 14),
+                      _CreationGrid(
+                        creations: otherCreations,
+                        onOpen: onOpenCreation,
+                      ),
+                    ],
                     const SizedBox(height: 28),
                     Center(
                       child: Text(
@@ -210,7 +214,7 @@ class _TopBar extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const Text('⌘ K', style: TextStyle(fontSize: 11, color: AppPalette.muted)),
+                    const Icon(Icons.arrow_forward_rounded, size: 16, color: AppPalette.muted),
                   ],
                 ),
               ),
