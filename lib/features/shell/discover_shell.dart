@@ -8,6 +8,7 @@ import '../../core/services/firebase_auth_service.dart';
 import '../auth/auth_page.dart';
 import '../creator/creator_onboarding_page.dart';
 import '../creator/creator_studio_page.dart';
+import '../admin/discover_admin_page.dart';
 import '../detail/creation_detail_page.dart';
 import '../discover/discover_page.dart';
 import '../info/discover_info_page.dart';
@@ -920,6 +921,8 @@ class _ProfilePageState extends State<_ProfilePage> {
   String? _accountUid;
   Future<Map<String, dynamic>>? _accountFuture;
   bool _verificationBusy = false;
+  String? _adminUid;
+  Future<bool>? _adminClaimFuture;
 
   Future<Map<String, dynamic>> _loadAccount(User user) async {
     final token = await user.getIdToken(true);
@@ -988,6 +991,26 @@ class _ProfilePageState extends State<_ProfilePage> {
     }
   }
 
+  Future<bool> _loadAdminClaim(User user) async {
+    try {
+      final tokenResult = await user.getIdTokenResult();
+      return tokenResult.claims?['admin'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _openAdminReview(User user) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => DiscoverAdminPage(api: widget.api, user: user),
+      ),
+    );
+    if (mounted) {
+      setState(() => _accountFuture = _loadAccount(user));
+    }
+  }
+
   Future<void> _openCreatorStudio(User user) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -1003,6 +1026,8 @@ class _ProfilePageState extends State<_ProfilePage> {
         setState(() {
           _accountUid = null;
           _accountFuture = null;
+          _adminUid = null;
+          _adminClaimFuture = null;
         });
       }
     } catch (error) {
@@ -1062,6 +1087,8 @@ class _ProfilePageState extends State<_ProfilePage> {
         if (_accountUid != user.uid) {
           _accountUid = user.uid;
           _accountFuture = _loadAccount(user);
+          _adminUid = user.uid;
+          _adminClaimFuture = _loadAdminClaim(user);
         }
 
         return _AccountScaffold(
@@ -1185,7 +1212,23 @@ class _ProfilePageState extends State<_ProfilePage> {
                               label: const Text('Abrir Creator Studio'),
                             ),
                           ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 16),
+                        FutureBuilder<bool>(
+                          future: _adminClaimFuture,
+                          builder: (context, adminSnapshot) {
+                            if (adminSnapshot.data != true) {
+                              return const SizedBox.shrink();
+                            }
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: FilledButton.icon(
+                                onPressed: () => _openAdminReview(user),
+                                icon: const Icon(Icons.admin_panel_settings_rounded),
+                                label: const Text('Abrir Discover Admin'),
+                              ),
+                            );
+                          },
+                        ),
                         OutlinedButton.icon(
                           onPressed: _signOut,
                           icon: const Icon(Icons.logout_rounded),
