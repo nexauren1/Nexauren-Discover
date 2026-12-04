@@ -279,7 +279,11 @@ class _CreatorStudioPageState extends State<CreatorStudioPage> {
                 else
                   ...discoveries.map((item) {
                     final rawStatus = (item['status'] as String?) ?? 'draft';
-                    final status = item['submission_status'] == 'pending_review' ? 'pending_review' : rawStatus;
+                    final submissionStatus = item['submission_status'];
+                    final status = submissionStatus == 'pending_review' ||
+                            submissionStatus == 'changes_requested'
+                        ? submissionStatus as String
+                        : rawStatus;
                     final title = (item['title'] as String?) ?? 'Projeto sem título';
                     final tagline = (item['tagline'] as String?) ?? '';
                     final type = (item['item_type'] as String?) ?? 'other';
@@ -288,7 +292,9 @@ class _CreatorStudioPageState extends State<CreatorStudioPage> {
                       borderRadius: BorderRadius.circular(19),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(19),
-                        onTap: status == 'draft' ? () => _openDraft(item) : null,
+                        onTap: status == 'draft' || status == 'changes_requested'
+                            ? () => _openDraft(item)
+                            : null,
                         child: Container(
                           margin: const EdgeInsets.only(bottom: 11),
                           padding: const EdgeInsets.all(16),
