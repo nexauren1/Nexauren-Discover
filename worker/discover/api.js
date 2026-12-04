@@ -185,7 +185,7 @@ async function recordDiscoveryMetric(db,discoveryId,metric) {
 }
 function publicDiscoverySelect() {
   return `SELECT
-    d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,d.description_markdown,d.details_json,
+    d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,d.description_markdown,d.details_json,d.is_featured,d.primary_url,
     d.language_code,d.pricing_model,d.price_amount_minor,d.price_currency,d.country_code,d.published_at,
     cp.handle AS creator_handle,cp.public_name AS creator_name,cp.avatar_url AS creator_avatar,
     (SELECT m.asset_url FROM discovery_media m
