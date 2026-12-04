@@ -188,6 +188,10 @@ function publicDiscoverySelect() {
     d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,d.description_markdown,d.details_json,
     d.language_code,d.pricing_model,d.price_amount_minor,d.price_currency,d.country_code,d.published_at,
     cp.handle AS creator_handle,cp.public_name AS creator_name,cp.avatar_url AS creator_avatar,
+    (SELECT c.name_pt FROM discovery_categories dc
+      JOIN discover_categories c ON c.id=dc.category_id
+      WHERE dc.discovery_id=d.id AND c.is_active=1
+      ORDER BY dc.is_primary DESC,c.sort_order LIMIT 1) AS primary_category,
     (SELECT m.asset_url FROM discovery_media m
       WHERE m.owner_type='discovery' AND m.owner_id=d.id
         AND m.media_role IN ('cover','logo') AND m.moderation_status='approved'
