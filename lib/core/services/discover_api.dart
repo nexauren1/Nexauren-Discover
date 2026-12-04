@@ -129,6 +129,10 @@ class DiscoverApi {
     DocumentSnapshot<Map<String, dynamic>> document,
   ) {
     final data = document.data() ?? const <String, dynamic>{};
+    final media = data['media'] is List ? data['media'] as List : const [];
+    final cover = media.whereType<Map>().cast<Map>().where(
+      (item) => item['role'] == 'cover',
+    ).firstOrNull;
     return {
       'id': document.id,
       'slug': data['slug'] ?? document.id,
@@ -139,7 +143,7 @@ class DiscoverApi {
       'primary_category': data['primary_category'] ?? data['category_name'] ?? 'Outros',
       'creator_name': data['creator_name'] ?? 'Criador',
       'creator_handle': data['creator_handle'] ?? '',
-      'cover_url': data['cover_url'],
+      'cover_url': data['cover_url'] ?? cover?['url'],
       'is_featured': data['is_featured'] == true,
       'tags': data['tags'] is List ? data['tags'] : const <String>[],
       'favorites_count': data['favorites_count'] ?? 0,
@@ -700,7 +704,12 @@ class DiscoverApi {
         ...data,
         'categories': data['categories'] is List ? data['categories'] : const <Map<String, dynamic>>[],
         'tags': data['tags'] is List ? data['tags'] : const <String>[],
-        'media': data['media'] is List ? data['media'] : const <Map<String, dynamic>>[],
+        'media': data['media'] is List
+            ? (data['media'] as List).whereType<Map>().map((item) => {
+                ...Map<String, dynamic>.from(item),
+                'asset_url': item['asset_url'] ?? item['url'],
+              }).toList(growable: false)
+            : const <Map<String, dynamic>>[],
         'links': data['links'] is List ? data['links'] : const <Map<String, dynamic>>[],
         'ratings': data['ratings'] is Map ? data['ratings'] : const <String, dynamic>{},
       };
