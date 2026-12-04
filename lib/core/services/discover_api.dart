@@ -522,11 +522,46 @@ class DiscoverApi {
           'discovery_id': creation.id,
           'slug': creation.slug,
           'title': creation.name,
+          'tagline': creation.tagline,
+          'short_description': creation.description,
+          'primary_category': creation.category,
+          'creator_name': creation.creator,
+          'creator_handle': creation.creatorHandle,
           'cover_url': creation.coverUrl,
+          'tags': creation.tags,
           'saved_at': FieldValue.serverTimestamp(),
         });
       }
     });
+  }
+
+  Future<List<Creation>> getMySavedDiscoveries(String idToken) async {
+    final user = _requireVerifiedUser(idToken);
+    final snapshot = await _db
+        .collection('discoverUsers')
+        .doc(user.uid)
+        .collection('savedDiscoveries')
+        .orderBy('saved_at', descending: true)
+        .limit(40)
+        .get(const GetOptions(source: Source.serverAndCache));
+
+    return snapshot.docs
+        .map((document) => <String, dynamic>{
+              'id': document.data()['discovery_id'] ?? document.id,
+              'slug': document.data()['slug'] ?? '',
+              'title': document.data()['title'] ?? '',
+              'tagline': document.data()['tagline'] ?? '',
+              'short_description': document.data()['short_description'] ?? '',
+              'primary_category': document.data()['primary_category'] ?? 'Outros',
+              'creator_name': document.data()['creator_name'] ?? 'Criador',
+              'creator_handle': document.data()['creator_handle'] ?? '',
+              'cover_url': document.data()['cover_url'],
+              'tags': document.data()['tags'] is List
+                  ? document.data()['tags']
+                  : const <String>[],
+            })
+        .map(Creation.fromApi)
+        .toList(growable: false);
   }
 
   Future<Set<String>> getSavedDiscoveryIds(String idToken) async {
