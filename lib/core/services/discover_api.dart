@@ -467,6 +467,191 @@ class DiscoverApi {
     }
   }
 
+  Future<Map<String, dynamic>> getMyDiscoveryDraft(
+    String idToken,
+    String discoveryId,
+  ) async {
+    final user = _requireVerifiedUser(idToken);
+    final reference = _db.collection('discoveries').doc(discoveryId);
+    final snapshot = await reference.get(
+      const GetOptions(source: Source.serverAndCache),
+    );
+    final data = snapshot.data();
+    if (!snapshot.exists ||
+        data == null ||
+        data['creator_uid'] != user.uid ||
+        data['status'] != 'draft') {
+      throw const DiscoverApiException(
+        'Este rascunho não existe ou já não pode ser editado.',
+        code: 'draft_not_found',
+      );
+    }
+    return {'id': snapshot.id, ...data};
+  }
+
+  Future<void> updateDiscoveryDraft(
+    String idToken,
+    String discoveryId,
+    Map<String, dynamic> changes,
+  ) async {
+    final user = _requireVerifiedUser(idToken);
+    const allowed = <String>{
+      'title',
+      'tagline',
+      'short_description',
+      'description_markdown',
+      'primary_url',
+      'language_code',
+      'item_type',
+      'category_id',
+      'categories',
+      'tags',
+      'media',
+      'links',
+    };
+    if (changes.keys.any((key) => !allowed.contains(key))) {
+      throw const DiscoverApiException(
+        'O rascunho contém campos que não podem ser alterados.',
+        code: 'invalid_draft_fields',
+      );
+    }
+
+    final reference = _db.collection('discoveries').doc(discoveryId);
+    final current = await reference.get(
+      const GetOptions(source: Source.serverAndCache),
+    );
+    final data = current.data();
+    if (!current.exists ||
+        data == null ||
+        data['creator_uid'] != user.uid ||
+        data['status'] != 'draft') {
+      throw const DiscoverApiException(
+        'Este rascunho não existe ou já não pode ser editado.',
+        code: 'draft_not_found',
+      );
+    }
+
+    final title = (changes['title'] ?? data['title'] ?? '').toString().trim();
+    final tagline = (changes['tagline'] ?? data['tagline'] ?? '').toString().trim();
+    final shortDescription =
+        (changes['short_description'] ?? data['short_description'] ?? '').toString().trim();
+    final longDescription =
+        (changes['description_markdown'] ?? data['description_markdown'] ?? '').toString().trim();
+    final primaryUrl =
+        (changes['primary_url'] ?? data['primary_url'] ?? '').toString().trim();
+    if (title.length < 3 || title.length > 80 ||
+        tagline.length < 5 || tagline.length > 100 ||
+        shortDescription.length < 20 || shortDescription.length > 280 ||
+        longDescription.length > 8000) {
+      throw const DiscoverApiException(
+        'Confirma o nome, a frase de apresentação e a descrição curta.',
+        code: 'draft_validation_failed',
+      );
+    }
+    if (primaryUrl.isNotEmpty) {
+      final uri = Uri.tryParse(primaryUrl);
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+        throw const DiscoverApiException(
+          'A ligação principal deve começar por https://.',
+          code: 'invalid_primary_url',
+        );
+      }
+    }
+
+    final nextTags = changes['tags'] ?? data['tags'] ?? const <String>[];
+    if (nextTags is! List ||
+        nextTags.length > 5 ||
+        nextTags.any((tag) => tag is! String || tag.trim().isEmpty)) {
+      throw const DiscoverApiException(
+        'Usa até cinco etiquetas válidas.',
+        code: 'invalid_tags',
+      );
+    }
+
+    final update = <String, dynamic>{
+      ...changes,
+      'title': title,
+      'tagline': tagline,
+      'short_description': shortDescription,
+      'description_markdown': longDescription,
+      'primary_url': primaryUrl.isEmpty ? null : primaryUrl,
+      'tags': nextTags.map((tag) => (tag as String).trim()).toSet().toList(),
+      'search_text': [title, tagline, shortDescription, longDescription, ...nextTags].join(' '),
+      'search_tokens': buildSearchTokens(
+        [title, tagline, shortDescription, longDescription, ...nextTags].join(' '),
+      ),
+      'updated_at': FieldValue.serverTimestamp(),
+    };
+    await reference.update(update);
+  }
+
+  Future<void> submitDiscoveryDraft(
+    String idToken,
+    String discoveryId,
+  ) async {
+    final user = _requireVerifiedUser(idToken);
+    final reference = _db.collection('discoveries').doc(discoveryId);
+    final snapshot = await reference.get(
+      const GetOptions(source: Source.serverAndCache),
+    );
+    final data = snapshot.data();
+    if (!snapshot.exists ||
+        data == null ||
+        data['creator_uid'] != user.uid ||
+        data['status'] != 'draft') {
+      throw const DiscoverApiException(
+        'Este rascunho não existe ou já foi enviado.',
+        code: 'draft_not_submittable',
+      );
+    }
+
+    final title = (data['title'] as String? ?? '').trim();
+    final tagline = (data['tagline'] as String? ?? '').trim();
+    final shortDescription = (data['short_description'] as String? ?? '').trim();
+    final description = (data['description_markdown'] as String? ?? '').trim();
+    final primaryUrl = (data['primary_url'] as String? ?? '').trim();
+    final categoryId = (data['category_id'] as String? ?? '').trim();
+    final tags = data['tags'] is List ? data['tags'] as List : const [];
+    final url = Uri.tryParse(primaryUrl);
+
+    if (title.length < 3 ||
+        tagline.length < 5 ||
+        shortDescription.length < 20 ||
+        description.length < 80 ||
+        url == null ||
+        url.scheme != 'https' ||
+        url.host.isEmpty ||
+        categoryId.isEmpty ||
+        tags.isEmpty) {
+      throw const DiscoverApiException(
+        'Para enviar para revisão, completa a descrição (80 caracteres), a ligação HTTPS, a categoria e pelo menos uma etiqueta.',
+        code: 'submission_incomplete',
+      );
+    }
+
+    final existing = await _db
+        .collection('discoverySubmissions')
+        .where('discovery_id', isEqualTo: discoveryId)
+        .where('status', isEqualTo: 'pending_review')
+        .limit(1)
+        .get(const GetOptions(source: Source.serverAndCache));
+    if (existing.docs.isNotEmpty) {
+      throw const DiscoverApiException(
+        'Este projeto já está na fila de revisão.',
+        code: 'submission_already_pending',
+      );
+    }
+
+    await _db.collection('discoverySubmissions').add({
+      'discovery_id': discoveryId,
+      'creator_uid': user.uid,
+      'title': title,
+      'submitted_at': FieldValue.serverTimestamp(),
+      'status': 'pending_review',
+      'creator_message': '',
+    });
+  }
+
   Future<Map<String, dynamic>> getDiscovery(String slug) async {
     final safeSlug = slug.trim();
     if (safeSlug.isEmpty || safeSlug.length > 100) {
