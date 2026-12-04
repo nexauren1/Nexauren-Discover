@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/data/creation_catalog.dart';
+import '../../core/data/discover_repository.dart';
 import '../../core/models/creation.dart';
 import '../detail/creation_detail_page.dart';
 import '../discover/discover_page.dart';
@@ -10,8 +11,10 @@ class DiscoverShell extends StatefulWidget {
     super.key,
     required this.isDark,
     required this.onToggleTheme,
+    this.repository,
   });
 
+  final DiscoverRepository? repository;
   final bool isDark;
   final VoidCallback onToggleTheme;
 
@@ -23,10 +26,46 @@ class _DiscoverShellState extends State<DiscoverShell> {
   int _selectedIndex = 0;
   String _activeCategory = 'Todos';
   final Set<String> _savedIds = <String>{};
+  late final DiscoverRepository _repository;
+  List<Creation> _creations = const [];
+  bool _isLoading = true;
+  bool _usingDemoFallback = false;
 
-  List<Creation> get _savedCreations => demoCreations
+  List<Creation> get _savedCreations => _creations
       .where((creation) => _savedIds.contains(creation.id))
       .toList();
+
+  @override
+  void initState() {
+    super.initState();
+    _repository = widget.repository ?? CloudflareDiscoverRepository();
+    _loadCreations();
+  }
+
+  Future<void> _loadCreations() async {
+    try {
+      final creations = await _repository.fetchPublicCreations();
+      if (!mounted) return;
+      setState(() {
+        _creations = creations;
+        _isLoading = false;
+        _usingDemoFallback = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _creations = demoCreations;
+        _isLoading = false;
+        _usingDemoFallback = true;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _repository.close();
+    super.dispose();
+  }
 
   void _selectCategory(String category) {
     setState(() {
@@ -46,7 +85,7 @@ class _DiscoverShellState extends State<DiscoverShell> {
   Future<void> _openSearch() async {
     final result = await showSearch<Creation?>(
       context: context,
-      delegate: CreationSearchDelegate(),
+      delegate: CreationSearchDelegate(creations: _creations),
     );
     if (!mounted || result == null) return;
     _openCreation(result);
@@ -70,6 +109,10 @@ class _DiscoverShellState extends State<DiscoverShell> {
 
     final pages = <Widget>[
       DiscoverPage(
+        creations: _creations,
+        isLoading: _isLoading,
+        isDemoFallback: _usingDemoFallback,
+        onRetry: _loadCreations,
         activeCategory: _activeCategory,
         onSelectCategory: _selectCategory,
         onOpenCreation: _openCreation,

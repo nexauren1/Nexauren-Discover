@@ -1,6 +1,9 @@
 import 'dart:ui' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexauren_discover/app.dart';
+import 'package:nexauren_discover/core/data/creation_catalog.dart';
+import 'package:nexauren_discover/core/data/discover_repository.dart';
+import 'package:nexauren_discover/core/models/creation.dart';
 
 void main() {
   testWidgets('Discover opens with featured creations', (tester) async {
@@ -9,7 +12,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const NexaurenDiscoverApp());
+    await tester.pumpWidget(NexaurenDiscoverApp(repository: _DemoRepository()));
     await tester.pumpAndSettle();
 
     expect(find.text('Nexauren'), findsOneWidget);
@@ -20,4 +23,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Dá forma à tua próxima criação'), findsOneWidget);
   });
+}
+
+class _DemoRepository implements DiscoverRepository {
+  @override
+  Future<List<Creation>> fetchPublicCreations() async => demoCreations;
+
+  @override
+  void close() {}
 }
