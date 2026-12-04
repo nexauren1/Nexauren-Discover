@@ -22,13 +22,10 @@
 - Run a real Android/Web smoke test with a test account and verify Firestore rules deny cross-user reads/writes.
 
 ## Sprint 2 — complete creator publishing
-- Add full draft editing.
-- Add categories, tags, external links and item-type-specific form fields.
-- Add a creator preview page.
-- Add a submission document workflow.
-- Build a private moderation queue for administrators.
-- Allow only an administrator custom claim to approve/publish a discovery.
-- Add media upload UI only after the project owner has accepted Blaze billing and configured budget alerts.
+- Add item-type-specific form schemas and a public preview page.
+- Add advanced creator media upload only after the project owner has accepted Blaze billing and configured budget alerts.
+- Add reviewer audit history, appeal flow and moderation notes.
+- Verify the workflow against a real Firebase test project with both creator and administrator test accounts.
 
 ## Sprint 3 — personal/community features
 - Add follow/unfollow creator actions in Firestore.
