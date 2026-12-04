@@ -38,7 +38,7 @@ class _CreatorOnboardingPageState extends State<CreatorOnboardingPage> {
         .toLowerCase()
         .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
         .replaceAll(RegExp(r'^-+|-+$'), '');
-    return normalized.length < 3 ? 'creator-${normalized.isEmpty ? 'new' : normalized}' : normalized.substring(0, normalized.length.clamp(3, 30));
+    return normalized.length < 3 ? 'creator-${normalized.isEmpty ? 'new' : normalized}' : normalized.substring(0, normalized.length.clamp(3, 30).toInt());
   }
 
   @override
