@@ -42,7 +42,7 @@ Under **Settings → Secrets and variables → Actions → Secrets**, add:
 
 On pushes to `main`, GitHub Actions will authenticate with this secret, deploy `firestore.rules` and `firestore.indexes.json`, and seed the public categories/tags. The seed uses merge writes and touches only `discoverCategories` and `discoverTags`.
 
-The Cloudflare Worker deployment is gated behind that Firebase step. If the service-account secret is missing or Firestore deployment fails, the workflow will not switch the production site to the Firebase-only app. Pull requests never deploy production.
+The workflow also verifies that the public client variables `FIREBASE_API_KEY`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_ANDROID_APP_ID`, `FIREBASE_WEB_APP_ID` and `GOOGLE_WEB_CLIENT_ID` are present. The Cloudflare Worker deployment is gated behind that Firebase step. If the service-account secret, any required client variable or the Firestore deployment is missing/fails, the workflow will not switch the production site to the Firebase-only app. Pull requests never deploy production.
 
 Do not use a personal account password or commit the service-account file. Keep the JSON only in the GitHub Actions secret.
 
