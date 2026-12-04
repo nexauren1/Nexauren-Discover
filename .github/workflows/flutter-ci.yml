@@ -132,11 +132,15 @@ jobs:
           retention-days: 14
 
       - name: Deploy Cloudflare Worker
-        if: github.event_name != 'pull_request' && env.FIREBASE_DEPLOY_READY == 'true'
+        if: github.event_name != 'pull_request'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          if [ "${FIREBASE_DEPLOY_READY:-false}" != "true" ]; then
+            echo "::notice::Cloudflare deploy skipped because Firebase rules/indexes and taxonomy deployment did not complete."
+            exit 0
+          fi
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::notice::Cloudflare deploy skipped: configure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as a repository variable or secret."
             exit 0
