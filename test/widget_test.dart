@@ -1,11 +1,43 @@
-import 'dart:convert';
 import 'dart:ui' show Size;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:nexauren_discover/app.dart';
+import 'package:nexauren_discover/core/models/discover_category.dart';
 import 'package:nexauren_discover/core/services/discover_api.dart';
+
+class _FakeDiscoverApi extends DiscoverApi {
+  @override
+  Future<List<DiscoverCategory>> getCategories() async {
+    return const [
+      DiscoverCategory(
+        id: 'apps',
+        slug: 'apps',
+        name: 'Tecnologia e Aplicações',
+        description: 'Aplicações e ferramentas.',
+      ),
+    ];
+  }
+
+  @override
+  Future<DiscoverPageResult> getDiscoveries({
+    String? query,
+    String? category,
+    String? itemType,
+    String? language,
+    String sort = 'newest',
+    int page = 1,
+    int limit = 20,
+  }) async {
+    return DiscoverPageResult(
+      items: const [],
+      page: page,
+      hasMore: false,
+    );
+  }
+
+  @override
+  void close() {}
+}
 
 void main() {
   testWidgets('Discover displays an honest empty state without demo data', (tester) async {
@@ -14,47 +46,9 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final client = MockClient((request) async {
-      if (request.url.path.endsWith('/public/categories')) {
-        return http.Response(
-          jsonEncode({
-            'categories': [
-              {
-                'id': 'apps',
-                'slug': 'apps',
-                'name_pt': 'Tecnologia e Aplicações',
-                'name_en': 'Technology & Apps',
-                'description_pt': 'Aplicações e ferramentas.',
-                'description_en': 'Apps and tools.',
-              },
-            ],
-          }),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
-      }
-      if (request.url.path.endsWith('/public/discoveries')) {
-        return http.Response(
-          jsonEncode({
-            'items': [],
-            'page': 1,
-            'limit': 20,
-            'total': 0,
-            'hasMore': false,
-          }),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
-      }
-      return http.Response('{"error":"not_found"}', 404);
-    });
-
     await tester.pumpWidget(
       NexaurenDiscoverApp(
-        discoverApi: DiscoverApi(
-          client: client,
-          baseUri: Uri.parse('https://discover.test'),
-        ),
+        discoverApi: _FakeDiscoverApi(),
       ),
     );
     await tester.pumpAndSettle();
