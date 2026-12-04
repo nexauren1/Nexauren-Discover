@@ -91,7 +91,8 @@ Implemented in the real-data branch:
 - Discovery detail requests, approved media gallery, rating summary when real ratings exist, and official HTTPS project links.
 - The hard-coded six-item demonstration catalogue has been removed from the public app.
 - SEO-ready Portuguese metadata and a prototype noindex safeguard.
-- Product architecture, account model, keyword research, ten-language rollout, About/FAQ/legal drafts, Firebase setup guidance and phased roadmap.
+- Product architecture, account model, keyword research, ten-language rollout, About/FAQ/legal drafts, Firebase setup guidance, research notes and phased roadmap.
+- An in-app About, FAQ and community-guidelines information page is accessible from the Profile area.
 
 Still to be implemented or verified:
 - Firebase client SDK configuration and Google/email-password UI. The Worker verifies Firebase ID tokens, but the Flutter project still needs its FlutterFire client configuration and sign-in screens.
@@ -100,7 +101,7 @@ Still to be implemented or verified:
 - Creator publishing UI, ImageKit upload credentials and complete publication flow.
 - Comments, reviews, notifications and community features in the client.
 - Separate Discover Admin app, using the Worker’s existing server-side admin membership and permissions.
-- Public About, FAQ, Privacy and Terms pages. Legal copy is a working draft until operator/contact, age policy, retention and jurisdiction details are confirmed.
+- Full public Privacy Policy and Terms pages. Legal copy is a working draft until operator/contact, age policy, retention and jurisdiction details are confirmed.
 - Server-rendered or pre-rendered discovery and creator pages, hreflang, dynamic sitemap and route-specific metadata. These are required before removing noindex.
 - CI validation and live API/D1 verification before merging or deploying this branch.
 
