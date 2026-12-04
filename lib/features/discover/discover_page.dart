@@ -40,9 +40,11 @@ class DiscoverPage extends StatelessWidget {
     final featuredCreations = filteredCreations
         .where((creation) => creation.featured)
         .toList();
-    final otherCreations = filteredCreations
-        .where((creation) => !creation.featured)
-        .toList();
+    final otherCreations = featuredCreations.isEmpty
+        ? <Creation>[]
+        : filteredCreations
+              .where((creation) => !creation.featured)
+              .toList();
 
     return SafeArea(
       child: LayoutBuilder(
