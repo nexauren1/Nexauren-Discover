@@ -15,14 +15,15 @@ The public catalogue should support:
 
 ## Account model: one identity, two experiences
 
-Use Firebase Authentication as the identity provider for both personal users and creators. A successful Firebase sign-in maps to one `discover_users` record using the Firebase UID as the stable user ID.
+Use Firebase Authentication as the identity provider for both personal users and creators. A successful Firebase sign-in maps to one private `discoverUsers/{uid}` document using the Firebase UID as the stable user ID.
 
-A creator is not a second, unrelated Firebase identity. A creator is a user who has an optional `creator_profiles` record linked by `user_id`. This matches the current Worker API:
-- `GET /api/v1/discover/me` returns the signed-in account and its optional creator profile.
-- `GET /api/v1/discover/me/creator-profile` reads the creator profile.
-- `POST /api/v1/discover/me/creator-profile` creates a creator profile.
-- `PATCH /api/v1/discover/me/creator-profile` updates it.
-- `GET /api/v1/discover/me/discoveries` and the discovery draft/submit endpoints manage the creator's publications.
+A creator is not a second, unrelated Firebase identity. A creator is a user who has an optional `creatorProfiles/{uid}` document linked to the same UID. The Flutter client accesses Firestore directly under Security Rules:
+- `discoverUsers/{uid}` stores private account and preference data.
+- `creatorProfiles/{uid}` stores an optional public creator profile.
+- `discoveries/{id}` stores private drafts and approved public publications.
+- `discoverUsers/{uid}/savedDiscoveries/{id}` stores each user's saved items.
+
+The Cloudflare Worker is only a static Flutter Web host. It does not process application records.
 
 ### Onboarding choices
 
@@ -40,7 +41,7 @@ This is a separation of roles, permissions and user experience—not duplicate i
 - **Discover Creator**: dedicated creator workspace in a later application. It uses the same Firebase identity and creator profile; it is not a separate identity system.
 - **Discover Admin**: private administration app. Access requires an existing server-side admin membership and permission checks. Never grant admin access merely because a client selects an "admin" option or sends a role in a request.
 
-The existing Worker already has admin membership and permission checks for review queues, content, users, reports, categories, SEO settings and audit records. The admin client must use those endpoints rather than bypassing them.
+Firestore Security Rules reserve moderation and publishing writes for an administrator custom claim. Only a trusted Firebase Admin SDK environment may grant the `admin: true` claim. The client must never assign its own administrator role.
 
 ## Differentiating product ideas
 
@@ -96,12 +97,15 @@ Recommended additions after core publishing works:
 
 ## Data boundaries
 
-- Firebase Authentication is the identity provider; the client sends a Firebase ID token.
-- The Worker verifies that token and maps the Firebase UID to `discover_users`.
-- D1 remains the source of truth for Discover profiles, publications, follows, reviews, reports and moderation.
-- Store image binaries in the configured media provider (currently ImageKit is the intended provider), not D1.
-- Never put Firebase service-account private keys, Cloudflare API tokens, D1 credentials or ImageKit private keys in Flutter source, HTML or Git.
-- Keep D1's existing database and schema. Inspect it before any migration or destructive data operation.
+- Firebase Authentication is the identity provider.
+- Cloud Firestore is the application data source for users, creator profiles, discoveries, saved items, categories and community records.
+- Firestore Security Rules are mandatory; public reads are restricted to approved public documents and private account records are owner-only.
+- Cloud Storage for Firebase is the intended home for images and media, but it requires the Blaze pay-as-you-go plan. Keep uploads disabled until billing is deliberately enabled and budget alerts are configured.
+- Android uses Firestore's default persistent offline cache. Web keeps the default memory-only cache to avoid retaining signed-in data on shared computers.
+- Public feed reads are one-shot and paginated; do not add permanent listeners to the public catalogue.
+- Cloudflare only hosts Flutter Web assets and a lightweight health endpoint. There is no D1 binding in the Worker.
+- The detached legacy D1 database is not deleted. Any existing records must be exported and reviewed before a migration or deletion decision.
+- Never put Firebase service-account private keys, Cloudflare API tokens or other private credentials in Flutter source, HTML or Git.
 
 ## Launch principles
 
