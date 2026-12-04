@@ -581,8 +581,10 @@ class _CreationCard extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        _GlassPill(label: creation.category),
-                        const Spacer(),
+                        Flexible(
+                          child: _GlassPill(label: creation.category),
+                        ),
+                        const SizedBox(width: 8),
                         const Icon(
                           Icons.arrow_outward_rounded,
                           color: Colors.white70,
@@ -650,6 +652,8 @@ class _GlassPill extends StatelessWidget {
       ),
       child: Text(
         label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: const TextStyle(
           color: Colors.white,
           fontSize: 10,
