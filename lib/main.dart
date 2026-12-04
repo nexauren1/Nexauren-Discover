@@ -13,6 +13,8 @@ Future<void> main() async {
     try {
       await Firebase.initializeApp(options: firebaseOptions);
       firebaseReady = Firebase.apps.isNotEmpty;
+      // Firestore persistence is enabled by default on Android. On Web the
+      // SDK retains its default memory-only cache for shared-device privacy.
     } catch (_) {
       // Keep public discovery available if Firebase client configuration is
       // missing or invalid. Account actions explain how to finish setup.
