@@ -310,6 +310,31 @@ class DiscoverApi {
     };
   }
 
+  Future<Map<String, dynamic>> getCurrentAccount(String idToken) async {
+    final user = _requireVerifiedUser(idToken);
+    final userRef = _db.collection('discoverUsers').doc(user.uid);
+    final userSnapshot = await userRef.get(
+      const GetOptions(source: Source.serverAndCache),
+    );
+    if (!userSnapshot.exists) {
+      return syncCurrentAccount(idToken);
+    }
+
+    final account = userSnapshot.data() ?? const <String, dynamic>{};
+    final creatorSnapshot = await _db.collection('creatorProfiles').doc(user.uid).get(
+      const GetOptions(source: Source.serverAndCache),
+    );
+    return {
+      'account': {
+        'id': user.uid,
+        'email': user.email,
+        'email_verified': user.emailVerified,
+        'display_name': user.displayName ?? account['display_name'] ?? '',
+      },
+      'creator_profile': creatorSnapshot.data(),
+    };
+  }
+
   Future<Map<String, dynamic>> createCreatorProfile(
     String idToken,
     Map<String, dynamic> profile,
@@ -670,7 +695,7 @@ class DiscoverApi {
 
   Future<User> _requireAdminUser(String idToken) async {
     final user = _requireVerifiedUser(idToken);
-    final tokenResult = await user.getIdTokenResult(true);
+    final tokenResult = await user.getIdTokenResult();
     if (tokenResult.claims?['admin'] != true) {
       throw const DiscoverApiException(
         'Esta área é reservada à equipa de moderação.',
