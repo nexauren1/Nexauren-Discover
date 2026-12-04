@@ -4,12 +4,10 @@
   "main": "./worker/index.js",
   "compatibility_date": "2026-12-04",
   "assets": {
-    "directory": "./build/web",
+    "directory": "./site",
     "binding": "ASSETS",
     "run_worker_first": true,
     "not_found_handling": "single-page-application"
   },
-  "observability": {
-    "enabled": true
-  }
+  "observability": { "enabled": true }
 }

@@ -2,8 +2,7 @@ name: Build and deploy Discover
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -20,26 +19,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          channel: stable
-          cache: true
+          node-version: 22
 
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Validate Web configuration
+      - name: Validate Firebase Web configuration and prepare static site
         env:
-          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
-          FIREBASE_WEB_APP_ID: ${{ vars.FIREBASE_WEB_APP_ID }}
-          FIREBASE_AUTH_DOMAIN: ${{ vars.FIREBASE_AUTH_DOMAIN }}
+          FIREBASE_API_KEY: \${{ vars.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: \${{ vars.FIREBASE_PROJECT_ID }}
+          FIREBASE_MESSAGING_SENDER_ID: \${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_WEB_APP_ID: \${{ vars.FIREBASE_WEB_APP_ID }}
+          FIREBASE_AUTH_DOMAIN: \${{ vars.FIREBASE_AUTH_DOMAIN }}
+          FIREBASE_STORAGE_BUCKET: \${{ vars.FIREBASE_STORAGE_BUCKET }}
         run: |
           set -euo pipefail
           for key in FIREBASE_API_KEY FIREBASE_PROJECT_ID FIREBASE_MESSAGING_SENDER_ID FIREBASE_WEB_APP_ID FIREBASE_AUTH_DOMAIN; do
-            if [ -z "${!key}" ]; then
+            if [ -z "\${!key}" ]; then
               echo "::error::Missing GitHub Actions variable: $key"
               exit 1
             fi
@@ -48,43 +44,35 @@ jobs:
             echo "::error::FIREBASE_PROJECT_ID does not match Nexauren-Discover."
             exit 1
           fi
-          echo "Firebase Web configuration validated for Nexauren-Discover."
-
-      - name: Build Flutter Web
-        env:
-          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
-          FIREBASE_WEB_APP_ID: ${{ vars.FIREBASE_WEB_APP_ID }}
-          FIREBASE_AUTH_DOMAIN: ${{ vars.FIREBASE_AUTH_DOMAIN }}
-          FIREBASE_STORAGE_BUCKET: ${{ vars.FIREBASE_STORAGE_BUCKET }}
-          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
-        run: |
-          set -euo pipefail
-          flutter build web --release \
-            --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
-            --dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" \
-            --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
-            --dart-define=FIREBASE_WEB_APP_ID="$FIREBASE_WEB_APP_ID" \
-            --dart-define=FIREBASE_AUTH_DOMAIN="$FIREBASE_AUTH_DOMAIN" \
-            --dart-define=FIREBASE_STORAGE_BUCKET="$FIREBASE_STORAGE_BUCKET" \
-            --dart-define=GOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID"
-
-      - name: Verify web output
-        run: |
-          test -s build/web/index.html
-          test -s build/web/flutter_bootstrap.js
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
+          node <<'NODE'
+          const fs = require("node:fs");
+          const config = {
+            apiKey: process.env.FIREBASE_API_KEY,
+            authDomain: process.env.FIREBASE_AUTH_DOMAIN,
+            projectId: process.env.FIREBASE_PROJECT_ID,
+            messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
+            appId: process.env.FIREBASE_WEB_APP_ID
+          };
+          if (process.env.FIREBASE_STORAGE_BUCKET) config.storageBucket = process.env.FIREBASE_STORAGE_BUCKET;
+          fs.writeFileSync("site/js/firebase-config.js", "export const firebaseConfig = " + JSON.stringify(config, null, 2) + ";\n");
+          NODE
+          test -s site/index.html
+          test -s site/css/styles.css
+          test -s site/js/app.js
+          test -s site/js/firebase-config.js
+          node --input-type=module --check < site/js/app.js
+          node --input-type=module --check < site/js/firebase.js
+          echo "HTML/CSS/JavaScript frontend and Firebase configuration validated."
 
       - name: Install Wrangler
         run: npm install --global wrangler@4
 
-      - name: Deploy to Cloudflare Workers
+      - name: Deploy static site and Worker
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: wrangler deploy
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: \${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          wrangler deploy --config wrangler.jsonc
