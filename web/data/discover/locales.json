@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "defaultLocale": "pt",
+  "firstRelease": ["pt", "en"],
+  "targetLocales": [
+    {"code":"en","name":"English","nativeName":"English","direction":"ltr","releaseWave":1},
+    {"code":"pt","name":"Portuguese","nativeName":"Português","direction":"ltr","releaseWave":1},
+    {"code":"es","name":"Spanish","nativeName":"Español","direction":"ltr","releaseWave":2},
+    {"code":"zh-Hans","name":"Chinese (Simplified)","nativeName":"简体中文","direction":"ltr","releaseWave":3},
+    {"code":"hi","name":"Hindi","nativeName":"हिन्दी","direction":"ltr","releaseWave":3},
+    {"code":"ar","name":"Arabic","nativeName":"العربية","direction":"rtl","releaseWave":2},
+    {"code":"fr","name":"French","nativeName":"Français","direction":"ltr","releaseWave":2},
+    {"code":"bn","name":"Bengali","nativeName":"বাংলা","direction":"ltr","releaseWave":3},
+    {"code":"id","name":"Indonesian","nativeName":"Bahasa Indonesia","direction":"ltr","releaseWave":3},
+    {"code":"ur","name":"Urdu","nativeName":"اردو","direction":"rtl","releaseWave":3}
+  ],
+  "translationPolicy": {
+    "publishOnlyReviewedTranslations": true,
+    "keepUserGeneratedContentInOriginalLanguage": true,
+    "doNotForceRedirectByIp": true,
+    "useLocaleSpecificUrls": true,
+    "rtlLocales": ["ar", "ur"]
+  }
+}
