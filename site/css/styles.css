@@ -91,10 +91,18 @@
   .auth-links{display:grid;justify-content:stretch}
   .text-button{text-align:left}
   .bottom-nav .nav-item{min-height:50px}
-  body:has(input:focus,textarea:focus,select:focus) .bottom-nav{transform:translateY(120%);pointer-events:none}
 }
 @media(max-width:345px){
   .creation-grid{grid-template-columns:1fr}
   .creation-card{min-height:195px}
   .main-wrap{padding-left:16px;padding-right:16px}
+}
+
+/* Navigation bar follows the original Material-style mobile proportions */
+@media(max-width:859px){
+  .bottom-nav{min-height:76px;padding:8px 7px calc(8px + env(safe-area-inset-bottom))}
+  .bottom-nav .nav-item{min-height:58px;padding:4px 2px;gap:2px;border-radius:12px;font-size:11px}
+  .bottom-nav .nav-icon{width:auto;min-width:56px;height:32px;display:grid;place-items:center;border-radius:22px;font-size:22px}
+  .bottom-nav .nav-item.active{background:transparent;color:var(--primary)}
+  .bottom-nav .nav-item.active .nav-icon{background:var(--primary-soft)}
 }
