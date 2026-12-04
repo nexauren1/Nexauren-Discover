@@ -45,6 +45,7 @@ class _DiscoverShellState extends State<DiscoverShell> {
   bool _isLoadingMore = false;
   bool _hasMore = false;
   int _currentPage = 1;
+  int _searchGeneration = 0;
   String? _loadError;
 
   List<String> get _categoryLabels => [
@@ -224,10 +225,19 @@ class _DiscoverShellState extends State<DiscoverShell> {
   }
 
   Future<List<Creation>> _searchDiscoveries(String query) async {
+    final generation = ++_searchGeneration;
+    final normalized = query.trim();
+    if (normalized.length < 2) return const [];
+
+    // Debounce typing so only the latest query reaches Firestore.
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    if (!mounted || generation != _searchGeneration) return const [];
+
     final result = await _api.getDiscoveries(
-      query: query,
-      limit: 40,
+      query: normalized,
+      limit: 20,
     );
+    if (!mounted || generation != _searchGeneration) return const [];
     return result.items;
   }
 
