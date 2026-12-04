@@ -485,7 +485,8 @@ class DiscoverApi {
     if (!snapshot.exists ||
         data == null ||
         data['creator_uid'] != user.uid ||
-        data['status'] != 'draft') {
+        data['status'] != 'draft' ||
+        data['submission_status'] == 'pending_review') {
       throw const DiscoverApiException(
         'Este rascunho não existe ou já não pode ser editado.',
         code: 'draft_not_found',
