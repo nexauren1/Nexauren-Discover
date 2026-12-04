@@ -413,7 +413,7 @@ class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
                         validator: (value) {
                           final text = (value ?? '').trim();
                           if (text.isEmpty) {
-                            return 'Adiciona a ligação oficial para enviar à revisão.';
+                            return null;
                           }
                           final uri = Uri.tryParse(text);
                           if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
