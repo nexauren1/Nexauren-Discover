@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   validate:
@@ -30,16 +30,6 @@ jobs:
 
       - name: Format Dart sources
         run: dart format lib test
-
-      - name: Save generated platform files and formatting
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add android web analysis_options.yaml pubspec.lock lib test
-          if ! git diff --cached --quiet; then
-            git commit -m "Generate Flutter platform scaffolds and format sources"
-            git push
-          fi
 
       - name: Analyze
         run: flutter analyze
