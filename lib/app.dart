@@ -5,9 +5,10 @@ import 'core/services/discover_api.dart';
 import 'features/shell/discover_shell.dart';
 
 class NexaurenDiscoverApp extends StatefulWidget {
-  const NexaurenDiscoverApp({super.key, this.discoverApi});
+  const NexaurenDiscoverApp({super.key, this.discoverApi, this.firebaseReady = false});
 
   final DiscoverApi? discoverApi;
+  final bool firebaseReady;
 
   @override
   State<NexaurenDiscoverApp> createState() => _NexaurenDiscoverAppState();
