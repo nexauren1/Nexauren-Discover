@@ -72,7 +72,7 @@ class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
   }
 
   Future<String> _token() async {
-    final token = await widget.user.getIdToken(true);
+    final token = await widget.user.getIdToken();
     if (token == null || token.isEmpty) {
       throw const DiscoverApiException('A sessão expirou. Inicia sessão novamente.');
     }
