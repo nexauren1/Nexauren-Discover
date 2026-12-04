@@ -116,7 +116,9 @@ class _AuthPageState extends State<AuthPage> {
           password: _passwordController.text,
         );
         final user = credential.user;
-        if (user == null) {\n          throw StateError('A conta foi criada sem uma sessão válida.');\n        }
+        if (user == null) {
+          throw StateError('A conta foi criada sem uma sessão válida.');
+        }
         final name = _nameController.text.trim();
         if (name.isNotEmpty) await user.updateDisplayName(name);
         await widget.authService.resendVerification(user);
@@ -130,7 +132,9 @@ class _AuthPageState extends State<AuthPage> {
           password: _passwordController.text,
         );
         final user = credential.user;
-        if (user == null) {\n          throw StateError('O Firebase não devolveu uma conta.');\n        }
+        if (user == null) {
+          throw StateError('O Firebase não devolveu uma conta.');
+        }
         await _syncAndReturn(user);
       }
     } catch (error) {
