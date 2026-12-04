@@ -64,7 +64,20 @@ Alternatively, set `GOOGLE_APPLICATION_CREDENTIALS` to a local service-account f
 
 ### 4. Administrator access
 
-The Firestore rules look for the Firebase custom claim `admin: true`. Claims must be granted by a trusted Firebase Admin SDK environment to an explicitly approved UID. Do not add an admin button or let the client choose its own role. No admin claim is assigned by the app or by the category seeder.
+The Firestore rules and Admin screen look for the Firebase custom claim `admin: true`. Claims must be granted by a trusted Firebase Admin SDK environment to an explicitly approved UID. Do not add an admin button or let the client choose its own role. No admin claim is assigned by the app or by the category seeder.
+
+To grant a claim from a trusted computer after signing in with Google Application Default Credentials:
+
+```bash
+npm --prefix scripts install
+gcloud auth application-default login
+DISCOVER_ADMIN_UID="FIREBASE_UID" \
+DISCOVER_ADMIN_CONFIRM_UID="FIREBASE_UID" \
+DISCOVER_ADMIN_ACTION=grant \
+  npm --prefix scripts run admin
+```
+
+To revoke it, use `DISCOVER_ADMIN_ACTION=revoke` with the same explicit UID confirmation. After changing a claim, the administrator must sign out/in again or force a fresh ID token. Keep ADC credentials outside the repository and never upload a service-account JSON file to GitHub.
 
 ## Low-data behaviour
 
