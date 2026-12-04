@@ -2,95 +2,81 @@
 
 ## Existing project
 
-The Discover Worker currently verifies Firebase ID tokens against project ID:
+Use the existing Firebase project:
 
 `nexauren-story-e8327`
 
-Keep this identity project unchanged unless a deliberate account migration is planned. The Worker expects a verified Firebase email for normal Discover account access.
+Do not create a second identity project. Firebase Authentication remains the source of identity for personal and creator accounts.
 
-## What is already configured vs. what the Flutter app needs
+## Firebase console checklist
 
-Enabling Google and Email/Password in Firebase Authentication enables those providers on the Firebase project. The Flutter client must still include and initialize the FlutterFire SDKs, and must contain the Firebase app configuration for each platform.
+1. Open the existing Firebase project.
+2. In **Authentication → Sign-in method**, keep **Email/Password** and **Google** enabled.
+3. In **Authentication → Settings → Authorized domains**, add `discover.nexaurenstory.com`.
+4. Register an Android app with package ID `com.nexauren.nexauren_discover`.
+5. Register a Web app for the Discover website.
+6. Record the public API key, sender ID, Android app ID and Web app ID for build configuration.
+7. For Android Google sign-in, add the debug and release SHA-1 fingerprints to the Android app settings and use the OAuth **Web client ID** in the build variable `GOOGLE_WEB_CLIENT_ID`.
 
-Repository audit on this branch found:
-- Worker-side Firebase ID token verification is present.
-- Flutter now includes `firebase_core`, `firebase_auth` and `google_sign_in`.
-- Firebase initialization reads platform-specific client options from Dart compile-time defines.
-- The repository intentionally does not contain a Firebase service-account key or private credential.
-- The Android app ID currently in Gradle is `com.nexauren.nexauren_discover`; register that exact package in the existing Firebase project until a deliberate pre-release package change is made.
+## Configure GitHub Actions
 
-Do not create a second Firebase project. Use the existing one and select the existing registered Android/Web apps when configuring FlutterFire.
+Open **GitHub → Settings → Secrets and variables → Actions → Variables** and add:
 
-## Client configuration procedure
+| Variable | Source |
+|---|---|
+| `FIREBASE_API_KEY` | Firebase Web/Android app config |
+| `FIREBASE_MESSAGING_SENDER_ID` | Firebase app config |
+| `FIREBASE_ANDROID_APP_ID` | Existing Android Firebase app |
+| `FIREBASE_WEB_APP_ID` | Existing Web Firebase app |
+| `GOOGLE_WEB_CLIENT_ID` | Google OAuth Web client |
+| `FIREBASE_AUTH_DOMAIN` | Optional; usually `nexauren-story-e8327.firebaseapp.com` |
+| `FIREBASE_STORAGE_BUCKET` | Optional until Firebase Storage is enabled |
 
-The current Flutter implementation uses explicit Dart compile-time definitions rather than a generated `firebase_options.dart`. Keep the existing Firebase project and select its existing Android and Web app registrations.
+These are Firebase client configuration values, not Admin credentials. They are compiled into the Android/Web client. Never add a Firebase service-account JSON, Cloudflare token or private key to these variables or the repository.
 
-1. Confirm the Android Firebase app uses the exact current Gradle application ID: `com.nexauren.nexauren_discover`.
-2. Confirm there is a Firebase Web app registered for the Discover site.
-3. In Firebase Authentication, keep Email/Password and Google enabled.
-4. Add `discover.nexaurenstory.com` to Firebase Authentication → Settings → Authorized domains.
-5. Configure the following **GitHub repository Actions Variables** (Settings → Secrets and variables → Actions → Variables):
-   - `FIREBASE_API_KEY`
-   - `FIREBASE_MESSAGING_SENDER_ID`
-   - `FIREBASE_WEB_APP_ID`
-   - `FIREBASE_ANDROID_APP_ID`
-   - `GOOGLE_WEB_CLIENT_ID` (OAuth Web client ID, used by native Android Google sign-in)
-   - Optional: `FIREBASE_AUTH_DOMAIN` and `FIREBASE_STORAGE_BUCKET`
-6. For local builds, pass the corresponding values with `--dart-define`. The CI workflow already passes the repository variables into the separate Web and Android builds.
-7. Add the debug and release signing certificate SHA-1 fingerprints to the Firebase Android app settings for Google sign-in. The final release certificate should be recorded before distributing the APK.
+For local builds, pass the same values using `--dart-define`, for example:
 
-These Firebase client values are used in the client application and are not Firebase Admin credentials. Never put a service-account private key in Flutter or a repository variable.
+```bash
+flutter build apk --release \
+  --dart-define=FIREBASE_API_KEY=... \
+  --dart-define=FIREBASE_MESSAGING_SENDER_ID=... \
+  --dart-define=FIREBASE_ANDROID_APP_ID=... \
+  --dart-define=GOOGLE_WEB_CLIENT_ID=...
 
-## Required sign-in behaviour
+flutter build web --release \
+  --dart-define=FIREBASE_API_KEY=... \
+  --dart-define=FIREBASE_MESSAGING_SENDER_ID=... \
+  --dart-define=FIREBASE_WEB_APP_ID=... \
+  --dart-define=FIREBASE_AUTH_DOMAIN=...
+```
 
-### Email and password
-- Sign up with email/password.
-- Send an email-verification message.
-- Restrict normal Discover API access until the email is verified (the Worker already enforces verified email).
-- Include password reset and sign-out.
-- Present Firebase errors in clear language.
+## Firestore
 
-### Google
-- Web uses Firebase Auth's Google popup.
-- Android uses the Google Sign-In plugin and the OAuth Web client ID in `GOOGLE_WEB_CLIENT_ID`.
-- For Android, make sure the Firebase app has the correct SHA-1 fingerprints and the Google OAuth client is configured.
-- Verify that the returned Firebase ID token has the same project issuer/audience expected by the Worker.
-- Test first sign-in and repeat sign-in on Android and Web.
+Create the Firestore database in production mode, then deploy this repository's rules and indexes:
 
-### Link identity to D1
-After successful Firebase sign-in, send the Firebase ID token as:
+```bash
+firebase deploy --only firestore:rules,firestore:indexes --project nexauren-story-e8327
+```
 
-`Authorization: Bearer <Firebase ID token>`
+The data model and category seed task are documented in [FIREBASE_BACKEND.md](FIREBASE_BACKEND.md).
 
-The Worker validates the token and uses its Firebase UID as the stable user identifier in `discover_users`. The client must not directly write user records to D1.
+## Account model
 
-## Personal and creator account distinction
+- Email/password and Google both use Firebase Authentication.
+- Email/password accounts must verify the email address before using protected Discover features.
+- The Firebase UID is the stable user ID in Firestore.
+- A personal user can optionally create a `creatorProfiles/{uid}` document.
+- A creator profile is not a second Firebase account or second login.
+- Administrator access is based on the server-managed Firebase custom claim `admin: true`. The Flutter app never lets a user self-assign administrator access.
 
-Do not make duplicate Firebase accounts.
+## Cloud Storage warning
 
-- A personal account is a normal verified Discover user.
-- A creator is the same user after creating an optional public `creator_profiles` record through `POST /api/v1/discover/me/creator-profile`.
-- The user can become a creator later and keep the same saved items, follows, reviews and identity.
-- Creator actions are available only when a creator profile exists.
-- Admin access is never self-selected by the client. The Worker checks its server-side admin membership and permissions.
+Firebase Storage is included as an optional media service for private creator draft uploads. Google's current requirements make Cloud Storage for Firebase a Blaze-plan service. Do not provision or use a Storage bucket until the project owner has deliberately linked billing and configured budget alerts. The core Authentication + Firestore version does not require Storage.
 
-## Secrets and privacy
+## Privacy and credentials
 
 - Never commit Firebase service-account JSON or private keys.
-- `firebase_options.dart` contains client configuration, not an Admin SDK private key; review the repository's publication policy before committing it.
-- Never put Cloudflare API tokens, D1 credentials or ImageKit private keys in Flutter assets or source.
-- Use separate test Firebase users and do not put real user passwords or tokens in issue reports or screenshots.
-
-
-## Implemented client flow (feature branch)
-
-The current implementation provides:
-- Firebase initialization before Flutter renders, with public discovery still available when client config is not supplied.
-- Email/password registration and sign-in.
-- Email verification and resend/refresh actions.
-- Password reset.
-- Google sign-in on Web and Android.
-- Firebase ID token exchange with the existing Worker `GET /api/v1/discover/me` route. This is what creates/updates the user's row in D1.
-- Creator onboarding through the existing `POST /api/v1/discover/me/creator-profile` route.
-
-A regular user and a creator use one Firebase identity. A creator profile is an optional public profile record linked to that user; client-selected administrator roles are never accepted.
+- Do not store passwords, ID tokens or private account data in public discovery documents.
+- Keep user account documents private to their owner.
+- Public discovery documents must contain only information intentionally published by the creator and approved by moderation.
+- A creator cannot publish directly by changing a draft's status. Firestore rules reserve publishing/moderation writes for an administrator claim.
