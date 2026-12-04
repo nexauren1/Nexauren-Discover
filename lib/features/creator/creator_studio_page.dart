@@ -68,7 +68,7 @@ class _CreatorStudioPageState extends State<CreatorStudioPage> {
 
     setState(() => _creating = true);
     try {
-      final token = await widget.user.getIdToken(true);
+      final token = await widget.user.getIdToken();
       if (token == null || token.isEmpty) {
         throw const DiscoverApiException('A sessão expirou. Inicia sessão novamente.');
       }
