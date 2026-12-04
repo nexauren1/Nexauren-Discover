@@ -833,10 +833,13 @@ abstract final class AppPalette {
   static const muted = Color(0xFFC1C6DE);
 }
 
-class CreationSearchDelegate extends SearchDelegate<Creation?> {
-  CreationSearchDelegate({required this.creations});
+typedef DiscoverSearch = Future<List<Creation>> Function(String query);
 
-  final List<Creation> creations;
+class CreationSearchDelegate extends SearchDelegate<Creation?> {
+  CreationSearchDelegate({required this.search});
+
+  final DiscoverSearch search;
+  final Map<String, Future<List<Creation>>> _requests = {};
 
   @override
   String get searchFieldLabel => 'Pesquisar no Discover';
@@ -846,7 +849,10 @@ class CreationSearchDelegate extends SearchDelegate<Creation?> {
     if (query.isNotEmpty)
       IconButton(
         tooltip: 'Limpar pesquisa',
-        onPressed: () => query = '',
+        onPressed: () {
+          query = '';
+          showSuggestions(context);
+        },
         icon: const Icon(Icons.close_rounded),
       ),
   ];
@@ -865,35 +871,62 @@ class CreationSearchDelegate extends SearchDelegate<Creation?> {
   Widget buildSuggestions(BuildContext context) => _results(context);
 
   Widget _results(BuildContext context) {
-    final results = searchCreations(query, creations);
-    if (results.isEmpty) {
-      return const Center(child: Text('Não encontrámos resultados.'));
+    final normalizedQuery = query.trim();
+    if (normalizedQuery.isEmpty) {
+      return const Center(
+        child: Text('Pesquisa aplicações, ferramentas, projetos ou criadores.'),
+      );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: results.length,
-      separatorBuilder: (_, _) => const Divider(height: 1),
-      itemBuilder: (context, index) {
-        final creation = results[index];
-        return ListTile(
-          contentPadding: const EdgeInsets.symmetric(
-            vertical: 5,
-            horizontal: 4,
-          ),
-          leading: Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              gradient: LinearGradient(colors: creation.colors),
+    final future = _requests.putIfAbsent(
+      normalizedQuery,
+      () => search(normalizedQuery),
+    );
+
+    return FutureBuilder<List<Creation>>(
+      future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('Não foi possível concluir a pesquisa. Tenta novamente.'),
             ),
-            child: Icon(creation.icon, color: Colors.white),
-          ),
-          title: Text(creation.name),
-          subtitle: Text('${creation.category} • ${creation.creator}'),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => close(context, creation),
+          );
+        }
+        final results = snapshot.data ?? const <Creation>[];
+        if (results.isEmpty) {
+          return const Center(child: Text('Não encontrámos resultados.'));
+        }
+        return ListView.separated(
+          padding: const EdgeInsets.all(16),
+          itemCount: results.length,
+          separatorBuilder: (_, _) => const Divider(height: 1),
+          itemBuilder: (context, index) {
+            final creation = results[index];
+            return ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                vertical: 5,
+                horizontal: 4,
+              ),
+              leading: Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  gradient: LinearGradient(colors: creation.colors),
+                ),
+                child: Icon(creation.icon, color: Colors.white),
+              ),
+              title: Text(creation.name),
+              subtitle: Text('${creation.category} • ${creation.creator}'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => close(context, creation),
+            );
+          },
         );
       },
     );
