@@ -30,7 +30,9 @@ class _CreatorOnboardingPageState extends State<CreatorOnboardingPage> {
   void initState() {
     super.initState();
     _name.text = widget.user.displayName ?? '';
-    _handle.text = _suggestHandle(widget.user.displayName ?? widget.user.email?.split('@').first ?? 'creator');
+    _handle.text = _suggestHandle(
+      widget.user.displayName ?? widget.user.email?.split('@').first ?? 'creator',
+    );
   }
 
   String _suggestHandle(String value) {
@@ -38,7 +40,10 @@ class _CreatorOnboardingPageState extends State<CreatorOnboardingPage> {
         .toLowerCase()
         .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
         .replaceAll(RegExp(r'^-+|-+$'), '');
-    return normalized.length < 3 ? 'creator-${normalized.isEmpty ? 'new' : normalized}' : normalized.substring(0, normalized.length.clamp(3, 30).toInt());
+    if (normalized.length < 3) {
+      return 'creator-${normalized.isEmpty ? 'new' : normalized}';
+    }
+    return normalized.substring(0, normalized.length.clamp(3, 30).toInt());
   }
 
   @override
@@ -98,7 +103,11 @@ class _CreatorOnboardingPageState extends State<CreatorOnboardingPage> {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(24),
                     gradient: const LinearGradient(
-                      colors: [Color(0xFF16BDEB), Color(0xFF7445F5), Color(0xFF9B4BE8)],
+                      colors: [
+                        Color(0xFF16BDEB),
+                        Color(0xFF7445F5),
+                        Color(0xFF9B4BE8),
+                      ],
                     ),
                   ),
                   child: const Column(
@@ -108,7 +117,11 @@ class _CreatorOnboardingPageState extends State<CreatorOnboardingPage> {
                       SizedBox(height: 14),
                       Text(
                         'Apresenta o teu trabalho ao mundo.',
-                        style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900),
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 23,
+                          fontWeight: FontWeight.w900,
+                        ),
                       ),
                       SizedBox(height: 8),
                       Text(
@@ -129,7 +142,11 @@ class _CreatorOnboardingPageState extends State<CreatorOnboardingPage> {
                           labelText: 'Nome público',
                           prefixIcon: Icon(Icons.badge_outlined),
                         ),
-                        validator: (value) => (value ?? '').trim().isEmpty ? 'Introduz o nome público.' : null,
+                        validator: (value) {
+                          return (value ?? '').trim().isEmpty
+                              ? 'Introduz o nome público.'
+                              : null;
+                        },
                       ),
                       const SizedBox(height: 13),
                       TextFormField(
@@ -139,11 +156,14 @@ class _CreatorOnboardingPageState extends State<CreatorOnboardingPage> {
                           labelText: 'Identificador público',
                           prefixIcon: Icon(Icons.alternate_email_rounded),
                           prefixText: '@',
-                          helperText: '3–30 caracteres: letras minúsculas, números e hífen.',
+                          helperText:
+                              '3–30 caracteres: letras minúsculas, números e hífen.',
                         ),
                         validator: (value) {
                           final handle = (value ?? '').trim();
-                          return RegExp(r'^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])
+                          return RegExp(
+                            r'^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$',
+                          ).hasMatch(handle)
                               ? null
                               : 'Usa 3–30 caracteres, sem espaços ou símbolos especiais.';
                         },
@@ -174,66 +194,30 @@ class _CreatorOnboardingPageState extends State<CreatorOnboardingPage> {
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
-                  Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
-                ],
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: _busy ? null : _createProfile,
-                  icon: _busy
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Icon(Icons.rocket_launch_rounded),
-                  label: Text(_busy ? 'A criar perfil…' : 'Criar perfil de criador'),
-                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-).hasMatch(handle)
-                              ? null
-                              : 'Usa 3–30 caracteres, sem espaços ou símbolos especiais.';
-                        },
-                      ),
-                      const SizedBox(height: 13),
-                      TextFormField(
-                        controller: _headline,
-                        maxLength: 120,
-                        decoration: const InputDecoration(
-                          labelText: 'Título ou especialidade (opcional)',
-                          prefixIcon: Icon(Icons.short_text_rounded),
-                        ),
-                      ),
-                      const SizedBox(height: 13),
-                      TextFormField(
-                        controller: _biography,
-                        minLines: 3,
-                        maxLines: 5,
-                        maxLength: 2400,
-                        decoration: const InputDecoration(
-                          labelText: 'Apresentação (opcional)',
-                          alignLabelWithHint: true,
-                          prefixIcon: Icon(Icons.notes_rounded),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    _error!,
+                    style: TextStyle(color: theme.colorScheme.error),
                   ),
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: 12),
-                  Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
                 ],
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: _busy ? null : _createProfile,
                   icon: _busy
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
                       : const Icon(Icons.rocket_launch_rounded),
-                  label: Text(_busy ? 'A criar perfil…' : 'Criar perfil de criador'),
-                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                  label: Text(
+                    _busy ? 'A criar perfil…' : 'Criar perfil de criador',
+                  ),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
+                  ),
                 ),
               ],
             ),
