@@ -1,0 +1,482 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/models/discover_category.dart';
+import '../../core/services/discover_api.dart';
+
+class CreatorDraftEditorPage extends StatefulWidget {
+  const CreatorDraftEditorPage({
+    super.key,
+    required this.api,
+    required this.user,
+    required this.discoveryId,
+  });
+
+  final DiscoverApi api;
+  final User user;
+  final String discoveryId;
+
+  @override
+  State<CreatorDraftEditorPage> createState() => _CreatorDraftEditorPageState();
+}
+
+class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _title = TextEditingController();
+  final _tagline = TextEditingController();
+  final _shortDescription = TextEditingController();
+  final _description = TextEditingController();
+  final _primaryUrl = TextEditingController();
+  final _tags = TextEditingController();
+  final _coverUrl = TextEditingController();
+
+  List<DiscoverCategory> _categories = const [];
+  String? _categoryId;
+  String _itemType = 'software';
+  String _language = 'pt';
+  bool _loading = true;
+  bool _saving = false;
+  String? _error;
+  String? _status;
+
+  static const _itemTypes = <(String, String)>[
+    ('software', 'Aplicação ou software'),
+    ('website', 'Website'),
+    ('game', 'Jogo'),
+    ('education_project', 'Educação'),
+    ('art_design', 'Arte e design'),
+    ('music_audio', 'Música e áudio'),
+    ('video_film', 'Vídeo e filme'),
+    ('book_writing', 'Livro e escrita'),
+    ('digital_product', 'Produto digital'),
+    ('physical_product', 'Produto físico'),
+    ('business_service', 'Serviço'),
+    ('other', 'Outro'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _tagline.dispose();
+    _shortDescription.dispose();
+    _description.dispose();
+    _primaryUrl.dispose();
+    _tags.dispose();
+    _coverUrl.dispose();
+    super.dispose();
+  }
+
+  Future<String> _token() async {
+    final token = await widget.user.getIdToken(true);
+    if (token == null || token.isEmpty) {
+      throw const DiscoverApiException('A sessão expirou. Inicia sessão novamente.');
+    }
+    return token;
+  }
+
+  Future<void> _load() async {
+    try {
+      final token = await _token();
+      final results = await Future.wait([
+        widget.api.getMyDiscoveryDraft(token, widget.discoveryId),
+        widget.api.getCategories(),
+      ]);
+      final draft = results[0] as Map<String, dynamic>;
+      final categories = results[1] as List<DiscoverCategory>;
+      final media = draft['media'] is List ? draft['media'] as List : const [];
+      final cover = media.whereType<Map>().cast<Map>().where(
+        (item) => item['role'] == 'cover',
+      ).firstOrNull;
+      if (!mounted) return;
+      setState(() {
+        _categories = categories;
+        _title.text = (draft['title'] as String?) ?? '';
+        _tagline.text = (draft['tagline'] as String?) ?? '';
+        _shortDescription.text = (draft['short_description'] as String?) ?? '';
+        _description.text = (draft['description_markdown'] as String?) ?? '';
+        _primaryUrl.text = (draft['primary_url'] as String?) ?? '';
+        _tags.text = draft['tags'] is List
+            ? (draft['tags'] as List).whereType<String>().join(', ')
+            : '';
+        _coverUrl.text = (cover?['url'] as String?) ?? '';
+        final savedCategory = draft['category_id'] as String?;
+        _categoryId = categories.any((item) => item.id == savedCategory)
+            ? savedCategory
+            : (categories.isEmpty ? null : categories.first.id);
+        _itemType = (draft['item_type'] as String?) ?? 'other';
+        _language = (draft['language_code'] as String?) ?? 'pt';
+        _status = (draft['status'] as String?) ?? 'draft';
+        _loading = false;
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.toString();
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  List<String> get _tagValues => _tags.text
+      .split(',')
+      .map((value) => value.trim())
+      .where((value) => value.isNotEmpty)
+      .toSet()
+      .take(5)
+      .toList(growable: false);
+
+  Map<String, dynamic> _changes() {
+    final primaryUrl = _primaryUrl.text.trim();
+    final coverUrl = _coverUrl.text.trim();
+    final selectedCategory = _categories.where((item) => item.id == _categoryId).firstOrNull;
+    return {
+      'title': _title.text.trim(),
+      'tagline': _tagline.text.trim(),
+      'short_description': _shortDescription.text.trim(),
+      'description_markdown': _description.text.trim(),
+      'primary_url': primaryUrl.isEmpty ? null : primaryUrl,
+      'language_code': _language,
+      'item_type': _itemType,
+      'category_id': _categoryId,
+      'primary_category': selectedCategory?.name ?? 'Outros',
+      'categories': _categoryId == null
+          ? const <Map<String, dynamic>>[]
+          : [
+              {'id': _categoryId, 'is_primary': true},
+            ],
+      'tags': _tagValues,
+      'media': coverUrl.isEmpty
+          ? const <Map<String, dynamic>>[]
+          : [
+              {'role': 'cover', 'url': coverUrl},
+            ],
+      'links': primaryUrl.isEmpty
+          ? const <Map<String, dynamic>>[]
+          : [
+              {
+                'type': 'website',
+                'label': 'Website oficial',
+                'url': primaryUrl,
+                'position': 0,
+              },
+            ],
+    };
+  }
+
+  Future<void> _save({bool closeAfter = false}) async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.api.updateDiscoveryDraft(
+        await _token(),
+        widget.discoveryId,
+        _changes(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _status = 'draft';
+        _error = null;
+      });
+      if (closeAfter) {
+        Navigator.of(context).pop(true);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Rascunho guardado no Firestore.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _submitForReview() async {
+    if (!_formKey.currentState!.validate()) return;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Enviar para revisão?'),
+        content: const Text(
+          'O projeto será enviado à equipa de moderação. Não ficará público automaticamente. Enquanto estiver em revisão, não poderás editar este rascunho.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Continuar a editar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Enviar para revisão'),
+          ),
+        ],
+      ),
+    );
+    if (accepted != true) return;
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final token = await _token();
+      await widget.api.updateDiscoveryDraft(token, widget.discoveryId, _changes());
+      await widget.api.submitDiscoveryDraft(token, widget.discoveryId);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  String? _requiredText(String? value, int min, int max, String label) {
+    final text = (value ?? '').trim();
+    if (text.length < min) return '$label: escreve pelo menos $min caracteres.';
+    if (text.length > max) return '$label: máximo de $max caracteres.';
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Editar projeto'),
+        actions: [
+          TextButton(
+            onPressed: _loading || _saving ? null : () => _save(closeAfter: true),
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null && _title.text.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.cloud_off_rounded, size: 42),
+                        const SizedBox(height: 12),
+                        Text(_error!, textAlign: TextAlign.center),
+                        const SizedBox(height: 14),
+                        FilledButton(onPressed: _load, child: const Text('Tentar novamente')),
+                      ],
+                    ),
+                  ),
+                )
+              : Form(
+                  key: _formKey,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 112),
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF16BDEB), Color(0xFF7445F5), Color(0xFF9B4BE8)],
+                          ),
+                          borderRadius: BorderRadius.circular(22),
+                        ),
+                        child: const Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.edit_note_rounded, color: Colors.white, size: 30),
+                            SizedBox(height: 9),
+                            Text(
+                              'Prepara uma página que ajude as pessoas a perceber o teu projeto.',
+                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18),
+                            ),
+                            SizedBox(height: 5),
+                            Text(
+                              'Os campos são guardados no Firestore. O envio para revisão não publica automaticamente.',
+                              style: TextStyle(color: Colors.white70, height: 1.4),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      TextFormField(
+                        controller: _title,
+                        maxLength: 80,
+                        decoration: const InputDecoration(
+                          labelText: 'Nome do projeto',
+                          prefixIcon: Icon(Icons.title_rounded),
+                        ),
+                        validator: (value) => _requiredText(value, 3, 80, 'Nome'),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _tagline,
+                        maxLength: 100,
+                        decoration: const InputDecoration(
+                          labelText: 'Frase de apresentação',
+                          prefixIcon: Icon(Icons.short_text_rounded),
+                        ),
+                        validator: (value) => _requiredText(value, 5, 100, 'Frase'),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _shortDescription,
+                        maxLength: 280,
+                        minLines: 2,
+                        maxLines: 4,
+                        decoration: const InputDecoration(
+                          labelText: 'Descrição curta',
+                          alignLabelWithHint: true,
+                        ),
+                        validator: (value) => _requiredText(value, 20, 280, 'Descrição curta'),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _description,
+                        minLines: 5,
+                        maxLines: 10,
+                        maxLength: 8000,
+                        decoration: const InputDecoration(
+                          labelText: 'Descrição completa',
+                          alignLabelWithHint: true,
+                          helperText: 'Para enviar à revisão, esta descrição deve ter pelo menos 80 caracteres.',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: _itemType,
+                        decoration: const InputDecoration(labelText: 'Tipo de projeto'),
+                        items: _itemTypes
+                            .map((type) => DropdownMenuItem(
+                                  value: type.$1,
+                                  child: Text(type.$2),
+                                ))
+                            .toList(),
+                        onChanged: _saving ? null : (value) => setState(() => _itemType = value ?? 'other'),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: _categoryId,
+                        decoration: const InputDecoration(labelText: 'Categoria principal'),
+                        items: _categories
+                            .map((category) => DropdownMenuItem(
+                                  value: category.id,
+                                  child: Text(category.name),
+                                ))
+                            .toList(),
+                        onChanged: _saving ? null : (value) => setState(() => _categoryId = value),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: _language,
+                        decoration: const InputDecoration(labelText: 'Idioma'),
+                        items: const [
+                          DropdownMenuItem(value: 'pt', child: Text('Português')),
+                          DropdownMenuItem(value: 'en', child: Text('English')),
+                          DropdownMenuItem(value: 'multi', child: Text('Multilíngue')),
+                          DropdownMenuItem(value: 'other', child: Text('Outro')),
+                        ],
+                        onChanged: _saving ? null : (value) => setState(() => _language = value ?? 'pt'),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _tags,
+                        decoration: const InputDecoration(
+                          labelText: 'Etiquetas',
+                          hintText: 'Android, Produtividade, Educação',
+                          helperText: 'Separa até cinco etiquetas com vírgulas.',
+                        ),
+                        onChanged: (_) => setState(() {}),
+                        validator: (_) => _tagValues.isEmpty
+                            ? 'Adiciona pelo menos uma etiqueta.'
+                            : _tagValues.length > 5
+                                ? 'Usa no máximo cinco etiquetas.'
+                                : null,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _primaryUrl,
+                        keyboardType: TextInputType.url,
+                        decoration: const InputDecoration(
+                          labelText: 'Ligação oficial (HTTPS)',
+                          hintText: 'https://exemplo.com',
+                          prefixIcon: Icon(Icons.link_rounded),
+                        ),
+                        validator: (value) {
+                          final text = (value ?? '').trim();
+                          if (text.isEmpty) return 'Adiciona a ligação oficial para enviar à revisão.';
+                          final uri = Uri.tryParse(text);
+                          if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+                            return 'A ligação deve começar por https://';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _coverUrl,
+                        keyboardType: TextInputType.url,
+                        decoration: const InputDecoration(
+                          labelText: 'Imagem de capa (opcional)',
+                          hintText: 'https://.../imagem.webp',
+                          helperText: 'Usa uma imagem HTTPS já alojada. O upload do Firebase Storage é opcional.',
+                          prefixIcon: Icon(Icons.image_outlined),
+                        ),
+                        validator: (value) {
+                          final text = (value ?? '').trim();
+                          if (text.isEmpty) return null;
+                          final uri = Uri.tryParse(text);
+                          return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty
+                              ? null
+                              : 'A imagem deve usar HTTPS.';
+                        },
+                      ),
+                      if (_error != null) ...[
+                        const SizedBox(height: 16),
+                        Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+                      ],
+                    ],
+                  ),
+                ),
+      bottomNavigationBar: _loading
+          ? null
+          : SafeArea(
+              minimum: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _saving ? null : () => _save(closeAfter: true),
+                      child: const Text('Guardar rascunho'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _saving ? null : _submitForReview,
+                      child: _saving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Text('Enviar para revisão'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}
