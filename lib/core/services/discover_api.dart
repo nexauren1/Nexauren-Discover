@@ -1,15 +1,14 @@
-import 'dart:convert';
-
-import 'package:http/http.dart' as http;
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/creation.dart';
 import '../models/discover_category.dart';
 
 class DiscoverApiException implements Exception {
-  const DiscoverApiException(this.message, {this.statusCode});
+  const DiscoverApiException(this.message, {this.code});
 
   final String message;
-  final int? statusCode;
+  final String? code;
 
   @override
   String toString() => message;
@@ -27,169 +26,147 @@ class DiscoverPageResult {
   final bool hasMore;
 }
 
+/// Firebase-first data access for Nexauren Discover.
+///
+/// Public reads are deliberately paginated and one-shot. Android Firestore
+/// persistence supplies the offline cache; Web keeps the SDK's in-memory cache
+/// so account data is not retained on shared computers.
 class DiscoverApi {
-  DiscoverApi({http.Client? client, Uri? baseUri})
-    : _client = client ?? http.Client(),
-      _baseUri =
-          baseUri ??
-          Uri.parse(
-            const String.fromEnvironment(
-              'DISCOVER_API_BASE',
-              defaultValue: 'https://discover.nexaurenstory.com',
-            ),
-          );
+  DiscoverApi({FirebaseFirestore? firestore}) : _firestore = firestore;
 
-  final http.Client _client;
-  final Uri _baseUri;
+  final FirebaseFirestore? _firestore;
+  final Map<String, Map<int, DocumentSnapshot<Map<String, dynamic>>>> _pageCursors = {};
 
-  Uri _endpoint(String path, [Map<String, String>? query]) {
-    final basePath = _baseUri.path.endsWith('/')
-        ? _baseUri.path.substring(0, _baseUri.path.length - 1)
-        : _baseUri.path;
-    return _baseUri.replace(
-      path: '$basePath/api/v1/discover$path',
-      queryParameters: query,
-    );
+  FirebaseFirestore get _db => _firestore ?? FirebaseFirestore.instance;
+
+  User _requireVerifiedUser([String? idToken]) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.emailVerified != true) {
+      throw const DiscoverApiException(
+        'Inicia sessão e confirma o teu email para continuares.',
+        code: 'verified_account_required',
+      );
+    }
+    if (idToken != null && idToken.trim().isEmpty) {
+      throw const DiscoverApiException(
+        'A sessão expirou. Inicia sessão novamente.',
+        code: 'invalid_session',
+      );
+    }
+    return user;
   }
 
-  Future<Map<String, dynamic>> _get(Uri uri) async {
-    http.Response response;
-    try {
-      response = await _client
-          .get(uri, headers: const {'accept': 'application/json'})
-          .timeout(const Duration(seconds: 15));
-    } on Exception {
-      throw const DiscoverApiException(
-        'Não foi possível ligar ao Nexauren Discover. Verifica a ligação à internet e tenta novamente.',
-      );
-    }
-
-    Map<String, dynamic> payload;
-    try {
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-      if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('Invalid API response');
-      }
-      payload = decoded;
-    } on FormatException {
-      throw const DiscoverApiException(
-        'O servidor devolveu uma resposta que não conseguimos interpretar.',
-      );
-    }
-
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      final code = payload['error'];
-      throw DiscoverApiException(
-        code is String
-            ? 'O serviço Discover respondeu com um erro: $code.'
-            : 'Não foi possível carregar os dados do Discover.',
-        statusCode: response.statusCode,
-      );
-    }
-    return payload;
+  static String _normalizeSearch(String value) {
+    return value
+        .toLowerCase()
+        .replaceAll('á', 'a')
+        .replaceAll('à', 'a')
+        .replaceAll('â', 'a')
+        .replaceAll('ã', 'a')
+        .replaceAll('ä', 'a')
+        .replaceAll('é', 'e')
+        .replaceAll('è', 'e')
+        .replaceAll('ê', 'e')
+        .replaceAll('ë', 'e')
+        .replaceAll('í', 'i')
+        .replaceAll('ì', 'i')
+        .replaceAll('î', 'i')
+        .replaceAll('ï', 'i')
+        .replaceAll('ó', 'o')
+        .replaceAll('ò', 'o')
+        .replaceAll('ô', 'o')
+        .replaceAll('õ', 'o')
+        .replaceAll('ö', 'o')
+        .replaceAll('ú', 'u')
+        .replaceAll('ù', 'u')
+        .replaceAll('û', 'u')
+        .replaceAll('ü', 'u')
+        .replaceAll('ç', 'c')
+        .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+        .trim();
   }
 
-  Future<Map<String, dynamic>> _authenticatedRequest(
-    String method,
-    Uri uri,
-    String idToken, {
-    Map<String, dynamic>? body,
-  }) async {
-    if (idToken.trim().isEmpty) {
-      throw const DiscoverApiException('A sessão expirou. Inicia sessão novamente.');
-    }
+  static List<String> buildSearchTokens(String value) {
+    final tokens = _normalizeSearch(value)
+        .split(' ')
+        .where((token) => token.length > 1)
+        .toSet()
+        .take(8)
+        .toList(growable: false);
+    return tokens;
+  }
 
-    final headers = <String, String>{
-      'accept': 'application/json',
-      'authorization': 'Bearer $idToken',
+  static bool isValidCreatorHandle(String value) {
+    return RegExp(r'^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$').hasMatch(value);
+  }
+
+  static String _slugify(String value) {
+    final slug = _normalizeSearch(value).replaceAll(' ', '-');
+    return slug.isEmpty ? 'discovery' : slug.substring(0, slug.length.clamp(1, 48));
+  }
+
+  static Map<String, dynamic> _categoryData(
+    QueryDocumentSnapshot<Map<String, dynamic>> document,
+  ) {
+    final data = document.data();
+    final names = data['name'];
+    final descriptions = data['description'];
+    final nameMap = names is Map ? Map<String, dynamic>.from(names) : const <String, dynamic>{};
+    final descriptionMap = descriptions is Map
+        ? Map<String, dynamic>.from(descriptions)
+        : const <String, dynamic>{};
+    return {
+      'id': document.id,
+      'slug': data['slug'] ?? document.id,
+      'name_pt': data['name_pt'] ?? nameMap['pt'] ?? '',
+      'name_en': data['name_en'] ?? nameMap['en'] ?? '',
+      'description_pt': data['description_pt'] ?? descriptionMap['pt'] ?? '',
+      'description_en': data['description_en'] ?? descriptionMap['en'] ?? '',
     };
-
-    http.Response response;
-    try {
-      if (method == 'POST') {
-        response = await _client
-            .post(
-              uri,
-              headers: {...headers, 'content-type': 'application/json'},
-              body: jsonEncode(body ?? const <String, dynamic>{}),
-            )
-            .timeout(const Duration(seconds: 20));
-      } else {
-        response = await _client
-            .get(uri, headers: headers)
-            .timeout(const Duration(seconds: 20));
-      }
-    } on Exception {
-      throw const DiscoverApiException(
-        'Não foi possível sincronizar a conta. Verifica a ligação à internet e tenta novamente.',
-      );
-    }
-
-    Map<String, dynamic> payload;
-    try {
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-      if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('Invalid API response');
-      }
-      payload = decoded;
-    } on FormatException {
-      throw const DiscoverApiException(
-        'O servidor devolveu uma resposta que não conseguimos interpretar.',
-      );
-    }
-
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      final code = payload['error'];
-      throw DiscoverApiException(
-        code is String
-            ? 'O Discover não conseguiu concluir a operação: $code.'
-            : 'Não foi possível concluir a operação da conta.',
-        statusCode: response.statusCode,
-      );
-    }
-    return payload;
   }
 
-  /// Creates or updates the user's server-side account row in D1.
-  ///
-  /// The Worker validates the Firebase ID token and uses its UID as the
-  /// stable account identifier. The client never writes directly to D1.
-  Future<Map<String, dynamic>> syncCurrentAccount(String idToken) async {
-    return _authenticatedRequest('GET', _endpoint('/me'), idToken);
-  }
-
-  Future<Map<String, dynamic>> createCreatorProfile(
-    String idToken,
-    Map<String, dynamic> profile,
-  ) async {
-    final payload = await _authenticatedRequest(
-      'POST',
-      _endpoint('/me/creator-profile'),
-      idToken,
-      body: profile,
-    );
-    final creatorProfile = payload['creator_profile'];
-    if (creatorProfile is! Map<String, dynamic>) {
-      throw const DiscoverApiException(
-        'O servidor não devolveu o perfil de criador criado.',
-      );
-    }
-    return creatorProfile;
+  static Map<String, dynamic> _publicDiscoveryData(
+    DocumentSnapshot<Map<String, dynamic>> document,
+  ) {
+    final data = document.data() ?? const <String, dynamic>{};
+    return {
+      'id': document.id,
+      'slug': data['slug'] ?? document.id,
+      'item_type': data['item_type'] ?? 'other',
+      'title': data['title'] ?? '',
+      'tagline': data['tagline'] ?? '',
+      'short_description': data['short_description'] ?? '',
+      'primary_category': data['primary_category'] ?? data['category_name'] ?? 'Outros',
+      'creator_name': data['creator_name'] ?? 'Criador',
+      'creator_handle': data['creator_handle'] ?? '',
+      'cover_url': data['cover_url'],
+      'is_featured': data['is_featured'] == true,
+      'tags': data['tags'] is List ? data['tags'] : const <String>[],
+      'favorites_count': data['favorites_count'] ?? 0,
+      'comments_count': data['comments_count'] ?? 0,
+    };
   }
 
   Future<List<DiscoverCategory>> getCategories() async {
-    final payload = await _get(_endpoint('/public/categories'));
-    final rows = payload['categories'];
-    if (rows is! List) {
-      throw const DiscoverApiException(
-        'A resposta de categorias está incompleta.',
+    try {
+      final snapshot = await _db
+          .collection('discoverCategories')
+          .where('is_active', isEqualTo: true)
+          .limit(32)
+          .get(const GetOptions(source: Source.serverAndCache));
+
+      final categories = snapshot.docs
+          .map(_categoryData)
+          .map(DiscoverCategory.fromJson)
+          .where((category) => category.slug.isNotEmpty && category.name.isNotEmpty)
+          .toList(growable: false);
+      return categories;
+    } on FirebaseException catch (error) {
+      throw DiscoverApiException(
+        'Não foi possível carregar as categorias do Firebase.',
+        code: error.code,
       );
     }
-    return rows
-        .whereType<Map<String, dynamic>>()
-        .map(DiscoverCategory.fromJson)
-        .where((category) => category.slug.isNotEmpty && category.name.isNotEmpty)
-        .toList(growable: false);
   }
 
   Future<DiscoverPageResult> getDiscoveries({
@@ -201,110 +178,365 @@ class DiscoverApi {
     int page = 1,
     int limit = 20,
   }) async {
-    final parameters = <String, String>{
-      'page': page.toString(),
-      'limit': limit.clamp(1, 40).toString(),
-      'sort': sort,
-    };
-    if (query != null && query.trim().isNotEmpty) {
-      parameters['q'] = query.trim();
-    }
-    if (category != null && category.trim().isNotEmpty) {
-      parameters['category'] = category.trim();
-    }
-    if (itemType != null && itemType.trim().isNotEmpty) {
-      parameters['type'] = itemType.trim();
-    }
-    if (language != null && language.trim().isNotEmpty) {
-      parameters['language'] = language.trim();
-    }
+    final safeLimit = limit.clamp(1, 40);
+    final searchTokens = buildSearchTokens(query ?? '');
+    final cursorKey = [
+      searchTokens.join(','),
+      category ?? '',
+      itemType ?? '',
+      language ?? '',
+      sort,
+      safeLimit,
+    ].join('|');
 
-    final payload = await _get(
-      _endpoint('/public/discoveries', parameters),
+    try {
+      Query<Map<String, dynamic>> request = _db
+          .collection('discoveries')
+          .where('status', isEqualTo: 'published')
+          .where('visibility', isEqualTo: 'public');
+
+      if (category != null && category.trim().isNotEmpty) {
+        request = request.where('category_id', isEqualTo: category.trim());
+      }
+      if (itemType != null && itemType.trim().isNotEmpty) {
+        request = request.where('item_type', isEqualTo: itemType.trim());
+      }
+      if (language != null && language.trim().isNotEmpty) {
+        request = request.where('language_code', isEqualTo: language.trim());
+      }
+      if (searchTokens.isNotEmpty) {
+        request = request.where('search_tokens', arrayContains: searchTokens.first);
+      }
+
+      request = sort == 'popular'
+          ? request.orderBy('favorites_count', descending: true)
+          : request.orderBy('published_at', descending: true);
+
+      if (page > 1) {
+        final cursor = _pageCursors[cursorKey]?[page - 1];
+        if (cursor != null) request = request.startAfterDocument(cursor);
+      } else {
+        _pageCursors.remove(cursorKey);
+      }
+
+      final snapshot = await request.limit(safeLimit).get(
+        const GetOptions(source: Source.serverAndCache),
+      );
+      if (snapshot.docs.isNotEmpty) {
+        _pageCursors.putIfAbsent(cursorKey, () => {})[page] = snapshot.docs.last;
+      }
+
+      final normalizedQuery = _normalizeSearch(query ?? '');
+      final filtered = snapshot.docs.where((document) {
+        if (normalizedQuery.isEmpty) return true;
+        final data = document.data();
+        final searchable = _normalizeSearch([
+          data['title'] ?? '',
+          data['tagline'] ?? '',
+          data['short_description'] ?? '',
+          if (data['search_text'] is String) data['search_text'],
+          if (data['tags'] is List) (data['tags'] as List).join(' '),
+        ].join(' '));
+        return normalizedQuery.split(' ').every(searchable.contains);
+      }).toList(growable: false);
+
+      final items = filtered
+          .map(_publicDiscoveryData)
+          .map(Creation.fromApi)
+          .toList(growable: false);
+
+      return DiscoverPageResult(
+        items: items,
+        page: page,
+        hasMore: snapshot.docs.length == safeLimit,
+      );
+    } on FirebaseException catch (error) {
+      throw DiscoverApiException(
+        error.code == 'failed-precondition'
+            ? 'Esta consulta precisa de um índice Firestore. Verifica firestore.indexes.json.'
+            : 'Não foi possível carregar as descobertas do Firebase.',
+        code: error.code,
+      );
+    }
+  }
+
+  Future<Map<String, dynamic>> syncCurrentAccount(String idToken) async {
+    final user = _requireVerifiedUser(idToken);
+    final userRef = _db.collection('discoverUsers').doc(user.uid);
+    final userSnapshot = await userRef.get(const GetOptions(source: Source.serverAndCache));
+    final existing = userSnapshot.data() ?? const <String, dynamic>{};
+
+    final account = <String, dynamic>{
+      'uid': user.uid,
+      'email': user.email,
+      'email_verified': user.emailVerified,
+      'display_name': user.displayName ?? existing['display_name'] ?? '',
+      'photo_url': user.photoURL ?? existing['photo_url'],
+      'preferred_language': existing['preferred_language'] ?? 'pt',
+      'updated_at': FieldValue.serverTimestamp(),
+      if (!userSnapshot.exists) 'created_at': FieldValue.serverTimestamp(),
+      'last_login_at': FieldValue.serverTimestamp(),
+    };
+    await userRef.set(account, SetOptions(merge: true));
+
+    final creatorSnapshot = await _db.collection('creatorProfiles').doc(user.uid).get(
+      const GetOptions(source: Source.serverAndCache),
     );
-    final rows = payload['items'];
-    if (rows is! List) {
+    return {
+      'account': {
+        'id': user.uid,
+        'email': user.email,
+        'email_verified': user.emailVerified,
+        'display_name': user.displayName ?? existing['display_name'] ?? '',
+      },
+      'creator_profile': creatorSnapshot.data(),
+    };
+  }
+
+  Future<Map<String, dynamic>> createCreatorProfile(
+    String idToken,
+    Map<String, dynamic> profile,
+  ) async {
+    final user = _requireVerifiedUser(idToken);
+    final handle = (profile['handle'] as String? ?? '').trim().toLowerCase();
+    if (!isValidCreatorHandle(handle)) {
       throw const DiscoverApiException(
-        'A resposta de descobertas está incompleta.',
+        'O identificador deve ter 3–30 caracteres: letras minúsculas, números ou hífen.',
+        code: 'invalid_creator_handle',
       );
     }
 
-    final items = rows
-        .whereType<Map<String, dynamic>>()
-        .map(Creation.fromApi)
-        .toList(growable: false);
+    final creatorRef = _db.collection('creatorProfiles').doc(user.uid);
+    final handleRef = _db.collection('creatorHandles').doc(handle);
 
-    return DiscoverPageResult(
-      items: items,
-      page: payload['page'] is int ? payload['page'] as int : page,
-      hasMore: payload['hasMore'] == true,
-    );
+    try {
+      await _db.runTransaction((transaction) async {
+        final creatorSnapshot = await transaction.get(creatorRef);
+        if (creatorSnapshot.exists) {
+          throw const DiscoverApiException(
+            'Esta conta já tem um perfil de criador.',
+            code: 'creator_profile_exists',
+          );
+        }
+        final handleSnapshot = await transaction.get(handleRef);
+        if (handleSnapshot.exists) {
+          throw const DiscoverApiException(
+            'Este identificador já está a ser utilizado.',
+            code: 'creator_handle_unavailable',
+          );
+        }
+
+        transaction.set(handleRef, {
+          'uid': user.uid,
+          'created_at': FieldValue.serverTimestamp(),
+        });
+        transaction.set(creatorRef, {
+          'uid': user.uid,
+          'handle': handle,
+          'public_name': (profile['public_name'] as String? ?? user.displayName ?? 'Creator').trim(),
+          'account_kind': profile['account_kind'] ?? 'person',
+          'headline': (profile['headline'] as String? ?? '').trim(),
+          'biography': (profile['biography'] as String? ?? '').trim(),
+          'avatar_url': user.photoURL,
+          'website_url': null,
+          'country_code': null,
+          'region': '',
+          'profile_language': profile['profile_language'] ?? 'pt',
+          'visibility': profile['visibility'] ?? 'public',
+          'expertise': const <String>[],
+          'verification_status': 'unverified',
+          'created_at': FieldValue.serverTimestamp(),
+          'updated_at': FieldValue.serverTimestamp(),
+        });
+      });
+    } on FirebaseException catch (error) {
+      throw DiscoverApiException(
+        'Não foi possível criar o perfil de criador no Firestore.',
+        code: error.code,
+      );
+    }
+
+    final result = await creatorRef.get(const GetOptions(source: Source.serverAndCache));
+    return result.data() ?? const <String, dynamic>{};
   }
 
   Future<List<Map<String, dynamic>>> getMyDiscoveries(String idToken) async {
-    final payload = await _authenticatedRequest(
-      'GET',
-      _endpoint('/me/discoveries'),
-      idToken,
-    );
-    final rows = payload['discoveries'];
-    if (rows is! List) {
-      throw const DiscoverApiException(
-        'A resposta dos projetos do criador está incompleta.',
+    final user = _requireVerifiedUser(idToken);
+    try {
+      final snapshot = await _db
+          .collection('discoveries')
+          .where('creator_uid', isEqualTo: user.uid)
+          .orderBy('updated_at', descending: true)
+          .limit(100)
+          .get(const GetOptions(source: Source.serverAndCache));
+
+      return snapshot.docs
+          .map((document) => <String, dynamic>{
+                'id': document.id,
+                ...document.data(),
+              })
+          .toList(growable: false);
+    } on FirebaseException catch (error) {
+      throw DiscoverApiException(
+        'Não foi possível carregar os teus projetos do Firestore.',
+        code: error.code,
       );
     }
-    return rows
-        .whereType<Map<String, dynamic>>()
-        .toList(growable: false);
   }
 
   Future<Map<String, dynamic>> createDiscoveryDraft(
     String idToken,
     Map<String, dynamic> draft,
   ) async {
-    final payload = await _authenticatedRequest(
-      'POST',
-      _endpoint('/me/discoveries'),
-      idToken,
-      body: draft,
-    );
-    final discovery = payload['discovery'];
-    if (discovery is! Map<String, dynamic>) {
+    final user = _requireVerifiedUser(idToken);
+    final title = (draft['title'] as String? ?? '').trim();
+    final tagline = (draft['tagline'] as String? ?? '').trim();
+    final shortDescription = (draft['short_description'] as String? ?? '').trim();
+    if (title.length < 3 || tagline.length < 5 || shortDescription.length < 20) {
       throw const DiscoverApiException(
-        'O servidor não devolveu o rascunho criado.',
+        'Preenche o nome, a frase de apresentação e uma descrição com pelo menos 20 caracteres.',
+        code: 'draft_validation_failed',
       );
     }
-    return discovery;
+
+    final creatorSnapshot = await _db.collection('creatorProfiles').doc(user.uid).get(
+      const GetOptions(source: Source.serverAndCache),
+    );
+    if (!creatorSnapshot.exists) {
+      throw const DiscoverApiException(
+        'Cria primeiro o teu perfil de criador.',
+        code: 'creator_profile_required',
+      );
+    }
+
+    final creator = creatorSnapshot.data() ?? const <String, dynamic>{};
+    final document = _db.collection('discoveries').doc();
+    final slug = '${_slugify(title)}-${document.id.substring(0, 8)}';
+    final data = <String, dynamic>{
+      'slug': slug,
+      'creator_uid': user.uid,
+      'creator_name': creator['public_name'] ?? user.displayName ?? 'Creator',
+      'creator_handle': creator['handle'] ?? '',
+      'item_type': draft['item_type'] ?? 'other',
+      'title': title,
+      'tagline': tagline,
+      'short_description': shortDescription,
+      'description_markdown': '',
+      'primary_url': draft['primary_url'],
+      'language_code': draft['language_code'] ?? 'pt',
+      'pricing_model': 'not_applicable',
+      'category_id': null,
+      'categories': const <Map<String, dynamic>>[],
+      'tags': const <String>[],
+      'media': const <Map<String, dynamic>>[],
+      'links': const <Map<String, dynamic>>[],
+      'search_tokens': buildSearchTokens('$title $tagline $shortDescription'),
+      'search_text': '$title $tagline $shortDescription',
+      'status': 'draft',
+      'visibility': 'private',
+      'is_featured': false,
+      'favorites_count': 0,
+      'comments_count': 0,
+      'created_at': FieldValue.serverTimestamp(),
+      'updated_at': FieldValue.serverTimestamp(),
+      'published_at': null,
+    };
+
+    try {
+      await document.set(data);
+      final created = await document.get(const GetOptions(source: Source.serverAndCache));
+      return {'id': document.id, ...?created.data()};
+    } on FirebaseException catch (error) {
+      throw DiscoverApiException(
+        'Não foi possível guardar o rascunho no Firestore.',
+        code: error.code,
+      );
+    }
   }
 
   Future<Map<String, dynamic>> getDiscovery(String slug) async {
     final safeSlug = slug.trim();
-    final validSlug = safeSlug.isNotEmpty &&
-        safeSlug.split('-').every(
-          (part) => part.isNotEmpty &&
-              part.codeUnits.every(
-                (unit) =>
-                    (unit >= 48 && unit <= 57) ||
-                    (unit >= 97 && unit <= 122),
-              ),
-        );
-    if (!validSlug) {
+    if (safeSlug.isEmpty || safeSlug.length > 100) {
       throw const DiscoverApiException(
         'O endereço desta descoberta não é válido.',
+        code: 'invalid_slug',
       );
     }
 
-    final payload = await _get(
-      _endpoint('/public/discoveries/${Uri.encodeComponent(safeSlug)}'),
-    );
-    final discovery = payload['discovery'];
-    if (discovery is! Map<String, dynamic>) {
-      throw const DiscoverApiException(
-        'Não foi possível carregar os detalhes desta descoberta.',
+    try {
+      final snapshot = await _db
+          .collection('discoveries')
+          .where('slug', isEqualTo: safeSlug)
+          .limit(1)
+          .get(const GetOptions(source: Source.serverAndCache));
+      if (snapshot.docs.isEmpty) {
+        throw const DiscoverApiException(
+          'Esta descoberta não existe ou ainda não está publicada.',
+          code: 'discovery_not_found',
+        );
+      }
+
+      final document = snapshot.docs.first;
+      final data = document.data();
+      if (data['status'] != 'published' || data['visibility'] != 'public') {
+        throw const DiscoverApiException(
+          'Esta descoberta não está disponível publicamente.',
+          code: 'discovery_not_found',
+        );
+      }
+
+      return {
+        'id': document.id,
+        ...data,
+        'categories': data['categories'] is List ? data['categories'] : const <Map<String, dynamic>>[],
+        'tags': data['tags'] is List ? data['tags'] : const <String>[],
+        'media': data['media'] is List ? data['media'] : const <Map<String, dynamic>>[],
+        'links': data['links'] is List ? data['links'] : const <Map<String, dynamic>>[],
+        'ratings': data['ratings'] is Map ? data['ratings'] : const <String, dynamic>{},
+      };
+    } on FirebaseException catch (error) {
+      throw DiscoverApiException(
+        'Não foi possível carregar esta descoberta do Firestore.',
+        code: error.code,
       );
     }
-    return discovery;
   }
 
-  void close() => _client.close();
+  Future<void> toggleSavedDiscovery(String idToken, Creation creation) async {
+    final user = _requireVerifiedUser(idToken);
+    final reference = _db
+        .collection('discoverUsers')
+        .doc(user.uid)
+        .collection('savedDiscoveries')
+        .doc(creation.id);
+    await _db.runTransaction((transaction) async {
+      final current = await transaction.get(reference);
+      if (current.exists) {
+        transaction.delete(reference);
+      } else {
+        transaction.set(reference, {
+          'discovery_id': creation.id,
+          'slug': creation.slug,
+          'title': creation.name,
+          'cover_url': creation.coverUrl,
+          'saved_at': FieldValue.serverTimestamp(),
+        });
+      }
+    });
+  }
+
+  Future<Set<String>> getSavedDiscoveryIds(String idToken) async {
+    final user = _requireVerifiedUser(idToken);
+    final snapshot = await _db
+        .collection('discoverUsers')
+        .doc(user.uid)
+        .collection('savedDiscoveries')
+        .limit(100)
+        .get(const GetOptions(source: Source.serverAndCache));
+    return snapshot.docs.map((document) => document.id).toSet();
+  }
+
+  void close() {
+    _pageCursors.clear();
+  }
 }
