@@ -37,7 +37,6 @@ class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
   bool _loading = true;
   bool _saving = false;
   String? _error;
-  String? _status;
 
   static const _itemTypes = <(String, String)>[
     ('software', 'Aplicação ou software'),
@@ -111,7 +110,6 @@ class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
             : (categories.isEmpty ? null : categories.first.id);
         _itemType = (draft['item_type'] as String?) ?? 'other';
         _language = (draft['language_code'] as String?) ?? 'pt';
-        _status = (draft['status'] as String?) ?? 'draft';
         _loading = false;
       });
     } catch (error) {
@@ -435,7 +433,9 @@ class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
                         ),
                         validator: (value) {
                           final text = (value ?? '').trim();
-                          if (text.isEmpty) return null;
+                          if (text.isEmpty) {
+                            return null;
+                          }
                           final uri = Uri.tryParse(text);
                           return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty
                               ? null
