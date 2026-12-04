@@ -1,33 +1,25 @@
 # Nexauren Discover
 
-Nexauren Discover is a discovery platform for apps, tools, games, websites, creative work, educational projects and other creations from independent creators.
+Nexauren Discover is a discovery platform for apps, tools, games, websites, creative work, educational projects, services and other creations from independent creators.
 
-## One Flutter codebase for the app and the site
+## One Flutter codebase for Android and Web
 
-The first client is built with **Dart and Flutter**, using Flutter's standalone `material_ui` package. The same source is intended to run on:
+The client is built with **Dart and Flutter**. The same application source powers:
 
 - Android
 - Web
-- iOS and desktop in later releases
+- iOS and desktop as later targets
 
-The web version is a Flutter Web application, not a separate HTML/CSS clone. Responsive layouts adapt the navigation and content cards to mobile and desktop screens.
+The web build is Flutter Web, not a separate HTML/CSS recreation. The responsive interface uses a mobile bottom navigation and a desktop navigation rail, with the same core screens.
 
 ## Run locally
 
-Install the Flutter stable SDK, then run:
+Install the current stable Flutter SDK (Dart 3.13 or newer), then run:
 
 ```bash
 flutter pub get
 flutter run
 ```
-
-The repository contains the generated Android and Web platform folders alongside the shared Dart source. To regenerate them, use:
-
-```bash
-flutter create . --platforms=android,web --project-name=nexauren_discover --org=com.nexauren --android-language=java
-```
-
-The CI pipeline validates the Dart source, tests the interface, builds both targets and uploads downloadable previews from successful runs.
 
 Run the web version:
 
@@ -35,31 +27,48 @@ Run the web version:
 flutter run -d chrome
 ```
 
-Create release builds:
+Build release outputs:
 
 ```bash
 flutter build apk --release
 flutter build web --release
 ```
 
-## Current first-stage features
+## Continuous integration
 
-- Responsive Discover home
+GitHub Actions runs the Flutter toolchain rather than npm:
+
+1. Installs Flutter stable and Java 17.
+2. Runs Dart formatting, static analysis and widget tests.
+3. Builds the Android APK and Flutter Web site.
+4. Uploads both outputs as workflow artifacts.
+
+Open the repository's **Actions** tab and select the latest `Flutter CI` run to retrieve the Android APK or Web build.
+
+## First-stage features
+
+- Responsive Discover home for mobile and desktop
 - Nexauren dark and light themes
-- Category browsing
-- Search across the initial catalog
+- Expanded categories for apps, tools, websites, games, education, design, art, music, videos, books, products and services
+- Search over the demonstration catalog, including Portuguese accent-insensitive matching
 - Creation detail pages
-- Save and unsave creations locally during the current session
-- Profile and saved-items entry screens
-- Initial featured catalog for Nexauren projects
+- Save and unsave creations during the current session
+- Initial catalogue featuring Nexauren projects
+- Branded Flutter Web metadata, favicon and startup screen
 
-## Important implementation status
+## Implementation status
 
-This is the first frontend foundation. The current catalog is local demonstration data; saving is held in memory and resets when the app closes. Authentication, Firebase, Cloudflare Worker APIs, D1 persistence, real creator profiles, uploads, comments, ratings, moderation and production publishing are **not connected yet**.
+This is the frontend foundation. The catalogue is still local demonstration data; saved items are held in memory and reset when the app closes. Authentication, Firebase, Cloudflare Worker API endpoints, D1 persistence, public creator accounts, real uploads, comments, ratings, moderation and production publishing are **not connected yet**.
 
-No review scores, download totals or user statistics are fabricated. The detail page explicitly indicates when community reviews are not available.
+No review scores, download counts or user statistics are fabricated. The detail page marks community feedback as unavailable until real interactions are connected.
 
-## Project structure
+## Cloudflare build note
+
+The failed `npm run build` command is not a Flutter command: this repository does not contain a Node `package.json`, and the Cloudflare Workers build image does not include the Flutter SDK. Flutter compilation is therefore handled by GitHub Actions. The generated `build/web` output must be passed to a Wrangler deployment step; the production Worker configuration must be prepared after confirming the exact D1 database binding, so an existing database is not accidentally detached or replaced.
+
+Do not add Firebase service-account private keys, Cloudflare API tokens or other private credentials to this repository. Use environment secrets for them.
+
+## Main structure
 
 ```text
 lib/
@@ -73,8 +82,8 @@ lib/
     detail/
     discover/
     shell/
+android/
+web/
 test/
-.github/workflows/
+.github/workflows/flutter-ci.yml
 ```
-
-The next backend stage will connect the Flutter client to the separate Discover API and database after the existing Cloudflare Worker and D1 configuration have been inspected. Existing databases must be backed up and identified before any migration or destructive change.
