@@ -35,7 +35,7 @@ jobs:
         run: |
           set -euo pipefail
           for key in FIREBASE_API_KEY FIREBASE_PROJECT_ID FIREBASE_MESSAGING_SENDER_ID FIREBASE_WEB_APP_ID FIREBASE_AUTH_DOMAIN; do
-            if [ -z "\${!key}" ]; then
+            if [ -z "${!key}" ]; then
               echo "::error::Missing GitHub Actions variable: $key"
               exit 1
             fi
