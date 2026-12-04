@@ -8,14 +8,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const projectId = process.env.FIREBASE_PROJECT_ID || "nexauren-story-e8327";
 const sourcePath = resolve(here, "../web/data/discover/categories.json");
 
-if (!process.env.GOOGLE_APPLICATION_CREDENTIALS) {
-  console.error(
-    "Define GOOGLE_APPLICATION_CREDENTIALS com o caminho local da credencial Firebase Admin. Não copies essa credencial para o Git."
-  );
-  process.exit(1);
-}
-
-const source = JSON.parse(await readFile(sourcePath, "utf8"));
+// Uses GOOGLE_APPLICATION_CREDENTIALS or local gcloud Application Default Credentials.\nconst source = JSON.parse(await readFile(sourcePath, "utf8"));
 const app = initializeApp({
   credential: applicationDefault(),
   projectId
