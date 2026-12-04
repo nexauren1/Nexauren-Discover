@@ -93,7 +93,10 @@ service cloud.firestore {
       allow get, list: if true;
       allow create: if verified()
         && request.resource.data.uid == request.auth.uid
-        && !exists(/databases/$(database)/documents/creatorHandles/$(handle));
+        && !exists(/databases/$(database)/documents/creatorHandles/$(handle))
+        && getAfter(
+          /databases/$(database)/documents/creatorProfiles/$(request.auth.uid)
+        ).data.handle == handle;
       allow update: if false;
       allow delete: if owns(resource.data.uid)
         && !creatorProfileExists(resource.data.uid);
