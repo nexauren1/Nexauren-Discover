@@ -68,10 +68,21 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_ANDROID_APP_ID: ${{ vars.FIREBASE_ANDROID_APP_ID }}
+          FIREBASE_WEB_APP_ID: ${{ vars.FIREBASE_WEB_APP_ID }}
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
         run: |
           echo "FIREBASE_DEPLOY_READY=false" >> "$GITHUB_ENV"
-          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
-            echo "::notice::Firebase deploy skipped. Add FIREBASE_SERVICE_ACCOUNT_JSON as a GitHub Actions secret before deploying the new web app."
+          missing=()
+          for name in FIREBASE_SERVICE_ACCOUNT_JSON FIREBASE_API_KEY FIREBASE_MESSAGING_SENDER_ID FIREBASE_ANDROID_APP_ID FIREBASE_WEB_APP_ID GOOGLE_WEB_CLIENT_ID; do
+            if [ -z "${!name}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::notice::Firebase deploy skipped. Configure the following GitHub Actions secret/variables: ${missing[*]}"
             exit 0
           fi
 
