@@ -34,6 +34,7 @@ class DiscoverShell extends StatefulWidget {
 class _DiscoverShellState extends State<DiscoverShell> {
   int _selectedIndex = 0;
   String _activeCategory = 'Todos';
+  bool _dataSaver = true;
   final Set<String> _savedIds = <String>{};
   List<Creation> _savedItems = const [];
   String? _savedItemsUid;
@@ -137,6 +138,10 @@ class _DiscoverShellState extends State<DiscoverShell> {
     if (!_isLoadingMore && _hasMore) {
       _loadDiscoveries(reset: false);
     }
+  }
+
+  void _toggleDataSaver() {
+    setState(() => _dataSaver = !_dataSaver);
   }
 
   void _selectTab(int index) {
@@ -292,6 +297,8 @@ class _DiscoverShellState extends State<DiscoverShell> {
         onSearch: _openSearch,
         onToggleTheme: widget.onToggleTheme,
         isDark: widget.isDark,
+        dataSaver: _dataSaver,
+        onToggleDataSaver: _toggleDataSaver,
       ),
       _CategoriesPage(
         categories: _categoryLabels,
