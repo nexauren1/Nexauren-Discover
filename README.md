@@ -88,9 +88,13 @@ Cloud Firestore has a no-cost daily quota, but usage above the applicable allowa
 - Firebase email/password and Google authentication.
 - Personal account sync in Firestore.
 - Optional creator profile linked to the same Firebase UID.
-- Creator Studio reads real Firestore drafts and creates new drafts.
+- Creator Studio reads real Firestore drafts, creates them, and opens a full draft editor.
+- Creators can submit drafts for moderation; submissions lock editing until review is complete.
+- Discover Admin displays a 20-item moderation queue only for accounts with the trusted `admin: true` Firebase custom claim.
+- Admins can approve a project for public visibility or request changes with a message.
 - Saved discoveries persist per user in Firestore.
-- Firestore rules and indexes for public content, owner data and admin claims.
+- Firestore rules and indexes enforce public content, owner data and administrator operations.
+- The public feed has a data-saver switch and starts with cover downloads disabled.
 - Private draft image upload service in Firebase Storage (requires Blaze bucket activation).
 - About, FAQ, community guidelines and product/SEO planning.
 
