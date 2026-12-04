@@ -596,6 +596,8 @@ class _CreationCard extends StatelessWidget {
                     child: Image.network(
                       creation.coverUrl!,
                       fit: BoxFit.cover,
+                      cacheWidth: 480,
+                      filterQuality: FilterQuality.low,
                       errorBuilder: (context, error, stackTrace) =>
                           const SizedBox.expand(),
                     ),
