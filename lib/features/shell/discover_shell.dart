@@ -7,6 +7,7 @@ import '../../core/services/discover_api.dart';
 import '../../core/services/firebase_auth_service.dart';
 import '../auth/auth_page.dart';
 import '../creator/creator_onboarding_page.dart';
+import '../creator/creator_studio_page.dart';
 import '../detail/creation_detail_page.dart';
 import '../discover/discover_page.dart';
 import '../info/discover_info_page.dart';
@@ -918,6 +919,14 @@ class _ProfilePageState extends State<_ProfilePage> {
     }
   }
 
+  Future<void> _openCreatorStudio(User user) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => CreatorStudioPage(api: widget.api, user: user),
+      ),
+    );
+  }
+
   Future<void> _signOut() async {
     try {
       await _auth!.signOut();
@@ -1101,8 +1110,10 @@ class _ProfilePageState extends State<_ProfilePage> {
                             icon: Icons.auto_awesome_rounded,
                             title: 'Perfil de criador ativo',
                             subtitle: '@${creator['handle'] ?? ''} · ${creator['public_name'] ?? name}',
-                            action: const Text(
-                              'Creator Studio e gestão de publicações serão ligados na próxima etapa.',
+                            action: FilledButton.icon(
+                              onPressed: () => _openCreatorStudio(user),
+                              icon: const Icon(Icons.dashboard_customize_rounded),
+                              label: const Text('Abrir Creator Studio'),
                             ),
                           ),
                         const SizedBox(height: 18),
