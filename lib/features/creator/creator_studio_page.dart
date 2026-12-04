@@ -445,14 +445,14 @@ class _CreateDiscoveryDraftDialogState extends State<_CreateDiscoveryDraftDialog
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
-                  value: _itemType,
+                  initialValue: _itemType,
                   decoration: const InputDecoration(labelText: 'Tipo de projeto'),
                   items: types.map((type) => DropdownMenuItem(value: type.$1, child: Text(type.$2))).toList(),
                   onChanged: (value) => setState(() => _itemType = value ?? 'other'),
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
-                  value: _language,
+                  initialValue: _language,
                   decoration: const InputDecoration(labelText: 'Idioma do projeto'),
                   items: const [
                     DropdownMenuItem(value: 'pt', child: Text('Português')),
