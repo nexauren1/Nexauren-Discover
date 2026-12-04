@@ -453,6 +453,7 @@ class DiscoverApi {
       'created_at': FieldValue.serverTimestamp(),
       'updated_at': FieldValue.serverTimestamp(),
       'published_at': null,
+      'submission_status': 'not_submitted',
     };
 
     try {
@@ -508,6 +509,7 @@ class DiscoverApi {
       'tags',
       'media',
       'links',
+      'primary_category',
     };
     if (changes.keys.any((key) => !allowed.contains(key))) {
       throw const DiscoverApiException(
@@ -581,6 +583,7 @@ class DiscoverApi {
         [title, tagline, shortDescription, longDescription, ...nextTags].join(' '),
       ),
       'updated_at': FieldValue.serverTimestamp(),
+      'submission_status': data['submission_status'] ?? 'not_submitted',
     };
     await reference.update(update);
   }
@@ -642,7 +645,9 @@ class DiscoverApi {
       );
     }
 
-    await _db.collection('discoverySubmissions').add({
+    final batch = _db.batch();
+    final submission = _db.collection('discoverySubmissions').doc();
+    batch.set(submission, {
       'discovery_id': discoveryId,
       'creator_uid': user.uid,
       'title': title,
@@ -650,6 +655,11 @@ class DiscoverApi {
       'status': 'pending_review',
       'creator_message': '',
     });
+    batch.update(reference, {
+      'submission_status': 'pending_review',
+      'updated_at': FieldValue.serverTimestamp(),
+    });
+    await batch.commit();
   }
 
   Future<Map<String, dynamic>> getDiscovery(String slug) async {
