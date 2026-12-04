@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/data/creation_catalog.dart';
 import '../../core/models/creation.dart';
 
 class DiscoverPage extends StatelessWidget {
