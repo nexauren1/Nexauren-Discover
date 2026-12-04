@@ -43,10 +43,10 @@ class DiscoverAuthService {
 
   Future<User> reloadCurrentUser() async {
     final user = _auth.currentUser;
-    if (user == null) throw StateError('Nenhuma sessão Firebase ativa.');
+    if (user == null) {\n      throw StateError('Nenhuma sessão Firebase ativa.');\n    }
     await user.reload();
     final refreshed = _auth.currentUser;
-    if (refreshed == null) throw StateError('A sessão terminou. Inicia sessão novamente.');
+    if (refreshed == null) {\n      throw StateError('A sessão terminou. Inicia sessão novamente.');\n    }
     return refreshed;
   }
 
