@@ -63,7 +63,7 @@ class _CreatorOnboardingPageState extends State<CreatorOnboardingPage> {
     });
 
     try {
-      final token = await widget.user.getIdToken(true);
+      final token = await widget.user.getIdToken();
       if (token == null || token.isEmpty) {
         throw StateError('A sessão expirou. Inicia sessão novamente.');
       }
