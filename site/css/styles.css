@@ -188,3 +188,15 @@
  .studio-project .outline-button{padding:0 9px}
 }
 @media(max-width:365px){.studio-metrics strong{font-size:18px}.studio-metrics small{font-size:8px}.verified-mark{display:none}}
+
+/* Better scrolling and field readability on compact Android screens */
+.form-card,.editor-form{scroll-margin-top:16px}
+.field input,.field textarea,.field select{color:var(--ink);caret-color:var(--primary)}
+.field input::placeholder,.field textarea::placeholder{color:var(--muted);opacity:.8}
+.field input:disabled,.field textarea:disabled,.field select:disabled{opacity:.72}
+@media(max-width:580px){
+  .form-card,.editor-form{padding:16px}
+  .field textarea{min-height:120px}
+  .editor-actions{display:grid;grid-template-columns:1fr}
+  .editor-actions>*{width:100%}
+}
