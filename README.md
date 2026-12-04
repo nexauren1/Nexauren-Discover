@@ -14,9 +14,10 @@ The web version is a Flutter Web application, not a separate HTML/CSS clone. Res
 
 ## Run locally
 
-Install the Flutter stable SDK, then run:
+Install the Flutter stable SDK. Because the repository keeps the shared Dart source separate from generated platform wrappers, create the Android and Web host folders once after cloning:
 
 ```bash
+flutter create . --platforms=android,web
 flutter pub get
 flutter run
 ```
