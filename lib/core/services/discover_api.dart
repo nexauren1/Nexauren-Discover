@@ -471,6 +471,8 @@ class DiscoverApi {
       final snapshot = await _db
           .collection('discoveries')
           .where('slug', isEqualTo: safeSlug)
+          .where('status', isEqualTo: 'published')
+          .where('visibility', isEqualTo: 'public')
           .limit(1)
           .get(const GetOptions(source: Source.serverAndCache));
       if (snapshot.docs.isEmpty) {
