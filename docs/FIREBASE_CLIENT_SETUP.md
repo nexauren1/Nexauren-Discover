@@ -4,7 +4,7 @@
 
 Use the existing Firebase project:
 
-`nexauren-story-e8327`
+`studio-5739835328-3b0c7`
 
 Do not create a second identity project. Firebase Authentication remains the source of identity for personal and creator accounts.
 
@@ -29,7 +29,7 @@ Open **GitHub → Settings → Secrets and variables → Actions → Variables**
 | `FIREBASE_ANDROID_APP_ID` | Existing Android Firebase app |
 | `FIREBASE_WEB_APP_ID` | Existing Web Firebase app |
 | `GOOGLE_WEB_CLIENT_ID` | Google OAuth Web client |
-| `FIREBASE_AUTH_DOMAIN` | Optional; usually `nexauren-story-e8327.firebaseapp.com` |
+| `FIREBASE_AUTH_DOMAIN` | Optional; usually `studio-5739835328-3b0c7.firebaseapp.com` |
 | `FIREBASE_STORAGE_BUCKET` | Optional until Firebase Storage is enabled |
 
 These are Firebase client configuration values, not Admin credentials. They are compiled into the Android/Web client. Never add a Firebase service-account JSON, Cloudflare token or private key to these variables or the repository.
@@ -38,7 +38,7 @@ These are Firebase client configuration values, not Admin credentials. They are 
 
 Under **Settings → Secrets and variables → Actions → Secrets**, add:
 
-- `FIREBASE_SERVICE_ACCOUNT_JSON` — the full JSON for a dedicated service account in the existing `nexauren-story-e8327` project. Give it only the permissions required to deploy Firestore rules/indexes and manage the category/tag documents.
+- `FIREBASE_SERVICE_ACCOUNT_JSON` — the full JSON for a dedicated service account in the existing `studio-5739835328-3b0c7` project. Give it only the permissions required to deploy Firestore rules/indexes and manage the category/tag documents.
 
 On pushes to `main`, GitHub Actions will authenticate with this secret, deploy `firestore.rules` and `firestore.indexes.json`, and seed the public categories/tags. The seed uses merge writes and touches only `discoverCategories` and `discoverTags`.
 
@@ -67,7 +67,7 @@ flutter build web --release \
 Create the Firestore database in production mode, then deploy this repository's rules and indexes:
 
 ```bash
-firebase deploy --only firestore:rules,firestore:indexes --project nexauren-story-e8327
+firebase deploy --only firestore:rules,firestore:indexes --project studio-5739835328-3b0c7
 ```
 
 The data model and category seed task are documented in [FIREBASE_BACKEND.md](FIREBASE_BACKEND.md).

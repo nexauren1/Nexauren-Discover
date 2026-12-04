@@ -5,7 +5,7 @@ import { applicationDefault, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const projectId = process.env.FIREBASE_PROJECT_ID || "nexauren-story-e8327";
+const projectId = process.env.FIREBASE_PROJECT_ID || "studio-5739835328-3b0c7";
 const sourcePath = resolve(here, "../web/data/discover/categories.json");
 
 // Uses GOOGLE_APPLICATION_CREDENTIALS or local gcloud Application Default Credentials.\nconst source = JSON.parse(await readFile(sourcePath, "utf8"));

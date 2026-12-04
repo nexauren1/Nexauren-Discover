@@ -30,13 +30,13 @@ The old D1 binding and D1 API have been removed from the running Worker. The exi
 
 ## Configure the existing Firebase project
 
-The project ID is already set to `nexauren-story-e8327`. Do not create a second Firebase project.
+The project ID is already set to `studio-5739835328-3b0c7`. Do not create a second Firebase project.
 
 1. Register the Android application ID `com.nexauren.nexauren_discover` and a Web app in the existing Firebase project.
 2. Enable Google and Email/Password in Firebase Authentication.
 3. Create the Cloud Firestore database in **production mode**.
 4. Deploy the rules and indexes from this repository:
-   `firebase deploy --only firestore:rules,firestore:indexes --project nexauren-story-e8327`
+   `firebase deploy --only firestore:rules,firestore:indexes --project studio-5739835328-3b0c7`
 5. Seed the public category and tag records once using `scripts/seed-firestore.mjs` (see `docs/FIREBASE_BACKEND.md`).
 6. Add the Firebase app values as GitHub Actions repository variables. Never commit service-account credentials.
 

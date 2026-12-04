@@ -43,7 +43,7 @@ Install Firebase CLI if it is not already available, sign in, then run:
 
 ```bash
 firebase login
-firebase deploy --only firestore:rules,firestore:indexes --project nexauren-story-e8327
+firebase deploy --only firestore:rules,firestore:indexes --project studio-5739835328-3b0c7
 ```
 
 Do not use open rules such as `allow read, write: if true`. The included rules keep user documents private, allow creators to manage drafts and reserve publication/moderation for an administrator claim.

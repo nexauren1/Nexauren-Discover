@@ -48,6 +48,7 @@ jobs:
 
       - name: Build Flutter Web
         env:
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
           FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
           FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
           FIREBASE_WEB_APP_ID: ${{ vars.FIREBASE_WEB_APP_ID }}
@@ -56,6 +57,7 @@ jobs:
         run: >-
           flutter build web --release
           --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY"
+          --dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID"
           --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID"
           --dart-define=FIREBASE_WEB_APP_ID="$FIREBASE_WEB_APP_ID"
           --dart-define=FIREBASE_AUTH_DOMAIN="$FIREBASE_AUTH_DOMAIN"
@@ -68,6 +70,7 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
           FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
           FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
           FIREBASE_ANDROID_APP_ID: ${{ vars.FIREBASE_ANDROID_APP_ID }}
@@ -75,15 +78,13 @@ jobs:
           GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
         run: |
           echo "FIREBASE_DEPLOY_READY=false" >> "$GITHUB_ENV"
-          missing=()
-          for name in FIREBASE_SERVICE_ACCOUNT_JSON FIREBASE_API_KEY FIREBASE_MESSAGING_SENDER_ID FIREBASE_ANDROID_APP_ID FIREBASE_WEB_APP_ID GOOGLE_WEB_CLIENT_ID; do
-            if [ -z "${!name}" ]; then
-              missing+=("$name")
-            fi
-          done
-          if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::notice::Firebase deploy skipped. Configure the following GitHub Actions secret/variables: ${missing[*]}"
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ] || [ -z "$FIREBASE_PROJECT_ID" ]; then
+            echo "::notice::Firebase rules/seed skipped: add FIREBASE_SERVICE_ACCOUNT_JSON and FIREBASE_PROJECT_ID."
             exit 0
+          fi
+          if [ "$FIREBASE_PROJECT_ID" != "studio-5739835328-3b0c7" ]; then
+            echo "::error::FIREBASE_PROJECT_ID does not match Nexauren-Discover."
+            exit 1
           fi
 
           credentials="$RUNNER_TEMP/firebase-service-account.json"
@@ -93,7 +94,7 @@ jobs:
 
           npx --yes firebase-tools@latest deploy \
             --only firestore:rules,firestore:indexes \
-            --project nexauren-story-e8327 \
+            --project "$FIREBASE_PROJECT_ID" \
             --non-interactive
 
           npm --prefix scripts install --omit=dev --no-audit --no-fund
@@ -102,6 +103,7 @@ jobs:
 
       - name: Build Android APK
         env:
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
           FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
           FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
           FIREBASE_ANDROID_APP_ID: ${{ vars.FIREBASE_ANDROID_APP_ID }}
@@ -110,6 +112,7 @@ jobs:
         run: >-
           flutter build apk --release
           --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY"
+          --dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID"
           --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID"
           --dart-define=FIREBASE_ANDROID_APP_ID="$FIREBASE_ANDROID_APP_ID"
           --dart-define=GOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID"
