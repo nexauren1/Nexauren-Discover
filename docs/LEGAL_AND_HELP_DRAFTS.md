@@ -64,7 +64,7 @@ The final policy must explain in plain language:
 1. **Who is responsible:** full legal entity or operator name, address and privacy contact. These values are not yet supplied in this draft.
 2. **Information collected:** Firebase UID; email and verification state; display name; preferred language; optional creator profile fields; public submissions and media; follows, favourites, reviews, comments and reports; technical/security logs and platform usage metrics.
 3. **Why it is used:** account access, profile and publishing features, discovery and search, moderation, abuse prevention, support, analytics and legal obligations.
-4. **Service providers:** Firebase Authentication, Cloudflare Workers/D1 and the configured image/media provider (ImageKit is referenced by the current code). Confirm which providers are enabled in production and what data each receives.
+4. **Service providers:** Firebase Authentication and Cloud Firestore; Cloudflare Workers is used for static web hosting. Cloud Storage for Firebase is optional and requires the Blaze billing plan. Confirm which providers are actually enabled in production and what data each receives.
 5. **Public information:** explain that creator profiles and approved public discoveries are visible to anyone and may be indexed by search engines.
 6. **Retention:** specify the actual retention periods for account data, drafts, deleted content, reports, audit logs and backups. Do not invent durations.
 7. **Security:** describe safeguards factually and avoid promising that any online service is completely secure.
@@ -110,14 +110,14 @@ Provide a structured report form with:
 - Good-faith and accuracy declaration.
 - Confirmation that submitting the form does not guarantee automatic removal.
 
-The existing Worker includes a public rights-request endpoint for copyright, trademark, privacy and other requests. Connect the form to that endpoint and show the returned request status.
+The current Worker is a static host and does not provide a rights-request API. Build a Firebase-backed submission workflow with restricted access for the moderation team before publishing this form.
 
 ## Publication and launch checks
 
 Before these pages go live:
 - Confirm the legal operator and privacy contact.
 - Confirm whether Firebase email verification is mandatory and how Google sign-in verification is handled.
-- Confirm actual ImageKit configuration and storage location.
+- Confirm whether Firebase Storage will be enabled, the billing plan, bucket location and budget controls.
 - Confirm Cloudflare/Firebase data processing terms and relevant regions.
 - Define account age policy and parental-consent handling.
 - Define retention periods and deletion workflow.
