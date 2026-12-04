@@ -153,6 +153,7 @@ class _DiscoverShellState extends State<DiscoverShell> {
       MaterialPageRoute<void>(
         builder: (_) => CreationDetailPage(
           creation: creation,
+          api: _api,
           isSaved: _savedIds.contains(creation.id),
           onToggleSaved: () => _toggleSaved(creation),
         ),
