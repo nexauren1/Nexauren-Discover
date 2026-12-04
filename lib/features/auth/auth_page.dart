@@ -93,7 +93,7 @@ class _AuthPageState extends State<AuthPage> {
       return;
     }
 
-    final token = await refreshed.getIdToken();
+    final token = await refreshed.getIdToken(true);
     if (token == null || token.isEmpty) {
       throw StateError('O Firebase não devolveu um token de sessão.');
     }
