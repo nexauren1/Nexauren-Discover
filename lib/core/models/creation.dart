@@ -62,7 +62,7 @@ class Creation {
         ? media.whereType<Map<String, dynamic>>().toList()
         : const <Map<String, dynamic>>[];
     final mediaUrls = mediaRows
-        .map((row) => _readString(row['asset_url']))
+        .map((row) => _readString(row['asset_url'] ?? row['url']))
         .where((url) => url.startsWith('https://'))
         .toList(growable: false);
     final tagNames = tags is List
