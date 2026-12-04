@@ -13,6 +13,7 @@ class Creation {
     required this.colors,
     required this.tags,
     this.featured = false,
+    this.coverUrl,
   });
 
   final String id;
@@ -26,4 +27,5 @@ class Creation {
   final List<Color> colors;
   final List<String> tags;
   final bool featured;
+  final String? coverUrl;
 }
