@@ -67,13 +67,17 @@ service cloud.firestore {
 
       match /savedDiscoveries/{discoveryId} {
         allow read: if owns(uid) || admin();
+
         allow create: if owns(uid)
           && verified()
           && publicDiscovery(discoveryId)
           && request.resource.data.discovery_id == discoveryId
           && request.resource.data.keys().hasOnly([
-            'discovery_id', 'slug', 'title', 'cover_url', 'saved_at'
+            'discovery_id', 'slug', 'title', 'tagline', 'short_description',
+            'primary_category', 'creator_name', 'creator_handle', 'cover_url',
+            'tags', 'saved_at'
           ]);
+
         allow delete: if owns(uid);
         allow update: if false;
       }
@@ -83,7 +87,8 @@ service cloud.firestore {
       }
 
       match /following/{creatorUid} {
-        allow read, create, delete: if owns(uid) && verified()
+        allow read, create, delete: if owns(uid)
+          && verified()
           && creatorProfileExists(creatorUid);
         allow update: if false;
       }
@@ -91,181 +96,27 @@ service cloud.firestore {
 
     match /creatorHandles/{handle} {
       allow get, list: if true;
+
       allow create: if verified()
         && request.resource.data.uid == request.auth.uid
         && !exists(/databases/$(database)/documents/creatorHandles/$(handle))
         && getAfter(
           /databases/$(database)/documents/creatorProfiles/$(request.auth.uid)
         ).data.handle == handle;
-      allow update: if false;
-      allow delete: if owns(resource.data.uid)
-        && !creatorProfileExists(resource.data.uid);
+
+      allow update, delete: if false;
     }
 
     match /creatorProfiles/{uid} {
-      allow get, list: if resource.data.visibility == 'public' || owns(uid) || admin();
+      allow get, list: if resource.data.visibility == 'public'
+        || owns(uid)
+        || admin();
 
       allow create: if owns(uid)
         && verified()
         && request.resource.data.uid == uid
         && request.resource.data.handle is string
-        && request.resource.data.handle.matches('^[a-z0-9]([a-z0-9-]{1,28}[a-z0-9])
-        && request.resource.data.public_name.size() >= 2
-        && request.resource.data.public_name.size() <= 80
-        && request.resource.data.visibility in ['public', 'private']
-        && request.resource.data.verification_status == 'unverified'
-        && request.resource.data.keys().hasOnly([
-          'uid', 'handle', 'public_name', 'account_kind', 'headline',
-          'biography', 'avatar_url', 'website_url', 'country_code', 'region',
-          'profile_language', 'visibility', 'expertise', 'verification_status',
-          'created_at', 'updated_at'
-        ])
-        && getAfter(
-          /databases/$(database)/documents/creatorHandles/$(request.resource.data.handle)
-        ).data.uid == uid;
-
-      allow update: if owns(uid)
-        && verified()
-        && request.resource.data.uid == resource.data.uid
-        && request.resource.data.handle == resource.data.handle
-        && request.resource.data.verification_status == resource.data.verification_status
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'public_name', 'headline', 'biography', 'avatar_url', 'website_url',
-          'country_code', 'region', 'profile_language', 'visibility',
-          'expertise', 'updated_at'
-        ]);
-
-      allow delete: if false;
-    }
-
-    match /discoveries/{discoveryId} {
-      allow get, list: if (
-          resource.data.status == 'published'
-          && resource.data.visibility == 'public'
-        ) || owns(resource.data.creator_uid) || admin();
-
-      allow create: if verified()
-        && request.resource.data.creator_uid == request.auth.uid
-        && creatorProfileExists(request.auth.uid)
-        && request.resource.data.status == 'draft'
-        && request.resource.data.visibility == 'private'
-        && request.resource.data.title is string
-        && request.resource.data.title.size() >= 3
-        && request.resource.data.title.size() <= 80
-        && request.resource.data.tagline is string
-        && request.resource.data.tagline.size() >= 5
-        && request.resource.data.short_description is string
-        && request.resource.data.short_description.size() >= 20
-        && request.resource.data.keys().hasOnly([
-          'slug', 'creator_uid', 'creator_name', 'creator_handle', 'item_type',
-          'title', 'tagline', 'short_description', 'description_markdown',
-          'primary_url', 'language_code', 'pricing_model', 'category_id',
-          'categories', 'tags', 'media', 'links', 'search_tokens', 'search_text',
-          'status', 'visibility', 'is_featured', 'favorites_count',
-          'comments_count', 'created_at', 'updated_at', 'published_at'
-        ])
-        && request.resource.data.is_featured == false
-        && request.resource.data.favorites_count == 0
-        && request.resource.data.comments_count == 0;
-
-      allow update: if (
-          owns(resource.data.creator_uid)
-          && verified()
-          && resource.data.status == 'draft'
-          && request.resource.data.status == 'draft'
-          && request.resource.data.visibility == 'private'
-          && request.resource.data.creator_uid == resource.data.creator_uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'title', 'tagline', 'short_description', 'description_markdown',
-            'primary_url', 'language_code', 'item_type', 'category_id',
-            'categories', 'tags', 'media', 'links', 'search_tokens',
-            'search_text', 'updated_at'
-          ])
-        ) || admin();
-
-      allow delete: if (
-          owns(resource.data.creator_uid)
-          && resource.data.status == 'draft'
-        ) || admin();
-
-      match /comments/{commentId} {
-        allow get, list: if publicDiscovery(discoveryId)
-          && resource.data.status == 'published' || admin();
-
-        allow create: if verified()
-          && publicDiscovery(discoveryId)
-          && request.resource.data.author_uid == request.auth.uid
-          && request.resource.data.status == 'pending'
-          && request.resource.data.text is string
-          && request.resource.data.text.size() >= 2
-          && request.resource.data.text.size() <= 2000
-          && request.resource.data.keys().hasOnly([
-            'author_uid', 'author_name', 'text', 'status', 'created_at'
-          ]);
-
-        allow update, delete: if admin();
-      }
-
-      match /reviews/{reviewId} {
-        allow get, list: if publicDiscovery(discoveryId)
-          && resource.data.status == 'published' || admin();
-
-        allow create: if verified()
-          && publicDiscovery(discoveryId)
-          && request.resource.data.author_uid == request.auth.uid
-          && request.resource.data.score is int
-          && request.resource.data.score >= 1
-          && request.resource.data.score <= 5
-          && request.resource.data.status == 'pending'
-          && request.resource.data.keys().hasOnly([
-            'author_uid', 'score', 'text', 'status', 'created_at'
-          ]);
-
-        allow update, delete: if admin();
-      }
-    }
-
-    match /discoverySubmissions/{submissionId} {
-      allow read: if owns(resource.data.creator_uid) || admin();
-
-      allow create: if verified()
-        && request.resource.data.creator_uid == request.auth.uid
-        && request.resource.data.status == 'pending_review'
-        && request.resource.data.discovery_id is string
-        && request.resource.data.discovery_id.size() > 0
-        && exists(
-          /databases/$(database)/documents/discoveries/$(request.resource.data.discovery_id)
-        )
-        && get(
-          /databases/$(database)/documents/discoveries/$(request.resource.data.discovery_id)
-        ).data.creator_uid == request.auth.uid
-        && get(
-          /databases/$(database)/documents/discoveries/$(request.resource.data.discovery_id)
-        ).data.status == 'draft';
-
-      allow update, delete: if admin();
-    }
-
-    match /discoverReports/{reportId} {
-      allow create: if signedIn()
-        && request.resource.data.reporter_uid == request.auth.uid
-        && request.resource.data.reason is string
-        && request.resource.data.reason.size() >= 3
-        && request.resource.data.reason.size() <= 80;
-      allow read, update, delete: if admin();
-    }
-
-    match /discoverSettings/{settingId} {
-      allow read: if true;
-      allow write: if admin();
-    }
-
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-)
+        && request.resource.data.handle.matches('^[a-z0-9]([a-z0-9-]{1,28}[a-z0-9])$')
         && request.resource.data.public_name is string
         && request.resource.data.public_name.size() >= 2
         && request.resource.data.public_name.size() <= 80
@@ -346,8 +197,10 @@ service cloud.firestore {
         ) || admin();
 
       match /comments/{commentId} {
-        allow get, list: if publicDiscovery(discoveryId)
-          && resource.data.status == 'published' || admin();
+        allow get, list: if (
+          publicDiscovery(discoveryId)
+          && resource.data.status == 'published'
+        ) || admin();
 
         allow create: if verified()
           && publicDiscovery(discoveryId)
@@ -364,8 +217,10 @@ service cloud.firestore {
       }
 
       match /reviews/{reviewId} {
-        allow get, list: if publicDiscovery(discoveryId)
-          && resource.data.status == 'published' || admin();
+        allow get, list: if (
+          publicDiscovery(discoveryId)
+          && resource.data.status == 'published'
+        ) || admin();
 
         allow create: if verified()
           && publicDiscovery(discoveryId)
@@ -383,13 +238,17 @@ service cloud.firestore {
     }
 
     match /discoverySubmissions/{submissionId} {
-      allow read: if owns(resource.data.creator_uid) || admin();
+      allow get, list: if owns(resource.data.creator_uid) || admin();
 
       allow create: if verified()
         && request.resource.data.creator_uid == request.auth.uid
         && request.resource.data.status == 'pending_review'
         && request.resource.data.discovery_id is string
         && request.resource.data.discovery_id.size() > 0
+        && request.resource.data.keys().hasOnly([
+          'discovery_id', 'creator_uid', 'title', 'submitted_at',
+          'status', 'creator_message'
+        ])
         && exists(
           /databases/$(database)/documents/discoveries/$(request.resource.data.discovery_id)
         )
