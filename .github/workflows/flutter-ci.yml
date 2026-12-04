@@ -16,6 +16,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Generate Android and web host folders
+        run: flutter create . --platforms=android,web
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
