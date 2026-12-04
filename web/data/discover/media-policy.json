@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "storage": "imagekit",
+  "acceptedMimeTypes": [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/avif"
+  ],
+  "limits": {
+    "creatorAvatarBytes": 2097152,
+    "listingImageBytes": 5242880,
+    "listingImageCount": 8
+  },
+  "uploadRules": [
+    "Images only in release one; no APK, PDF, audio, video or general file uploads.",
+    "Uploads require short-lived server-generated authorization.",
+    "Verify actual file type, byte size, decoded dimensions and upload ownership.",
+    "Never store binary media in D1.",
+    "External image URLs must use HTTPS and pass URL validation.",
+    "Creator and discovery media must be moderated before public display."
+  ]
+}
