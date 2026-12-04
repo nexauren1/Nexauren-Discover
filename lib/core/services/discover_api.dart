@@ -409,7 +409,7 @@ class DiscoverApi {
           .collection('discoveries')
           .where('creator_uid', isEqualTo: user.uid)
           .orderBy('updated_at', descending: true)
-          .limit(100)
+          .limit(20)
           .get(const GetOptions(source: Source.serverAndCache));
 
       return snapshot.docs
