@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/creation.dart';
 
-class CreationDetailPage extends StatelessWidget {
+class CreationDetailPage extends StatefulWidget {
   const CreationDetailPage({
     super.key,
     required this.creation,
@@ -15,7 +15,26 @@ class CreationDetailPage extends StatelessWidget {
   final VoidCallback onToggleSaved;
 
   @override
+  State<CreationDetailPage> createState() => _CreationDetailPageState();
+}
+
+class _CreationDetailPageState extends State<CreationDetailPage> {
+  late bool _isSaved;
+
+  @override
+  void initState() {
+    super.initState();
+    _isSaved = widget.isSaved;
+  }
+
+  void _toggleSaved() {
+    setState(() => _isSaved = !_isSaved);
+    widget.onToggleSaved();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final creation = widget.creation;
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -23,9 +42,9 @@ class CreationDetailPage extends StatelessWidget {
         title: const Text('Detalhes da criação'),
         actions: [
           IconButton(
-            tooltip: isSaved ? 'Remover dos guardados' : 'Guardar criação',
-            onPressed: onToggleSaved,
-            icon: Icon(isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded),
+            tooltip: _isSaved ? 'Remover dos guardados' : 'Guardar criação',
+            onPressed: _toggleSaved,
+            icon: Icon(_isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded),
           ),
           const SizedBox(width: 8),
         ],
@@ -44,11 +63,11 @@ class CreationDetailPage extends StatelessWidget {
                   children: [
                     Expanded(
                       child: FilledButton.icon(
-                        onPressed: onToggleSaved,
-                        icon: Icon(isSaved
+                        onPressed: _toggleSaved,
+                        icon: Icon(_isSaved
                             ? Icons.bookmark_remove_rounded
                             : Icons.bookmark_add_rounded),
-                        label: Text(isSaved ? 'Guardado' : 'Guardar criação'),
+                        label: Text(_isSaved ? 'Guardado' : 'Guardar criação'),
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 15),
                         ),
@@ -59,14 +78,14 @@ class CreationDetailPage extends StatelessWidget {
                       onPressed: () {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
-                            content: Text('As ligações externas serão adicionadas pelo criador.'),
+                            content: Text('O criador ainda não adicionou uma ligação externa.'),
                           ),
                         );
                       },
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 16),
                       ),
-                      child: const Icon(Icons.open_in_new_rounded),
+                      child: const Icon(Icons.link_rounded),
                     ),
                   ],
                 ),
@@ -106,7 +125,7 @@ class CreationDetailPage extends StatelessWidget {
                 const SizedBox(height: 26),
                 _InfoPanel(creation: creation),
                 const SizedBox(height: 22),
-                _CommunityPanel(),
+                const _CommunityPanel(),
               ],
             ),
           ),
