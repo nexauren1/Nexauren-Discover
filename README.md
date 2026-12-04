@@ -22,9 +22,10 @@ The old D1 binding and D1 API have been removed from the running Worker. The exi
 
 - Public results are fetched as small pages (normally 20 documents, with a maximum of 40 for search).
 - Feed and details use one-shot reads instead of permanent real-time listeners.
+- Cover downloads are disabled in the feed by default; open a project to load its media, or enable covers manually.
 - Android uses Firestore's local offline cache and syncs queued changes when connectivity returns.
 - Web keeps the default in-memory cache, avoiding persistence of account data on shared computers.
-- Image uploads are capped at 3 MB per image and accept JPG, PNG or WebP.
+- Future Firebase Storage uploads are capped at 3 MB per image and accept JPG, PNG or WebP; the upload service is dormant until a Blaze bucket is deliberately enabled.
 - Search tokens are stored with a discovery so queries do not need to download the full catalogue.
 
 ## Configure the existing Firebase project
@@ -95,7 +96,6 @@ Cloud Firestore has a no-cost daily quota, but usage above the applicable allowa
 - Saved discoveries persist per user in Firestore.
 - Firestore rules and indexes enforce public content, owner data and administrator operations.
 - The public feed has a data-saver switch and starts with cover downloads disabled.
-- Private draft image upload service in Firebase Storage (requires Blaze bucket activation).
 - About, FAQ, community guidelines and product/SEO planning.
 
-Still to complete before a public launch: full creator editing and moderation submission, admin application, community comment/review UI, public SEO pre-rendering/sitemap/hreflang, final legal review and an export/import decision for any legacy D1 data. The app does not claim that draft creation is the same as publication.
+Still to complete before a public launch: item-type-specific creator forms and preview, a separate Discover Admin application, community comment/review UI, public SEO pre-rendering/sitemap/hreflang, final legal review and an export/import decision for any legacy D1 data. The app does not claim that draft creation is the same as publication.
