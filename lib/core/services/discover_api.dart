@@ -667,6 +667,157 @@ class DiscoverApi {
     await batch.commit();
   }
 
+  Future<User> _requireAdminUser(String idToken) async {
+    final user = _requireVerifiedUser(idToken);
+    final tokenResult = await user.getIdTokenResult(true);
+    if (tokenResult.claims?['admin'] != true) {
+      throw const DiscoverApiException(
+        'Esta área é reservada à equipa de moderação.',
+        code: 'admin_required',
+      );
+    }
+    return user;
+  }
+
+  Future<List<Map<String, dynamic>>> getPendingSubmissions(
+    String idToken,
+  ) async {
+    await _requireAdminUser(idToken);
+    try {
+      final snapshot = await _db
+          .collection('discoverySubmissions')
+          .where('status', isEqualTo: 'pending_review')
+          .orderBy('submitted_at')
+          .limit(20)
+          .get(const GetOptions(source: Source.serverAndCache));
+      return snapshot.docs
+          .map((document) => <String, dynamic>{
+                'id': document.id,
+                ...document.data(),
+              })
+          .toList(growable: false);
+    } on FirebaseException catch (error) {
+      throw DiscoverApiException(
+        'Não foi possível carregar a fila de moderação.',
+        code: error.code,
+      );
+    }
+  }
+
+  Future<Map<String, dynamic>> getPendingSubmissionDetail(
+    String idToken,
+    String submissionId,
+  ) async {
+    await _requireAdminUser(idToken);
+    final submissionSnapshot = await _db
+        .collection('discoverySubmissions')
+        .doc(submissionId)
+        .get(const GetOptions(source: Source.serverAndCache));
+    final submission = submissionSnapshot.data();
+    if (!submissionSnapshot.exists ||
+        submission == null ||
+        submission['status'] != 'pending_review') {
+      throw const DiscoverApiException(
+        'Esta submissão já não está pendente.',
+        code: 'submission_not_pending',
+      );
+    }
+
+    final discoveryId = submission['discovery_id'] as String? ?? '';
+    final discoverySnapshot = await _db
+        .collection('discoveries')
+        .doc(discoveryId)
+        .get(const GetOptions(source: Source.serverAndCache));
+    final discovery = discoverySnapshot.data();
+    if (!discoverySnapshot.exists || discovery == null) {
+      throw const DiscoverApiException(
+        'O rascunho associado a esta submissão não foi encontrado.',
+        code: 'discovery_not_found',
+      );
+    }
+    return {
+      'submission': {'id': submissionSnapshot.id, ...submission},
+      'discovery': {'id': discoverySnapshot.id, ...discovery},
+    };
+  }
+
+  Future<void> reviewSubmission(
+    String idToken,
+    String submissionId, {
+    required bool approve,
+    String moderatorMessage = '',
+  }) async {
+    final reviewer = await _requireAdminUser(idToken);
+    final message = moderatorMessage.trim();
+    if (!approve && message.length < 5) {
+      throw const DiscoverApiException(
+        'Explica ao criador o que precisa de ser corrigido.',
+        code: 'moderator_message_required',
+      );
+    }
+    if (message.length > 1000) {
+      throw const DiscoverApiException(
+        'A mensagem de moderação não pode ultrapassar 1000 caracteres.',
+        code: 'moderator_message_too_long',
+      );
+    }
+
+    final submissionRef = _db
+        .collection('discoverySubmissions')
+        .doc(submissionId);
+
+    await _db.runTransaction((transaction) async {
+      final submissionSnapshot = await transaction.get(submissionRef);
+      final submission = submissionSnapshot.data();
+      if (!submissionSnapshot.exists ||
+          submission == null ||
+          submission['status'] != 'pending_review') {
+        throw const DiscoverApiException(
+          'Esta submissão já não está pendente.',
+          code: 'submission_not_pending',
+        );
+      }
+
+      final discoveryId = submission['discovery_id'] as String? ?? '';
+      final discoveryRef = _db.collection('discoveries').doc(discoveryId);
+      final discoverySnapshot = await transaction.get(discoveryRef);
+      final discovery = discoverySnapshot.data();
+      if (!discoverySnapshot.exists ||
+          discovery == null ||
+          discovery['status'] != 'draft' ||
+          discovery['submission_status'] != 'pending_review') {
+        throw const DiscoverApiException(
+          'O rascunho já não está disponível para revisão.',
+          code: 'draft_not_pending',
+        );
+      }
+
+      final now = FieldValue.serverTimestamp();
+      if (approve) {
+        transaction.update(discoveryRef, {
+          'status': 'published',
+          'visibility': 'public',
+          'submission_status': 'approved',
+          'published_at': now,
+          'updated_at': now,
+          'is_featured': false,
+        });
+      } else {
+        transaction.update(discoveryRef, {
+          'submission_status': 'changes_requested',
+          'updated_at': now,
+        });
+      }
+
+      transaction.update(submissionRef, {
+        'status': approve ? 'approved' : 'changes_requested',
+        'reviewer_uid': reviewer.uid,
+        'reviewed_at': now,
+        'moderator_message': message,
+      });
+    });
+  }
+
   Future<Map<String, dynamic>> getDiscovery(String slug) async {
     final safeSlug = slug.trim();
     if (safeSlug.isEmpty || safeSlug.length > 100) {
