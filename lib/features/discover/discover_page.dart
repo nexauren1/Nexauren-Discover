@@ -7,6 +7,14 @@ class DiscoverPage extends StatelessWidget {
   const DiscoverPage({
     super.key,
     required this.activeCategory,
+    required this.categories,
+    required this.creations,
+    required this.isLoading,
+    required this.isLoadingMore,
+    required this.hasMore,
+    required this.errorMessage,
+    required this.onRetry,
+    required this.onLoadMore,
     required this.onSelectCategory,
     required this.onOpenCreation,
     required this.onSearch,
@@ -15,6 +23,14 @@ class DiscoverPage extends StatelessWidget {
   });
 
   final String activeCategory;
+  final List<String> categories;
+  final List<Creation> creations;
+  final bool isLoading;
+  final bool isLoadingMore;
+  final bool hasMore;
+  final String? errorMessage;
+  final VoidCallback onRetry;
+  final VoidCallback onLoadMore;
   final ValueChanged<String> onSelectCategory;
   final ValueChanged<Creation> onOpenCreation;
   final VoidCallback onSearch;
@@ -24,14 +40,6 @@ class DiscoverPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final creations = activeCategory == 'Todos'
-        ? demoCreations
-        : demoCreations
-              .where((creation) => creation.category == activeCategory)
-              .toList();
-    final otherCreations = creations
-        .where((creation) => !creation.featured)
-        .toList();
 
     return SafeArea(
       child: LayoutBuilder(
@@ -61,41 +69,53 @@ class DiscoverPage extends StatelessWidget {
                     _HeroBanner(onExplore: () => onSelectCategory('Todos')),
                     const SizedBox(height: 22),
                     _CategoryStrip(
+                      categories: categories,
                       selected: activeCategory,
                       onSelected: onSelectCategory,
                     ),
                     const SizedBox(height: 28),
                     _SectionHeading(
                       title: activeCategory == 'Todos'
-                          ? 'Criações em destaque'
+                          ? 'Descobertas recentes'
                           : 'A explorar: $activeCategory',
-                      subtitle: 'Ideias, ferramentas e projetos da comunidade',
+                      subtitle: 'Projetos reais publicados pela comunidade',
                     ),
                     const SizedBox(height: 14),
-                    if (creations.isEmpty)
+                    if (isLoading && creations.isEmpty)
+                      const _LoadingState()
+                    else if (errorMessage != null && creations.isEmpty)
+                      _ErrorState(message: errorMessage!, onRetry: onRetry)
+                    else if (creations.isEmpty)
                       const _EmptyState(
-                        title: 'Ainda não há criações nesta categoria',
-                        message: 'Explora outra categoria ou volta mais tarde.',
+                        title: 'Ainda não há descobertas publicadas',
+                        message:
+                            'Esta categoria está à espera das primeiras criações aprovadas. Volta em breve.',
                       )
-                    else
+                    else ...[
+                      if (errorMessage != null)
+                        _InlineError(message: errorMessage!, onRetry: onRetry),
                       _CreationGrid(
-                        creations:
-                            creations.where((item) => item.featured).isNotEmpty
-                            ? creations.where((item) => item.featured).toList()
-                            : creations,
+                        creations: creations,
                         onOpen: onOpenCreation,
                       ),
-                    if (otherCreations.isNotEmpty) ...[
-                      const SizedBox(height: 30),
-                      const _SectionHeading(
-                        title: 'Outras descobertas',
-                        subtitle: 'Mais projetos para conhecer',
-                      ),
-                      const SizedBox(height: 14),
-                      _CreationGrid(
-                        creations: otherCreations,
-                        onOpen: onOpenCreation,
-                      ),
+                      if (hasMore) ...[
+                        const SizedBox(height: 18),
+                        Center(
+                          child: OutlinedButton.icon(
+                            onPressed: isLoadingMore ? null : onLoadMore,
+                            icon: isLoadingMore
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.expand_more_rounded),
+                            label: Text(
+                              isLoadingMore ? 'A carregar...' : 'Carregar mais descobertas',
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                     const SizedBox(height: 28),
                     Center(
@@ -408,8 +428,13 @@ class _HeroBanner extends StatelessWidget {
 }
 
 class _CategoryStrip extends StatelessWidget {
-  const _CategoryStrip({required this.selected, required this.onSelected});
+  const _CategoryStrip({
+    required this.categories,
+    required this.selected,
+    required this.onSelected,
+  });
 
+  final List<String> categories;
   final String selected;
   final ValueChanged<String> onSelected;
 
@@ -420,10 +445,10 @@ class _CategoryStrip extends StatelessWidget {
       height: 44,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: discoveryCategories.length,
+        itemCount: categories.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
-          final category = discoveryCategories[index];
+          final category = categories[index];
           final isSelected = category == selected;
           return ChoiceChip(
             label: Text(category),
@@ -565,6 +590,33 @@ class _CreationCard extends StatelessWidget {
           ),
           child: Stack(
             children: [
+              if (creation.coverUrl != null)
+                Positioned.fill(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(22),
+                    child: Image.network(
+                      creation.coverUrl!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) =>
+                          const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(22),
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.black.withValues(alpha: 0.12),
+                        Colors.black.withValues(alpha: 0.62),
+                      ],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    ),
+                  ),
+                ),
+              ),
               Positioned(
                 right: -17,
                 top: -28,
@@ -664,6 +716,91 @@ class _GlassPill extends StatelessWidget {
   }
 }
 
+class _LoadingState extends StatelessWidget {
+  const _LoadingState();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 44, horizontal: 20),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: theme.dividerColor),
+      ),
+      child: const Column(
+        children: [
+          SizedBox(
+            width: 34,
+            height: 34,
+            child: CircularProgressIndicator(strokeWidth: 3),
+          ),
+          SizedBox(height: 15),
+          Text('A descobrir novas criações...', style: TextStyle(fontWeight: FontWeight.w700)),
+          SizedBox(height: 5),
+          Text('A carregar publicações aprovadas pela comunidade.'),
+        ],
+      ),
+    );
+  }
+}
+
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: theme.colorScheme.error.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        children: [
+          Icon(Icons.cloud_off_rounded, size: 34, color: theme.colorScheme.error),
+          const SizedBox(height: 12),
+          const Text('Não foi possível carregar o Discover', style: TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          Text(message, textAlign: TextAlign.center),
+          const SizedBox(height: 14),
+          FilledButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh_rounded), label: const Text('Tentar novamente')),
+        ],
+      ),
+    );
+  }
+}
+
+class _InlineError extends StatelessWidget {
+  const _InlineError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline_rounded, size: 18),
+          const SizedBox(width: 8),
+          Expanded(child: Text(message, style: Theme.of(context).textTheme.bodySmall)),
+          TextButton(onPressed: onRetry, child: const Text('Repetir')),
+        ],
+      ),
+    );
+  }
+}
+
 class _EmptyState extends StatelessWidget {
   const _EmptyState({required this.title, required this.message});
 
@@ -697,6 +834,10 @@ abstract final class AppPalette {
 }
 
 class CreationSearchDelegate extends SearchDelegate<Creation?> {
+  CreationSearchDelegate({required this.creations});
+
+  final List<Creation> creations;
+
   @override
   String get searchFieldLabel => 'Pesquisar no Discover';
 
@@ -724,7 +865,7 @@ class CreationSearchDelegate extends SearchDelegate<Creation?> {
   Widget buildSuggestions(BuildContext context) => _results(context);
 
   Widget _results(BuildContext context) {
-    final results = searchCreations(query);
+    final results = searchCreations(query, creations);
     if (results.isEmpty) {
       return const Center(child: Text('Não encontrámos resultados.'));
     }
