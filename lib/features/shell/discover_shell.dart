@@ -5,6 +5,7 @@ import '../../core/models/discover_category.dart';
 import '../../core/services/discover_api.dart';
 import '../detail/creation_detail_page.dart';
 import '../discover/discover_page.dart';
+import '../info/discover_info_page.dart';
 
 class DiscoverShell extends StatefulWidget {
   const DiscoverShell({
@@ -155,6 +156,14 @@ class _DiscoverShellState extends State<DiscoverShell> {
     _openCreation(result);
   }
 
+  void _openInfo() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const DiscoverInfoPage(),
+      ),
+    );
+  }
+
   void _openCreation(Creation creation) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -195,7 +204,7 @@ class _DiscoverShellState extends State<DiscoverShell> {
       ),
       const _CreatePage(),
       _SavedPage(creations: _savedCreations, onOpenCreation: _openCreation),
-      const _ProfilePage(),
+      _ProfilePage(onOpenInfo: _openInfo),
     ];
 
     return Scaffold(
@@ -798,7 +807,9 @@ class _SavedPage extends StatelessWidget {
 }
 
 class _ProfilePage extends StatelessWidget {
-  const _ProfilePage();
+  const _ProfilePage({required this.onOpenInfo});
+
+  final VoidCallback onOpenInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -874,6 +885,18 @@ class _ProfilePage extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurface.withValues(alpha: 0.48),
+                  ),
+                ),
+                const SizedBox(height: 28),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: onOpenInfo,
+                    icon: const Icon(Icons.info_outline_rounded),
+                    label: const Text('Sobre, ajuda e perguntas frequentes'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
                   ),
                 ),
               ],
