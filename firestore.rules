@@ -95,7 +95,10 @@ service cloud.firestore {
     }
 
     match /creatorHandles/{handle} {
-      allow get, list: if true;
+      // Handles can be checked individually, but the reservation collection
+      // must not be enumerable as a directory of Firebase UIDs.
+      allow get: if true;
+      allow list: if false;
 
       allow create: if verified()
         && request.resource.data.uid == request.auth.uid
