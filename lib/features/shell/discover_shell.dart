@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/data/creation_catalog.dart';
 import '../../core/models/creation.dart';
@@ -439,7 +439,7 @@ class _SavedPage extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(22, 8, 22, 30),
                   sliver: SliverList.separated(
                     itemCount: creations.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
                       final creation = creations[index];
                       return ListTile(
