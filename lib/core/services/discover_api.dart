@@ -533,6 +533,7 @@ class DiscoverApi {
       'description_markdown',
       'primary_url',
       'language_code',
+      'pricing_model',
       'item_type',
       'category_id',
       'categories',
@@ -571,6 +572,16 @@ class DiscoverApi {
         (changes['description_markdown'] ?? data['description_markdown'] ?? '').toString().trim();
     final primaryUrl =
         (changes['primary_url'] ?? data['primary_url'] ?? '').toString().trim();
+    final pricingModel =
+        (changes['pricing_model'] ?? data['pricing_model'] ?? 'not_applicable').toString();
+    if (!const {
+      'not_applicable', 'free', 'freemium', 'paid', 'subscription', 'open_source',
+    }.contains(pricingModel)) {
+      throw const DiscoverApiException(
+        'Seleciona um modelo de acesso ou preço válido.',
+        code: 'invalid_pricing_model',
+      );
+    }
     if (title.length < 3 || title.length > 80 ||
         tagline.length < 5 || tagline.length > 100 ||
         shortDescription.length < 20 || shortDescription.length > 280 ||
