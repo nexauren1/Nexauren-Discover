@@ -237,8 +237,12 @@ class _AdminSubmissionPageState extends State<_AdminSubmissionPage> {
   @override
   void initState() {
     super.initState();
-    _detailFuture = widget.api.getPendingSubmissionDetail(
-      _token(),
+    _detailFuture = _loadDetail();
+  }
+
+  Future<Map<String, dynamic>> _loadDetail() async {
+    return widget.api.getPendingSubmissionDetail(
+      await _token(),
       widget.submissionId,
     );
   }
