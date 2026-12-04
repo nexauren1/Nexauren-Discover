@@ -243,6 +243,198 @@ class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
     }
   }
 
+  void _showPreview() {
+    final selectedCategory = _categories
+        .where((item) => item.id == _categoryId)
+        .firstOrNull;
+    final typeLabel = _itemTypes
+        .where((item) => item.$1 == _itemType)
+        .firstOrNull
+        ?.$2 ?? 'Projeto';
+    final coverUrl = _coverUrl.text.trim();
+    final coverUri = Uri.tryParse(coverUrl);
+    final validCover = coverUri != null &&
+        coverUri.scheme == 'https' &&
+        coverUri.host.isNotEmpty;
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        final theme = Theme.of(dialogContext);
+        final title = _title.text.trim();
+        final tagline = _tagline.text.trim();
+        final shortDescription = _shortDescription.text.trim();
+        final description = _description.text.trim();
+        final tags = _tagValues;
+
+        return Dialog(
+          insetPadding: const EdgeInsets.all(16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620, maxHeight: 760),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.visibility_rounded),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          'Pré-visualização da publicação',
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Fechar',
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (validCover)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Image.network(
+                        coverUrl,
+                        width: double.infinity,
+                        height: 190,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => _previewCoverFallback(theme),
+                      ),
+                    )
+                  else
+                    _previewCoverFallback(theme),
+                  const SizedBox(height: 18),
+                  Text(
+                    title.isEmpty ? 'Nome do teu projeto' : title,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  if (tagline.isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Text(tagline, style: theme.textTheme.titleMedium),
+                  ],
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      Chip(
+                        avatar: const Icon(Icons.category_outlined, size: 16),
+                        label: Text(selectedCategory?.name ?? 'Sem categoria'),
+                      ),
+                      Chip(
+                        avatar: const Icon(Icons.widgets_outlined, size: 16),
+                        label: Text(typeLabel),
+                      ),
+                      Chip(
+                        avatar: const Icon(Icons.language_rounded, size: 16),
+                        label: Text(_language.toUpperCase()),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    shortDescription.isEmpty
+                        ? 'A descrição curta do teu projeto aparecerá aqui.'
+                        : shortDescription,
+                    style: theme.textTheme.bodyLarge?.copyWith(height: 1.55),
+                  ),
+                  if (tags.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      'Etiquetas',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Wrap(
+                      spacing: 7,
+                      runSpacing: 7,
+                      children: tags.map((tag) => Chip(label: Text(tag))).toList(),
+                    ),
+                  ],
+                  if (description.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    Text(
+                      'Sobre o projeto',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Text(description, style: theme.textTheme.bodyMedium?.copyWith(height: 1.55)),
+                  ],
+                  if (_primaryUrl.text.trim().isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(13),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primaryContainer.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.open_in_new_rounded, color: theme.colorScheme.primary),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Text(
+                              _primaryUrl.text.trim(),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: theme.colorScheme.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  Text(
+                    'Esta é uma pré-visualização. A publicação só ficará visível depois da revisão e aprovação.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+                      height: 1.45,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _previewCoverFallback(ThemeData theme) {
+    return Container(
+      width: double.infinity,
+      height: 150,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFF16BDEB), Color(0xFF7445F5), Color(0xFF9B4BE8)],
+        ),
+      ),
+      alignment: Alignment.center,
+      child: const Icon(
+        Icons.auto_awesome_rounded,
+        color: Colors.white,
+        size: 54,
+      ),
+    );
+  }
+
   String? _requiredText(String? value, int min, int max, String label) {
     final text = (value ?? '').trim();
     if (text.length < min) return '$label: escreve pelo menos $min caracteres.';
@@ -257,6 +449,11 @@ class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
       appBar: AppBar(
         title: const Text('Editar projeto'),
         actions: [
+          IconButton(
+            tooltip: 'Pré-visualizar',
+            onPressed: _loading || _saving ? null : _showPreview,
+            icon: const Icon(Icons.visibility_outlined),
+          ),
           TextButton(
             onPressed: _loading || _saving ? null : () => _save(closeAfter: true),
             child: const Text('Guardar'),
