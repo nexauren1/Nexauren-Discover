@@ -195,17 +195,15 @@ class DiscoverApi {
           .where('status', isEqualTo: 'published')
           .where('visibility', isEqualTo: 'public');
 
-      if (category != null && category.trim().isNotEmpty) {
-        request = request.where('category_id', isEqualTo: category.trim());
-      }
-      if (itemType != null && itemType.trim().isNotEmpty) {
-        request = request.where('item_type', isEqualTo: itemType.trim());
-      }
-      if (language != null && language.trim().isNotEmpty) {
-        request = request.where('language_code', isEqualTo: language.trim());
-      }
+      // Apply one selective server-side filter. The remaining filters are
+      // applied to this bounded page locally, avoiding many costly composite
+      // indexes while keeping the read size capped.
       if (searchTokens.isNotEmpty) {
         request = request.where('search_tokens', arrayContains: searchTokens.first);
+      } else if (category != null && category.trim().isNotEmpty) {
+        request = request.where('category_id', isEqualTo: category.trim());
+      } else if (itemType != null && itemType.trim().isNotEmpty) {
+        request = request.where('item_type', isEqualTo: itemType.trim());
       }
 
       request = sort == 'popular'
@@ -228,8 +226,14 @@ class DiscoverApi {
 
       final normalizedQuery = _normalizeSearch(query ?? '');
       final filtered = snapshot.docs.where((document) {
-        if (normalizedQuery.isEmpty) return true;
         final data = document.data();
+        if (category != null && category.trim().isNotEmpty &&
+            data['category_id'] != category.trim()) return false;
+        if (itemType != null && itemType.trim().isNotEmpty &&
+            data['item_type'] != itemType.trim()) return false;
+        if (language != null && language.trim().isNotEmpty &&
+            data['language_code'] != language.trim()) return false;
+        if (normalizedQuery.isEmpty) return true;
         final searchable = _normalizeSearch([
           data['title'] ?? '',
           data['tagline'] ?? '',
