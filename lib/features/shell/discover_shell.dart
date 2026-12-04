@@ -950,7 +950,7 @@ class _ProfilePageState extends State<_ProfilePage> {
     }
 
     return StreamBuilder<User?>(
-      stream: _auth!.authStateChanges,
+      stream: _auth.authStateChanges,
       builder: (context, snapshot) {
         final user = snapshot.data;
         if (snapshot.connectionState == ConnectionState.waiting && user == null) {
