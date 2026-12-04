@@ -32,7 +32,7 @@ class DiscoverPageResult {
 /// persistence supplies the offline cache; Web keeps the SDK's in-memory cache
 /// so account data is not retained on shared computers.
 class DiscoverApi {
-  DiscoverApi({FirebaseFirestore? firestore}) : _firestore = firestore;
+  DiscoverApi({this._firestore});
 
   final FirebaseFirestore? _firestore;
   final Map<String, Map<int, DocumentSnapshot<Map<String, dynamic>>>> _pageCursors = {};
@@ -227,12 +227,21 @@ class DiscoverApi {
       final normalizedQuery = _normalizeSearch(query ?? '');
       final filtered = snapshot.docs.where((document) {
         final data = document.data();
-        if (category != null && category.trim().isNotEmpty &&
-            data['category_id'] != category.trim()) return false;
-        if (itemType != null && itemType.trim().isNotEmpty &&
-            data['item_type'] != itemType.trim()) return false;
-        if (language != null && language.trim().isNotEmpty &&
-            data['language_code'] != language.trim()) return false;
+        if (category != null &&
+            category.trim().isNotEmpty &&
+            data['category_id'] != category.trim()) {
+          return false;
+        }
+        if (itemType != null &&
+            itemType.trim().isNotEmpty &&
+            data['item_type'] != itemType.trim()) {
+          return false;
+        }
+        if (language != null &&
+            language.trim().isNotEmpty &&
+            data['language_code'] != language.trim()) {
+          return false;
+        }
         if (normalizedQuery.isEmpty) return true;
         final searchable = _normalizeSearch([
           data['title'] ?? '',
