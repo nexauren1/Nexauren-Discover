@@ -144,10 +144,15 @@ class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
       'item_type': _itemType,
       'category_id': _categoryId,
       'primary_category': selectedCategory?.name ?? 'Outros',
-      'categories': _categoryId == null
+      'categories': selectedCategory == null
           ? const <Map<String, dynamic>>[]
           : [
-              {'id': _categoryId, 'is_primary': true},
+              {
+                'id': selectedCategory.id,
+                'is_primary': true,
+                'name_pt': selectedCategory.name,
+                'name_en': selectedCategory.name,
+              },
             ],
       'tags': _tagValues,
       'media': coverUrl.isEmpty
