@@ -50,12 +50,14 @@ class Creation {
     final media = json['media'];
     final links = json['links'];
     final ratings = json['ratings'];
-    final firstCategory = categories is List
-        ? categories.whereType<Map<String, dynamic>>().firstOrNull
-        : null;
-    final firstLink = links is List
-        ? links.whereType<Map<String, dynamic>>().firstOrNull
-        : null;
+    final categoryRows = categories is List
+        ? categories.whereType<Map<String, dynamic>>().toList()
+        : const <Map<String, dynamic>>[];
+    final linkRows = links is List
+        ? links.whereType<Map<String, dynamic>>().toList()
+        : const <Map<String, dynamic>>[];
+    final firstCategory = categoryRows.isEmpty ? null : categoryRows.first;
+    final firstLink = linkRows.isEmpty ? null : linkRows.first;
     final mediaRows = media is List
         ? media.whereType<Map<String, dynamic>>().toList()
         : const <Map<String, dynamic>>[];
