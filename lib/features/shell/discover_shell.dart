@@ -922,7 +922,7 @@ class _ProfilePageState extends State<_ProfilePage> {
   Future<void> _openCreatorStudio(User user) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => CreatorStudioPage(api: widget.api, user: user),
+        builder: (_) => CreatorStudioPage(api: _api, user: user),
       ),
     );
   }
