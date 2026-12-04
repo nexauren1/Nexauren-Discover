@@ -23,19 +23,23 @@ Do not create a second Firebase project. Use the existing one and select the exi
 
 ## Client configuration procedure
 
-From the repository root in an environment with Flutter and Dart installed:
+The current Flutter implementation uses explicit Dart compile-time definitions rather than a generated `firebase_options.dart`. Keep the existing Firebase project and select its existing Android and Web app registrations.
 
-1. Confirm the Android application ID and the registered Firebase Android app match.
-2. Confirm that a Web app is registered in Firebase for the Discover web client.
-3. Install the FlutterFire CLI:
-   `dart pub global activate flutterfire_cli`
-4. Run:
-   `flutterfire configure --project=nexauren-story-e8327 --platforms=android,web`
-5. Select the existing Firebase Android and Web app registrations. The command should generate `lib/firebase_options.dart` and update native platform configuration as required.
-6. Add `firebase_core` and `firebase_auth` to the Flutter application, initialize Firebase before `runApp`, and implement the Google and email/password flows.
-7. Test the generated app configuration on both Android and Web.
+1. Confirm the Android Firebase app uses the exact current Gradle application ID: `com.nexauren.nexauren_discover`.
+2. Confirm there is a Firebase Web app registered for the Discover site.
+3. In Firebase Authentication, keep Email/Password and Google enabled.
+4. Add `discover.nexaurenstory.com` to Firebase Authentication → Settings → Authorized domains.
+5. Configure the following **GitHub repository Actions Variables** (Settings → Secrets and variables → Actions → Variables):
+   - `FIREBASE_API_KEY`
+   - `FIREBASE_MESSAGING_SENDER_ID`
+   - `FIREBASE_WEB_APP_ID`
+   - `FIREBASE_ANDROID_APP_ID`
+   - `GOOGLE_WEB_CLIENT_ID` (OAuth Web client ID, used by native Android Google sign-in)
+   - Optional: `FIREBASE_AUTH_DOMAIN` and `FIREBASE_STORAGE_BUCKET`
+6. For local builds, pass the corresponding values with `--dart-define`. The CI workflow already passes the repository variables into the separate Web and Android builds.
+7. Add the debug and release signing certificate SHA-1 fingerprints to the Firebase Android app settings for Google sign-in. The final release certificate should be recorded before distributing the APK.
 
-If the Android Firebase app has not been registered, register it using the actual Android application ID first. For Google sign-in on Android, add the signing certificate SHA-1 (and SHA-256 where applicable) to the Firebase Android app settings. The final release certificate should be recorded before distribution.
+These Firebase client values are used in the client application and are not Firebase Admin credentials. Never put a service-account private key in Flutter or a repository variable.
 
 ## Required sign-in behaviour
 
@@ -47,7 +51,9 @@ If the Android Firebase app has not been registered, register it using the actua
 - Present Firebase errors in clear language.
 
 ### Google
-- Use the Google provider already enabled in the existing Firebase project.
+- Web uses Firebase Auth's Google popup.
+- Android uses the Google Sign-In plugin and the OAuth Web client ID in `GOOGLE_WEB_CLIENT_ID`.
+- For Android, make sure the Firebase app has the correct SHA-1 fingerprints and the Google OAuth client is configured.
 - Verify that the returned Firebase ID token has the same project issuer/audience expected by the Worker.
 - Test first sign-in and repeat sign-in on Android and Web.
 
