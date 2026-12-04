@@ -19,6 +19,8 @@ class DiscoverPage extends StatelessWidget {
     required this.onSearch,
     required this.onToggleTheme,
     required this.isDark,
+    required this.dataSaver,
+    required this.onToggleDataSaver,
   });
 
   final String activeCategory;
@@ -35,6 +37,8 @@ class DiscoverPage extends StatelessWidget {
   final VoidCallback onSearch;
   final VoidCallback onToggleTheme;
   final bool isDark;
+  final bool dataSaver;
+  final VoidCallback onToggleDataSaver;
 
   @override
   Widget build(BuildContext context) {
@@ -63,6 +67,8 @@ class DiscoverPage extends StatelessWidget {
                       onSearch: onSearch,
                       onToggleTheme: onToggleTheme,
                       isDark: isDark,
+                      dataSaver: dataSaver,
+                      onToggleDataSaver: onToggleDataSaver,
                     ),
                     const SizedBox(height: 22),
                     _HeroBanner(onExplore: () => onSelectCategory('Todos')),
@@ -77,7 +83,9 @@ class DiscoverPage extends StatelessWidget {
                       title: activeCategory == 'Todos'
                           ? 'Descobertas recentes'
                           : 'A explorar: $activeCategory',
-                      subtitle: 'Projetos reais publicados pela comunidade',
+                      subtitle: dataSaver
+                          ? 'Modo de poupança ativo · as capas só carregam ao abrir um projeto'
+                          : 'Projetos reais publicados pela comunidade',
                     ),
                     const SizedBox(height: 14),
                     if (isLoading && creations.isEmpty)
@@ -96,6 +104,7 @@ class DiscoverPage extends StatelessWidget {
                       _CreationGrid(
                         creations: creations,
                         onOpen: onOpenCreation,
+                        loadCovers: !dataSaver,
                       ),
                       if (hasMore) ...[
                         const SizedBox(height: 18),
@@ -147,12 +156,16 @@ class _TopBar extends StatelessWidget {
     required this.onSearch,
     required this.onToggleTheme,
     required this.isDark,
+    required this.dataSaver,
+    required this.onToggleDataSaver,
   });
 
   final bool wide;
   final VoidCallback onSearch;
   final VoidCallback onToggleTheme;
   final bool isDark;
+  final bool dataSaver;
+  final VoidCallback onToggleDataSaver;
 
   @override
   Widget build(BuildContext context) {
@@ -262,7 +275,15 @@ class _TopBar extends StatelessWidget {
             onPressed: onSearch,
             icon: const Icon(Icons.search_rounded),
           ),
-        const SizedBox(width: 4),
+        const SizedBox(width: 2),
+        IconButton(
+          tooltip: dataSaver ? 'Ativar capas no feed' : 'Desativar capas e poupar dados',
+          onPressed: onToggleDataSaver,
+          icon: Icon(
+            dataSaver ? Icons.data_saver_on_rounded : Icons.data_saver_off_rounded,
+          ),
+        ),
+        const SizedBox(width: 2),
         IconButton(
           tooltip: isDark ? 'Ativar tema claro' : 'Ativar tema escuro',
           onPressed: onToggleTheme,
@@ -528,10 +549,15 @@ class _SectionHeading extends StatelessWidget {
 }
 
 class _CreationGrid extends StatelessWidget {
-  const _CreationGrid({required this.creations, required this.onOpen});
+  const _CreationGrid({
+    required this.creations,
+    required this.onOpen,
+    required this.loadCovers,
+  });
 
   final List<Creation> creations;
   final ValueChanged<Creation> onOpen;
+  final bool loadCovers;
 
   @override
   Widget build(BuildContext context) {
@@ -550,6 +576,7 @@ class _CreationGrid extends StatelessWidget {
           itemBuilder: (context, index) => _CreationCard(
             creation: creations[index],
             onTap: () => onOpen(creations[index]),
+            loadCover: loadCovers,
           ),
         );
       },
@@ -558,10 +585,15 @@ class _CreationGrid extends StatelessWidget {
 }
 
 class _CreationCard extends StatelessWidget {
-  const _CreationCard({required this.creation, required this.onTap});
+  const _CreationCard({
+    required this.creation,
+    required this.onTap,
+    required this.loadCover,
+  });
 
   final Creation creation;
   final VoidCallback onTap;
+  final bool loadCover;
 
   @override
   Widget build(BuildContext context) {
@@ -589,7 +621,7 @@ class _CreationCard extends StatelessWidget {
           ),
           child: Stack(
             children: [
-              if (creation.coverUrl != null)
+              if (loadCover && creation.coverUrl != null)
                 Positioned.fill(
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(22),
