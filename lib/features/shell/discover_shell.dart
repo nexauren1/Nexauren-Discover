@@ -10,10 +10,12 @@ import '../discover/discover_page.dart';
 class DiscoverShell extends StatefulWidget {
   const DiscoverShell({
     super.key,
+    this.api,
     required this.isDark,
     required this.onToggleTheme,
   });
 
+  final DiscoverApi? api;
   final bool isDark;
   final VoidCallback onToggleTheme;
 
@@ -25,7 +27,7 @@ class _DiscoverShellState extends State<DiscoverShell> {
   int _selectedIndex = 0;
   String _activeCategory = 'Todos';
   final Set<String> _savedIds = <String>{};
-  final DiscoverApi _api = DiscoverApi();
+  late final DiscoverApi _api = widget.api ?? DiscoverApi();
   List<Creation> _creations = const [];
   List<DiscoverCategory> _categories = const [];
   bool _isLoading = true;
