@@ -34,6 +34,18 @@ Open **GitHub → Settings → Secrets and variables → Actions → Variables**
 
 These are Firebase client configuration values, not Admin credentials. They are compiled into the Android/Web client. Never add a Firebase service-account JSON, Cloudflare token or private key to these variables or the repository.
 
+### Automatic Firestore deployment from main
+
+Under **Settings → Secrets and variables → Actions → Secrets**, add:
+
+- `FIREBASE_SERVICE_ACCOUNT_JSON` — the full JSON for a dedicated service account in the existing `nexauren-story-e8327` project. Give it only the permissions required to deploy Firestore rules/indexes and manage the category/tag documents.
+
+On pushes to `main`, GitHub Actions will authenticate with this secret, deploy `firestore.rules` and `firestore.indexes.json`, and seed the public categories/tags. The seed uses merge writes and touches only `discoverCategories` and `discoverTags`.
+
+The Cloudflare Worker deployment is gated behind that Firebase step. If the service-account secret is missing or Firestore deployment fails, the workflow will not switch the production site to the Firebase-only app. Pull requests never deploy production.
+
+Do not use a personal account password or commit the service-account file. Keep the JSON only in the GitHub Actions secret.
+
 For local builds, pass the same values using `--dart-define`, for example:
 
 ```bash
