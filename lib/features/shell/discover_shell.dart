@@ -78,10 +78,7 @@ class _DiscoverShellState extends State<DiscoverShell> {
         isDark: widget.isDark,
       ),
       _CategoriesPage(onSelectCategory: _selectCategory),
-      _SavedPage(
-        creations: _savedCreations,
-        onOpenCreation: _openCreation,
-      ),
+      _SavedPage(creations: _savedCreations, onOpenCreation: _openCreation),
       const _ProfilePage(),
     ];
 
@@ -102,10 +99,7 @@ class _DiscoverShellState extends State<DiscoverShell> {
               ),
             ],
             Expanded(
-              child: IndexedStack(
-                index: _selectedIndex,
-                children: pages,
-              ),
+              child: IndexedStack(index: _selectedIndex, children: pages),
             ),
           ],
         ),
@@ -177,7 +171,11 @@ class _SideNavigation extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(13),
                 gradient: const LinearGradient(
-                  colors: [Color(0xFF13C8F4), Color(0xFF7445F5), Color(0xFFE342E8)],
+                  colors: [
+                    Color(0xFF13C8F4),
+                    Color(0xFF7445F5),
+                    Color(0xFFE342E8),
+                  ],
                 ),
               ),
               child: const Text(
@@ -194,14 +192,19 @@ class _SideNavigation extends StatelessWidget {
               const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Nexauren', style: TextStyle(fontWeight: FontWeight.w800)),
-                  Text('DISCOVER',
-                      style: TextStyle(
-                        color: Color(0xFF20C7EE),
-                        fontSize: 9,
-                        letterSpacing: 1.7,
-                        fontWeight: FontWeight.w800,
-                      )),
+                  Text(
+                    'Nexauren',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  Text(
+                    'DISCOVER',
+                    style: TextStyle(
+                      color: Color(0xFF20C7EE),
+                      fontSize: 9,
+                      letterSpacing: 1.7,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -261,7 +264,9 @@ class _CategoriesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final categories = discoveryCategories.where((item) => item != 'Todos').toList();
+    final categories = discoveryCategories
+        .where((item) => item != 'Todos')
+        .toList();
 
     return SafeArea(
       child: Center(
@@ -275,15 +280,19 @@ class _CategoriesPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Explorar categorias',
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w900,
-                          )),
+                      Text(
+                        'Explorar categorias',
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
                       const SizedBox(height: 7),
                       Text(
                         'Encontra criações por área de interesse.',
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.62,
+                          ),
                         ),
                       ),
                     ],
@@ -293,62 +302,67 @@ class _CategoriesPage extends StatelessWidget {
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(22, 4, 22, 32),
                 sliver: SliverGrid(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final category = categories[index];
-                      final color = [
-                        const Color(0xFF7545EA),
-                        const Color(0xFF0B9EC9),
-                        const Color(0xFF0D9188),
-                        const Color(0xFFDB4DAD),
-                        const Color(0xFF466DD4),
-                        const Color(0xFFB56B2A),
-                      ][index % 6];
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final category = categories[index];
+                    final color = [
+                      const Color(0xFF7545EA),
+                      const Color(0xFF0B9EC9),
+                      const Color(0xFF0D9188),
+                      const Color(0xFFDB4DAD),
+                      const Color(0xFF466DD4),
+                      const Color(0xFFB56B2A),
+                    ][index % 6];
 
-                      return Material(
-                        color: theme.colorScheme.surface,
+                    return Material(
+                      color: theme.colorScheme.surface,
+                      borderRadius: BorderRadius.circular(22),
+                      child: InkWell(
                         borderRadius: BorderRadius.circular(22),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(22),
-                          onTap: () => onSelectCategory(category),
-                          child: Container(
-                            padding: const EdgeInsets.all(19),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(22),
-                              border: Border.all(color: theme.dividerColor),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Container(
-                                  width: 48,
-                                  height: 48,
-                                  decoration: BoxDecoration(
-                                    color: color.withValues(alpha: 0.17),
-                                    borderRadius: BorderRadius.circular(15),
-                                  ),
-                                  child: Icon(_iconFor(category), color: color, size: 26),
+                        onTap: () => onSelectCategory(category),
+                        child: Container(
+                          padding: const EdgeInsets.all(19),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(color: theme.dividerColor),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  color: color.withValues(alpha: 0.17),
+                                  borderRadius: BorderRadius.circular(15),
                                 ),
-                                const Spacer(),
-                                Text(category,
-                                    style: theme.textTheme.titleMedium?.copyWith(
-                                      fontWeight: FontWeight.w800,
-                                    )),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Explorar criações',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurface.withValues(alpha: 0.58),
+                                child: Icon(
+                                  _iconFor(category),
+                                  color: color,
+                                  size: 26,
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(
+                                category,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Explorar criações',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.58,
                                   ),
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
-                      );
-                    },
-                    childCount: categories.length,
-                  ),
+                      ),
+                    );
+                  }, childCount: categories.length),
                   gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 270,
                     mainAxisExtent: 166,
@@ -366,10 +380,7 @@ class _CategoriesPage extends StatelessWidget {
 }
 
 class _SavedPage extends StatelessWidget {
-  const _SavedPage({
-    required this.creations,
-    required this.onOpenCreation,
-  });
+  const _SavedPage({required this.creations, required this.onOpenCreation});
 
   final List<Creation> creations;
   final ValueChanged<Creation> onOpenCreation;
@@ -389,10 +400,12 @@ class _SavedPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Guardados',
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w900,
-                          )),
+                      Text(
+                        'Guardados',
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
                       const SizedBox(height: 6),
                       const Text('As criações que queres voltar a visitar.'),
                     ],
@@ -410,8 +423,10 @@ class _SavedPage extends StatelessWidget {
                         children: [
                           Icon(Icons.bookmark_border_rounded, size: 44),
                           SizedBox(height: 12),
-                          Text('Ainda não guardaste nenhuma criação.',
-                              style: TextStyle(fontWeight: FontWeight.w700)),
+                          Text(
+                            'Ainda não guardaste nenhuma criação.',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
                           SizedBox(height: 5),
                           Text('Abre uma publicação e toca em Guardar.'),
                         ],
@@ -443,9 +458,13 @@ class _SavedPage extends StatelessWidget {
                           ),
                           child: Icon(creation.icon, color: Colors.white),
                         ),
-                        title: Text(creation.name,
-                            style: const TextStyle(fontWeight: FontWeight.w800)),
-                        subtitle: Text('${creation.category} • ${creation.creator}'),
+                        title: Text(
+                          creation.name,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        subtitle: Text(
+                          '${creation.category} • ${creation.creator}',
+                        ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                       );
                     },
@@ -480,7 +499,11 @@ class _ProfilePage extends StatelessWidget {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: const LinearGradient(
-                      colors: [Color(0xFF13C8F4), Color(0xFF7445F5), Color(0xFFE342E8)],
+                      colors: [
+                        Color(0xFF13C8F4),
+                        Color(0xFF7445F5),
+                        Color(0xFFE342E8),
+                      ],
                     ),
                     boxShadow: [
                       BoxShadow(
@@ -489,7 +512,11 @@ class _ProfilePage extends StatelessWidget {
                       ),
                     ],
                   ),
-                  child: const Icon(Icons.person_rounded, color: Colors.white, size: 44),
+                  child: const Icon(
+                    Icons.person_rounded,
+                    color: Colors.white,
+                    size: 44,
+                  ),
                 ),
                 const SizedBox(height: 20),
                 Text(
@@ -513,7 +540,9 @@ class _ProfilePage extends StatelessWidget {
                   onPressed: () {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('A criação de contas será ligada ao Firebase na próxima fase.'),
+                        content: Text(
+                          'A criação de contas será ligada ao Firebase na próxima fase.',
+                        ),
                       ),
                     );
                   },

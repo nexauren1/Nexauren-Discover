@@ -27,10 +27,11 @@ class DiscoverPage extends StatelessWidget {
     final creations = activeCategory == 'Todos'
         ? demoCreations
         : demoCreations
-            .where((creation) => creation.category == activeCategory)
-            .toList();
-    final otherCreations =
-        creations.where((creation) => !creation.featured).toList();
+              .where((creation) => creation.category == activeCategory)
+              .toList();
+    final otherCreations = creations
+        .where((creation) => !creation.featured)
+        .toList();
 
     return SafeArea(
       child: LayoutBuilder(
@@ -41,7 +42,12 @@ class DiscoverPage extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1320),
               child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(wide ? 30 : 18, 18, wide ? 30 : 18, 34),
+                padding: EdgeInsets.fromLTRB(
+                  wide ? 30 : 18,
+                  18,
+                  wide ? 30 : 18,
+                  34,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -73,7 +79,8 @@ class DiscoverPage extends StatelessWidget {
                       )
                     else
                       _CreationGrid(
-                        creations: creations.where((item) => item.featured).isNotEmpty
+                        creations:
+                            creations.where((item) => item.featured).isNotEmpty
                             ? creations.where((item) => item.featured).toList()
                             : creations,
                         onOpen: onOpenCreation,
@@ -97,7 +104,9 @@ class DiscoverPage extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: theme.textTheme.labelSmall?.copyWith(
                           letterSpacing: 1.3,
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.45,
+                          ),
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -201,8 +210,10 @@ class _TopBar extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.search_rounded,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
+                    Icon(
+                      Icons.search_rounded,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -210,11 +221,17 @@ class _TopBar extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.62,
+                          ),
                         ),
                       ),
                     ),
-                    const Icon(Icons.arrow_forward_rounded, size: 16, color: AppPalette.muted),
+                    const Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 16,
+                      color: AppPalette.muted,
+                    ),
                   ],
                 ),
               ),
@@ -230,7 +247,9 @@ class _TopBar extends StatelessWidget {
         IconButton(
           tooltip: isDark ? 'Ativar tema claro' : 'Ativar tema escuro',
           onPressed: onToggleTheme,
-          icon: Icon(isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded),
+          icon: Icon(
+            isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+          ),
         ),
       ],
     );
@@ -256,7 +275,9 @@ class _HeroBanner extends StatelessWidget {
           begin: Alignment.centerLeft,
           end: Alignment.bottomRight,
         ),
-        border: Border.all(color: const Color(0xFF8D76FF).withValues(alpha: 0.32)),
+        border: Border.all(
+          color: const Color(0xFF8D76FF).withValues(alpha: 0.32),
+        ),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF602CDA).withValues(alpha: 0.19),
@@ -312,10 +333,15 @@ class _HeroBanner extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(30),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.18),
+                      ),
                     ),
                     child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
                       child: Text(
                         'UM UNIVERSO DE CRIATIVIDADE',
                         style: TextStyle(
@@ -363,7 +389,10 @@ class _HeroBanner extends StatelessWidget {
                     style: FilledButton.styleFrom(
                       backgroundColor: const Color(0xFF15BDEB),
                       foregroundColor: const Color(0xFF07142C),
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 13,
+                      ),
                     ),
                     icon: const Icon(Icons.explore_rounded, size: 18),
                     label: const Text('Explorar projetos'),
@@ -379,10 +408,7 @@ class _HeroBanner extends StatelessWidget {
 }
 
 class _CategoryStrip extends StatelessWidget {
-  const _CategoryStrip({
-    required this.selected,
-    required this.onSelected,
-  });
+  const _CategoryStrip({required this.selected, required this.onSelected});
 
   final String selected;
   final ValueChanged<String> onSelected;
@@ -415,7 +441,9 @@ class _CategoryStrip extends StatelessWidget {
               color: isSelected ? Colors.white : theme.colorScheme.onSurface,
               fontWeight: FontWeight.w600,
             ),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
           );
         },
       ),
@@ -453,7 +481,9 @@ class _SectionHeading extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ],
@@ -474,10 +504,7 @@ class _SectionHeading extends StatelessWidget {
 }
 
 class _CreationGrid extends StatelessWidget {
-  const _CreationGrid({
-    required this.creations,
-    required this.onOpen,
-  });
+  const _CreationGrid({required this.creations, required this.onOpen});
 
   final List<Creation> creations;
   final ValueChanged<Creation> onOpen;
@@ -556,8 +583,11 @@ class _CreationCard extends StatelessWidget {
                       children: [
                         _GlassPill(label: creation.category),
                         const Spacer(),
-                        const Icon(Icons.arrow_outward_rounded,
-                            color: Colors.white70, size: 18),
+                        const Icon(
+                          Icons.arrow_outward_rounded,
+                          color: Colors.white70,
+                          size: 18,
+                        ),
                       ],
                     ),
                     const Spacer(),
@@ -567,7 +597,9 @@ class _CreationCard extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(15),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.18),
+                        ),
                       ),
                       child: Icon(creation.icon, color: Colors.white, size: 27),
                     ),
@@ -577,16 +609,19 @@ class _CreationCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                          ),
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     const SizedBox(height: 3),
                     Text(
                       creation.tagline,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white70, fontSize: 12),
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                 ),
@@ -663,20 +698,20 @@ class CreationSearchDelegate extends SearchDelegate<Creation?> {
 
   @override
   List<Widget> buildActions(BuildContext context) => [
-        if (query.isNotEmpty)
-          IconButton(
-            tooltip: 'Limpar pesquisa',
-            onPressed: () => query = '',
-            icon: const Icon(Icons.close_rounded),
-          ),
-      ];
+    if (query.isNotEmpty)
+      IconButton(
+        tooltip: 'Limpar pesquisa',
+        onPressed: () => query = '',
+        icon: const Icon(Icons.close_rounded),
+      ),
+  ];
 
   @override
   Widget buildLeading(BuildContext context) => IconButton(
-        tooltip: 'Voltar',
-        onPressed: () => close(context, null),
-        icon: const Icon(Icons.arrow_back_rounded),
-      );
+    tooltip: 'Voltar',
+    onPressed: () => close(context, null),
+    icon: const Icon(Icons.arrow_back_rounded),
+  );
 
   @override
   Widget buildResults(BuildContext context) => _results(context);
@@ -697,7 +732,10 @@ class CreationSearchDelegate extends SearchDelegate<Creation?> {
       itemBuilder: (context, index) {
         final creation = results[index];
         return ListTile(
-          contentPadding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+          contentPadding: const EdgeInsets.symmetric(
+            vertical: 5,
+            horizontal: 4,
+          ),
           leading: Container(
             width: 48,
             height: 48,

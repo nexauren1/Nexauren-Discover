@@ -44,7 +44,9 @@ class _CreationDetailPageState extends State<CreationDetailPage> {
           IconButton(
             tooltip: _isSaved ? 'Remover dos guardados' : 'Guardar criação',
             onPressed: _toggleSaved,
-            icon: Icon(_isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded),
+            icon: Icon(
+              _isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+            ),
           ),
           const SizedBox(width: 8),
         ],
@@ -64,9 +66,11 @@ class _CreationDetailPageState extends State<CreationDetailPage> {
                     Expanded(
                       child: FilledButton.icon(
                         onPressed: _toggleSaved,
-                        icon: Icon(_isSaved
-                            ? Icons.bookmark_remove_rounded
-                            : Icons.bookmark_add_rounded),
+                        icon: Icon(
+                          _isSaved
+                              ? Icons.bookmark_remove_rounded
+                              : Icons.bookmark_add_rounded,
+                        ),
                         label: Text(_isSaved ? 'Guardado' : 'Guardar criação'),
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 15),
@@ -78,12 +82,17 @@ class _CreationDetailPageState extends State<CreationDetailPage> {
                       onPressed: () {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
-                            content: Text('O criador ainda não adicionou uma ligação externa.'),
+                            content: Text(
+                              'O criador ainda não adicionou uma ligação externa.',
+                            ),
                           ),
                         );
                       },
                       style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 16),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 15,
+                          horizontal: 16,
+                        ),
                       ),
                       child: const Icon(Icons.link_rounded),
                     ),
@@ -92,14 +101,18 @@ class _CreationDetailPageState extends State<CreationDetailPage> {
                 const SizedBox(height: 28),
                 Text(
                   'Pré-visualização',
-                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 _PreviewGallery(creation: creation),
                 const SizedBox(height: 28),
                 Text(
                   'Sobre esta criação',
-                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Text(
@@ -109,17 +122,21 @@ class _CreationDetailPageState extends State<CreationDetailPage> {
                 const SizedBox(height: 26),
                 Text(
                   'O que vais encontrar',
-                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 9,
                   runSpacing: 9,
                   children: creation.tags
-                      .map((tag) => Chip(
-                            label: Text(tag),
-                            avatar: const Icon(Icons.sell_outlined, size: 15),
-                          ))
+                      .map(
+                        (tag) => Chip(
+                          label: Text(tag),
+                          avatar: const Icon(Icons.sell_outlined, size: 15),
+                        ),
+                      )
                       .toList(),
                 ),
                 const SizedBox(height: 26),
@@ -185,7 +202,9 @@ class _CreationHeader extends StatelessWidget {
                 children: [
                   CircleAvatar(
                     radius: 12,
-                    backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.2),
+                    backgroundColor: theme.colorScheme.primary.withValues(
+                      alpha: 0.2,
+                    ),
                     child: Text(
                       creation.creator.substring(0, 1).toUpperCase(),
                       style: TextStyle(
@@ -198,13 +217,17 @@ class _CreationHeader extends StatelessWidget {
                   const SizedBox(width: 7),
                   Text(
                     creation.creator,
-                    style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   const SizedBox(width: 7),
                   Text(
                     creation.creatorHandle,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.58),
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.58,
+                      ),
                     ),
                   ),
                 ],
@@ -320,13 +343,24 @@ class _InfoPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Informações', style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w800,
-          )),
+          Text(
+            'Informações',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
           const SizedBox(height: 13),
-          _InfoRow(icon: Icons.category_outlined, label: 'Categoria', value: creation.category),
+          _InfoRow(
+            icon: Icons.category_outlined,
+            label: 'Categoria',
+            value: creation.category,
+          ),
           const SizedBox(height: 11),
-          _InfoRow(icon: Icons.person_outline_rounded, label: 'Criador', value: creation.creator),
+          _InfoRow(
+            icon: Icons.person_outline_rounded,
+            label: 'Criador',
+            value: creation.creator,
+          ),
           const SizedBox(height: 11),
           const _InfoRow(
             icon: Icons.verified_user_outlined,
@@ -380,14 +414,20 @@ class _CommunityPanel extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.forum_outlined, color: theme.colorScheme.secondary, size: 26),
+          Icon(
+            Icons.forum_outlined,
+            color: theme.colorScheme.secondary,
+            size: 26,
+          ),
           const SizedBox(width: 13),
           const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Avaliações e comentários',
-                    style: TextStyle(fontWeight: FontWeight.w800)),
+                Text(
+                  'Avaliações e comentários',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
                 SizedBox(height: 5),
                 Text(
                   'Ainda não existem avaliações. Quando as interações forem ativadas, serão mostradas opiniões reais da comunidade — sem números inventados.',

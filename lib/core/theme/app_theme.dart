@@ -9,15 +9,16 @@ abstract final class AppTheme {
   static const Color muted = Color(0xFF9AA4C5);
 
   static ThemeData get dark {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: violet,
-      brightness: Brightness.dark,
-    ).copyWith(
-      primary: violet,
-      secondary: cyan,
-      surface: midnightSoft,
-      onSurface: const Color(0xFFF4F5FF),
-    );
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: violet,
+          brightness: Brightness.dark,
+        ).copyWith(
+          primary: violet,
+          secondary: cyan,
+          surface: midnightSoft,
+          onSurface: const Color(0xFFF4F5FF),
+        );
 
     return ThemeData(
       useMaterial3: true,
@@ -26,9 +27,9 @@ abstract final class AppTheme {
       scaffoldBackgroundColor: midnight,
       dividerColor: Colors.white.withValues(alpha: 0.08),
       textTheme: ThemeData.dark().textTheme.apply(
-            bodyColor: const Color(0xFFF4F5FF),
-            displayColor: const Color(0xFFF4F5FF),
-          ),
+        bodyColor: const Color(0xFFF4F5FF),
+        displayColor: const Color(0xFFF4F5FF),
+      ),
       appBarTheme: const AppBarTheme(
         backgroundColor: midnight,
         foregroundColor: Color(0xFFF4F5FF),
@@ -41,8 +42,9 @@ abstract final class AppTheme {
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           return TextStyle(
             fontSize: 12,
-            fontWeight:
-                states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w700
+                : FontWeight.w500,
           );
         }),
       ),
@@ -67,14 +69,15 @@ abstract final class AppTheme {
   }
 
   static ThemeData get light {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: violet,
-      brightness: Brightness.light,
-    ).copyWith(
-      primary: const Color(0xFF7040E8),
-      secondary: const Color(0xFF087FAD),
-      surface: const Color(0xFFF5F4FC),
-    );
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: violet,
+          brightness: Brightness.light,
+        ).copyWith(
+          primary: const Color(0xFF7040E8),
+          secondary: const Color(0xFF087FAD),
+          surface: const Color(0xFFF5F4FC),
+        );
 
     return ThemeData(
       useMaterial3: true,
