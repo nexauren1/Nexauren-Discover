@@ -56,7 +56,7 @@ class CloudflareDiscoverRepository implements DiscoverRepository {
 
     if (response.statusCode != 200) {
       throw DiscoverApiException(
-        'Discover API respondeu com \${response.statusCode}.',
+        'Discover API respondeu com ' + response.statusCode.toString() + '.',
       );
     }
 
