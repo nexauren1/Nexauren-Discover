@@ -337,7 +337,9 @@ class _PreviewGallery extends StatelessWidget {
         ? creation.mediaUrls
         : (creation.coverUrl == null ? const <String>[] : [creation.coverUrl!]);
 
-    if (urls.isEmpty) {
+    final visibleUrls = urls.take(5).toList(growable: false);
+
+    if (visibleUrls.isEmpty) {
       return Container(
         height: 150,
         width: double.infinity,
