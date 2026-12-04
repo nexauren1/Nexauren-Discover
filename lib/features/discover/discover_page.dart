@@ -1,0 +1,712 @@
+import 'package:flutter/material.dart';
+
+import '../../core/data/creation_catalog.dart';
+import '../../core/models/creation.dart';
+
+class DiscoverPage extends StatelessWidget {
+  const DiscoverPage({
+    super.key,
+    required this.activeCategory,
+    required this.onSelectCategory,
+    required this.onOpenCreation,
+    required this.onSearch,
+    required this.onToggleTheme,
+    required this.isDark,
+  });
+
+  final String activeCategory;
+  final ValueChanged<String> onSelectCategory;
+  final ValueChanged<Creation> onOpenCreation;
+  final VoidCallback onSearch;
+  final VoidCallback onToggleTheme;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final creations = activeCategory == 'Todos'
+        ? demoCreations
+        : demoCreations
+            .where((creation) => creation.category == activeCategory)
+            .toList();
+
+    return SafeArea(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth > 760;
+          return Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1320),
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(wide ? 30 : 18, 18, wide ? 30 : 18, 34),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _TopBar(
+                      wide: wide,
+                      onSearch: onSearch,
+                      onToggleTheme: onToggleTheme,
+                      isDark: isDark,
+                    ),
+                    const SizedBox(height: 22),
+                    const _HeroBanner(),
+                    const SizedBox(height: 22),
+                    _CategoryStrip(
+                      selected: activeCategory,
+                      onSelected: onSelectCategory,
+                    ),
+                    const SizedBox(height: 28),
+                    _SectionHeading(
+                      title: activeCategory == 'Todos'
+                          ? 'Criações em destaque'
+                          : 'A explorar: $activeCategory',
+                      subtitle: 'Ideias, ferramentas e projetos da comunidade',
+                    ),
+                    const SizedBox(height: 14),
+                    if (creations.isEmpty)
+                      const _EmptyState(
+                        title: 'Ainda não há criações nesta categoria',
+                        message: 'Explora outra categoria ou volta mais tarde.',
+                      )
+                    else
+                      _CreationGrid(
+                        creations: creations.where((item) => item.featured).isNotEmpty
+                            ? creations.where((item) => item.featured).toList()
+                            : creations,
+                        onOpen: onOpenCreation,
+                      ),
+                    const SizedBox(height: 30),
+                    const _SectionHeading(
+                      title: 'Mais para descobrir',
+                      subtitle: 'Projetos que também merecem a tua atenção',
+                    ),
+                    const SizedBox(height: 14),
+                    _CreationGrid(
+                      creations: creations,
+                      onOpen: onOpenCreation,
+                    ),
+                    const SizedBox(height: 28),
+                    Center(
+                      child: Text(
+                        'NEXAUREN DISCOVER  •  DESCOBRE. CRIA. PARTILHA.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          letterSpacing: 1.3,
+                          color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({
+    required this.wide,
+    required this.onSearch,
+    required this.onToggleTheme,
+    required this.isDark,
+  });
+
+  final bool wide;
+  final VoidCallback onSearch;
+  final VoidCallback onToggleTheme;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Row(
+      children: [
+        Container(
+          width: 46,
+          height: 46,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(15),
+            gradient: const LinearGradient(
+              colors: [Color(0xFF13C8F4), Color(0xFF7445F5), Color(0xFFE342E8)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF7445F5).withValues(alpha: 0.24),
+                blurRadius: 18,
+                offset: const Offset(0, 7),
+              ),
+            ],
+          ),
+          child: const Text(
+            'N',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 29,
+              height: 1,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ),
+        const SizedBox(width: 11),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Nexauren',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                height: 1.05,
+              ),
+            ),
+            Text(
+              'DISCOVER',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.secondary,
+                letterSpacing: 2.0,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+        const Spacer(),
+        if (wide)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 430),
+            child: InkWell(
+              onTap: onSearch,
+              borderRadius: BorderRadius.circular(30),
+              child: Container(
+                height: 46,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface.withValues(alpha: 0.8),
+                  borderRadius: BorderRadius.circular(30),
+                  border: Border.all(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.09),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.search_rounded,
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Pesquisar criações, autores e categorias',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+                        ),
+                      ),
+                    ),
+                    const Text('⌘ K', style: TextStyle(fontSize: 11, color: AppPalette.muted)),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else
+          IconButton(
+            tooltip: 'Pesquisar',
+            onPressed: onSearch,
+            icon: const Icon(Icons.search_rounded),
+          ),
+        const SizedBox(width: 4),
+        IconButton(
+          tooltip: isDark ? 'Ativar tema claro' : 'Ativar tema escuro',
+          onPressed: onToggleTheme,
+          icon: Icon(isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded),
+        ),
+      ],
+    );
+  }
+}
+
+class _HeroBanner extends StatelessWidget {
+  const _HeroBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Container(
+      width: double.infinity,
+      constraints: const BoxConstraints(minHeight: 220),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF11164B), Color(0xFF38217D), Color(0xFF761C83)],
+          begin: Alignment.centerLeft,
+          end: Alignment.bottomRight,
+        ),
+        border: Border.all(color: const Color(0xFF8D76FF).withValues(alpha: 0.32)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF602CDA).withValues(alpha: 0.19),
+            blurRadius: 30,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -24,
+            top: -72,
+            child: Container(
+              width: 250,
+              height: 250,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    const Color(0xFF12C8F4).withValues(alpha: 0.3),
+                    const Color(0xFF12C8F4).withValues(alpha: 0.0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: 28,
+            bottom: -55,
+            child: Transform.rotate(
+              angle: -0.18,
+              child: Text(
+                'N',
+                style: TextStyle(
+                  fontSize: 260,
+                  height: 1,
+                  fontWeight: FontWeight.w900,
+                  color: Colors.white.withValues(alpha: 0.055),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(26),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 660),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(30),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                    ),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      child: Text(
+                        'UM UNIVERSO DE CRIATIVIDADE',
+                        style: TextStyle(
+                          fontSize: 10,
+                          letterSpacing: 1.5,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text.rich(
+                    TextSpan(
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        height: 1.12,
+                      ),
+                      children: const [
+                        TextSpan(text: 'Descobre. '),
+                        TextSpan(
+                          text: 'Cria. ',
+                          style: TextStyle(color: Color(0xFFE45CF0)),
+                        ),
+                        TextSpan(
+                          text: 'Partilha.',
+                          style: TextStyle(color: Color(0xFF30D6F8)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Um lugar para encontrar projetos, conhecer criadores e dar visibilidade às tuas ideias.',
+                    style: TextStyle(
+                      color: Color(0xFFE3E3FF),
+                      height: 1.45,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  FilledButton.icon(
+                    onPressed: () {},
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF15BDEB),
+                      foregroundColor: const Color(0xFF07142C),
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+                    ),
+                    icon: const Icon(Icons.explore_rounded, size: 18),
+                    label: const Text('Explorar agora'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CategoryStrip extends StatelessWidget {
+  const _CategoryStrip({
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String selected;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      height: 44,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: discoveryCategories.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final category = discoveryCategories[index];
+          final isSelected = category == selected;
+          return ChoiceChip(
+            label: Text(category),
+            selected: isSelected,
+            onSelected: (_) => onSelected(category),
+            showCheckmark: false,
+            selectedColor: const Color(0xFF7545EA),
+            backgroundColor: theme.colorScheme.surface,
+            side: BorderSide(
+              color: isSelected
+                  ? const Color(0xFF9E80FF)
+                  : theme.colorScheme.onSurface.withValues(alpha: 0.08),
+            ),
+            labelStyle: TextStyle(
+              color: isSelected ? Colors.white : theme.colorScheme.onSurface,
+              fontWeight: FontWeight.w600,
+            ),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading({required this.title, required this.subtitle});
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 4,
+              height: 22,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF16C5F0), Color(0xFF9C50F3)],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+                borderRadius: BorderRadius.circular(5),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        Padding(
+          padding: const EdgeInsets.only(left: 14),
+          child: Text(
+            subtitle,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.58),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CreationGrid extends StatelessWidget {
+  const _CreationGrid({
+    required this.creations,
+    required this.onOpen,
+  });
+
+  final List<Creation> creations;
+  final ValueChanged<Creation> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: creations.length,
+          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 310,
+            mainAxisExtent: 205,
+            crossAxisSpacing: 13,
+            mainAxisSpacing: 13,
+          ),
+          itemBuilder: (context, index) => _CreationCard(
+            creation: creations[index],
+            onTap: () => onOpen(creations[index]),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _CreationCard extends StatelessWidget {
+  const _CreationCard({required this.creation, required this.onTap});
+
+  final Creation creation;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(22),
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: creation.colors,
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+            boxShadow: [
+              BoxShadow(
+                color: creation.colors.first.withValues(alpha: 0.13),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Stack(
+            children: [
+              Positioned(
+                right: -17,
+                top: -28,
+                child: Icon(
+                  creation.icon,
+                  size: 142,
+                  color: Colors.white.withValues(alpha: 0.09),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(17),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        _GlassPill(label: creation.category),
+                        const Spacer(),
+                        const Icon(Icons.arrow_outward_rounded,
+                            color: Colors.white70, size: 18),
+                      ],
+                    ),
+                    const Spacer(),
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                      ),
+                      child: Icon(creation.icon, color: Colors.white, size: 27),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      creation.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      creation.tagline,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassPill extends StatelessWidget {
+  const _GlassPill({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.17)),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.title, required this.message});
+
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        children: [
+          const Icon(Icons.auto_awesome_outlined, size: 32),
+          const SizedBox(height: 10),
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text(message, textAlign: TextAlign.center),
+        ],
+      ),
+    );
+  }
+}
+
+abstract final class AppPalette {
+  static const muted = Color(0xFFC1C6DE);
+}
+
+class CreationSearchDelegate extends SearchDelegate<Creation?> {
+  @override
+  String get searchFieldLabel => 'Pesquisar no Discover';
+
+  @override
+  List<Widget> buildActions(BuildContext context) => [
+        if (query.isNotEmpty)
+          IconButton(
+            tooltip: 'Limpar pesquisa',
+            onPressed: () => query = '',
+            icon: const Icon(Icons.close_rounded),
+          ),
+      ];
+
+  @override
+  Widget buildLeading(BuildContext context) => IconButton(
+        tooltip: 'Voltar',
+        onPressed: () => close(context, null),
+        icon: const Icon(Icons.arrow_back_rounded),
+      );
+
+  @override
+  Widget buildResults(BuildContext context) => _results(context);
+
+  @override
+  Widget buildSuggestions(BuildContext context) => _results(context);
+
+  Widget _results(BuildContext context) {
+    final results = searchCreations(query);
+    if (results.isEmpty) {
+      return const Center(child: Text('Não encontrámos resultados.'));
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: results.length,
+      separatorBuilder: (_, __) => const Divider(height: 1),
+      itemBuilder: (context, index) {
+        final creation = results[index];
+        return ListTile(
+          contentPadding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+          leading: Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              gradient: LinearGradient(colors: creation.colors),
+            ),
+            child: Icon(creation.icon, color: Colors.white),
+          ),
+          title: Text(creation.name),
+          subtitle: Text('${creation.category} • ${creation.creator}'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => close(context, creation),
+        );
+      },
+    );
+  }
+}
