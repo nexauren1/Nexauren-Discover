@@ -53,6 +53,27 @@ These are seed phrases for research and page copy, not measured search-volume cl
 - Search results: useful to users, but generally noindex unless there is a stable, curated result page with unique value.
 - About/help/legal pages: brand, product purpose and trust-related queries—not broad keyword stuffing.
 
+### Example page titles and descriptions
+
+These are starting templates, not claims of search volume. Use the language of the page and the actual content available.
+
+| Page | Portuguese title | Portuguese description |
+|---|---|---|
+| Home | Descobrir aplicações, ferramentas e projetos digitais | Nexauren Discover | Explore aplicações, ferramentas online, websites, jogos e criações digitais. Encontre novos projetos e os seus criadores. |
+| Software category | Aplicações e software para descobrir | Nexauren Discover | Explore aplicações e software por plataforma, idioma, preço e finalidade. |
+| Online tools category | Ferramentas online úteis para o teu dia a dia | Nexauren Discover | Descubra ferramentas online para estudar, trabalhar, criar e resolver tarefas. |
+| Creator profile | Projetos de {creator name} | Nexauren Discover | Conheça {creator name}, veja os seus projetos publicados e descubra as suas criações. |
+| Discovery page | {discovery title}: {clear purpose} | Nexauren Discover | {Unique factual summary of what it does, its audience and supported platforms.} |
+
+Do not use the same description on every category or discovery. A detail page should explain that specific creation in plain language.
+
+### Search-writing rules
+
+- Use clear terms people actually use in page titles, headings, descriptive copy, links and image alt text.
+- Google explicitly ignores the `meta name="keywords"` tag. Do not add it.
+- Give every public page a unique, concise title and a genuinely page-specific description.
+- Keep content useful and specific; avoid keyword stuffing, thin automatically generated text and titles that promise features not actually present.
+
 ### Discovery listing content that supports SEO
 
 Require the creator form to collect:
