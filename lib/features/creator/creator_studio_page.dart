@@ -288,7 +288,7 @@ class _CreatorStudioPageState extends State<CreatorStudioPage> {
                       borderRadius: BorderRadius.circular(19),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(19),
-                        onTap: rawStatus == 'draft' ? () => _openDraft(item) : null,
+                        onTap: status == 'draft' ? () => _openDraft(item) : null,
                         child: Container(
                           margin: const EdgeInsets.only(bottom: 11),
                           padding: const EdgeInsets.all(16),
