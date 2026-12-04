@@ -241,6 +241,42 @@ class DiscoverApi {
     );
   }
 
+  Future<List<Map<String, dynamic>>> getMyDiscoveries(String idToken) async {
+    final payload = await _authenticatedRequest(
+      'GET',
+      _endpoint('/me/discoveries'),
+      idToken,
+    );
+    final rows = payload['discoveries'];
+    if (rows is! List) {
+      throw const DiscoverApiException(
+        'A resposta dos projetos do criador está incompleta.',
+      );
+    }
+    return rows
+        .whereType<Map<String, dynamic>>()
+        .toList(growable: false);
+  }
+
+  Future<Map<String, dynamic>> createDiscoveryDraft(
+    String idToken,
+    Map<String, dynamic> draft,
+  ) async {
+    final payload = await _authenticatedRequest(
+      'POST',
+      _endpoint('/me/discoveries'),
+      idToken,
+      body: draft,
+    );
+    final discovery = payload['discovery'];
+    if (discovery is! Map<String, dynamic>) {
+      throw const DiscoverApiException(
+        'O servidor não devolveu o rascunho criado.',
+      );
+    }
+    return discovery;
+  }
+
   Future<Map<String, dynamic>> getDiscovery(String slug) async {
     final safeSlug = slug.trim();
     final validSlug = safeSlug.isNotEmpty &&
