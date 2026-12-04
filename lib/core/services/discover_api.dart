@@ -639,6 +639,7 @@ class DiscoverApi {
 
     final existing = await _db
         .collection('discoverySubmissions')
+        .where('creator_uid', isEqualTo: user.uid)
         .where('discovery_id', isEqualTo: discoveryId)
         .where('status', isEqualTo: 'pending_review')
         .limit(1)
