@@ -5,25 +5,34 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: flutter-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
+    name: Analyze, test and build Android + Web
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-
-      - name: Generate Android and web host folders
-        run: flutter create . --platforms=android,web --project-name=nexauren_discover --org=com.nexauren --android-language=java
 
       - name: Install dependencies
         run: flutter pub get
@@ -34,10 +43,10 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
-      - name: Test
+      - name: Run widget tests
         run: flutter test
 
-      - name: Build web site
+      - name: Build Flutter Web
         run: flutter build web --release
 
       - name: Build Android APK
@@ -51,7 +60,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Package Flutter Web preview
+      - name: Package Web preview
         uses: actions/upload-artifact@v4
         with:
           name: nexauren-discover-web-preview
