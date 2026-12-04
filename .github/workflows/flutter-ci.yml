@@ -42,3 +42,19 @@ jobs:
 
       - name: Build Android APK
         run: flutter build apk --release
+
+      - name: Package Android preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexauren-discover-android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Package Flutter Web preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexauren-discover-web-preview
+          path: build/web/
+          if-no-files-found: error
+          retention-days: 14
