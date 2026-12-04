@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/data/creation_catalog.dart';
 import '../../core/models/creation.dart';
+import '../../core/models/discover_category.dart';
+import '../../core/services/discover_api.dart';
 import '../detail/creation_detail_page.dart';
 import '../discover/discover_page.dart';
 
@@ -23,16 +25,108 @@ class _DiscoverShellState extends State<DiscoverShell> {
   int _selectedIndex = 0;
   String _activeCategory = 'Todos';
   final Set<String> _savedIds = <String>{};
+  final DiscoverApi _api = DiscoverApi();
+  List<Creation> _creations = const [];
+  List<DiscoverCategory> _categories = const [];
+  bool _isLoading = true;
+  bool _isLoadingMore = false;
+  bool _hasMore = false;
+  int _currentPage = 1;
+  String? _loadError;
 
-  List<Creation> get _savedCreations => demoCreations
+  List<String> get _categoryLabels => [
+    'Todos',
+    ..._categories.map((category) => category.name),
+  ];
+
+  String? get _activeCategorySlug {
+    if (_activeCategory == 'Todos') return null;
+    for (final category in _categories) {
+      if (category.name == _activeCategory) return category.slug;
+    }
+    return null;
+  }
+
+  List<Creation> get _savedCreations => _creations
       .where((creation) => _savedIds.contains(creation.id))
       .toList();
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeDiscover();
+  }
+
+  Future<void> _initializeDiscover() async {
+    try {
+      final categories = await _api.getCategories();
+      if (mounted) setState(() => _categories = categories);
+    } catch (_) {
+      // Categories are optional for the first load; the API error is shown
+      // if the discovery feed itself cannot be loaded.
+    }
+    await _loadDiscoveries(reset: true);
+  }
+
+  Future<void> _loadDiscoveries({bool reset = true}) async {
+    final nextPage = reset ? 1 : _currentPage + 1;
+    if (reset) {
+      setState(() {
+        _isLoading = true;
+        _loadError = null;
+        _creations = const [];
+      });
+    } else {
+      setState(() => _isLoadingMore = true);
+    }
+
+    try {
+      final result = await _api.getDiscoveries(
+        category: _activeCategorySlug,
+        page: nextPage,
+      );
+      if (!mounted) return;
+      setState(() {
+        _creations = reset ? result.items : [..._creations, ...result.items];
+        _currentPage = result.page;
+        _hasMore = result.hasMore;
+        _loadError = null;
+      });
+    } on DiscoverApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _loadError = error.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadError =
+          'Ocorreu um erro inesperado ao carregar as descobertas.');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _isLoadingMore = false;
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _api.close();
+    super.dispose();
+  }
 
   void _selectCategory(String category) {
     setState(() {
       _activeCategory = category;
       _selectedIndex = 0;
     });
+    _loadDiscoveries(reset: true);
+  }
+
+  void _loadMore() {
+    if (!_isLoadingMore && _hasMore) {
+      _loadDiscoveries(reset: false);
+    }
   }
 
   void _toggleSaved(Creation creation) {
@@ -46,7 +140,7 @@ class _DiscoverShellState extends State<DiscoverShell> {
   Future<void> _openSearch() async {
     final result = await showSearch<Creation?>(
       context: context,
-      delegate: CreationSearchDelegate(),
+      delegate: CreationSearchDelegate(creations: _creations),
     );
     if (!mounted || result == null) return;
     _openCreation(result);
@@ -71,13 +165,24 @@ class _DiscoverShellState extends State<DiscoverShell> {
     final pages = <Widget>[
       DiscoverPage(
         activeCategory: _activeCategory,
+        categories: _categoryLabels,
+        creations: _creations,
+        isLoading: _isLoading,
+        isLoadingMore: _isLoadingMore,
+        hasMore: _hasMore,
+        errorMessage: _loadError,
+        onRetry: () => _loadDiscoveries(reset: true),
+        onLoadMore: _loadMore,
         onSelectCategory: _selectCategory,
         onOpenCreation: _openCreation,
         onSearch: _openSearch,
         onToggleTheme: widget.onToggleTheme,
         isDark: widget.isDark,
       ),
-      _CategoriesPage(onSelectCategory: _selectCategory),
+      _CategoriesPage(
+        categories: _categoryLabels,
+        onSelectCategory: _selectCategory,
+      ),
       const _CreatePage(),
       _SavedPage(creations: _savedCreations, onOpenCreation: _openCreation),
       const _ProfilePage(),
@@ -427,8 +532,12 @@ class _CreatePage extends StatelessWidget {
 }
 
 class _CategoriesPage extends StatelessWidget {
-  const _CategoriesPage({required this.onSelectCategory});
+  const _CategoriesPage({
+    required this.categories,
+    required this.onSelectCategory,
+  });
 
+  final List<String> categories;
   final ValueChanged<String> onSelectCategory;
 
   IconData _iconFor(String category) {
@@ -464,7 +573,7 @@ class _CategoriesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final categories = discoveryCategories
+    final visibleCategories = categories
         .where((item) => item != 'Todos')
         .toList();
 
@@ -503,7 +612,7 @@ class _CategoriesPage extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(22, 4, 22, 32),
                 sliver: SliverGrid(
                   delegate: SliverChildBuilderDelegate((context, index) {
-                    final category = categories[index];
+                    final category = visibleCategories[index];
                     final color = [
                       const Color(0xFF7545EA),
                       const Color(0xFF0B9EC9),
@@ -562,7 +671,7 @@ class _CategoriesPage extends StatelessWidget {
                         ),
                       ),
                     );
-                  }, childCount: categories.length),
+                  }, childCount: visibleCategories.length),
                   gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 270,
                     mainAxisExtent: 166,
