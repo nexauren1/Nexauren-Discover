@@ -168,7 +168,7 @@ class _CreationHeader extends StatelessWidget {
                     radius: 12,
                     backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.2),
                     child: Text(
-                      creation.creator.characters.first.toUpperCase(),
+                      creation.creator.substring(0, 1).toUpperCase(),
                       style: TextStyle(
                         color: theme.colorScheme.primary,
                         fontWeight: FontWeight.w800,
