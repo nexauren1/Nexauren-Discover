@@ -182,7 +182,6 @@ class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
       );
       if (!mounted) return;
       setState(() {
-        _status = 'draft';
         _error = null;
       });
       if (closeAfter) {
@@ -413,7 +412,9 @@ class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
                         ),
                         validator: (value) {
                           final text = (value ?? '').trim();
-                          if (text.isEmpty) return 'Adiciona a ligação oficial para enviar à revisão.';
+                          if (text.isEmpty) {
+                            return 'Adiciona a ligação oficial para enviar à revisão.';
+                          }
                           final uri = Uri.tryParse(text);
                           if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
                             return 'A ligação deve começar por https://';
