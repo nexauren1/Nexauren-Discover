@@ -181,6 +181,7 @@ service cloud.firestore {
           owns(resource.data.creator_uid)
           && verified()
           && resource.data.status == 'draft'
+          && resource.data.submission_status != 'pending_review'
           && request.resource.data.status == 'draft'
           && request.resource.data.visibility == 'private'
           && request.resource.data.creator_uid == resource.data.creator_uid
