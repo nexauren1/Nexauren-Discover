@@ -15,5 +15,9 @@ void main() {
     expect(find.text('Nexauren'), findsOneWidget);
     expect(find.text('Criações em destaque'), findsOneWidget);
     expect(find.text('PDF Max'), findsWidgets);
+
+    await tester.tap(find.text('Criar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dá forma à tua próxima criação'), findsOneWidget);
   });
 }
