@@ -170,7 +170,8 @@ service cloud.firestore {
           'primary_url', 'language_code', 'pricing_model', 'category_id',
           'categories', 'tags', 'media', 'links', 'search_tokens', 'search_text',
           'status', 'visibility', 'is_featured', 'favorites_count',
-          'comments_count', 'created_at', 'updated_at', 'published_at'
+          'comments_count', 'created_at', 'updated_at', 'published_at',
+          'submission_status', 'primary_category'
         ])
         && request.resource.data.is_featured == false
         && request.resource.data.favorites_count == 0
@@ -187,7 +188,8 @@ service cloud.firestore {
             'title', 'tagline', 'short_description', 'description_markdown',
             'primary_url', 'language_code', 'item_type', 'category_id',
             'categories', 'tags', 'media', 'links', 'search_tokens',
-            'search_text', 'updated_at'
+            'search_text', 'updated_at', 'submission_status',
+            'primary_category'
           ])
         ) || admin();
 
