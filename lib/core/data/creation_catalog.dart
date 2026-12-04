@@ -118,11 +118,12 @@ String _normalizeSearchText(String value) {
       .replaceAll('ç', 'c');
 }
 
-List<Creation> searchCreations(String query) {
+List<Creation> searchCreations(String query, {List<Creation>? source}) {
+  final creations = source ?? demoCreations;
   final normalized = _normalizeSearchText(query);
-  if (normalized.isEmpty) return demoCreations;
+  if (normalized.isEmpty) return creations;
 
-  return demoCreations.where((creation) {
+  return creations.where((creation) {
     final searchable = _normalizeSearchText([
       creation.name,
       creation.tagline,
