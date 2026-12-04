@@ -155,11 +155,21 @@ class DiscoverApi {
 
   Future<Map<String, dynamic>> getDiscovery(String slug) async {
     final safeSlug = slug.trim();
-    if (!RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*
-}
-).hasMatch(safeSlug)) {
-      throw const DiscoverApiException('O endereço desta descoberta não é válido.');
+    final validSlug = safeSlug.isNotEmpty &&
+        safeSlug.split('-').every(
+          (part) => part.isNotEmpty &&
+              part.codeUnits.every(
+                (unit) =>
+                    (unit >= 48 && unit <= 57) ||
+                    (unit >= 97 && unit <= 122),
+              ),
+        );
+    if (!validSlug) {
+      throw const DiscoverApiException(
+        'O endereço desta descoberta não é válido.',
+      );
     }
+
     final payload = await _get(
       _endpoint('/public/discoveries/${Uri.encodeComponent(safeSlug)}'),
     );
