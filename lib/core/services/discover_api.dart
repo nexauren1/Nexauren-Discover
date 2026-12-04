@@ -153,5 +153,24 @@ class DiscoverApi {
     );
   }
 
+  Future<Map<String, dynamic>> getDiscovery(String slug) async {
+    final safeSlug = slug.trim();
+    if (!RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*
+}
+).hasMatch(safeSlug)) {
+      throw const DiscoverApiException('O endereço desta descoberta não é válido.');
+    }
+    final payload = await _get(
+      _endpoint('/public/discoveries/${Uri.encodeComponent(safeSlug)}'),
+    );
+    final discovery = payload['discovery'];
+    if (discovery is! Map<String, dynamic>) {
+      throw const DiscoverApiException(
+        'Não foi possível carregar os detalhes desta descoberta.',
+      );
+    }
+    return discovery;
+  }
+
   void close() => _client.close();
 }
