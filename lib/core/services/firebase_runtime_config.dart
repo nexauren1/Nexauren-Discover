@@ -15,10 +15,11 @@ abstract final class FirebaseRuntimeConfig {
   static const webAppId = String.fromEnvironment('FIREBASE_WEB_APP_ID');
   static const googleWebClientId =
       String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
-  static const authDomain = String.fromEnvironment(
-    'FIREBASE_AUTH_DOMAIN',
-    defaultValue: 'nexauren-story-e8327.firebaseapp.com',
-  );
+  static const _configuredAuthDomain =
+      String.fromEnvironment('FIREBASE_AUTH_DOMAIN');
+  static String get authDomain => _configuredAuthDomain.isEmpty
+      ? 'nexauren-story-e8327.firebaseapp.com'
+      : _configuredAuthDomain;
   static const storageBucket = String.fromEnvironment('FIREBASE_STORAGE_BUCKET');
 
   static bool get isConfigured {
