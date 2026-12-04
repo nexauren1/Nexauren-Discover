@@ -931,11 +931,11 @@ class _ProfilePageState extends State<_ProfilePage> {
   Future<bool>? _adminClaimFuture;
 
   Future<Map<String, dynamic>> _loadAccount(User user) async {
-    final token = await user.getIdToken(true);
+    final token = await user.getIdToken();
     if (token == null || token.isEmpty) {
       throw const DiscoverApiException('A sessão Firebase expirou. Inicia sessão novamente.');
     }
-    return widget.api.syncCurrentAccount(token);
+    return widget.api.getCurrentAccount(token);
   }
 
   Future<void> _resendVerification(User user) async {
