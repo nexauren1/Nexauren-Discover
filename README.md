@@ -36,7 +36,7 @@ flutter build web --release
 - **Backend API:** `worker/discover/api.js`, with Firebase token verification and image upload routes.
 - **Creation form data:** versioned JSON schemas in `web/data/discover/`.
 
-The Worker is configured in `wrangler.jsonc` to serve the Flutter build through its `ASSETS` binding and to route API requests to the Discover API. The Flutter app is still using its local demonstration catalogue; its screens have **not yet been connected** to these API endpoints.
+The Worker is configured in `wrangler.jsonc` to serve the Flutter build through its `ASSETS` binding and to route API requests to the Discover API. The real-data branch connects the public Flutter feed, categories, detail pages and search to the Worker API. The public sample catalogue has been removed; an empty D1 feed is displayed as an honest empty state rather than replaced with fictional entries.
 
 Useful endpoints:
 
@@ -83,22 +83,28 @@ Cloudflare Workers Builds must not try to run `npm run build` for this Flutter r
 
 ## Current implementation status
 
-Available now:
-- Responsive Flutter foundation with light and dark themes.
-- Expanded creation categories and accent-insensitive local search.
-- Creation detail pages and local save/unsave behavior.
-- Cloudflare Worker entrypoint and Wrangler configuration.
-- Discover backend API source, Firebase token verification and ImageKit upload routes.
-- Form schemas, category definitions and media policy assets.
+Implemented in the real-data branch:
+- Responsive Flutter foundation with a bright light theme as default and dark theme available.
+- Public categories and discovery feed loaded from the existing Worker API.
+- Real discovery cards, API pagination, loading/error/empty states and official cover images.
+- Server-side search through the existing public discoveries endpoint.
+- Discovery detail requests, approved media gallery, rating summary when real ratings exist, and official HTTPS project links.
+- The hard-coded six-item demonstration catalogue has been removed from the public app.
+- SEO-ready Portuguese metadata and a prototype noindex safeguard.
+- Product architecture, account model, keyword research, ten-language rollout, About/FAQ/legal drafts, Firebase setup guidance and phased roadmap.
 
-Still to be connected or configured:
-- Flutter screens to the live Discover API.
-- Real authentication flows in the Flutter client.
-- ImageKit credentials for media uploads.
-- End-to-end publication, comments, ratings, moderation and creator workflows from the app UI.
-- Production deployment credentials in GitHub Actions, if not already configured.
+Still to be implemented or verified:
+- Firebase client SDK configuration and Google/email-password UI. The Worker verifies Firebase ID tokens, but the Flutter project still needs its FlutterFire client configuration and sign-in screens.
+- Personal/creator onboarding UI. The intended model uses one Firebase identity with an optional creator profile.
+- Persistent favourites and follows; the current save/unsave control is still local UI state.
+- Creator publishing UI, ImageKit upload credentials and complete publication flow.
+- Comments, reviews, notifications and community features in the client.
+- Separate Discover Admin app, using the Worker’s existing server-side admin membership and permissions.
+- Public About, FAQ, Privacy and Terms pages. Legal copy is a working draft until operator/contact, age policy, retention and jurisdiction details are confirmed.
+- Server-rendered or pre-rendered discovery and creator pages, hreflang, dynamic sitemap and route-specific metadata. These are required before removing noindex.
+- CI validation and live API/D1 verification before merging or deploying this branch.
 
-The current Flutter catalogue remains demonstration data. Saved items are held in memory and reset when the app closes. No review scores, download counts or user statistics are fabricated.
+The existing D1 database has not been reset or migrated. No secrets or private credentials were added. Saved items remain in memory until the authenticated persistence flow is built. No review scores, downloads or user statistics are fabricated.
 
 ## Main structure
 
