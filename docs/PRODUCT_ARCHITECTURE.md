@@ -42,6 +42,24 @@ This is a separation of roles, permissions and user experience—not duplicate i
 
 The existing Worker already has admin membership and permission checks for review queues, content, users, reports, categories, SEO settings and audit records. The admin client must use those endpoints rather than bypassing them.
 
+## Differentiating product ideas
+
+Patterns observed in modern product-discovery communities include maker attribution, direct product links, feedback-led comments, draft-first submission, human curation and a permanent page for each launch. Nexauren should adapt these patterns to a broader catalogue rather than copy a daily voting leaderboard.
+
+Recommended differentiators:
+- **Collections:** let visitors save discoveries into named public or private collections such as "Tools for school", "Design inspiration" or "Open-source projects".
+- **Creator story:** a short optional "Why I made this" block and a pinned creator response on each launch.
+- **Launch calendar:** creators can announce a first release or a substantial update, schedule a future release, and keep a permanent history of versions and launch notes.
+- **Community requests:** let users ask a focused question or suggest an improvement on a discovery page; creators can mark a response as answered.
+- **Try-it-first labels:** show whether an item is live, beta, demo-only or coming soon. Do not present a prototype as available.
+- **Trust markers:** show verification, ownership/rights confirmation and external-link status only when independently checked.
+- **Comparison and alternatives:** allow a creator to link a discovery to competing or alternative products, with a neutral explanation. This can improve search utility without claiming one is objectively best.
+- **Accessibility and low-data badges:** allow creators to disclose screen-reader support, language availability, offline support and approximate download size. These should be evidence-based fields, not self-awarded marketing badges.
+- **Evergreen discovery:** keep category pages, creator profiles and updated project pages useful after a launch day has passed. This helps projects be found over time.
+- **Editorial spotlights:** curated selections with a visible reason for selection and a clear label if sponsored. Do not sell ranking position disguised as organic relevance.
+
+A launch checklist should require a working product or clearly marked preview, precise name/tagline, useful screenshots, a direct official link and one question asking for useful feedback. Never request paid votes or artificial engagement.
+
 ## Trust and moderation
 
 Publication lifecycle:
