@@ -4,7 +4,7 @@ import 'package:nexauren_discover/app.dart';
 
 void main() {
   testWidgets('Discover opens with featured creations', (tester) async {
-    tester.view.physicalSize = const Size(900, 1200);
+    tester.view.physicalSize = const Size(420, 850);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
