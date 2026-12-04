@@ -50,7 +50,7 @@ class DiscoverPage extends StatelessWidget {
                       isDark: isDark,
                     ),
                     const SizedBox(height: 22),
-                    const _HeroBanner(),
+                    _HeroBanner(onExplore: () => onSelectCategory('Todos')),
                     const SizedBox(height: 22),
                     _CategoryStrip(
                       selected: activeCategory,
@@ -234,7 +234,9 @@ class _TopBar extends StatelessWidget {
 }
 
 class _HeroBanner extends StatelessWidget {
-  const _HeroBanner();
+  const _HeroBanner({required this.onExplore});
+
+  final VoidCallback onExplore;
 
   @override
   Widget build(BuildContext context) {
@@ -353,14 +355,14 @@ class _HeroBanner extends StatelessWidget {
                   ),
                   const SizedBox(height: 18),
                   FilledButton.icon(
-                    onPressed: () {},
+                    onPressed: onExplore,
                     style: FilledButton.styleFrom(
                       backgroundColor: const Color(0xFF15BDEB),
                       foregroundColor: const Color(0xFF07142C),
                       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
                     ),
                     icon: const Icon(Icons.explore_rounded, size: 18),
-                    label: const Text('Explorar agora'),
+                    label: const Text('Explorar projetos'),
                   ),
                 ],
               ),
