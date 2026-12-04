@@ -4,7 +4,7 @@ Nexauren Discover is a discovery platform for apps, tools, games, websites, crea
 
 ## One Flutter codebase for the app and the site
 
-The first client is built with **Dart and Flutter**. The same source is intended to run on:
+The first client is built with **Dart and Flutter**, using Flutter's standalone `material_ui` package. The same source is intended to run on:
 
 - Android
 - Web
@@ -14,15 +14,20 @@ The web version is a Flutter Web application, not a separate HTML/CSS clone. Res
 
 ## Run locally
 
-Install the Flutter stable SDK. The repository currently stores the shared Dart application source; generate the Android and Web platform folders once after cloning:
+Install the Flutter stable SDK, then run:
 
 ```bash
-flutter create . --platforms=android,web --project-name=nexauren_discover --org=com.nexauren --android-language=java
 flutter pub get
 flutter run
 ```
 
-The CI pipeline also creates these platform folders in its temporary build environment before validating the project.
+The repository contains the generated Android and Web platform folders alongside the shared Dart source. To regenerate them, use:
+
+```bash
+flutter create . --platforms=android,web --project-name=nexauren_discover --org=com.nexauren --android-language=java
+```
+
+The CI pipeline validates the Dart source, tests the interface, builds both targets and uploads downloadable previews from successful runs.
 
 Run the web version:
 
