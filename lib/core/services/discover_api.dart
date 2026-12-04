@@ -662,14 +662,7 @@ class DiscoverApi {
       );
     }
 
-    final existing = await _db
-        .collection('discoverySubmissions')
-        .where('creator_uid', isEqualTo: user.uid)
-        .where('discovery_id', isEqualTo: discoveryId)
-        .where('status', isEqualTo: 'pending_review')
-        .limit(1)
-        .get(const GetOptions(source: Source.serverAndCache));
-    if (existing.docs.isNotEmpty) {
+    if (data['submission_status'] == 'pending_review') {
       throw const DiscoverApiException(
         'Este projeto já está na fila de revisão.',
         code: 'submission_already_pending',
@@ -677,7 +670,7 @@ class DiscoverApi {
     }
 
     final batch = _db.batch();
-    final submission = _db.collection('discoverySubmissions').doc();
+    final submission = _db.collection('discoverySubmissions').doc(discoveryId);
     batch.set(submission, {
       'discovery_id': discoveryId,
       'creator_uid': user.uid,
@@ -685,7 +678,7 @@ class DiscoverApi {
       'submitted_at': FieldValue.serverTimestamp(),
       'status': 'pending_review',
       'creator_message': '',
-    });
+    }, SetOptions(merge: true));
     batch.update(reference, {
       'submission_status': 'pending_review',
       'updated_at': FieldValue.serverTimestamp(),
