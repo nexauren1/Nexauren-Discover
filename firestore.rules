@@ -245,7 +245,16 @@ service cloud.firestore {
           && request.resource.data.media.size() <= 8
           && request.resource.data.links is list
           && request.resource.data.links.size() <= 10
-          && request.resource.data.submission_status in ['not_submitted', 'changes_requested']
+          && request.resource.data.submission_status in ['not_submitted', 'pending_review', 'changes_requested']
+          && (
+            request.resource.data.submission_status != 'pending_review'
+            || (
+              existsAfter(/databases/$(database)/documents/discoverySubmissions/$(discoveryId))
+              && getAfter(/databases/$(database)/documents/discoverySubmissions/$(discoveryId)).data.discovery_id == discoveryId
+              && getAfter(/databases/$(database)/documents/discoverySubmissions/$(discoveryId)).data.creator_uid == request.auth.uid
+              && getAfter(/databases/$(database)/documents/discoverySubmissions/$(discoveryId)).data.status == 'pending_review'
+            )
+          )
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'title', 'tagline', 'short_description', 'description_markdown',
             'primary_url', 'language_code', 'item_type', 'category_id',
@@ -307,26 +316,47 @@ service cloud.firestore {
       allow create: if verified()
         && request.resource.data.creator_uid == request.auth.uid
         && request.resource.data.status == 'pending_review'
-        && request.resource.data.discovery_id is string
-        && request.resource.data.discovery_id.size() > 0
+        && request.resource.data.discovery_id == submissionId
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3
+        && request.resource.data.title.size() <= 80
         && request.resource.data.keys().hasOnly([
           'discovery_id', 'creator_uid', 'title', 'submitted_at',
           'status', 'creator_message'
         ])
-        && exists(
-          /databases/$(database)/documents/discoveries/$(request.resource.data.discovery_id)
+        && existsAfter(
+          /databases/$(database)/documents/discoveries/$(submissionId)
         )
         && getAfter(
-          /databases/$(database)/documents/discoveries/$(request.resource.data.discovery_id)
+          /databases/$(database)/documents/discoveries/$(submissionId)
         ).data.creator_uid == request.auth.uid
         && getAfter(
-          /databases/$(database)/documents/discoveries/$(request.resource.data.discovery_id)
+          /databases/$(database)/documents/discoveries/$(submissionId)
         ).data.status == 'draft'
         && getAfter(
-          /databases/$(database)/documents/discoveries/$(request.resource.data.discovery_id)
+          /databases/$(database)/documents/discoveries/$(submissionId)
         ).data.submission_status == 'pending_review';
 
-      allow update, delete: if admin();
+      allow update: if admin() || (
+        verified()
+        && owns(resource.data.creator_uid)
+        && resource.data.discovery_id == submissionId
+        && resource.data.status == 'changes_requested'
+        && request.resource.data.status == 'pending_review'
+        && request.resource.data.discovery_id == resource.data.discovery_id
+        && request.resource.data.creator_uid == resource.data.creator_uid
+        && existsAfter(
+          /databases/$(database)/documents/discoveries/$(submissionId)
+        )
+        && getAfter(
+          /databases/$(database)/documents/discoveries/$(submissionId)
+        ).data.submission_status == 'pending_review'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'title', 'submitted_at', 'status', 'creator_message'
+        ])
+      );
+
+      allow delete: if admin();
     }
 
     match /discoverReports/{reportId} {
