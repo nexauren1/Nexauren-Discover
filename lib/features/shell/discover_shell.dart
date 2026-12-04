@@ -78,6 +78,7 @@ class _DiscoverShellState extends State<DiscoverShell> {
         isDark: widget.isDark,
       ),
       _CategoriesPage(onSelectCategory: _selectCategory),
+      const _CreatePage(),
       _SavedPage(creations: _savedCreations, onOpenCreation: _openCreation),
       const _ProfilePage(),
     ];
@@ -120,6 +121,11 @@ class _DiscoverShellState extends State<DiscoverShell> {
                   icon: Icon(Icons.grid_view_outlined),
                   selectedIcon: Icon(Icons.grid_view_rounded),
                   label: 'Categorias',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.add_box_outlined),
+                  selectedIcon: Icon(Icons.add_box_rounded),
+                  label: 'Criar',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.bookmark_border_rounded),
@@ -223,6 +229,11 @@ class _SideNavigation extends StatelessWidget {
           label: Text('Categorias'),
         ),
         NavigationRailDestination(
+          icon: Icon(Icons.add_box_outlined),
+          selectedIcon: Icon(Icons.add_box_rounded),
+          label: Text('Criar'),
+        ),
+        NavigationRailDestination(
           icon: Icon(Icons.bookmark_border_rounded),
           selectedIcon: Icon(Icons.bookmark_rounded),
           label: Text('Guardados'),
@@ -233,6 +244,184 @@ class _SideNavigation extends StatelessWidget {
           label: Text('Perfil'),
         ),
       ],
+    );
+  }
+}
+
+class _CreatePage extends StatelessWidget {
+  const _CreatePage();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final features = [
+      (
+        Icons.photo_library_outlined,
+        'Capa e galeria',
+        'Apresenta a tua criação com imagens e pré-visualizações.',
+      ),
+      (
+        Icons.description_outlined,
+        'Descrição e detalhes',
+        'Explica o que criaste, para quem serve e como funciona.',
+      ),
+      (
+        Icons.link_rounded,
+        'Ligações e ficheiros',
+        'Adiciona websites, downloads e documentação.',
+      ),
+      (
+        Icons.sell_outlined,
+        'Categorias e etiquetas',
+        'Ajuda as pessoas a encontrar o teu trabalho.',
+      ),
+    ];
+
+    return SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 62,
+                  height: 62,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(19),
+                    gradient: const LinearGradient(
+                      colors: [
+                        Color(0xFF13C8F4),
+                        Color(0xFF7445F5),
+                        Color(0xFFE342E8),
+                      ],
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF7445F5).withValues(alpha: 0.2),
+                        blurRadius: 22,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.add_rounded,
+                    color: Colors.white,
+                    size: 36,
+                  ),
+                ),
+                const SizedBox(height: 22),
+                Text(
+                  'Dá forma à tua próxima criação',
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'O Discover foi pensado para receber muito mais do que aplicações. '
+                  'Podes apresentar ferramentas, jogos, websites, arte, música, '
+                  'conteúdos educativos e outras ideias.',
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+                    height: 1.55,
+                  ),
+                ),
+                const SizedBox(height: 26),
+                Text(
+                  'A tua publicação poderá incluir',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ...features.map(
+                  (feature) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Container(
+                      padding: const EdgeInsets.all(15),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        borderRadius: BorderRadius.circular(17),
+                        border: Border.all(color: theme.dividerColor),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.primary.withValues(alpha: 0.13),
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: Icon(
+                              feature.$1,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 13),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  feature.$2,
+                                  style: const TextStyle(fontWeight: FontWeight.w800),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  feature.$3,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurface
+                                        .withValues(alpha: 0.62),
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'O Creator Studio e a publicação serão ligados na próxima fase.',
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.rocket_launch_rounded),
+                    label: const Text('Preparar uma publicação'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Center(
+                  child: Text(
+                    'Prévia do espaço de criação — ainda não envia publicações.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.48),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
