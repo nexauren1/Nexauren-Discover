@@ -921,7 +921,6 @@ class _ProfilePageState extends State<_ProfilePage> {
   String? _accountUid;
   Future<Map<String, dynamic>>? _accountFuture;
   bool _verificationBusy = false;
-  String? _adminUid;
   Future<bool>? _adminClaimFuture;
 
   Future<Map<String, dynamic>> _loadAccount(User user) async {
@@ -1026,7 +1025,6 @@ class _ProfilePageState extends State<_ProfilePage> {
         setState(() {
           _accountUid = null;
           _accountFuture = null;
-          _adminUid = null;
           _adminClaimFuture = null;
         });
       }
@@ -1087,7 +1085,6 @@ class _ProfilePageState extends State<_ProfilePage> {
         if (_accountUid != user.uid) {
           _accountUid = user.uid;
           _accountFuture = _loadAccount(user);
-          _adminUid = user.uid;
           _adminClaimFuture = _loadAdminClaim(user);
         }
 
