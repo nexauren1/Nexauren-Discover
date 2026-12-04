@@ -1,16 +1,20 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/creation.dart';
+import '../../core/services/discover_api.dart';
 
 class CreationDetailPage extends StatefulWidget {
   const CreationDetailPage({
     super.key,
     required this.creation,
+    required this.api,
     required this.isSaved,
     required this.onToggleSaved,
   });
 
   final Creation creation;
+  final DiscoverApi api;
   final bool isSaved;
   final VoidCallback onToggleSaved;
 
@@ -20,11 +24,39 @@ class CreationDetailPage extends StatefulWidget {
 
 class _CreationDetailPageState extends State<CreationDetailPage> {
   late bool _isSaved;
+  Creation? _loadedCreation;
+  bool _detailsLoading = true;
+  String? _detailsError;
 
   @override
   void initState() {
     super.initState();
     _isSaved = widget.isSaved;
+    _loadDetails();
+  }
+
+  Future<void> _loadDetails() async {
+    try {
+      final result = await widget.api.getDiscovery(widget.creation.slug);
+      if (!mounted) return;
+      setState(() => _loadedCreation = Creation.fromDetail(result));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _detailsError = 'Alguns detalhes não puderam ser carregados.');
+    } finally {
+      if (mounted) setState(() => _detailsLoading = false);
+    }
+  }
+
+  Future<void> _openDestination(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return;
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível abrir esta ligação.')),
+      );
+    }
   }
 
   void _toggleSaved() {
@@ -34,7 +66,7 @@ class _CreationDetailPageState extends State<CreationDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    final creation = widget.creation;
+    final creation = _loadedCreation ?? widget.creation;
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -78,23 +110,18 @@ class _CreationDetailPageState extends State<CreationDetailPage> {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    OutlinedButton(
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'O criador ainda não adicionou uma ligação externa.',
-                            ),
-                          ),
-                        );
-                      },
+                    OutlinedButton.icon(
+                      onPressed: creation.primaryUrl == null
+                          ? null
+                          : () => _openDestination(creation.primaryUrl!),
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
                           vertical: 15,
                           horizontal: 16,
                         ),
                       ),
-                      child: const Icon(Icons.link_rounded),
+                      icon: const Icon(Icons.open_in_new_rounded),
+                      label: const Text('Visitar'),
                     ),
                   ],
                 ),
@@ -108,6 +135,22 @@ class _CreationDetailPageState extends State<CreationDetailPage> {
                 const SizedBox(height: 12),
                 _PreviewGallery(creation: creation),
                 const SizedBox(height: 28),
+                if (_detailsLoading)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 14),
+                    child: Row(
+                      children: [
+                        SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2)),
+                        SizedBox(width: 9),
+                        Text('A carregar os detalhes completos...'),
+                      ],
+                    ),
+                  ),
+                if (_detailsError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Text(_detailsError!, style: theme.textTheme.bodySmall),
+                  ),
                 Text(
                   'Sobre esta criação',
                   style: theme.textTheme.titleLarge?.copyWith(
@@ -141,6 +184,19 @@ class _CreationDetailPageState extends State<CreationDetailPage> {
                 ),
                 const SizedBox(height: 26),
                 _InfoPanel(creation: creation),
+                if (creation.ratingCount > 0) ...[
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      const Icon(Icons.star_rounded, color: Color(0xFFFFB43B)),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${creation.ratingAverage?.toStringAsFixed(1) ?? '—'} · ${creation.ratingCount} avaliações',
+                        style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 22),
                 const _CommunityPanel(),
               ],
@@ -277,45 +333,48 @@ class _PreviewGallery extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labels = ['Visão geral', 'Funcionalidades', 'Experiência'];
+    final urls = creation.mediaUrls.isNotEmpty
+        ? creation.mediaUrls
+        : (creation.coverUrl == null ? const <String>[] : [creation.coverUrl!]);
+
+    final visibleUrls = urls.take(5).toList(growable: false);
+
+    if (visibleUrls.isEmpty) {
+      return Container(
+        height: 150,
+        width: double.infinity,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: LinearGradient(colors: creation.colors),
+        ),
+        child: const Text(
+          'O criador ainda não adicionou imagens.',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+        ),
+      );
+    }
+
     return SizedBox(
-      height: 150,
+      height: 190,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: labels.length,
+        itemCount: urls.length,
         separatorBuilder: (_, _) => const SizedBox(width: 12),
         itemBuilder: (context, index) {
-          return Container(
-            width: 220,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              gradient: LinearGradient(
-                colors: [
-                  creation.colors[index % creation.colors.length],
-                  creation.colors[(index + 1) % creation.colors.length],
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: AspectRatio(
+              aspectRatio: 16 / 10,
+              child: Image.network(
+                urls[index],
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => Container(
+                  color: Theme.of(context).colorScheme.surface,
+                  alignment: Alignment.center,
+                  child: const Icon(Icons.broken_image_outlined, size: 34),
+                ),
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(creation.icon, color: Colors.white, size: 32),
-                const Spacer(),
-                Text(
-                  labels[index],
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const Text(
-                  'Espaço para imagens do criador',
-                  style: TextStyle(color: Colors.white70, fontSize: 11),
-                ),
-              ],
             ),
           );
         },

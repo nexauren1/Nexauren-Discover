@@ -1,37 +1,48 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/data/creation_catalog.dart';
 import '../../core/models/creation.dart';
 
 class DiscoverPage extends StatelessWidget {
   const DiscoverPage({
     super.key,
     required this.activeCategory,
+    required this.categories,
+    required this.creations,
+    required this.isLoading,
+    required this.isLoadingMore,
+    required this.hasMore,
+    required this.errorMessage,
+    required this.onRetry,
+    required this.onLoadMore,
     required this.onSelectCategory,
     required this.onOpenCreation,
     required this.onSearch,
     required this.onToggleTheme,
     required this.isDark,
+    required this.dataSaver,
+    required this.onToggleDataSaver,
   });
 
   final String activeCategory;
+  final List<String> categories;
+  final List<Creation> creations;
+  final bool isLoading;
+  final bool isLoadingMore;
+  final bool hasMore;
+  final String? errorMessage;
+  final VoidCallback onRetry;
+  final VoidCallback onLoadMore;
   final ValueChanged<String> onSelectCategory;
   final ValueChanged<Creation> onOpenCreation;
   final VoidCallback onSearch;
   final VoidCallback onToggleTheme;
   final bool isDark;
+  final bool dataSaver;
+  final VoidCallback onToggleDataSaver;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final creations = activeCategory == 'Todos'
-        ? demoCreations
-        : demoCreations
-              .where((creation) => creation.category == activeCategory)
-              .toList();
-    final otherCreations = creations
-        .where((creation) => !creation.featured)
-        .toList();
 
     return SafeArea(
       child: LayoutBuilder(
@@ -56,46 +67,63 @@ class DiscoverPage extends StatelessWidget {
                       onSearch: onSearch,
                       onToggleTheme: onToggleTheme,
                       isDark: isDark,
+                      dataSaver: dataSaver,
+                      onToggleDataSaver: onToggleDataSaver,
                     ),
                     const SizedBox(height: 22),
                     _HeroBanner(onExplore: () => onSelectCategory('Todos')),
                     const SizedBox(height: 22),
                     _CategoryStrip(
+                      categories: categories,
                       selected: activeCategory,
                       onSelected: onSelectCategory,
                     ),
                     const SizedBox(height: 28),
                     _SectionHeading(
                       title: activeCategory == 'Todos'
-                          ? 'Criações em destaque'
+                          ? 'Descobertas recentes'
                           : 'A explorar: $activeCategory',
-                      subtitle: 'Ideias, ferramentas e projetos da comunidade',
+                      subtitle: dataSaver
+                          ? 'Modo de poupança ativo · as capas só carregam ao abrir um projeto'
+                          : 'Projetos reais publicados pela comunidade',
                     ),
                     const SizedBox(height: 14),
-                    if (creations.isEmpty)
+                    if (isLoading && creations.isEmpty)
+                      const _LoadingState()
+                    else if (errorMessage != null && creations.isEmpty)
+                      _ErrorState(message: errorMessage!, onRetry: onRetry)
+                    else if (creations.isEmpty)
                       const _EmptyState(
-                        title: 'Ainda não há criações nesta categoria',
-                        message: 'Explora outra categoria ou volta mais tarde.',
+                        title: 'Ainda não há descobertas publicadas',
+                        message:
+                            'Esta categoria está à espera das primeiras criações aprovadas. Volta em breve.',
                       )
-                    else
+                    else ...[
+                      if (errorMessage != null)
+                        _InlineError(message: errorMessage!, onRetry: onRetry),
                       _CreationGrid(
-                        creations:
-                            creations.where((item) => item.featured).isNotEmpty
-                            ? creations.where((item) => item.featured).toList()
-                            : creations,
+                        creations: creations,
                         onOpen: onOpenCreation,
+                        loadCovers: !dataSaver,
                       ),
-                    if (otherCreations.isNotEmpty) ...[
-                      const SizedBox(height: 30),
-                      const _SectionHeading(
-                        title: 'Outras descobertas',
-                        subtitle: 'Mais projetos para conhecer',
-                      ),
-                      const SizedBox(height: 14),
-                      _CreationGrid(
-                        creations: otherCreations,
-                        onOpen: onOpenCreation,
-                      ),
+                      if (hasMore) ...[
+                        const SizedBox(height: 18),
+                        Center(
+                          child: OutlinedButton.icon(
+                            onPressed: isLoadingMore ? null : onLoadMore,
+                            icon: isLoadingMore
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.expand_more_rounded),
+                            label: Text(
+                              isLoadingMore ? 'A carregar...' : 'Carregar mais descobertas',
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                     const SizedBox(height: 28),
                     Center(
@@ -128,12 +156,16 @@ class _TopBar extends StatelessWidget {
     required this.onSearch,
     required this.onToggleTheme,
     required this.isDark,
+    required this.dataSaver,
+    required this.onToggleDataSaver,
   });
 
   final bool wide;
   final VoidCallback onSearch;
   final VoidCallback onToggleTheme;
   final bool isDark;
+  final bool dataSaver;
+  final VoidCallback onToggleDataSaver;
 
   @override
   Widget build(BuildContext context) {
@@ -243,7 +275,15 @@ class _TopBar extends StatelessWidget {
             onPressed: onSearch,
             icon: const Icon(Icons.search_rounded),
           ),
-        const SizedBox(width: 4),
+        const SizedBox(width: 2),
+        IconButton(
+          tooltip: dataSaver ? 'Ativar capas no feed' : 'Desativar capas e poupar dados',
+          onPressed: onToggleDataSaver,
+          icon: Icon(
+            dataSaver ? Icons.data_saver_on_rounded : Icons.data_saver_off_rounded,
+          ),
+        ),
+        const SizedBox(width: 2),
         IconButton(
           tooltip: isDark ? 'Ativar tema claro' : 'Ativar tema escuro',
           onPressed: onToggleTheme,
@@ -408,8 +448,13 @@ class _HeroBanner extends StatelessWidget {
 }
 
 class _CategoryStrip extends StatelessWidget {
-  const _CategoryStrip({required this.selected, required this.onSelected});
+  const _CategoryStrip({
+    required this.categories,
+    required this.selected,
+    required this.onSelected,
+  });
 
+  final List<String> categories;
   final String selected;
   final ValueChanged<String> onSelected;
 
@@ -420,10 +465,10 @@ class _CategoryStrip extends StatelessWidget {
       height: 44,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: discoveryCategories.length,
+        itemCount: categories.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
-          final category = discoveryCategories[index];
+          final category = categories[index];
           final isSelected = category == selected;
           return ChoiceChip(
             label: Text(category),
@@ -504,10 +549,15 @@ class _SectionHeading extends StatelessWidget {
 }
 
 class _CreationGrid extends StatelessWidget {
-  const _CreationGrid({required this.creations, required this.onOpen});
+  const _CreationGrid({
+    required this.creations,
+    required this.onOpen,
+    required this.loadCovers,
+  });
 
   final List<Creation> creations;
   final ValueChanged<Creation> onOpen;
+  final bool loadCovers;
 
   @override
   Widget build(BuildContext context) {
@@ -526,6 +576,7 @@ class _CreationGrid extends StatelessWidget {
           itemBuilder: (context, index) => _CreationCard(
             creation: creations[index],
             onTap: () => onOpen(creations[index]),
+            loadCover: loadCovers,
           ),
         );
       },
@@ -534,10 +585,15 @@ class _CreationGrid extends StatelessWidget {
 }
 
 class _CreationCard extends StatelessWidget {
-  const _CreationCard({required this.creation, required this.onTap});
+  const _CreationCard({
+    required this.creation,
+    required this.onTap,
+    required this.loadCover,
+  });
 
   final Creation creation;
   final VoidCallback onTap;
+  final bool loadCover;
 
   @override
   Widget build(BuildContext context) {
@@ -565,6 +621,35 @@ class _CreationCard extends StatelessWidget {
           ),
           child: Stack(
             children: [
+              if (loadCover && creation.coverUrl != null)
+                Positioned.fill(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(22),
+                    child: Image.network(
+                      creation.coverUrl!,
+                      fit: BoxFit.cover,
+                      cacheWidth: 480,
+                      filterQuality: FilterQuality.low,
+                      errorBuilder: (context, error, stackTrace) =>
+                          const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(22),
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.black.withValues(alpha: 0.12),
+                        Colors.black.withValues(alpha: 0.62),
+                      ],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    ),
+                  ),
+                ),
+              ),
               Positioned(
                 right: -17,
                 top: -28,
@@ -664,6 +749,91 @@ class _GlassPill extends StatelessWidget {
   }
 }
 
+class _LoadingState extends StatelessWidget {
+  const _LoadingState();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 44, horizontal: 20),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: theme.dividerColor),
+      ),
+      child: const Column(
+        children: [
+          SizedBox(
+            width: 34,
+            height: 34,
+            child: CircularProgressIndicator(strokeWidth: 3),
+          ),
+          SizedBox(height: 15),
+          Text('A descobrir novas criações...', style: TextStyle(fontWeight: FontWeight.w700)),
+          SizedBox(height: 5),
+          Text('A carregar publicações aprovadas pela comunidade.'),
+        ],
+      ),
+    );
+  }
+}
+
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: theme.colorScheme.error.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        children: [
+          Icon(Icons.cloud_off_rounded, size: 34, color: theme.colorScheme.error),
+          const SizedBox(height: 12),
+          const Text('Não foi possível carregar o Discover', style: TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          Text(message, textAlign: TextAlign.center),
+          const SizedBox(height: 14),
+          FilledButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh_rounded), label: const Text('Tentar novamente')),
+        ],
+      ),
+    );
+  }
+}
+
+class _InlineError extends StatelessWidget {
+  const _InlineError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline_rounded, size: 18),
+          const SizedBox(width: 8),
+          Expanded(child: Text(message, style: Theme.of(context).textTheme.bodySmall)),
+          TextButton(onPressed: onRetry, child: const Text('Repetir')),
+        ],
+      ),
+    );
+  }
+}
+
 class _EmptyState extends StatelessWidget {
   const _EmptyState({required this.title, required this.message});
 
@@ -696,7 +866,14 @@ abstract final class AppPalette {
   static const muted = Color(0xFFC1C6DE);
 }
 
+typedef DiscoverSearch = Future<List<Creation>> Function(String query);
+
 class CreationSearchDelegate extends SearchDelegate<Creation?> {
+  CreationSearchDelegate({required this.search});
+
+  final DiscoverSearch search;
+  final Map<String, Future<List<Creation>>> _requests = {};
+
   @override
   String get searchFieldLabel => 'Pesquisar no Discover';
 
@@ -705,7 +882,10 @@ class CreationSearchDelegate extends SearchDelegate<Creation?> {
     if (query.isNotEmpty)
       IconButton(
         tooltip: 'Limpar pesquisa',
-        onPressed: () => query = '',
+        onPressed: () {
+          query = '';
+          showSuggestions(context);
+        },
         icon: const Icon(Icons.close_rounded),
       ),
   ];
@@ -724,35 +904,62 @@ class CreationSearchDelegate extends SearchDelegate<Creation?> {
   Widget buildSuggestions(BuildContext context) => _results(context);
 
   Widget _results(BuildContext context) {
-    final results = searchCreations(query);
-    if (results.isEmpty) {
-      return const Center(child: Text('Não encontrámos resultados.'));
+    final normalizedQuery = query.trim();
+    if (normalizedQuery.isEmpty) {
+      return const Center(
+        child: Text('Pesquisa aplicações, ferramentas, projetos ou criadores.'),
+      );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: results.length,
-      separatorBuilder: (_, _) => const Divider(height: 1),
-      itemBuilder: (context, index) {
-        final creation = results[index];
-        return ListTile(
-          contentPadding: const EdgeInsets.symmetric(
-            vertical: 5,
-            horizontal: 4,
-          ),
-          leading: Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              gradient: LinearGradient(colors: creation.colors),
+    final future = _requests.putIfAbsent(
+      normalizedQuery,
+      () => search(normalizedQuery),
+    );
+
+    return FutureBuilder<List<Creation>>(
+      future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('Não foi possível concluir a pesquisa. Tenta novamente.'),
             ),
-            child: Icon(creation.icon, color: Colors.white),
-          ),
-          title: Text(creation.name),
-          subtitle: Text('${creation.category} • ${creation.creator}'),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => close(context, creation),
+          );
+        }
+        final results = snapshot.data ?? const <Creation>[];
+        if (results.isEmpty) {
+          return const Center(child: Text('Não encontrámos resultados.'));
+        }
+        return ListView.separated(
+          padding: const EdgeInsets.all(16),
+          itemCount: results.length,
+          separatorBuilder: (_, _) => const Divider(height: 1),
+          itemBuilder: (context, index) {
+            final creation = results[index];
+            return ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                vertical: 5,
+                horizontal: 4,
+              ),
+              leading: Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  gradient: LinearGradient(colors: creation.colors),
+                ),
+                child: Icon(creation.icon, color: Colors.white),
+              ),
+              title: Text(creation.name),
+              subtitle: Text('${creation.category} • ${creation.creator}'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => close(context, creation),
+            );
+          },
         );
       },
     );
