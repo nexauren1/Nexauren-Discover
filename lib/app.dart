@@ -33,7 +33,7 @@ class _NexaurenDiscoverAppState extends State<NexaurenDiscoverApp> {
       darkTheme: AppTheme.dark,
       themeMode: _themeMode,
       home: DiscoverShell(
-        repository: repository,
+        repository: widget.repository,
         isDark: _themeMode == ThemeMode.dark,
         onToggleTheme: _toggleTheme,
       ),
