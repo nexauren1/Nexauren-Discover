@@ -55,6 +55,24 @@ jobs:
           };
           if (process.env.FIREBASE_STORAGE_BUCKET) config.storageBucket = process.env.FIREBASE_STORAGE_BUCKET;
           fs.writeFileSync("site/js/firebase-config.js", "export const firebaseConfig = " + JSON.stringify(config, null, 2) + ";\n");
+
+          // Give each deployment fresh URLs so mobile browsers cannot keep stale UI assets.
+          const version = process.env.GITHUB_SHA || "dev";
+          const indexPath = "site/index.html";
+          let index = fs.readFileSync(indexPath, "utf8");
+          index = index.replace('href="/css/styles.css"', 'href="/css/styles.css?v=' + version + '"');
+          index = index.replace('src="/js/app.js"', 'src="/js/app.js?v=' + version + '"');
+          fs.writeFileSync(indexPath, index);
+
+          const appPath = "site/js/app.js";
+          let app = fs.readFileSync(appPath, "utf8");
+          app = app.replace('"./firebase.js"', '"./firebase.js?v=' + version + '"');
+          fs.writeFileSync(appPath, app);
+
+          const firebasePath = "site/js/firebase.js";
+          let firebase = fs.readFileSync(firebasePath, "utf8");
+          firebase = firebase.replace('"./firebase-config.js"', '"./firebase-config.js?v=' + version + '"');
+          fs.writeFileSync(firebasePath, firebase);
           NODE
           test -s site/index.html
           test -s site/css/styles.css
