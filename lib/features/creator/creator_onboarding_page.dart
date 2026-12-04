@@ -143,7 +143,57 @@ class _CreatorOnboardingPageState extends State<CreatorOnboardingPage> {
                         ),
                         validator: (value) {
                           final handle = (value ?? '').trim();
-                          return RegExp(r'^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])?$').hasMatch(handle)
+                          return RegExp(r'^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])
+                              ? null
+                              : 'Usa 3–30 caracteres, sem espaços ou símbolos especiais.';
+                        },
+                      ),
+                      const SizedBox(height: 13),
+                      TextFormField(
+                        controller: _headline,
+                        maxLength: 120,
+                        decoration: const InputDecoration(
+                          labelText: 'Título ou especialidade (opcional)',
+                          prefixIcon: Icon(Icons.short_text_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: 13),
+                      TextFormField(
+                        controller: _biography,
+                        minLines: 3,
+                        maxLines: 5,
+                        maxLength: 2400,
+                        decoration: const InputDecoration(
+                          labelText: 'Apresentação (opcional)',
+                          alignLabelWithHint: true,
+                          prefixIcon: Icon(Icons.notes_rounded),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+                ],
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: _busy ? null : _createProfile,
+                  icon: _busy
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(Icons.rocket_launch_rounded),
+                  label: Text(_busy ? 'A criar perfil…' : 'Criar perfil de criador'),
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+).hasMatch(handle)
                               ? null
                               : 'Usa 3–30 caracteres, sem espaços ou símbolos especiais.';
                         },
