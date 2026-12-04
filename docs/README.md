@@ -1,3 +1,8 @@
-# Nexauren Discover — Product documentation
+# Project documentation
 
-This folder contains the product architecture, rollout plan, SEO/localization strategy and launch-policy drafts. These documents describe intended behaviour; they do not claim that a feature is already implemented.
+- PRODUCT_ARCHITECTURE.md: runtime and data architecture.
+- WEB_MIGRATION.md: HTML/CSS/JavaScript migration status.
+- FIREBASE_BACKEND.md: Firestore collections, rules and seed data.
+- FIREBASE_CLIENT_SETUP.md: Firebase client setup.
+- SEO_AND_LOCALIZATION.md: SEO and language roadmap.
+- LEGAL_AND_HELP_DRAFTS.md: help and legal content planning.
