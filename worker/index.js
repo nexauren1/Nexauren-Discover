@@ -75,9 +75,10 @@ async function sitemap(request, env, pathname) {
       if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Sitemap page not found",{status:404});
       const rows=await env.DB.prepare(
         `SELECT d.slug,COALESCE(d.updated_at,d.published_at) AS lastmod,
-        (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
-          AND m.moderation_status='approved' AND m.media_role IN ('cover','logo')
-          ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1) AS image_url
+        COALESCE(json_extract(d.details_json,'$.social_image_url'),
+          (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
+            AND m.moderation_status='approved' AND m.media_role IN ('cover','logo')
+            ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1)) AS image_url
         FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
         WHERE ${publicFilter} ORDER BY d.published_at DESC LIMIT ? OFFSET ?`
       ).bind(SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
@@ -101,9 +102,10 @@ async function sitemap(request, env, pathname) {
       const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE));
       if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Category sitemap page not found",{status:404});
       const rows=await env.DB.prepare(`SELECT DISTINCT d.slug,COALESCE(d.updated_at,d.published_at) AS lastmod,
-        (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
-          AND m.moderation_status='approved' AND m.media_role IN ('cover','logo')
-          ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1) AS image_url
+        COALESCE(json_extract(d.details_json,'$.social_image_url'),
+          (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
+            AND m.moderation_status='approved' AND m.media_role IN ('cover','logo')
+            ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1)) AS image_url
         FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
         JOIN discovery_categories dc ON dc.discovery_id=d.id
         WHERE ${publicFilter} AND dc.category_id=?
