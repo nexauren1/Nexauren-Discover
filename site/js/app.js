@@ -80,18 +80,19 @@ function renderNav(wide){
   const feedButton=(mode,label,glyph)=>'<button class="nav-item '+(state.page==="discover"&&state.feedSort===mode?"active":"")+'" data-action="feed-mode" data-mode="'+mode+'"><span class="nav-icon">'+glyph+'</span><span>'+label+'</span></button>';
   return '<aside class="sidebar extended">'+
     '<div class="side-brand"><div class="side-mark">N</div><div>Nexauren<small>DISCOVER</small></div></div>'+
-    '<span class="sidebar-menu-label">MENU PRINCIPAL</span>'+
-    '<div class="side-nav">'+navButton(0,"Início","⌂")+
-      '<button class="nav-item" data-action="search"><span class="nav-icon">⌕</span><span>Pesquisar</span></button>'+navButton(2,"Criar","+")+'</div>'+
-    '<span class="sidebar-menu-label">EXPLORAR</span>'+
-    '<div class="side-nav">'+feedButton("popular","Populares","🔥")+feedButton("newest","Recentes","◷")+
-      '<button class="nav-item" data-action="feed-mode" data-mode="popular"><span class="nav-icon">↗</span><span>Em alta</span></button>'+navButton(1,"Categorias","▦")+'</div>'+
-    '<span class="sidebar-menu-label">A TUA BIBLIOTECA</span>'+
-    '<div class="side-nav">'+navButton(3,"Favoritos","♧")+navButton(4,"Perfil","◉")+'</div>'+
-    '<div class="sidebar-bottom-panel"><span class="sidebar-crown">✦</span><strong>Junta-te à comunidade!</strong><p>Segue criadores, partilha projetos e descobre novas ideias.</p><button class="sidebar-join-button" data-action="creator-start">Entrar <span>↗</span></button></div>'+
-    '<div class="sidebar-theme-row"><span>Modo de aparência</span><button class="theme-switch" data-action="theme" aria-label="Alternar tema">'+(state.theme==="dark"?"☼":"☾")+'</button></div>'+
+    '<span class="sidebar-menu-label">'+t("menuMain")+'</span>'+
+    '<div class="side-nav">'+navButton(0,t("start"),"⌂")+
+      '<button class="nav-item" data-action="search"><span class="nav-icon">⌕</span><span>'+t("searchNav")+'</span></button>'+navButton(2,t("createNav"),"+")+'</div>'+
+    '<span class="sidebar-menu-label">'+t("exploreSection")+'</span>'+
+    '<div class="side-nav">'+feedButton("popular",t("popularNav"),"🔥")+feedButton("newest",t("recentNav"),"◷")+
+      '<button class="nav-item" data-action="feed-mode" data-mode="popular"><span class="nav-icon">↗</span><span>'+t("trendingNav")+'</span></button>'+navButton(1,t("categories"),"▦")+'</div>'+
+    '<span class="sidebar-menu-label">'+t("librarySection")+'</span>'+
+    '<div class="side-nav">'+navButton(3,t("favoritesNav"),"♧")+navButton(4,t("profile"),"◉")+'</div>'+
+    '<div class="sidebar-bottom-panel"><span class="sidebar-crown">✦</span><strong>'+t("joinCommunity")+'</strong><p>'+t("followShareDiscover")+'</p><button class="sidebar-join-button" data-action="creator-start">'+t("signIn")+' <span>↗</span></button></div>'+
+    '<div class="sidebar-theme-row"><span>'+t("appearance")+'</span><button class="theme-switch" data-action="theme" aria-label="'+t("theme")+'">'+(state.theme==="dark"?"☼":"☾")+'</button></div>'+
   '</aside>';
 }
+
 function topbar(){
   const wide=innerWidth>760,desktop=innerWidth>=1120;
   const standalone=["detail","info","creator-setup","studio","editor","admin"].includes(state.page);
@@ -209,22 +210,22 @@ function renderDiscover(){
     '<footer class="app-footer">NEXAUREN DISCOVER &nbsp;•&nbsp; DESCOBRE. CRIA. PARTILHA.</footer></main>'+renderCreatorsRail()+'</div>';
 }
 function renderCategories(){
-  const rows=(state.categories.length?state.categories:fallbackCategories).filter(c=>c.name!=="Todos");
+  const rows=(state.categories.length?state.categories:fallbackCategories).filter(category=>category.name!=="Todos");
   const glyphs={software:"▣",website:"⌘",game:"◈",education:"✦",digital:"◇",design:"✧",music:"♫",services:"▤",applications:"▣",tools:"⌁",books:"▤",video:"▶"};
   const colors=["#7545EA","#0B9EC9","#0D9188","#DB4DAD","#466DD4","#B56B2A"];
-  return '<section class="page-intro"><span class="eyebrow">NEXAUREN DISCOVER</span><h1 class="page-title">Explorar categorias</h1><p class="page-subtitle">Encontra criações por área de interesse.</p></section><div class="category-grid category-grid-premium">'+rows.map((c,i)=>{
-    const key=String(c.slug||c.id||"").toLowerCase();
-    return '<button class="category-card" data-action="category" data-category="'+esc(c.name)+'"><span class="category-icon" style="--category-color:'+colors[i%colors.length]+'">'+(glyphs[key]||"✧")+'</span><span class="category-card-title">'+esc(c.name)+'</span><span class="category-card-subtitle">Explorar criações <span>↗</span></span></button>';
+  return '<section class="page-intro"><span class="eyebrow">NEXAUREN DISCOVER</span><h1 class="page-title">'+t("categoriesTitle")+'</h1><p class="page-subtitle">'+t("categoriesSub")+'</p></section><div class="category-grid category-grid-premium">'+rows.map((category,index)=>{
+    const key=String(category.slug||category.id||"").toLowerCase();
+    return '<button class="category-card" data-action="category" data-category="'+esc(category.name)+'"><span class="category-icon" style="--category-color:'+colors[index%colors.length]+'">'+(glyphs[key]||"✧")+'</span><span class="category-card-title">'+esc(category.name)+'</span><span class="category-card-subtitle">'+t("exploreCreations")+' <span>↗</span></span></button>';
   }).join("")+'</div>';
 }
 function renderCreate(){
   const features=[
-    ["▧","Capa e galeria","Apresenta a tua criação com imagens e pré-visualizações."],
-    ["▤","Descrição e detalhes","Explica o que criaste, para quem serve e como funciona."],
-    ["↗","Ligações e ficheiros","Adiciona websites, downloads e documentação."],
-    ["◇","Categorias e etiquetas","Ajuda as pessoas a encontrar o teu trabalho."]
+    ["▧",t("coverGallery"),t("coverGallerySub")],
+    ["▤",t("descriptionDetails"),t("descriptionDetailsSub")],
+    ["↗",t("linksFiles"),t("linksFilesSub")],
+    ["◇",t("categoriesTags"),t("categoriesTagsSub")]
   ];
-  return '<section class="create-page"><div class="create-mark">＋</div><h1 class="page-title">Dá forma à tua próxima criação</h1><p class="create-intro">O Discover foi pensado para receber muito mais do que aplicações. Podes apresentar ferramentas, jogos, websites, arte, música, conteúdos educativos e outras ideias.</p><div class="section-heading"><span class="section-accent"></span><div><h2>A tua publicação poderá incluir</h2><p>Todos os elementos para apresentar o teu trabalho com clareza.</p></div></div><div class="feature-list">'+features.map((f,i)=>'<article class="feature-tile"><span class="feature-icon">'+f[0]+'</span><span class="feature-copy"><strong>'+f[1]+'</strong><small>'+f[2]+'</small></span><span class="feature-number">0'+(i+1)+'</span></article>').join("")+'</div><button class="primary-button create-cta" data-action="creator-start">↗ Entrar ou criar perfil de criador</button><p class="create-footnote">O teu login continua a ser o mesmo. O perfil de criador fica ligado à tua conta pessoal.</p></section>';
+  return '<section class="create-page"><div class="create-mark">＋</div><h1 class="page-title">'+t("createTitle")+'</h1><p class="create-intro">'+t("createIntro")+'</p><div class="section-heading"><span class="section-accent"></span><div><h2>'+t("createIncludes")+'</h2><p>'+t("createIncludesSub")+'</p></div></div><div class="feature-list">'+features.map((feature,index)=>'<article class="feature-tile"><span class="feature-icon">'+feature[0]+'</span><span class="feature-copy"><strong>'+feature[1]+'</strong><small>'+feature[2]+'</small></span><span class="feature-number">0'+(index+1)+'</span></article>').join("")+'</div><button class="primary-button create-cta" data-action="creator-start">↗ '+t("createProfileCta")+'</button><p class="create-footnote">'+t("sameLogin")+'</p></section>';
 }
 function renderSaved(){
   if(!state.user)return '<section class="page-intro"><span class="eyebrow">A TUA COLEÇÃO</span><h1 class="page-title">Guardados</h1><p class="page-subtitle">As criações que queres voltar a visitar.</p></section>'+panel("Inicia sessão para guardar projetos","Os teus projetos guardados ficam associados à tua conta.","♡")+'<div class="empty-action"><button class="primary-button" data-action="auth">Iniciar sessão</button></div>';
@@ -240,23 +241,22 @@ function renderFollowing(){
 }
 
 function renderPublicCreator(){
-  if(state.publicCreatorLoading)return loading("A abrir o perfil do criador...");
-  const c=state.publicCreator;
-  if(!c)return panel("Perfil indisponível","Este perfil não existe ou não está público.","♟")+'<button class="outline-button" data-action="back">Voltar ao Discover</button>';
-  document.title=c.public_name+" | Nexauren Discover";
-  const profileDescription=document.querySelector('meta[name="description"]');if(profileDescription)profileDescription.content=(c.headline||"Perfil de criador no Nexauren Discover")+". Descobre os projetos de "+c.public_name+".";
-  const canonical=document.querySelector('link[rel="canonical"]');if(canonical)canonical.href="https://discover.nexaurenstory.com/creator/"+encodeURIComponent(c.handle);
-  const items=Array.isArray(c.discoveries)?c.discoveries:[];
-  const own=state.creator?.handle===c.handle;
-  const links=Object.entries(c.social_links||{}).map(([key,url])=>'<a class="creator-social-link" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(key)+'</a>').join("");
-  return '<button class="outline-button detail-back" data-action="back">← Voltar ao Discover</button><section class="public-creator-hero"><div class="public-creator-avatar">'+(c.avatar_url?'<img src="'+esc(c.avatar_url)+'" alt="">':esc((c.public_name||"N").slice(0,1).toUpperCase()))+'</div><div class="public-creator-copy"><span class="eyebrow">PERFIL DE CRIADOR</span><h1>'+esc(c.public_name)+'</h1><p>@'+esc(c.handle)+' · '+esc(c.headline||"Criador independente")+'</p><div class="public-creator-stats"><span><strong>'+Number(c.published_count||0)+'</strong> projetos</span><span><strong>'+Number(c.follower_count||0)+'</strong> seguidores</span></div></div>'+(own?'<button class="outline-button" data-action="studio">Gerir perfil</button>':state.user?.emailVerified?'<button class="primary-button" data-action="follow-creator" data-handle="'+esc(c.handle)+'">'+(c.is_following?"A seguir":"Seguir criador")+'</button>':'<button class="primary-button" data-action="auth">Seguir criador</button>')+'</section>'+
-    (c.biography?'<section class="public-creator-bio"><h2>Sobre</h2><p>'+esc(c.biography).replace(/\n/g,"<br>")+'</p></section>':"")+
-    (c.expertise?.length?'<div class="detail-tags">'+c.expertise.map(item=>'<span class="chip">'+esc(item)+'</span>').join("")+'</div>':"")+
+  if(state.publicCreatorLoading)return loading(document.documentElement.lang==="en"?"Opening creator profile...":"A abrir o perfil do criador...");
+  const creator=state.publicCreator;
+  if(!creator)return panel(t("creatorNotFound"),t("creatorNotFoundSub"),"♟")+'<button class="outline-button" data-action="back">'+t("backDiscover")+'</button>';
+  document.title=creator.public_name+" | Nexauren Discover";
+  const profileDescription=document.querySelector('meta[name="description"]');if(profileDescription)profileDescription.content=(creator.headline||t("creatorProfile"))+". "+t("creatorProjectsSub");
+  const canonical=document.querySelector('link[rel="canonical"]');if(canonical)canonical.href="https://discover.nexaurenstory.com/creator/"+encodeURIComponent(creator.handle);
+  const items=Array.isArray(creator.discoveries)?creator.discoveries:[];
+  const own=state.creator?.handle===creator.handle;
+  const links=Object.entries(creator.social_links||{}).map(([key,url])=>'<a class="creator-social-link" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(key)+'</a>').join("");
+  return '<button class="outline-button detail-back" data-action="back">← '+t("backDiscover")+'</button><section class="public-creator-hero"><div class="public-creator-avatar">'+(creator.avatar_url?'<img src="'+esc(creator.avatar_url)+'" alt="">':esc((creator.public_name||"N").slice(0,1).toUpperCase()))+'</div><div class="public-creator-copy"><span class="eyebrow">'+t("creatorProfile").toUpperCase()+'</span><h1>'+esc(creator.public_name)+'</h1><p>@'+esc(creator.handle)+' · '+esc(creator.headline||t("independentCreator"))+'</p><div class="public-creator-stats"><span><strong>'+Number(creator.published_count||0)+'</strong> '+t("projects").toLowerCase()+'</span><span><strong>'+Number(creator.follower_count||0)+'</strong> '+t("followers").toLowerCase()+'</span></div></div>'+(own?'<button class="outline-button" data-action="studio">'+t("openStudio")+'</button>':state.user?.emailVerified?'<button class="primary-button" data-action="follow-creator" data-handle="'+esc(creator.handle)+'">'+(creator.is_following?t("followingCreator"):t("followCreator"))+'</button>':'<button class="primary-button" data-action="auth">'+t("followCreator")+'</button>')+'</section>'+
+    (creator.biography?'<section class="public-creator-bio"><h2>'+t("aboutCreator")+'</h2><p>'+esc(creator.biography).replace(/\n/g,"<br>")+'</p></section>':"")+
+    (creator.expertise?.length?'<div class="detail-tags">'+creator.expertise.map(item=>'<span class="chip">'+esc(item)+'</span>').join("")+'</div>':"")+
     (links?'<div class="creator-social-links">'+links+'</div>':"")+
-    '<div class="discover-section-heading"><div><span class="discover-eyebrow">TRABALHO PUBLICADO</span><h2>Projetos de '+esc(c.public_name)+'</h2><p>Descobre as criações deste perfil.</p></div></div>'+
-    (items.length?cards(items.map(item=>mapCreation({id:item.id,data:()=>item}))):panel("Ainda sem projetos publicados","Quando este criador publicar os seus projetos, aparecerão aqui.","✦"));
+    '<div class="discover-section-heading"><div><span class="discover-eyebrow">'+t("publishedWork")+'</span><h2>'+t("creatorProjects")+' '+esc(creator.public_name)+'</h2><p>'+t("creatorProjectsSub")+'</p></div></div>'+
+    (items.length?cards(items.map(item=>mapCreation({id:item.id,data:()=>item}))):panel(t("noCreatorProjects"),t("creatorProjectsSub"),"✦"));
 }
-
 function renderProfile(){
   if(!state.user){
     return '<section class="account-welcome"><div class="account-welcome-mark">N</div><span class="eyebrow">NEXAUREN DISCOVER</span><h1>'+t("accountActivityTitle")+'</h1><p>'+t("accountActivitySub")+'</p><button class="primary-button account-main-action" data-action="auth">↗ '+t("signIn")+'</button><p class="account-footnote">'+t("sameLogin")+'</p><button class="text-button" data-action="info">'+(document.documentElement.lang==="en"?"About and help":"Sobre e ajuda")+'</button></section>';
