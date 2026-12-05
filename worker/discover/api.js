@@ -506,7 +506,7 @@ function normalizeCreatorDetails(input){
   if(details.seo_keywords!==undefined){
     const source=Array.isArray(details.seo_keywords)
       ? details.seo_keywords
-      : String(details.seo_keywords||"").split(/[ ,\\n]+/);
+      : String(details.seo_keywords||"").split(/[,\\s]+/);
     if(source.length>10)fail(422,"too_many_seo_topics");
     details.seo_keywords=[...new Set(source.map(value=>cleanText(String(value||""),40)).filter(Boolean))].slice(0,10);
   }
@@ -537,7 +537,7 @@ async function createDiscoveryDraft(db, user, body) {
   if (price !== null && (!Number.isSafeInteger(price) || price < 0)) fail(422, "invalid_price");
   const currency = body.price_currency ? String(body.price_currency).toUpperCase() : null;
   if (currency && !/^[A-Z]{3}$/.test(currency)) fail(422, "invalid_currency");
-  const details = normalizeCreatorDetails(body.details);
+  const details = normalizeCreatorDetails(body.details||{});
   const id = crypto.randomUUID();
   const slug = slugify(title) + "-" + id.slice(0,8);
   await db.prepare(`INSERT INTO discoveries
