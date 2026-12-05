@@ -239,25 +239,25 @@ function renderPublicCreator(){
 
 function renderProfile(){
   if(!state.user){
-    return '<section class="account-welcome"><div class="account-welcome-mark">N</div><span class="eyebrow">NEXAUREN DISCOVER</span><h1>O teu espaço para descobrir.</h1><p>Guarda projetos, segue criadores, participa nas conversas e acompanha tudo num só lugar.</p><button class="primary-button account-main-action" data-action="auth">↗ Entrar ou criar conta</button><p class="account-footnote">Uma conta pessoal é suficiente para utilizar o Discover. O perfil de criador é opcional.</p><button class="text-button" data-action="info">Sobre e ajuda</button></section>';
+    return '<section class="account-welcome"><div class="account-welcome-mark">N</div><span class="eyebrow">NEXAUREN DISCOVER</span><h1>'+t("accountActivityTitle")+'</h1><p>'+t("accountActivitySub")+'</p><button class="primary-button account-main-action" data-action="auth">↗ '+t("signIn")+'</button><p class="account-footnote">'+t("sameLogin")+'</p><button class="text-button" data-action="info">'+(document.documentElement.lang==="en"?"About and help":"Sobre e ajuda")+'</button></section>';
   }
-  if(state.accountLoading)return loading("A carregar a tua conta...");
-  const u=state.user,name=u.displayName||"Utilizador Nexauren";
-  if(!u.emailVerified){
-    return '<section class="account-shell"><div class="account-hero"><div class="avatar account-avatar">'+esc(name.charAt(0).toUpperCase())+'</div><div><h1>'+esc(name)+'</h1><p>'+esc(u.email||"")+'</p></div></div><div class="account-section"><span class="eyebrow">SEGURANÇA DA CONTA</span><h2>Confirma o teu email</h2><p>Confirma o endereço para desbloquear as funcionalidades pessoais e de criador.</p><div class="form-actions"><button class="primary-button" data-action="resend-verification">Reenviar confirmação</button><button class="outline-button" data-action="refresh-verification">Já confirmei</button></div></div><button class="outline-button account-signout" data-action="logout">Terminar sessão</button></section>';
+  if(state.accountLoading)return loading(document.documentElement.lang==="en"?"Loading your account...":"A carregar a tua conta...");
+  const user=state.user,name=user.displayName||"Nexauren user";
+  if(!user.emailVerified){
+    return '<section class="account-shell"><div class="account-hero"><div class="avatar account-avatar">'+esc(name.charAt(0).toUpperCase())+'</div><div><h1>'+esc(name)+'</h1><p>'+esc(user.email||"")+'</p></div></div><div class="account-section"><span class="eyebrow">ACCOUNT SECURITY</span><h2>'+t("confirmEmail")+'</h2><p>'+t("confirmEmailSub")+'</p><div class="form-actions"><button class="primary-button" data-action="resend-verification">'+t("resendEmail")+'</button><button class="outline-button" data-action="refresh-verification">'+t("alreadyConfirmed")+'</button></div></div><button class="outline-button account-signout" data-action="logout">'+t("accountSignOut")+'</button></section>';
   }
   const creator=state.creator,stats=state.userSummary||{};
   const creatorCard=creator
-    ? '<article class="account-info-tile"><span class="account-info-icon">✦</span><div class="account-info-copy"><strong>Creator Studio</strong><small>@'+esc(creator.handle||"")+' · '+esc(creator.public_name||name)+'</small></div><button class="outline-button" data-action="studio">Abrir Estúdio</button></article>'
-    : '<article class="account-info-tile"><span class="account-info-icon">＋</span><div class="account-info-copy"><strong>Queres apresentar o teu trabalho?</strong><small>Ativa um perfil de criador ligado à mesma conta.</small></div><button class="primary-button" data-action="creator-start">Ativar perfil</button></article>';
+    ? '<article class="account-info-tile"><span class="account-info-icon">✦</span><div class="account-info-copy"><strong>'+t("creatorStudio")+'</strong><small>@'+esc(creator.handle||"")+' · '+esc(creator.public_name||name)+'</small></div><button class="outline-button" data-action="studio">'+t("openStudio")+'</button></article>'
+    : '<article class="account-info-tile"><span class="account-info-icon">＋</span><div class="account-info-copy"><strong>'+t("presentWork")+'</strong><small>'+t("activateCreatorSub")+'</small></div><button class="primary-button" data-action="creator-start">'+t("activateCreator")+'</button></article>';
   const stat=(value,label,glyph)=>'<div class="personal-stat"><span>'+glyph+'</span><strong>'+Number(value||0).toLocaleString()+'</strong><small>'+label+'</small></div>';
-  return '<section class="account-shell"><div class="account-hero"><div class="avatar account-avatar">'+esc(name.charAt(0).toUpperCase())+'</div><div class="account-hero-copy"><span class="eyebrow">DISCOVER · ESPAÇO PESSOAL</span><h1>Olá, '+esc(name)+'</h1><p>'+esc(u.email||"")+'</p></div><span class="verified-mark" title="Sessão ativa">✓</span></div>'+
-    '<div class="personal-dashboard-heading"><div><span class="eyebrow">A TUA ATIVIDADE</span><h2>A tua comunidade, num só lugar.</h2><p>Resumo da tua participação no Nexauren Discover.</p></div><button class="outline-button" data-action="refresh-account">↻ Atualizar</button></div>'+
-    '<div class="personal-stats-grid">'+stat(stats.saved,"Guardados","♡")+stat(stats.following,"A seguir","♟")+stat(stats.likes,"Gostos","♥")+stat(stats.comments,"Comentários","▤")+stat(stats.reviews,"Avaliações","★")+'</div>'+
-    '<div class="personal-action-grid"><button class="personal-action-card" data-action="saved"><span>♡</span><strong>A tua coleção</strong><small>Rever os projetos guardados</small><b>Ver coleção ↗</b></button><button class="personal-action-card" data-action="discover-following"><span>♟</span><strong>Criadores que segues</strong><small>Descobrir as pessoas que acompanhas</small><b>Ver criadores ↗</b></button></div>'+
-    '<div class="section-heading"><span class="section-accent"></span><div><h2>Espaço de criador</h2><p>Ferramentas profissionais para apresentar e acompanhar o teu trabalho.</p></div></div>'+creatorCard+
-    (state.isAdmin?'<button class="outline-button account-admin" data-action="admin">⚙ Abrir Admin da plataforma</button>':"")+
-    '<div class="account-bottom"><button class="outline-button" data-action="info">Sobre e ajuda</button><button class="outline-button" data-action="logout">Terminar sessão</button></div></section>';
+  return '<section class="account-shell"><div class="account-hero"><div class="avatar account-avatar">'+esc(name.charAt(0).toUpperCase())+'</div><div class="account-hero-copy"><span class="eyebrow">'+t("accountSpace")+'</span><h1>'+t("accountGreeting")+', '+esc(name)+'</h1><p>'+esc(user.email||"")+'</p></div><span class="verified-mark" title="✓">✓</span></div>'+
+    '<div class="personal-dashboard-heading"><div><span class="eyebrow">'+t("accountActivity")+'</span><h2>'+t("accountActivityTitle")+'</h2><p>'+t("accountActivitySub")+'</p></div><button class="outline-button" data-action="refresh-account">↻ '+t("refresh")+'</button></div>'+
+    '<div class="personal-stats-grid">'+stat(stats.saved,t("savedLabel"),"♡")+stat(stats.following,t("followingLabel"),"♟")+stat(stats.likes,t("likesLabel"),"♥")+stat(stats.comments,t("commentsLabel"),"▤")+stat(stats.reviews,t("reviewsLabel"),"★")+'</div>'+
+    '<div class="personal-action-grid"><button class="personal-action-card" data-action="saved"><span>♡</span><strong>'+t("yourCollection")+'</strong><small>'+t("reviewSaved")+'</small><b>'+t("viewCollection")+' ↗</b></button><button class="personal-action-card" data-action="discover-following"><span>♟</span><strong>'+t("creatorsFollowed")+'</strong><small>'+t("discoverPeople")+'</small><b>'+t("viewCreators")+' ↗</b></button></div>'+
+    '<div class="section-heading"><span class="section-accent"></span><div><h2>'+t("creatorSpace")+'</h2><p>'+t("creatorSpaceSub")+'</p></div></div>'+creatorCard+
+    (state.isAdmin?'<button class="outline-button account-admin" data-action="admin">⚙ Admin Console</button>':"")+
+    '<div class="account-bottom"><button class="outline-button" data-action="info">'+(document.documentElement.lang==="en"?"About and help":"Sobre e ajuda")+'</button><button class="outline-button" data-action="logout">'+t("accountSignOut")+'</button></div></section>';
 }
 function renderDetail(){
   if(state.detailLoading)return loading("A abrir descoberta...");
@@ -722,10 +722,17 @@ async function syncAccount(user){
   return data;
 }
 async function loadAccount(){
-  if(!state.user){state.creator=null;state.accountLoading=false;render();return;}
+  if(!state.user){state.creator=null;state.accountLoading=false;state.isAdmin=false;state.adminRole=null;render();return;}
   state.accountLoading=true;render();
-  try{const [data,summary]=await Promise.all([apiRequest("/me"),apiRequest("/me/summary").catch(()=>({summary:null}))]);state.creator=data.creator_profile||null;state.userSummary=summary.summary||null;try{await apiRequest("/admin/role");state.isAdmin=true;}catch(_){state.isAdmin=false;}}
-  catch(error){state.creator=null;state.isAdmin=false;toast(error.message||"Não foi possível carregar a conta.","error");}
+  try{
+    const [data,summary]=await Promise.all([apiRequest("/me"),apiRequest("/me/summary").catch(()=>({summary:null}))]);
+    state.creator=data.creator_profile||null;state.userSummary=summary.summary||null;
+    try{
+      const role=await apiRequest("/admin/role");
+      state.adminRole=role.role||null;
+      state.isAdmin=state.adminRole==="owner";
+    }catch(_){state.adminRole=null;state.isAdmin=false;}
+  }catch(error){state.creator=null;state.userSummary=null;state.isAdmin=false;state.adminRole=null;toast(error.message||"Could not load account.","error");}
   state.accountLoading=false;render();
 }
 async function loadCreatorProfile(handle,options={}){
