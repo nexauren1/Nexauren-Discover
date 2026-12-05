@@ -9,7 +9,7 @@ import { SUPPORTED_LOCALES, initLocale, setLocale, localeText, t } from "./i18n.
 initLocale();
 
 const root=document.getElementById("app");
-const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,user:null,creator:null,userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,creatorAnalytics:null,creatorAnalyticsLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,adminItems:[],adminLoading:false,adminRole:null,adminTab:"overview",adminOverview:null,adminAnalytics:null,adminQueue:[],adminPublications:[],adminCategories:[],adminCreators:[],adminUsers:[],adminReports:[],adminRights:[],adminAudit:[],adminErrors:{},adminBusy:false,publicSummary:null,isAdmin:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false};
+const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,user:null,creator:null,userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,creatorAnalytics:null,creatorAnalyticsLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,publicSummary:null,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false};
 const palette={software:["#20245C","#5742B8"],website:["#0D566B","#147FB2"],game:["#68265E","#B14483"],education_project:["#175F64","#179F9E"],digital_product:["#6B3BA7","#A64BBA"],physical_product:["#6B4B22","#B17B35"],music_audio:["#3F286D","#8952C9"],art_design:["#743B56","#C45A80"],business_service:["#174B65","#248EB0"],book_writing:["#4C4A30","#8E8A45"],video_film:["#3F365E","#7955A9"],other:["#263C69","#5376B8"]};
 const typeIcons={software:"▣",website:"⌘",game:"◈",education_project:"✦",digital_product:"◇",physical_product:"⬡",music_audio:"♫",art_design:"✧",business_service:"▤",book_writing:"▧",video_film:"▶",other:"✦"};
 const fallbackCategories=[{id:"software",slug:"software",name:"Aplicações e software",description:"Aplicações, programas e ferramentas"},{id:"website",slug:"website",name:"Websites",description:"Plataformas e experiências digitais"},{id:"game",slug:"game",name:"Jogos",description:"Jogos e entretenimento"},{id:"education",slug:"education",name:"Educação",description:"Projetos e conteúdos educativos"},{id:"digital",slug:"digital",name:"Produtos digitais",description:"Produtos e recursos digitais"},{id:"design",slug:"design",name:"Arte e design",description:"Criações visuais e artísticas"},{id:"music",slug:"music",name:"Música e áudio",description:"Música, som e áudio"},{id:"services",slug:"services",name:"Serviços",description:"Serviços e negócios"}];
@@ -720,12 +720,12 @@ async function syncAccount(user){
   return data;
 }
 async function loadAccount(){
-  if(!state.user){state.creator=null;state.accountLoading=false;state.isAdmin=false;state.adminRole=null;render();return;}
+  if(!state.user){state.creator=null;state.accountLoading=false;render();return;}
   state.accountLoading=true;render();
   try{
     const [data,summary]=await Promise.all([apiRequest("/me"),apiRequest("/me/summary").catch(()=>({summary:null}))]);
     state.creator=data.creator_profile||null;state.userSummary=summary.summary||null;
-  }catch(error){state.creator=null;state.userSummary=null;state.isAdmin=false;state.adminRole=null;toast(error.message||"Could not load account.","error");}
+  }catch(error){state.creator=null;state.userSummary=null;state.isAdmin=false;toast(error.message||"Could not load account.","error");}
   state.accountLoading=false;render();
 }
 async function loadCreatorProfile(handle,options={}){
