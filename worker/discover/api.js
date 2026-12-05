@@ -1381,26 +1381,26 @@ async function handleCreatorRoutes(request,env,url,db,path) {
   if(request.method==="GET"&&path==="/me/analytics"){
     const creator=await ensureCreator(db,user.id);
     const [summary,daily,top,favorites,comments,followers,reviews,likes]=await Promise.all([
-      db.prepare(\`SELECT COUNT(DISTINCT d.id) AS total_discoveries,
+      db.prepare(`SELECT COUNT(DISTINCT d.id) AS total_discoveries,
         COUNT(DISTINCT CASE WHEN d.status='published' THEN d.id END) AS published_discoveries,
         COALESCE(SUM(dm.page_views),0) AS views,
         COALESCE(SUM(dm.outbound_clicks),0) AS clicks,
         COALESCE(SUM(dm.favorites_added),0) AS recent_favorites
         FROM discoveries d LEFT JOIN discovery_daily_metrics dm
           ON dm.discovery_id=d.id AND dm.metric_date>=date('now','-29 days')
-        WHERE d.creator_id=? AND d.status<>'removed'\`).bind(creator.id).first(),
-      db.prepare(\`SELECT dm.metric_date,COALESCE(SUM(dm.page_views),0) AS views,
+        WHERE d.creator_id=? AND d.status<>'removed'`).bind(creator.id).first(),
+      db.prepare(`SELECT dm.metric_date,COALESCE(SUM(dm.page_views),0) AS views,
         COALESCE(SUM(dm.outbound_clicks),0) AS clicks,COALESCE(SUM(dm.favorites_added),0) AS favorites
         FROM discovery_daily_metrics dm JOIN discoveries d ON d.id=dm.discovery_id
         WHERE d.creator_id=? AND d.status='published' AND dm.metric_date>=date('now','-29 days')
-        GROUP BY dm.metric_date ORDER BY dm.metric_date\`).bind(creator.id).all(),
-      db.prepare(\`SELECT d.id,d.slug,d.title,COALESCE(SUM(dm.page_views),0) AS views,
+        GROUP BY dm.metric_date ORDER BY dm.metric_date`).bind(creator.id).all(),
+      db.prepare(`SELECT d.id,d.slug,d.title,COALESCE(SUM(dm.page_views),0) AS views,
         COALESCE(SUM(dm.outbound_clicks),0) AS clicks,
         (SELECT COUNT(*) FROM discovery_favorites f WHERE f.discovery_id=d.id) AS favorites_count
         FROM discoveries d LEFT JOIN discovery_daily_metrics dm
           ON dm.discovery_id=d.id AND dm.metric_date>=date('now','-29 days')
         WHERE d.creator_id=? AND d.status='published'
-        GROUP BY d.id,d.slug,d.title ORDER BY views DESC,clicks DESC,d.published_at DESC LIMIT 5\`).bind(creator.id).all(),
+        GROUP BY d.id,d.slug,d.title ORDER BY views DESC,clicks DESC,d.published_at DESC LIMIT 5`).bind(creator.id).all(),
       db.prepare("SELECT COUNT(*) AS total FROM discovery_favorites f JOIN discoveries d ON d.id=f.discovery_id WHERE d.creator_id=? AND d.status='published'").bind(creator.id).first(),
       db.prepare("SELECT COUNT(*) AS total FROM discovery_comments c JOIN discoveries d ON d.id=c.discovery_id WHERE d.creator_id=? AND d.status='published' AND c.status='published' AND c.created_at>=datetime('now','-29 days')").bind(creator.id).first(),
       db.prepare("SELECT COUNT(*) AS total FROM creator_follows WHERE creator_profile_id=?").bind(creator.id).first(),
@@ -1851,7 +1851,7 @@ async function updateSetting(db,user,key,value) {
 }
 async function getAdminAnalytics(db) {
   const [totals,statuses,daily,categories,topDiscoveries,topCreators]=await Promise.all([
-    db.prepare(\`SELECT
+    db.prepare(`SELECT
       (SELECT COUNT(*) FROM discover_users) AS users,
       (SELECT COUNT(*) FROM creator_profiles) AS creators,
       (SELECT COUNT(*) FROM discoveries) AS discoveries,
@@ -1869,33 +1869,33 @@ async function getAdminAnalytics(db) {
       (SELECT COUNT(*) FROM discovery_reviews WHERE status='published') AS reviews,
       (SELECT COUNT(*) FROM creator_follows) AS follows,
       (SELECT COUNT(*) FROM creator_notifications) AS notifications
-    \`).first(),
+    `).first(),
     db.prepare("SELECT status,COUNT(*) AS total FROM discoveries GROUP BY status ORDER BY total DESC").all(),
-    db.prepare(\`SELECT metric_date,SUM(page_views) AS page_views,SUM(outbound_clicks) AS outbound_clicks,
+    db.prepare(`SELECT metric_date,SUM(page_views) AS page_views,SUM(outbound_clicks) AS outbound_clicks,
       SUM(favorites_added) AS favorites_added
       FROM discovery_daily_metrics WHERE metric_date>=date('now','-29 days')
-      GROUP BY metric_date ORDER BY metric_date\`).all(),
-    db.prepare(\`SELECT c.id,c.slug,c.name_en,c.name_pt,
+      GROUP BY metric_date ORDER BY metric_date`).all(),
+    db.prepare(`SELECT c.id,c.slug,c.name_en,c.name_pt,
       COUNT(DISTINCT CASE WHEN d.status='published' AND d.visibility='public' THEN d.id END) AS published_discoveries
       FROM discover_categories c LEFT JOIN discovery_categories dc ON dc.category_id=c.id
       LEFT JOIN discoveries d ON d.id=dc.discovery_id
       WHERE c.is_active=1 GROUP BY c.id,c.slug,c.name_en,c.name_pt
-      ORDER BY published_discoveries DESC,c.sort_order,c.name_en\`).all(),
-    db.prepare(\`SELECT d.id,d.slug,d.title,cp.handle AS creator_handle,cp.public_name AS creator_name,
+      ORDER BY published_discoveries DESC,c.sort_order,c.name_en`).all(),
+    db.prepare(`SELECT d.id,d.slug,d.title,cp.handle AS creator_handle,cp.public_name AS creator_name,
       COALESCE((SELECT SUM(m.page_views) FROM discovery_daily_metrics m WHERE m.discovery_id=d.id AND m.metric_date>=date('now','-29 days')),0) AS views,
       COALESCE((SELECT SUM(m.outbound_clicks) FROM discovery_daily_metrics m WHERE m.discovery_id=d.id AND m.metric_date>=date('now','-29 days')),0) AS clicks,
       (SELECT COUNT(*) FROM discovery_favorites f WHERE f.discovery_id=d.id) AS favorites,
       (SELECT COUNT(*) FROM discovery_comments c WHERE c.discovery_id=d.id AND c.status='published') AS comments
       FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
       WHERE d.status='published' AND d.visibility='public'
-      ORDER BY views DESC,clicks DESC,favorites DESC,d.published_at DESC LIMIT 8\`).all(),
-    db.prepare(\`SELECT cp.id,cp.handle,cp.public_name,
+      ORDER BY views DESC,clicks DESC,favorites DESC,d.published_at DESC LIMIT 8`).all(),
+    db.prepare(`SELECT cp.id,cp.handle,cp.public_name,
       (SELECT COUNT(*) FROM discoveries d WHERE d.creator_id=cp.id AND d.status='published') AS published_discoveries,
       (SELECT COUNT(*) FROM creator_follows f WHERE f.creator_profile_id=cp.id) AS followers,
       (SELECT COALESCE(SUM(m.page_views),0) FROM discovery_daily_metrics m JOIN discoveries d ON d.id=m.discovery_id
         WHERE d.creator_id=cp.id AND m.metric_date>=date('now','-29 days')) AS views_30d
       FROM creator_profiles cp
-      ORDER BY followers DESC,views_30d DESC,published_discoveries DESC LIMIT 8\`).all()
+      ORDER BY followers DESC,views_30d DESC,published_discoveries DESC LIMIT 8`).all()
   ]);
   return {
     totals:totals||{},
