@@ -188,6 +188,7 @@ function publicDiscoverySelect() {
     d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,d.description_markdown,d.details_json,
     d.language_code,d.pricing_model,d.price_amount_minor,d.price_currency,d.country_code,d.published_at,
     (SELECT c.name_pt FROM discovery_categories dc JOIN discover_categories c ON c.id=dc.category_id WHERE dc.discovery_id=d.id AND dc.is_primary=1 AND c.is_active=1 LIMIT 1) AS primary_category,
+    (SELECT c.name_en FROM discovery_categories dc JOIN discover_categories c ON c.id=dc.category_id WHERE dc.discovery_id=d.id AND dc.is_primary=1 AND c.is_active=1 LIMIT 1) AS primary_category_en,
     cp.handle AS creator_handle,cp.public_name AS creator_name,cp.avatar_url AS creator_avatar,
     (SELECT m.asset_url FROM discovery_media m
       WHERE m.owner_type='discovery' AND m.owner_id=d.id
