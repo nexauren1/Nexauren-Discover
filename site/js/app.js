@@ -565,6 +565,11 @@ function updateEditorLivePreview(event){
     setText("editor-preview-seo-title",value||document.getElementById("draft-title")?.value||"Título do teu projeto");
     setText("editor-preview-social-title",value||document.getElementById("draft-title")?.value||"O teu projeto");
   }
+  if(target?.id==="draft-action-label"||target?.id==="draft-action-type"){
+    const actionType=document.getElementById("draft-action-type")?.value||"website";
+    const actionLabel=document.getElementById("draft-action-label")?.value.trim()||editorDefaultAction(actionType,document.getElementById("draft-type")?.value||state.editorType||"software");
+    setText("editor-preview-action",actionLabel+" ↗");
+  }
   if(target?.id==="draft-seo-description"){
     setText("editor-seo-description-count",String(value.length));
     setText("editor-preview-seo-description",value||document.getElementById("draft-short")?.value||"A descrição do teu projeto aparecerá aqui.");
@@ -603,14 +608,14 @@ function renderEditor(){
   const primaryType=details.primary_action_type||(d.links||[])[0]?.type||(
     selectedType==="music_audio"?"stream":selectedType==="video_film"?"watch":selectedType==="book_writing"?"read":
     selectedType==="software"?"download":selectedType==="game"?"download":"website");
-  const primaryLabel=details.primary_action_label||(d.links||[])[0]?.label||editorDefaultAction(primaryType,data.item_type);
+  const primaryLabel=details.primary_action_label||(d.links||[])[0]?.label||editorDefaultAction(primaryType,selectedType);
   const seoTitle=details.seo_title||d.seo_title||d.title||"";
   const seoDescription=details.seo_description||d.seo_description||d.short_description||"";
   const socialImage=details.social_image_url||"";
   const seoKeywords=Array.isArray(details.seo_keywords)?details.seo_keywords.join(", "):(details.seo_keywords||"");
   const uploadControls='<div class="editor-upload-grid">'+
-    '<label class="editor-upload-card editor-upload-cover"><span class="editor-upload-symbol">▧</span><strong>Imagem de capa</strong><small>Imagem principal do projeto. JPEG, PNG, WebP ou AVIF; máximo 900 KB após compressão.</small><span class="editor-upload-cta">'+(coverUrl?"Substituir capa":"Carregar capa")+' ↗</span><input id="draft-cover-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label>'+
-    '<label class="editor-upload-card '+(mediaCount>=3?"is-full":"")+'"><span class="editor-upload-symbol">▤</span><strong>Capturas e galeria</strong><small>Até 3 imagens adicionais. Podes selecionar várias de uma vez.</small><span class="editor-upload-cta">Adicionar imagens · '+mediaCount+'/3 ↗</span><input id="draft-gallery-files" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple '+(mediaCount>=3?"disabled":"")+'></label></div>';
+    '<label class="editor-upload-card editor-upload-cover" data-editor-drop="cover"><span class="editor-upload-symbol">▧</span><strong>Imagem de capa</strong><small>Arrasta uma imagem para aqui ou toca para escolher. JPEG, PNG, WebP ou AVIF; alvo de 620 KB após compressão.</small><span class="editor-upload-cta">'+(coverUrl?"Substituir capa":"Carregar capa")+' ↗</span><input id="draft-cover-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label>'+
+    '<label class="editor-upload-card '+(mediaCount>=3?"is-full":"")+'" data-editor-drop="gallery"><span class="editor-upload-symbol">▤</span><strong>Capturas e galeria</strong><small>Até 3 imagens adicionais. Arrasta ficheiros ou seleciona vários de uma vez.</small><span class="editor-upload-cta">Adicionar imagens · '+mediaCount+'/3 ↗</span><input id="draft-gallery-files" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple '+(mediaCount>=3?"disabled":"")+'></label></div>';
   const coverBlock=coverUrl?'<figure class="editor-media-preview editor-cover-preview"><img src="'+esc(coverUrl)+'" alt="'+esc(d.title||"Capa do projeto")+'"><figcaption>Capa atual · pré-visualização do projeto</figcaption></figure>':'<div class="editor-media-empty editor-cover-empty"><span>▧</span><strong>A tua capa aparece aqui</strong><small>Carrega uma imagem ou cola um URL abaixo.</small></div>';
   const galleryBlock=galleryMedia.length?'<div class="editor-gallery-previews">'+galleryMedia.map((item,index)=>'<figure class="editor-media-preview"><img src="'+esc(item.url||item.asset_url||"")+'" alt="'+esc(item.alt_text||"Captura "+(index+1))+'"><figcaption>Captura '+(index+1)+' · '+Math.max(1,Math.round(Number(item.byte_size||0)/1024))+' KB</figcaption></figure>').join("")+'</div>':'<div class="editor-media-empty editor-gallery-empty"><span>▤</span><strong>A galeria ainda está vazia</strong><small>As capturas ajudam as pessoas a perceber o que o projeto oferece.</small></div>';
   const linkRows=renderEditorLinkRows();
@@ -640,7 +645,7 @@ function renderEditor(){
       '<section class="editor-panel editor-media-panel" id="editor-media"><div class="editor-panel-heading"><span class="editor-panel-number">02</span><div><h2>Imagens e pré-visualizações</h2><p>Uma boa imagem de capa e capturas reais fazem a página parecer completa.</p></div><span class="editor-image-count">'+(coverUrl?1:0)+' + '+mediaCount+'/3</span></div>'+
         '<div class="editor-media-policy"><span class="editor-policy-icon">✧</span><div><strong>Imagens otimizadas automaticamente</strong><small>WebP · até 900 KB por ficheiro após compressão · até 3 capturas de galeria.</small></div></div>'+
         '<div class="editor-progress-row"><span>Galeria do projeto</span><strong>'+mediaCount+'/3 capturas</strong></div><div class="editor-progress-track"><span style="width:'+(mediaCount/3*100)+'%"></span></div>'+
-        uploadControls+coverBlock+'<div class="field editor-url-field"><label for="draft-cover-url">Ou cola o URL HTTPS da imagem de capa</label><input id="draft-cover-url" name="cover_image_url" type="url" inputmode="url" value="'+esc(coverUrl)+'" placeholder="https://exemplo.com/imagem.webp"><small class="field-help">Usa um link direto e público para a imagem. A capa também será usada por defeito na partilha social e na pré-visualização.</small></div>'+
+        uploadControls+'<div class="editor-upload-status" id="editor-upload-status" aria-live="polite" hidden></div>'+coverBlock+'<div class="field editor-url-field"><label for="draft-cover-url">Ou cola o URL HTTPS da imagem de capa</label><input id="draft-cover-url" name="cover_image_url" type="url" inputmode="url" value="'+esc(coverUrl)+'" placeholder="https://exemplo.com/imagem.webp"><small class="field-help">Usa um link direto e público para a imagem. A capa também será usada por defeito na partilha social e na pré-visualização.</small></div>'+
         '<div class="editor-gallery-heading"><strong>Capturas do projeto</strong><small>Podes carregar mais '+Math.max(0,3-mediaCount)+' imagem(ns).</small></div>'+galleryBlock+
       '</section>'+
       '<section class="editor-panel" id="editor-links"><div class="editor-panel-heading"><span class="editor-panel-number">03</span><div><h2>Ligações e botões</h2><p>Personaliza o que acontece quando alguém carrega no botão principal.</p></div><span class="editor-image-count">'+linkCount+'/8</span></div>'+
@@ -662,7 +667,7 @@ function renderEditor(){
       '</section>'+
       '<section class="editor-panel" id="editor-details"><div class="editor-panel-heading"><span class="editor-panel-number">05</span><div><h2>Detalhes específicos</h2><p>Campos adicionais consoante o tipo de projeto selecionado.</p></div></div><div id="type-fields-container">'+renderTypeFields(selectedType,details)+'</div></section>'+
       '<section class="editor-panel editor-rights-panel"><label for="draft-rights"><input id="draft-rights" type="checkbox" name="rights_confirmed"> '+t("rightsConfirmation")+'</label><small>'+t("rightsRequired")+'</small></section>'+
-    '</main><aside class="editor-side-column"><section class="editor-preview-card"><span class="eyebrow">PRÉ-VISUALIZAÇÃO NO DISCOVER</span><div class="editor-preview-art">'+(coverUrl?'<img src="'+esc(coverUrl)+'" alt="">':'<span>✦</span>')+'</div><h3 id="editor-preview-name">'+esc(d.title||"Nome do teu projeto")+'</h3><p id="editor-preview-tagline">'+esc(d.tagline||"A tua frase de apresentação")+'</p><div class="editor-preview-meta"><span>'+esc(state.categories.find(category=>category.id===selectedCategory)?.name||"Categoria")+'</span><span>'+linkCount+'/8 links</span></div></section>'+
+    '</main><aside class="editor-side-column"><section class="editor-preview-card"><span class="eyebrow">PRÉ-VISUALIZAÇÃO NO DISCOVER</span><div class="editor-preview-art">'+(coverUrl?'<img src="'+esc(coverUrl)+'" alt="">':'<span>✦</span>')+'</div><h3 id="editor-preview-name">'+esc(d.title||"Nome do teu projeto")+'</h3><p id="editor-preview-tagline">'+esc(d.tagline||"A tua frase de apresentação")+'</p><div class="editor-preview-meta"><span>'+esc(state.categories.find(category=>category.id===selectedCategory)?.name||"Categoria")+'</span><span>'+linkCount+'/8 links</span></div><div class="editor-preview-action" id="editor-preview-action">'+esc(primaryLabel||"Abrir projeto")+' ↗</div></section>'+
       '<section class="editor-checklist-card"><span class="eyebrow">ANTES DE PUBLICAR</span>'+requirements.map(item=>'<div class="editor-checklist-item '+(item.ok?"is-done":"")+'"><span>'+(item.ok?"✓":"○")+'</span>'+item.label+'</div>').join("")+'</section>'+
       '<section class="editor-actions-card"><span class="eyebrow">O TEU PROJETO</span><p>Guarda primeiro como rascunho privado. Quando estiver completo, envia-o para revisão.</p><button class="primary-button editor-save-button" type="submit">Guardar rascunho</button><button class="outline-button" type="button" data-action="studio">'+t("cancel")+'</button>'+(d.id?'<button class="editor-submit-button" type="button" data-action="submit-draft" data-id="'+esc(d.id)+'">'+t("submitReview")+' ↗</button>':"")+'</section></aside></form></section>';
 }
@@ -955,7 +960,7 @@ async function uploadCreatorAvatar(input){
 async function compressImageForImageKit(file){
   const allowed=["image/jpeg","image/png","image/webp","image/avif"];
   if(!allowed.includes(String(file.type||"").toLowerCase()))throw new Error(t("imageTypes"));
-  const maxBytes=900*1024;
+  const maxBytes=620*1024;
   let bitmap=null,objectUrl="";
   try{
     if(typeof createImageBitmap==="function"){
@@ -972,8 +977,8 @@ async function compressImageForImageKit(file){
     const sourceWidth=bitmap.width||bitmap.naturalWidth;
     const sourceHeight=bitmap.height||bitmap.naturalHeight;
     if(!sourceWidth||!sourceHeight)throw new Error(t("imageCompressionFailed"));
-    let scale=Math.min(1,1920/Math.max(sourceWidth,sourceHeight));
-    const qualities=[0.88,0.82,0.76,0.70,0.64,0.58,0.52,0.46,0.40];
+    let scale=Math.min(1,1600/Math.max(sourceWidth,sourceHeight));
+    const qualities=[0.84,0.78,0.72,0.66,0.60,0.54,0.48,0.42,0.36];
     let best=null;
     for(let attempt=0;attempt<qualities.length;attempt++){
       const width=Math.max(1,Math.round(sourceWidth*scale));
@@ -989,7 +994,7 @@ async function compressImageForImageKit(file){
       if(!blob)throw new Error(t("imageCompressionFailed"));
       if(!best||blob.size<best.size)best=blob;
       if(blob.size<=maxBytes){best=blob;break;}
-      if(attempt===3||attempt===6)scale*=0.84;
+      if(attempt===2||attempt===4||attempt===6)scale*=0.82;
     }
     if(!best)throw new Error(t("imageCompressionFailed"));
     let finalBlob=best;
@@ -1034,9 +1039,23 @@ async function uploadDiscoveryMedia(file,role,discoveryId,altText=""){
   }});
   return {...result.media,source_bytes:file.size,stored_bytes:compressed.size};
 }
+function setEditorUploadStatus(message,kind="working"){
+  const status=document.getElementById("editor-upload-status");
+  if(!status)return;
+  status.hidden=!message;
+  status.dataset.state=kind;
+  status.textContent=message||"";
+}
 async function uploadEditorFiles(input,role){
-  const files=Array.from(input.files||[]);
+  return uploadEditorFileList(Array.from(input?.files||[]),role,input);
+}
+async function uploadEditorFileList(files,role,input=null){
   if(!files.length)return;
+  const allowed=["image/jpeg","image/png","image/webp","image/avif"];
+  const invalid=files.find(file=>!allowed.includes(String(file.type||"").toLowerCase()));
+  if(invalid)throw new Error("A imagem "+invalid.name+" não é JPEG, PNG, WebP ou AVIF.");
+  const oversized=files.find(file=>file.size>12*1024*1024);
+  if(oversized)throw new Error("Cada imagem original deve ter menos de 12 MB antes da compressão.");
   let discoveryId=state.editingDraft?.id;
   if(!discoveryId){
     const form=root.querySelector('form[data-form="draft"]');
@@ -1052,12 +1071,16 @@ async function uploadEditorFiles(input,role){
   const galleryCount=existing.filter(item=>(item.role||item.media_role)==="gallery").length;
   const remainingGallery=Math.max(0,3-galleryCount);
   if(role==="gallery"&&files.length>remainingGallery)throw new Error("A galeria permite no máximo 3 capturas. Ainda tens espaço para "+remainingGallery+".");
-  input.disabled=true;
+  if(input)input.disabled=true;
+  const zones=Array.from(root.querySelectorAll('[data-editor-drop="'+role+'"]'));
+  zones.forEach(zone=>zone.classList.add("is-uploading"));
   try{
     for(let i=0;i<files.length;i++){
+      setEditorUploadStatus("A otimizar e enviar imagem "+(i+1)+"/"+files.length+"…","working");
       toast("A otimizar imagem "+(i+1)+"/"+files.length+"…","notice");
       const uploaded=await uploadDiscoveryMedia(files[i],role,discoveryId,state.editingDraft.title||files[i].name);
       const savedKb=Math.max(1,Math.round(uploaded.stored_bytes/1024));
+      setEditorUploadStatus("Imagem "+(i+1)+"/"+files.length+" carregada · "+savedKb+" KB após compressão.","success");
       toast("Imagem otimizada · "+savedKb+" KB · "+(i+1)+"/"+files.length,"notice");
     }
     const refreshed=await apiRequest("/me/discoveries/"+encodeURIComponent(discoveryId));
@@ -1065,10 +1088,12 @@ async function uploadEditorFiles(input,role){
     state.editingDraft.category_id=state.editingDraft.categories?.find(item=>item.is_primary)?.id||state.editingDraft.category_id||"";
     state.editorType=state.editingDraft.item_type||"software";
     state.editorLinksDraftId=null;
+    setEditorUploadStatus("Imagens guardadas. A pré-visualização foi atualizada.","success");
     render(true);
     toast(files.length===1?"Imagem carregada e otimizada.":files.length+" imagens carregadas e otimizadas.","success");
   }finally{
     if(input&&document.body.contains(input))input.disabled=false;
+    zones.forEach(zone=>zone.classList.remove("is-uploading"));
   }
 }
 async function saveDraft(f){
@@ -1272,6 +1297,27 @@ root.addEventListener("focusin",()=>clearTimeout(renderResumeTimer));
 root.addEventListener("focusout",e=>{
   if(e.target&&e.target.matches("input,textarea,select"))scheduleDeferredRender();
 });
+root.addEventListener("dragover",e=>{
+  const zone=e.target.closest("[data-editor-drop]");
+  if(!zone)return;
+  e.preventDefault();
+  zone.classList.add("is-dragging");
+});
+root.addEventListener("dragleave",e=>{
+  const zone=e.target.closest("[data-editor-drop]");
+  if(zone&&!zone.contains(e.relatedTarget))zone.classList.remove("is-dragging");
+});
+root.addEventListener("drop",async e=>{
+  const zone=e.target.closest("[data-editor-drop]");
+  if(!zone)return;
+  e.preventDefault();
+  zone.classList.remove("is-dragging");
+  const role=zone.dataset.editorDrop;
+  const files=Array.from(e.dataTransfer?.files||[]);
+  const input=zone.querySelector('input[type="file"]');
+  try{await uploadEditorFileList(files,role,input);}
+  catch(error){setEditorUploadStatus(error.message||"Não foi possível carregar as imagens.","error");toast(friendly(error),"error");}
+});
 root.addEventListener("submit",submitForm);
 root.addEventListener("click",async e=>{const b=e.target.closest('[data-action="search-open"]');if(b){const item=state.searchResults.find(x=>x.id===b.dataset.id);state.modal="";render();if(item)await loadDetail(item.id,item);return;}await clickAction(e);});
 root.addEventListener("input",searchInput);
@@ -1292,8 +1338,26 @@ root.addEventListener("change",async e=>{
     render(true);
     return;
   }
+  if(e.target.id==="draft-action-type"){
+    const label=document.getElementById("draft-action-label");
+    const previousAuto=label?.dataset.autoLabel||"";
+    if(label&&(!label.value.trim()||label.value===previousAuto)){
+      const next=editorDefaultAction(e.target.value,document.getElementById("draft-type")?.value||state.editorType||"software");
+      label.value=next;
+      label.dataset.autoLabel=next;
+    }
+    updateEditorLivePreview({target:label||e.target});
+  }
   if(e.target.id==="draft-type"){
     state.editorType=e.target.value;
+    const actionLabel=document.getElementById("draft-action-label");
+    const previousAuto=actionLabel?.dataset.autoLabel||"";
+    if(actionLabel&&(!actionLabel.value.trim()||actionLabel.value===previousAuto)){
+      const next=editorDefaultAction(document.getElementById("draft-action-type")?.value||"website",state.editorType);
+      actionLabel.value=next;
+      actionLabel.dataset.autoLabel=next;
+    }
+    updateEditorLivePreview({target:actionLabel||e.target});
     const form=root.querySelector('form[data-form="draft"]');
     const fields=root.querySelector("#type-fields-container");
     if(form&&fields)fields.innerHTML=renderTypeFields(state.editorType,readSchemaDetails(form));
