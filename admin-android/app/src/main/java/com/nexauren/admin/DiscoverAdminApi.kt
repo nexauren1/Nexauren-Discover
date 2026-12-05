@@ -91,7 +91,15 @@ class DiscoverAdminApi(private val baseUrl: String) {
     fun getMembers(s:AdminSession)=request("/admin/members",s).optJSONArray("members")?:JSONArray()
     fun getSettings(s:AdminSession)=request("/admin/settings",s).optJSONArray("settings")?:JSONArray()
     fun getPushOverview(s:AdminSession)=request("/admin/notifications",s)
-    fun getRightsRequests(s:AdminSession)=request("/admin/rights-requests?status=open",s).optJSONArray("requests")?:JSONArray()
+    fun getRightsRequests(s:AdminSession):JSONArray {
+        val all=request("/admin/rights-requests?status=all",s).optJSONArray("requests")?:JSONArray()
+        val open=JSONArray()
+        for(i in 0 until all.length()){
+            val item=all.getJSONObject(i)
+            if(item.optString("status") in listOf("received","reviewing","more_information"))open.put(item)
+        }
+        return open
+    }
     fun createCategory(s:AdminSession,b:JSONObject){request("/admin/categories",s,"POST",b)}
     fun updateCategory(s:AdminSession,id:String,b:JSONObject){request("/admin/categories/$id",s,"PATCH",b)}
     fun setMemberRole(s:AdminSession,id:String,role:String){request("/admin/members/$id",s,"PUT",JSONObject().put("role",role))}
