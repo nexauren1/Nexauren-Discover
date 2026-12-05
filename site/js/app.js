@@ -699,7 +699,7 @@ async function loadDetail(id,seed=null,options={}){
     const d=result.discovery;if(!d)throw new Error("Esta descoberta não existe ou ainda não está publicada.");
     state.detail=mapCreation({id:d.id,data:()=>d});
     state.detail.longDescription=d.description_markdown||d.short_description||"";
-    state.detail.tags=Array.isArray(d.tags)?d.tags.map(t=>typeof t==="string"?t:(t.name_pt||t.name_en||t.slug||"")):[];
+    state.detail.tags=Array.isArray(d.tags)?d.tags.map(tag=>typeof tag==="string"?tag:(document.documentElement.lang==="en"?(tag.name_en||tag.name_pt||tag.slug||""):(tag.name_pt||tag.name_en||tag.slug||""))):[];
     state.detail.coverUrl=d.cover_url||(d.media||[]).find(m=>m&&((m.media_role||m.role)==="cover"))?.asset_url||state.detail.coverUrl;
     state.detail.primaryUrl=d.primary_url||((d.links||[])[0]||{}).url||"";
     state.detail.media=Array.isArray(d.media)?d.media:[];
