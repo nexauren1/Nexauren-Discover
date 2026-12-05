@@ -197,6 +197,7 @@ function publicDiscoverySelect() {
     COALESCE((SELECT SUM(outbound_clicks) FROM discovery_daily_metrics dm WHERE dm.discovery_id=d.id AND dm.metric_date>=date('now','-29 days')),0) AS recent_clicks,
     COALESCE((SELECT SUM(favorites_added) FROM discovery_daily_metrics dm WHERE dm.discovery_id=d.id AND dm.metric_date>=date('now','-29 days')),0) AS recent_favorites,
     (SELECT COUNT(*) FROM discovery_favorites fav WHERE fav.discovery_id=d.id) AS favorites_count,
+    (SELECT COUNT(*) FROM discovery_likes liked WHERE liked.discovery_id=d.id) AS likes_count,
     (SELECT COUNT(*) FROM discovery_comments co WHERE co.discovery_id=d.id AND co.status='published') AS comments_count,
     COALESCE((SELECT GROUP_CONCAT(t.name_en || ' ' || t.name_pt,' ')
       FROM discovery_tags dt JOIN discover_tags t ON t.id=dt.tag_id WHERE dt.discovery_id=d.id),'') AS search_tags,
@@ -247,10 +248,21 @@ async function listPublicDiscoveries(db,url,user=null) {
     ...row,popularity_score:Number(row.recent_views||0)+6*Number(row.recent_clicks||0)+3*Number(row.recent_favorites||0)+4*Number(row.comments_count||0)
   }));
   if(user&&items.length){
-    const favoriteRows=resultRows(await db.prepare("SELECT discovery_id FROM discovery_favorites WHERE user_id=? AND discovery_id IN ("+items.map(()=>"?").join(",")+")")
-      .bind(user.id,...items.map(item=>item.id)).all());
-    const favoriteIds=new Set(favoriteRows.map(row=>row.discovery_id));
-    for(const item of items)item.is_favorited=favoriteIds.has(item.id);
+    const placeholders=items.map(()=>"?").join(",");
+    const [favoriteResult,likeResult]=await Promise.all([
+      db.prepare("SELECT discovery_id FROM discovery_favorites WHERE user_id=? AND discovery_id IN ("+placeholders+")")
+        .bind(user.id,...items.map(item=>item.id)).all(),
+      db.prepare("SELECT discovery_id FROM discovery_likes WHERE user_id=? AND discovery_id IN ("+placeholders+")")
+        .bind(user.id,...items.map(item=>item.id)).all()
+    ]);
+    const favoriteIds=new Set(resultRows(favoriteResult).map(row=>row.discovery_id));
+    const likedIds=new Set(resultRows(likeResult).map(row=>row.discovery_id));
+    for(const item of items){
+      item.is_favorited=favoriteIds.has(item.id);
+      item.is_liked=likedIds.has(item.id);
+    }
+  }else{
+    for(const item of items){item.is_favorited=false;item.is_liked=false;}
   }
   return {items,page,limit,total,hasMore:query?total>page*limit:rows.length===limit};
 }
@@ -495,7 +507,15 @@ async function createDiscoveryDraft(db, user, body) {
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'draft','private')`)
     .bind(id,creator.id,slug,itemType,title,tagline,shortDescription,description,
       primaryUrl,language,pricingModel,price,currency).run();
-  return db.prepare("SELECT id,slug,item_type,title,tagline,short_description,status,created_at,updated_at FROM discoveries WHERE id = ?").bind(id).first();
+
+  // Persist the creator's structured draft data in D1, not just the main row.
+  if(Array.isArray(body.categories)&&body.categories.length) await replaceCategories(db,id,body.categories);
+  else if(body.category_id) await replaceCategories(db,id,[{id:String(body.category_id),is_primary:true}]);
+  if(Array.isArray(body.tags)) await replaceTags(db,id,body.tags);
+  if(Array.isArray(body.media)) await replaceMedia(db,id,body.media,true);
+  if(Array.isArray(body.links)) await replaceLinks(db,id,body.links);
+
+  return getOwnedDiscovery(db,user,id);
 }
 
 async function getOwnedDiscovery(db,user,id) {
@@ -1200,6 +1220,24 @@ async function handlePublicRoutes(request,env,url,db,path) {
     const user=await optionalDiscoverUser(request,env,db);
     return response(await listPublicDiscoveries(db,url,user));
   }
+  const likeMatch=path.match(/^\/public\/discoveries\/([a-z0-9-]+)\/like$/);
+  if(likeMatch&&(request.method==="POST"||request.method==="DELETE")){
+    const user=await requireDiscoverUser(request,env);
+    await enforceRateLimit(db,request,"discovery-like",80,3600,user.id);
+    const discovery=await db.prepare("SELECT id FROM discoveries WHERE slug=? AND status='published' AND visibility='public' LIMIT 1").bind(likeMatch[1]).first();
+    if(!discovery)return response({error:"discovery_not_found"},404);
+    if(request.method==="POST"){
+      await db.prepare("INSERT OR IGNORE INTO discovery_likes(user_id,discovery_id) VALUES (?,?)").bind(user.id,discovery.id).run();
+    }else{
+      await db.prepare("DELETE FROM discovery_likes WHERE user_id=? AND discovery_id=?").bind(user.id,discovery.id).run();
+    }
+    const [liked,count]=await Promise.all([
+      db.prepare("SELECT 1 FROM discovery_likes WHERE user_id=? AND discovery_id=? LIMIT 1").bind(user.id,discovery.id).first(),
+      db.prepare("SELECT COUNT(*) AS total FROM discovery_likes WHERE discovery_id=?").bind(discovery.id).first()
+    ]);
+    return response({liked:Boolean(liked),likes_count:Number(count?.total||0)});
+  }
+
   const favoriteMatch=path.match(/^\/public\/discoveries\/([a-z0-9-]+)\/favorite$/);
   if(favoriteMatch&&(request.method==="POST"||request.method==="DELETE")){
     const user=await requireDiscoverUser(request,env);
@@ -1224,7 +1262,21 @@ async function handlePublicRoutes(request,env,url,db,path) {
     const row=await db.prepare("SELECT id FROM discoveries WHERE slug=? AND status='published' AND visibility='public' LIMIT 1").bind(discoveryMatch[1]).first();
     if(!row)return response({error:"discovery_not_found"},404);
     await recordDiscoveryMetric(db,row.id,"page_views");
-    const discovery=await getPublicDiscovery(db,discoveryMatch[1]);
+    const [discovery,user]=await Promise.all([
+      getPublicDiscovery(db,discoveryMatch[1]),
+      optionalDiscoverUser(request,env,db)
+    ]);
+    if(discovery&&user){
+      const [favorite,liked]=await Promise.all([
+        db.prepare("SELECT 1 FROM discovery_favorites WHERE user_id=? AND discovery_id=? LIMIT 1").bind(user.id,row.id).first(),
+        db.prepare("SELECT 1 FROM discovery_likes WHERE user_id=? AND discovery_id=? LIMIT 1").bind(user.id,row.id).first()
+      ]);
+      discovery.is_favorited=Boolean(favorite);
+      discovery.is_liked=Boolean(liked);
+    }else if(discovery){
+      discovery.is_favorited=false;
+      discovery.is_liked=false;
+    }
     return discovery?response({discovery}):response({error:"discovery_not_found"},404);
   }
   if(request.method==="GET"&&path==="/public/creators") {
