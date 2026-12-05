@@ -29,9 +29,6 @@ android {
         buildConfig = true
     }
 
-    dependencies {
-        implementation("com.google.android.gms:play-services-auth:21.4.0")
-    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -48,4 +45,8 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+}
+
+dependencies {
+    implementation("com.google.android.gms:play-services-auth:21.4.0")
 }

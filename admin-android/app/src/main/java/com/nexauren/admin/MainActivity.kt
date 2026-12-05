@@ -584,7 +584,7 @@ class MainActivity : Activity() {
             val item=items.getJSONObject(i)
             val panel=itemCard(item.optString("claim_type"),item.optString("claimant_name")+"  •  "+item.optString("claimant_email")+"\n"+item.optString("target_url")+"\n"+item.optString("description"))
             panel.addView(button("Marcar em análise",false).apply { setOnClickListener { perform("A atualizar pedido…") { fresh -> api.updateRightsRequest(fresh,item.optString("id"),"reviewing") } } },full())
-            panel.addView(button("Concluir",true).apply { setOnClickListener { perform("A concluir pedido…") { fresh -> api.updateRightsRequest(fresh,item.optString("id"),"resolved") } } },full().apply { topMargin=dp(6) })
+            panel.addView(button("Concluir",true).apply { setOnClickListener { perform("A concluir pedido…") { fresh -> api.updateRightsRequest(fresh,item.optString("id"),"action_taken") } } },full().apply { topMargin=dp(6) })
             contentHost.addView(panel,full())
         }
     }
