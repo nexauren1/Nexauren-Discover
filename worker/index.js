@@ -165,7 +165,7 @@ function setMeta(html, attribute, name, content) {
 }
 function setCanonical(html,url) {
   const tag='<link rel="canonical" href="'+htmlEscape(url)+'">';
-  const regex=/<link\\s+rel=["']canonical["'][^>]*>/i;
+  const regex=/<link\s+rel=["']canonical["'][^>]*>/i;
   return regex.test(html)?html.replace(regex,tag):html.replace("</head>",tag+"\\n</head>");
 }
 function safeHttps(value) {
@@ -231,8 +231,11 @@ function structuredDiscovery(item,details,canonical,image,description,title,tags
   return base;
 }
 async function discoverySeoPage(request,env,pathname) {
-  const match=pathname.match(/^\\/discovery\\/([a-z0-9-]+)\\/?$/i);
-  if(!match||request.method!=="GET"&&request.method!=="HEAD"||!env.DB||!env.ASSETS)return null;
+  const prefix="/discovery/";
+  if(!pathname.startsWith(prefix))return null;
+  const slug=pathname.slice(prefix.length).replace(/\/+$/,"");
+  if(!slug||! /^[a-z0-9-]+$/i.test(slug))return null;
+  if(request.method!=="GET"&&request.method!=="HEAD"||!env.DB||!env.ASSETS)return null;
   try{
     const item=await env.DB.prepare(`SELECT d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,
         d.primary_url,d.details_json,d.seo_title,d.seo_description,d.price_amount_minor,d.price_currency,
@@ -244,7 +247,7 @@ async function discoverySeoPage(request,env,pathname) {
           FROM discovery_tags dt JOIN discover_tags t ON t.id=dt.tag_id WHERE dt.discovery_id=d.id) AS tag_text
       FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
       WHERE d.slug=? AND d.status='published' AND d.visibility='public' AND cp.visibility='public' LIMIT 1`)
-      .bind(match[1]).first();
+      .bind(slug).first();
     if(!item)return null;
     const details=parseDetails(item.details_json);
     const title=String(details.seo_title||item.seo_title||item.title||"Nexauren Discover").slice(0,160);
@@ -257,7 +260,7 @@ async function discoverySeoPage(request,env,pathname) {
     const page=await env.ASSETS.fetch(new Request(pageUrl.toString(),{method:"GET"}));
     if(!page.ok)return null;
     let html=await page.text();
-    html=html.replace(/<title>[\\s\\S]*?<\\/title>/i,"<title>"+htmlEscape(title)+"</title>");
+    html=html.replace(/<title>[\s\S]*?<\/title>/i,"<title>"+htmlEscape(title)+"</title>");
     html=setMeta(html,"name","description",description);
     html=setMeta(html,"name","robots","index,follow");
     html=setMeta(html,"property","og:type","website");
@@ -271,7 +274,7 @@ async function discoverySeoPage(request,env,pathname) {
     if(image)html=setMeta(html,"name","twitter:image",image);
     html=setCanonical(html,canonical);
     const lang=item.language_code==="en"?"en":item.language_code==="pt"?"pt":"pt";
-    html=html.replace(/<html\\s+lang=["'][^"']*["']/i,'<html lang="'+lang+'"');
+    html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="'+lang+'"');
     const jsonLd=JSON.stringify(structuredDiscovery(item,details,canonical,image,description,title,keywords))
       .replace(/</g,"\\\\u003c").replace(/>/g,"\\\\u003e").replace(/&/g,"\\\\u0026");
     html=html.replace("</head>",'<script type="application/ld+json">'+jsonLd+'</script>\\n</head>');
