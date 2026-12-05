@@ -43,8 +43,8 @@ async function getMediaPolicy(db) {
   };
   return {
     avatarMaxBytes:safeLimit(settings.avatar_max_bytes,2*1024*1024,2*1024*1024),
-    listingImageMaxBytes:safeLimit(settings.image_max_bytes,5*1024*1024,5*1024*1024),
-    maxDiscoveryImages:safeLimit(settings.max_discovery_images,8,8)
+    listingImageMaxBytes:safeLimit(settings.image_max_bytes,1024*1024,1024*1024),
+    maxDiscoveryImages:safeLimit(settings.max_discovery_images,3,3)
   };
 }
 
