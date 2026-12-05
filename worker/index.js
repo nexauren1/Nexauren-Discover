@@ -64,7 +64,7 @@ async function sitemap(request, env, pathname) {
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>');
     }
 
-    const globalPageMatch=pathname.match(/^\\/sitemap-discoveries-(\\d+)\\.xml$/);
+    const globalPageMatch=pathname.match(/^\/sitemap-discoveries-(\d+)\.xml$/);
     if (globalPageMatch) {
       const page=Number(globalPageMatch[1]);
       const countRow=await env.DB.prepare(
@@ -82,7 +82,7 @@ async function sitemap(request, env, pathname) {
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>');
     }
 
-    const categoryPageMatch=pathname.match(/^\\/sitemap-category-([a-z0-9-]+)-(\\d+)\\.xml$/i);
+    const categoryPageMatch=pathname.match(/^\/sitemap-category-([a-z0-9-]+)-(\d+)\.xml$/i);
     if(categoryPageMatch) {
       const slug=categoryPageMatch[1].toLowerCase();
       const page=Number(categoryPageMatch[2]);
