@@ -1132,16 +1132,17 @@ async function saveDraft(f){
     }
   }
 
-  const extraLinks= form ? readEditorLinks(form) : (Array.isArray(state.editorLinks)?state.editorLinks:[]);
-  const primaryUrl=data.primary_url||(extraLinks[0]?.url||"");
-  const primaryType=f.primary_action_type||"website";
-  const primaryLabel=(f.primary_action_label||"").trim()||editorDefaultAction(primaryType);
+  const extraLinks=form?readEditorLinks(form):(Array.isArray(state.editorLinks)?state.editorLinks:[]);
+  const firstExtra=!data.primary_url?extraLinks[0]:null;
+  const primaryUrl=data.primary_url||(firstExtra?.url||"");
+  const primaryType=data.primary_url?(f.primary_action_type||"website"):(firstExtra?.type||"website");
+  const primaryLabel=data.primary_url
+    ? (String(f.primary_action_label||"").trim()||editorDefaultAction(primaryType,data.item_type))
+    : (firstExtra?.label||editorDefaultAction(primaryType,data.item_type));
   const links=[];
-  if(primaryUrl){
-    links.push({type:primaryType,label:primaryLabel,url:primaryUrl});
-  }
+  if(primaryUrl)links.push({type:primaryType,label:primaryLabel,url:primaryUrl});
   for(const link of extraLinks){
-    if(links.some(existing=>existing.url===link.url))continue;
+    if(firstExtra===link||links.some(existing=>existing.url===link.url))continue;
     links.push({type:link.type||"other",label:link.label||editorDefaultAction(link.type,data.item_type),url:link.url});
   }
   if(links.length>8)throw new Error("Podes guardar no máximo 8 ligações.");
@@ -1241,7 +1242,12 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
 }else if(a==="google"){if(!configured)throw new Error("O Firebase ainda não está configurado.");const r=await signInWithPopup(auth,new GoogleAuthProvider());await syncAccount(r.user);state.modal="";await loadAccount();toast("Sessão iniciada com Google.","success");}else if(a==="reset-password"){const email=document.querySelector('form[data-form="auth"] input[name="email"]')?.value||"";if(!email.includes("@"))throw new Error("Escreve primeiro o teu endereço de email.");await sendPasswordResetEmail(auth,email.trim());document.getElementById("auth-message").innerHTML='<div class="success">Enviámos uma ligação para redefinir a palavra-passe.</div>';}else if(a==="logout"){await signOut(auth);state.creator=null;state.saved=[];showPage("discover");toast("Sessão terminada.","success");}else if(a==="creator-profile"){const handle=b.dataset.handle;if(handle)await loadCreatorProfile(handle);}else if(a==="open-item")await loadDetail(b.dataset.slug||b.dataset.id);else if(a==="toggle-save")await toggleSaved(b.dataset.id);else if(a==="toggle-like")await toggleLike(b.dataset.id);else if(a==="follow-creator"){await toggleFollow(b.dataset.handle);if(state.page==="creator-public"&&state.publicCreator)await loadCreatorProfile(state.publicCreator.handle,{history:false});}else if(a==="refresh-creators"){await loadCreators();render();}else if(a==="back")showPage("discover");else if(a==="more")await loadDiscoveries(false);else if(a==="retry")await loadDiscoveries(true);else if(a==="saved")showPage("saved");else if(a==="creator-start"){if(!state.user){state.modal="auth";render();return;}if(!state.user.emailVerified)throw new Error("Confirma o teu email para ativar um perfil de criador.");if(state.creator)showPage("studio");else showPage("creator-setup");}else if(a==="studio")showPage("studio");else if(a==="creator-refresh-analytics")await loadCreatorAnalytics();else if(a==="refresh-account")await loadAccount();else if(a==="discover-following")showPage("following");else if(a==="following-more")await loadFollowing(false);else if(a==="new-draft"){state.editingDraft=null;state.editorType="software";state.editorLinks=[];state.editorLinksDraftId="new";showPage("editor");}else if(a==="edit-draft"){const row=state.drafts.find(x=>x.id===b.dataset.id);if(!row)throw new Error("Rascunho não encontrado.");if(!["draft","changes_requested"].includes(row.status))throw new Error("Este projecto não está editável.");const result=await apiRequest("/me/discoveries/"+encodeURIComponent(row.id));state.editingDraft=result.discovery||row;state.editingDraft.category_id=state.editingDraft.categories?.find(x=>x.is_primary)?.id||"";state.editorType=state.editingDraft.item_type||"software";state.editorLinksDraftId=null;showPage("editor");}else if(a==="editor-add-link"){
   const form=root.querySelector('form[data-form="draft"]');
   if(!form)throw new Error("Abre o editor antes de adicionar ligações.");
-  const current=readEditorLinks(form);
+  const rows=Array.from(form.querySelectorAll("[data-editor-link-row]"));
+  const current=rows.map(row=>({
+    type:row.querySelector(".editor-link-type")?.value||"other",
+    label:row.querySelector(".editor-link-label")?.value||"",
+    url:row.querySelector(".editor-link-url-input")?.value||""
+  }));
   const primary=document.getElementById("draft-url")?.value.trim()||"";
   if(current.length+(primary?1:0)>=8)throw new Error("O limite é de 8 ligações no total.");
   state.editorLinks=current.concat([{type:"website",label:"",url:""}]);
