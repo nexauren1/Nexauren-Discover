@@ -525,6 +525,43 @@ function readEditorLinks(form){
   if(links.length>8)throw new Error("Podes adicionar no máximo 8 ligações.");
   return links;
 }
+function updateEditorLivePreview(event){
+  if(state.page!=="editor")return;
+  const target=event.target;
+  const value=target?.value||"";
+  const setText=(id,text)=>{const element=document.getElementById(id);if(element)element.textContent=text;};
+  if(target?.id==="draft-title"){
+    setText("editor-preview-name",value||"Nome do teu projeto");
+    const seo=document.getElementById("editor-preview-seo-title");if(seo&& !document.getElementById("draft-seo-title")?.value.trim())seo.textContent=value||"Título do teu projeto";
+    const social=document.getElementById("editor-preview-social-title");if(social&& !document.getElementById("draft-seo-title")?.value.trim())social.textContent=value||"O teu projeto";
+  }
+  if(target?.id==="draft-tagline")setText("editor-preview-tagline",value||"A tua frase de apresentação");
+  if(target?.id==="draft-short")setText("editor-short-count",String(value.length));
+  if(target?.id==="draft-seo-title"){
+    setText("editor-seo-title-count",String(value.length));
+    setText("editor-preview-seo-title",value||document.getElementById("draft-title")?.value||"Título do teu projeto");
+    setText("editor-preview-social-title",value||document.getElementById("draft-title")?.value||"O teu projeto");
+  }
+  if(target?.id==="draft-seo-description"){
+    setText("editor-seo-description-count",String(value.length));
+    setText("editor-preview-seo-description",value||document.getElementById("draft-short")?.value||"A descrição do teu projeto aparecerá aqui.");
+    setText("editor-preview-social-description",value||document.getElementById("draft-short")?.value||"Descrição do projeto");
+  }
+  if(target?.id==="draft-cover-url"||target?.id==="draft-social-image"){
+    const cover=document.getElementById("draft-cover-url")?.value.trim()||"";
+    const social=document.getElementById("draft-social-image")?.value.trim()||"";
+    const coverElement=document.getElementById("editor-preview-cover");
+    const previewArt=document.querySelector(".editor-preview-art");
+    if(previewArt&&target.id==="draft-cover-url"){
+      previewArt.innerHTML=cover?'<img id="editor-preview-cover" src="'+esc(cover)+'" alt="">':'<span>✦</span>';
+    }
+    const socialElement=document.getElementById("editor-social-image");
+    const placeholder=document.getElementById("editor-social-placeholder");
+    const image=social||cover;
+    if(socialElement){socialElement.src=image;socialElement.style.display=image?"block":"none";}
+    if(placeholder)placeholder.style.display=image?"none":"grid";
+  }
+}
 function renderEditor(){
   const d=state.editingDraft||{},details=d.details||{};
   ensureEditorLinks(d);
@@ -598,7 +635,7 @@ function renderEditor(){
         '<div class="field"><label for="draft-seo-keywords">Tópicos e termos de pesquisa</label><input id="draft-seo-keywords" name="seo_keywords" maxlength="500" value="'+esc(seoKeywords)+'" placeholder="editor de PDF, produtividade, Android"><small class="field-help">Separa por vírgulas, até 10 termos. São guardados como contexto e não como meta keywords do Google.</small></div>'+
         '<div class="field"><label for="draft-social-image">Imagem de partilha social (Open Graph)</label><input id="draft-social-image" name="social_image_url" type="url" inputmode="url" value="'+esc(socialImage)+'" placeholder="https://.../social-preview.webp"><small class="field-help">URL público HTTPS. Recomendação: 1200 × 630 px. Se estiver vazio, a capa será utilizada.</small></div>'+
         '<div class="editor-google-preview"><span class="eyebrow">PRÉ-VISUALIZAÇÃO DE PESQUISA</span><div class="editor-google-result"><small>discover.nexaurenstory.com › discovery › '+esc(d.slug||"o-teu-projeto")+'</small><strong id="editor-preview-seo-title">'+esc(seoTitle||d.title||"Título do teu projeto")+'</strong><p id="editor-preview-seo-description">'+esc(seoDescription||d.short_description||"A descrição do teu projeto aparecerá aqui.")+'</p></div></div>'+
-        '<div class="editor-social-preview"><span class="eyebrow">PRÉ-VISUALIZAÇÃO DE PARTILHA</span><div class="editor-social-card">'+(seoCardImage?'<img id="editor-social-image" src="'+esc(seoCardImage)+'" alt="">':'<div id="editor-social-image-placeholder">Imagem de partilha</div>')+'<div><strong id="editor-preview-social-title">'+esc(seoTitle||d.title||"O teu projeto")+'</strong><small id="editor-preview-social-description">'+esc(seoDescription||d.short_description||"Descrição do projeto")+'</small></div></div></div>'+
+        '<div class="editor-social-preview"><span class="eyebrow">PRÉ-VISUALIZAÇÃO DE PARTILHA</span><div class="editor-social-card">'+'<img id="editor-social-image" src="'+esc(seoCardImage)+'" alt="" style="display:'+(seoCardImage?"block":"none")+'"><div id="editor-social-placeholder" style="display:'+(seoCardImage?"none":"grid")+'">Imagem de partilha</div>'+'<div><strong id="editor-preview-social-title">'+esc(seoTitle||d.title||"O teu projeto")+'</strong><small id="editor-preview-social-description">'+esc(seoDescription||d.short_description||"Descrição do projeto")+'</small></div></div></div>'+
       '</section>'+
       '<section class="editor-panel" id="editor-details"><div class="editor-panel-heading"><span class="editor-panel-number">05</span><div><h2>Detalhes específicos</h2><p>Campos adicionais consoante o tipo de projeto selecionado.</p></div></div><div id="type-fields-container">'+renderTypeFields(selectedType,details)+'</div></section>'+
       '<section class="editor-panel editor-rights-panel"><label for="draft-rights"><input id="draft-rights" type="checkbox" name="rights_confirmed"> '+t("rightsConfirmation")+'</label><small>'+t("rightsRequired")+'</small></section>'+
@@ -1185,6 +1222,7 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
   if(current.length+(primary?1:0)>=8)throw new Error("O limite é de 8 ligações no total.");
   state.editorLinks=current.concat([{type:"website",label:"",url:""}]);
   state.editorLinksDraftId=state.editingDraft?.id?String(state.editingDraft.id):"new";
+  pendingFormKind="draft";
   render(true);
 }else if(a==="editor-remove-link"){
   const form=root.querySelector('form[data-form="draft"]');
@@ -1196,6 +1234,7 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
     url:row.querySelector(".editor-link-url-input")?.value||""
   }));
   state.editorLinksDraftId=state.editingDraft?.id?String(state.editingDraft.id):"new";
+  pendingFormKind="draft";
   render(true);
 }else if(a==="submit-draft")await submitDraft(b.dataset.id);else if(a==="info")showPage("info");else if(a==="resend-verification"){await sendEmailVerification(state.user);toast("Enviámos outra ligação de confirmação.","success");}else if(a==="refresh-verification"){await reload(state.user);state.user=auth.currentUser;if(state.user.emailVerified)await syncAccount(state.user);await loadAccount();toast(state.user.emailVerified?"Email confirmado.":"O email ainda não aparece como confirmado.","notice");}}catch(err){toast(friendly(err),"error");}}
 async function searchInput(e){if(e.target.id!=="search-input")return;const term=e.target.value.trim(),serial=++state.searchSerial;clearTimeout(state.searchTimer);const box=document.getElementById("search-results");if(term.length<2){if(box)box.innerHTML='<p class="page-subtitle">Escreve pelo menos duas letras para pesquisar.</p>';return;}if(box)box.innerHTML=loading("A pesquisar...");state.searchTimer=setTimeout(async()=>{try{const result=await searchDiscoveries(term);if(serial!==state.searchSerial)return;state.searchResults=result;const target=document.getElementById("search-results");if(target)target.innerHTML=result.length?result.map(x=>'<button class="search-result" data-action="search-open" data-id="'+esc(x.id)+'" style="--card-gradient:'+gradient(x)+'"><span class="list-icon">'+icon(x)+'</span><span><strong>'+esc(x.name)+'</strong><small>'+esc(x.category)+' · '+esc(x.creator)+'</small></span></button>').join(""):panel("Não encontrámos resultados","Experimenta outras palavras.");}catch(err){const target=document.getElementById("search-results");if(target)target.innerHTML=panel("Pesquisa indisponível","Tenta novamente dentro de alguns instantes.");}},350);}
@@ -1206,6 +1245,7 @@ root.addEventListener("focusout",e=>{
 root.addEventListener("submit",submitForm);
 root.addEventListener("click",async e=>{const b=e.target.closest('[data-action="search-open"]');if(b){const item=state.searchResults.find(x=>x.id===b.dataset.id);state.modal="";render();if(item)await loadDetail(item.id,item);return;}await clickAction(e);});
 root.addEventListener("input",searchInput);
+root.addEventListener("input",updateEditorLivePreview);
 root.addEventListener("change",async e=>{
   if(e.target.id==="creator-avatar-file"){try{await uploadCreatorAvatar(e.target);}catch(error){toast(friendly(error),"error");}return;}
   if(e.target.id==="draft-cover-file"){try{await uploadEditorFiles(e.target,"cover");}catch(error){toast(friendly(error),"error");}return;}
