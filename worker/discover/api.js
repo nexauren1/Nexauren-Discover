@@ -1511,6 +1511,13 @@ async function handleCreatorRoutes(request,env,url,db,path) {
   if (request.method === "PATCH" && itemMatch) {
     return response({discovery:await updateDiscoveryDraft(db,user,itemMatch[1],await readJson(request))});
   }
+  const permanentDeleteMatch=path.match(/^\/me\/discoveries\/([a-f0-9-]+)\/permanent$/i);
+  if(request.method==="DELETE"&&permanentDeleteMatch) {
+    const creator=await ensureCreator(db,user.id);
+    const owned=await db.prepare("SELECT id FROM discoveries WHERE id=? AND creator_id=? LIMIT 1").bind(permanentDeleteMatch[1],creator.id).first();
+    if(!owned)fail(404,"discovery_not_found");
+    return response({deletion:await deleteDiscoveryPermanently(db,env,user,permanentDeleteMatch[1])});
+  }
   const submitEditMatch = path.match(/^\/me\/discoveries\/([a-f0-9-]+)\/submit-edit$/i);
   if(request.method==="POST"&&submitEditMatch) {
     return response({submission:await submitPublishedEdit(db,env,request,user,submitEditMatch[1],await readJson(request))});
@@ -1752,8 +1759,10 @@ async function deleteDiscoveryPermanently(db,env,user,id) {
   for(const row of resultRows(editResult))collectSnapshot(row.snapshot_json);
 
   const privateKey=env.IMAGEKIT_PRIVATE_KEY;
-  if(!privateKey)fail(503,"imagekit_delete_not_configured");
-  const authorization="Basic "+btoa(String(privateKey)+":");
+  const hasImageKitRecords=resultRows(mediaResult).some(media=>media.source_type==="imagekit");
+  if(!privateKey&&(hasImageKitRecords||fileIds.size))fail(503,"imagekit_delete_not_configured");
+  const authorization=privateKey?"Basic "+btoa(String(privateKey)+":"):"";
+  if(privateKey){
   const folderPath="/nexauren-discover/"+item.creator_id+"/discoveries/"+item.id;
   const folderAssets=[];
   let skip=0;
@@ -1845,6 +1854,7 @@ async function deleteDiscoveryPermanently(db,env,user,id) {
   }
   if(failed.length)fail(502,"imagekit_asset_cleanup_incomplete",{failedCount:failed.length,remainingFileIds:failed.slice(0,20)});
 
+  }
   const statements=[
     db.prepare("DELETE FROM content_reports WHERE target_type='discovery' AND target_id=?").bind(id),
     db.prepare("DELETE FROM rights_requests WHERE target_discovery_id=?").bind(id),

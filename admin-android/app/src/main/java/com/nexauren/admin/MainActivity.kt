@@ -14,6 +14,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.*
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -109,44 +112,27 @@ class MainActivity : Activity() {
             11, MUTED, false
         ).apply { setPadding(0, dp(6), 0, dp(18)) }, match())
 
-        val email = input("Email de administrador", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
-        val password = input("Palavra-passe", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        panel.addView(fieldLabel("EMAIL"), match())
-        panel.addView(email, full())
-        panel.addView(fieldLabel("PALAVRA-PASSE").apply { setPadding(0, dp(15), 0, dp(6)) }, match())
-        panel.addView(password, full())
-
         val errorText = txt(message.orEmpty(), 11, RED, false).apply {
             visibility = if (message.isNullOrBlank()) View.GONE else View.VISIBLE
             setPadding(0, dp(12), 0, dp(2))
         }
         panel.addView(errorText, match())
-        val submit = button("Entrar no Admin", true)
-        panel.addView(submit, full().apply { topMargin = dp(18) })
-        submit.setOnClickListener {
-            val address = email.text.toString().trim()
-            val secret = password.text.toString()
-            if (!address.contains("@") || secret.isBlank()) {
-                errorText.text = "Escreve um email válido e a palavra-passe."
+        val google = button("Continuar com Google", true)
+        panel.addView(google, full().apply { topMargin = dp(18) })
+        google.setOnClickListener {
+            if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) {
+                errorText.text = "Falta configurar GOOGLE_WEB_CLIENT_ID no GitHub Actions."
                 errorText.visibility = View.VISIBLE
-                return@setOnClickListener
-            }
-            submit.isEnabled = false
-            submit.text = "A verificar acesso…"
-            errorText.visibility = View.GONE
-            io.execute {
+            } else {
+                google.isEnabled = false; google.text = "A abrir o Google…"
                 try {
-                    val signedIn = auth.signIn(address, secret)
-                    verifyOwner(signedIn)
-                    tokenStore.save(signedIn.refreshToken, signedIn.email)
-                    main.post { session = signedIn; showDashboard(); loadCurrentTab() }
-                } catch (e: Exception) {
-                    main.post {
-                        submit.isEnabled = true
-                        submit.text = "Entrar no Admin"
-                        errorText.text = e.message ?: "Não foi possível validar o acesso."
-                        errorText.visibility = View.VISIBLE
-                    }
+                    val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                        .requestIdToken(BuildConfig.GOOGLE_WEB_CLIENT_ID).requestEmail().build()
+                    startActivityForResult(GoogleSignIn.getClient(this, options).signInIntent, GOOGLE_SIGN_IN_REQUEST)
+                } catch (error: Exception) {
+                    google.isEnabled = true; google.text = "Continuar com Google"
+                    errorText.text = error.message ?: "Não foi possível abrir o Google."
+                    errorText.visibility = View.VISIBLE
                 }
             }
         }
@@ -162,6 +148,26 @@ class MainActivity : Activity() {
         scroll.addView(page)
         root.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
         setContentView(root)
+    }
+
+    @Deprecated("Google Sign-In activity result API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != GOOGLE_SIGN_IN_REQUEST) return
+        try {
+            val account = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
+            val googleToken = account.idToken ?: throw IllegalStateException("O Google não devolveu um token.")
+            io.execute {
+                try {
+                    val signedIn = auth.signInWithGoogle(googleToken)
+                    verifyOwner(signedIn)
+                    tokenStore.save(signedIn.refreshToken, signedIn.email)
+                    main.post { session = signedIn; showDashboard(); loadCurrentTab() }
+                } catch (error: Exception) { main.post { showLogin(error.message ?: "Esta conta Google não tem acesso ao Admin.") } }
+            }
+        } catch (error: Exception) {
+            showLogin(if (error is ApiException) "O início de sessão Google falhou (" + error.statusCode + ")." else error.message ?: "Não foi possível iniciar sessão.")
+        }
     }
 
     private fun showDashboard() {
@@ -628,6 +634,7 @@ class MainActivity : Activity() {
     private data class PublicationData(val approved: JSONArray, val published: JSONArray)
 
     private companion object {
+        const val GOOGLE_SIGN_IN_REQUEST = 4102
         const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
         const val BG = 0xFF080A1B.toInt()

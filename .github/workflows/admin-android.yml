@@ -26,6 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+      GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -53,9 +54,13 @@ jobs:
             echo "::error::Missing GitHub Actions variable: FIREBASE_API_KEY"
             exit 1
           fi
+          if [ -z "$GOOGLE_WEB_CLIENT_ID" ]; then
+            echo "::error::Missing GitHub Actions variable: GOOGLE_WEB_CLIENT_ID"
+            exit 1
+          fi
 
       - name: Build release APK
-        run: gradle --no-daemon -p admin-android :app:assembleRelease -PFIREBASE_API_KEY="$FIREBASE_API_KEY"
+        run: gradle --no-daemon -p admin-android :app:assembleRelease -PFIREBASE_API_KEY="$FIREBASE_API_KEY" -PGOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID"
 
       - name: Upload Nexauren Admin APK
         uses: actions/upload-artifact@v4
