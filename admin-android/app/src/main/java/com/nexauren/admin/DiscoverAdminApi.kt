@@ -85,6 +85,22 @@ class DiscoverAdminApi(private val baseUrl: String) {
         )
     }
 
+    fun getAnalytics(s:AdminSession)=request("/admin/analytics",s).optJSONObject("analytics")?:JSONObject()
+    fun getAudit(s:AdminSession)=request("/admin/audit",s).optJSONArray("items")?:JSONArray()
+    fun getCategories(s:AdminSession)=request("/admin/categories",s).optJSONArray("categories")?:JSONArray()
+    fun getMembers(s:AdminSession)=request("/admin/members",s).optJSONArray("members")?:JSONArray()
+    fun getSettings(s:AdminSession)=request("/admin/settings",s).optJSONArray("settings")?:JSONArray()
+    fun getPushOverview(s:AdminSession)=request("/admin/notifications",s)
+    fun getRightsRequests(s:AdminSession)=request("/admin/rights-requests?status=open",s).optJSONArray("requests")?:JSONArray()
+    fun createCategory(s:AdminSession,b:JSONObject){request("/admin/categories",s,"POST",b)}
+    fun updateCategory(s:AdminSession,id:String,b:JSONObject){request("/admin/categories/$id",s,"PATCH",b)}
+    fun setMemberRole(s:AdminSession,id:String,role:String){request("/admin/members/$id",s,"PUT",JSONObject().put("role",role))}
+    fun deactivateMember(s:AdminSession,id:String){request("/admin/members/$id",s,"DELETE")}
+    fun updateSetting(s:AdminSession,key:String,value:Any){request("/admin/settings/$key",s,"PUT",JSONObject().put("value",value))}
+    fun sendNotification(s:AdminSession,title:String,body:String,url:String){request("/admin/notifications",s,"POST",JSONObject().put("title",title).put("body",body).put("target_url",url))}
+    fun updateRightsRequest(s:AdminSession,id:String,status:String){request("/admin/rights-requests/$id/decision",s,"POST",JSONObject().put("status",status).put("resolution_note","Atualizado no Nexauren Admin."))}
+    fun deleteDiscovery(s:AdminSession,id:String){request("/admin/discoveries/$id/permanent",s,"DELETE")}
+
     private fun request(
         path: String,
         session: AdminSession,

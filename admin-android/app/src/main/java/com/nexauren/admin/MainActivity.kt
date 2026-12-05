@@ -38,7 +38,10 @@ class MainActivity : Activity() {
         "publications" to "Publicações",
         "creators" to "Criadores",
         "reports" to "Denúncias",
-        "users" to "Utilizadores"
+        "users" to "Utilizadores",
+        "analytics" to "Analytics", "audit" to "Auditoria", "catalog" to "Catálogo",
+        "categories" to "Categorias", "rights" to "Direitos", "roles" to "Equipa",
+        "settings" to "Definições", "push" to "Notificações"
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -250,6 +253,14 @@ class MainActivity : Activity() {
                     "creators" -> api.getCreators(fresh)
                     "reports" -> api.getReports(fresh)
                     "users" -> api.getUsers(fresh)
+                    "analytics" -> api.getAnalytics(fresh)
+                    "audit" -> api.getAudit(fresh)
+                    "catalog" -> api.getDiscoveries(fresh, "all")
+                    "categories" -> api.getCategories(fresh)
+                    "rights" -> api.getRightsRequests(fresh)
+                    "roles" -> api.getMembers(fresh)
+                    "settings" -> api.getSettings(fresh)
+                    "push" -> api.getPushOverview(fresh)
                     else -> JSONObject()
                 }
                 main.post {
@@ -307,6 +318,14 @@ class MainActivity : Activity() {
             "creators" -> renderCreators(data as JSONArray)
             "reports" -> renderReports(data as JSONArray)
             "users" -> renderUsers(data as JSONArray)
+            "analytics" -> renderAnalytics(data as JSONObject)
+            "audit" -> renderSimpleList("Auditoria", data as JSONArray, "action", "actor_email", "created_at")
+            "catalog" -> renderCatalog(data as JSONArray)
+            "categories" -> renderCategories(data as JSONArray)
+            "rights" -> renderRights(data as JSONArray)
+            "roles" -> renderRoles(data as JSONArray)
+            "settings" -> renderSettings(data as JSONArray)
+            "push" -> renderPush(data as JSONObject)
         }
     }
 
@@ -489,6 +508,155 @@ class MainActivity : Activity() {
             contentHost.addView(panel, full())
             contentHost.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
         }
+    }
+
+    private fun renderSimpleList(title:String,items:JSONArray,key:String,sub:String,date:String) {
+        contentHost.addView(section(title,"${items.length()} registos encontrados."),full())
+        if(items.length()==0)contentHost.addView(empty("Sem registos","Não há itens para apresentar."),full())
+        for(i in 0 until items.length()){
+            val item=items.getJSONObject(i)
+            contentHost.addView(itemCard(item.optString(key),item.optString(sub)+"  •  "+item.optString(date)),full())
+        }
+    }
+
+    private fun renderAnalytics(data:JSONObject) {
+        val totals=data.optJSONObject("totals")?:JSONObject()
+        contentHost.addView(section("Analytics","Métricas agregadas dos últimos 30 dias."),full())
+        val keys=listOf("users","creators","discoveries","published","pending","views_30d","clicks_30d","favorites_30d","open_reports","open_rights")
+        val labels=listOf("Utilizadores","Criadores","Descobertas","Publicadas","Pendentes","Visualizações","Cliques externos","Favoritos","Denúncias abertas","Pedidos de direitos")
+        keys.indices.chunked(2).forEach { chunk ->
+            val line=row()
+            chunk.forEach { i -> line.addView(metric(labels[i],totals.optLong(keys[i]),CYAN),LinearLayout.LayoutParams(0,WRAP,1f).apply { rightMargin=dp(5);leftMargin=dp(5) }) }
+            contentHost.addView(line,full().apply { bottomMargin=dp(8) })
+        }
+        val top=data.optJSONArray("top_discoveries")?:JSONArray()
+        contentHost.addView(section("Mais visitadas","Descobertas com mais visualizações recentes."),full())
+        for(i in 0 until top.length()){
+            val item=top.getJSONObject(i)
+            contentHost.addView(itemCard(item.optString("title"),"Views: "+item.optLong("views")+"  •  Cliques: "+item.optLong("clicks")+"  •  Favoritos: "+item.optLong("favorites")),full())
+        }
+    }
+
+    private fun renderCatalog(items:JSONArray) {
+        contentHost.addView(section("Catálogo completo","Todos os estados de publicação."),full())
+        for(i in 0 until items.length()){
+            val item=items.getJSONObject(i)
+            val panel=itemCard(item.optString("title"),item.optString("status")+"  •  @"+item.optString("creator_handle"))
+            panel.addView(button("Eliminar definitivamente",false).apply { setTextColor(RED);setOnClickListener {
+                AlertDialog.Builder(this@MainActivity).setTitle("Eliminar descoberta?")
+                    .setMessage("Esta ação remove a descoberta, os dados associados e os ficheiros do ImageKit.")
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar") { _,_ ->
+                        perform("A eliminar…") { fresh -> api.deleteDiscovery(fresh,item.optString("id")) }
+                    }.show()
+            } },full().apply { topMargin=dp(8) })
+            contentHost.addView(panel,full())
+        }
+    }
+
+    private fun renderCategories(items:JSONArray) {
+        contentHost.addView(section("Categorias","Ativa, desativa ou cria categorias públicas."),full())
+        contentHost.addView(button("＋ Nova categoria",true).apply { setOnClickListener { categoryDialog() } },full())
+        for(i in 0 until items.length()){
+            val item=items.getJSONObject(i)
+            val active=item.optInt("is_active")==1
+            val panel=itemCard(item.optString("name_pt"),item.optString("slug")+"  •  "+item.optInt("discovery_count")+" descobertas")
+            panel.addView(button(if(active)"Desativar" else "Ativar",false).apply {
+                setOnClickListener { perform("A atualizar categoria…") { fresh -> api.updateCategory(fresh,item.optString("id"),JSONObject().put("is_active",!active)) } }
+            },full().apply { topMargin=dp(8) })
+            contentHost.addView(panel,full())
+        }
+    }
+
+    private fun categoryDialog() {
+        val pt=EditText(this).apply { hint="Nome em português";setTextColor(WHITE);setHintTextColor(MUTED) }
+        val en=EditText(this).apply { hint="Name in English";setTextColor(WHITE);setHintTextColor(MUTED) }
+        val slug=EditText(this).apply { hint="slug-da-categoria";setTextColor(WHITE);setHintTextColor(MUTED) }
+        val box=column(SURFACE_2).apply { setPadding(dp(12),dp(10),dp(12),dp(10));addView(pt,full());addView(en,full());addView(slug,full()) }
+        AlertDialog.Builder(this).setTitle("Nova categoria").setView(box).setNegativeButton("Cancelar",null)
+            .setPositiveButton("Criar") { _,_ -> perform("A criar categoria…") { fresh ->
+                api.createCategory(fresh,JSONObject().put("name_pt",pt.text.toString()).put("name_en",en.text.toString()).put("slug",slug.text.toString()))
+            } }.show()
+    }
+
+    private fun renderRights(items:JSONArray) {
+        contentHost.addView(section("Direitos e privacidade","Pedidos de copyright, marca, privacidade e remoção."),full())
+        for(i in 0 until items.length()){
+            val item=items.getJSONObject(i)
+            val panel=itemCard(item.optString("claim_type"),item.optString("claimant_name")+"  •  "+item.optString("claimant_email")+"\n"+item.optString("target_url")+"\n"+item.optString("description"))
+            panel.addView(button("Marcar em análise",false).apply { setOnClickListener { perform("A atualizar pedido…") { fresh -> api.updateRightsRequest(fresh,item.optString("id"),"reviewing") } } },full())
+            panel.addView(button("Concluir",true).apply { setOnClickListener { perform("A concluir pedido…") { fresh -> api.updateRightsRequest(fresh,item.optString("id"),"resolved") } } },full().apply { topMargin=dp(6) })
+            contentHost.addView(panel,full())
+        }
+    }
+
+    private fun renderRoles(items:JSONArray) {
+        contentHost.addView(section("Equipa administrativa","Apenas o proprietário pode gerir os acessos."),full())
+        contentHost.addView(button("＋ Adicionar membro por UID",true).apply { setOnClickListener { memberDialog() } },full())
+        for(i in 0 until items.length()){
+            val item=items.getJSONObject(i)
+            val panel=itemCard(item.optString("email"),item.optString("role")+"  •  "+if(item.optInt("is_active")==1)"Ativo" else "Desativado")
+            if(item.optString("role")!="owner")panel.addView(button("Alterar função / retirar acesso",false).apply {
+                setOnClickListener {
+                    val roles=arrayOf("administrator","moderator","editor","analyst","Retirar acesso")
+                    AlertDialog.Builder(this@MainActivity).setTitle("Permissões de "+item.optString("email")).setItems(roles) { _,which ->
+                        if(which==4)perform("A retirar acesso…") { fresh -> api.deactivateMember(fresh,item.optString("user_id")) }
+                        else perform("A atualizar função…") { fresh -> api.setMemberRole(fresh,item.optString("user_id"),roles[which]) }
+                    }.show()
+                }
+            },full().apply { topMargin=dp(8) })
+            contentHost.addView(panel,full())
+        }
+    }
+
+    private fun memberDialog() {
+        val uid=EditText(this).apply { hint="UID do utilizador";setTextColor(WHITE);setHintTextColor(MUTED) }
+        val role=Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,arrayOf("administrator","moderator","editor","analyst")) }
+        val box=column(SURFACE_2).apply { setPadding(dp(12),dp(10),dp(12),dp(10));addView(uid,full());addView(role,full()) }
+        AlertDialog.Builder(this).setTitle("Adicionar membro").setView(box).setNegativeButton("Cancelar",null)
+            .setPositiveButton("Adicionar") { _,_ -> perform("A atribuir função…") { fresh -> api.setMemberRole(fresh,uid.text.toString().trim(),role.selectedItem.toString()) } }.show()
+    }
+
+    private fun renderSettings(items:JSONArray) {
+        contentHost.addView(section("Definições globais","Valores persistidos no D1."),full())
+        for(i in 0 until items.length()){
+            val item=items.getJSONObject(i)
+            val value=item.optJSONObject("value")?.toString(2)?:item.optJSONArray("value")?.toString(2)?:item.optString("value")
+            val panel=itemCard(item.optString("key"),value)
+            panel.addView(button("Editar JSON",false).apply { setOnClickListener {
+                val editor=EditText(this@MainActivity).apply { setText(value);setTextColor(WHITE);setHintTextColor(MUTED);minLines=4;gravity=Gravity.TOP }
+                AlertDialog.Builder(this@MainActivity).setTitle(item.optString("key")).setView(editor).setNegativeButton("Cancelar",null)
+                    .setPositiveButton("Guardar") { _,_ ->
+                        val raw=editor.text.toString()
+                        val parsed:Any=try{JSONObject(raw)}catch(_:Exception){try{JSONArray(raw)}catch(_:Exception){raw}}
+                        perform("A guardar definição…") { fresh -> api.updateSetting(fresh,item.optString("key"),parsed) }
+                    }.show()
+            } },full().apply { topMargin=dp(8) })
+            contentHost.addView(panel,full())
+        }
+    }
+
+    private fun renderPush(data:JSONObject) {
+        contentHost.addView(section("Notificações push","Só os utilizadores que deram autorização recebem mensagens."),full())
+        contentHost.addView(metric("Navegadores inscritos",data.optLong("subscriber_count"),CYAN),full())
+        contentHost.addView(txt(if(data.optBoolean("sender_configured"))"FCM configurado" else "Falta configurar FCM_SERVICE_ACCOUNT_JSON",10,if(data.optBoolean("sender_configured"))GREEN else RED,true),full())
+        contentHost.addView(button("＋ Enviar notificação",true).apply { setOnClickListener { pushDialog() } },full())
+        val history=data.optJSONArray("history")?:JSONArray()
+        for(i in 0 until history.length()){
+            val item=history.getJSONObject(i)
+            contentHost.addView(itemCard(item.optString("title"),item.optString("created_at")+"  •  "+item.optInt("sent_count")+" enviados  •  "+item.optInt("failed_count")+" falhas"),full())
+        }
+    }
+
+    private fun pushDialog() {
+        val title=EditText(this).apply { hint="Título";setTextColor(WHITE);setHintTextColor(MUTED) }
+        val body=EditText(this).apply { hint="Mensagem";setTextColor(WHITE);setHintTextColor(MUTED);minLines=3;gravity=Gravity.TOP }
+        val link=EditText(this).apply { hint="URL interna";setText("/");setTextColor(WHITE);setHintTextColor(MUTED) }
+        val box=column(SURFACE_2).apply { setPadding(dp(12),dp(10),dp(12),dp(10));addView(title,full());addView(body,full());addView(link,full()) }
+        AlertDialog.Builder(this).setTitle("Nova notificação").setView(box).setNegativeButton("Cancelar",null)
+            .setPositiveButton("Enviar") { _,_ ->
+                if(title.text.isBlank()||body.text.isBlank()){toast("Preenche o título e a mensagem.");return@setPositiveButton}
+                perform("A enviar notificação…") { fresh -> api.sendNotification(fresh,title.text.toString(),body.text.toString(),link.text.toString()) }
+            }.show()
     }
 
     private fun perform(message: String, action: (AdminSession) -> Unit) {
