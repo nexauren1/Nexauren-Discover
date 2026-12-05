@@ -329,9 +329,9 @@ function renderDetail(){
     item.item_type==="music_audio"?"stream":item.item_type==="video_film"?"watch":
     item.item_type==="book_writing"?"read":item.item_type==="software"?"download":
     item.item_type==="game"?"download":"website");
-  const mainActionLabel=item.details?.primary_action_label||mainLink.label||editorDefaultAction(mainActionType);
+  const mainActionLabel=item.details?.primary_action_label||mainLink.label||editorDefaultAction(mainActionType,item.item_type);
   const otherLinks=(item.links||[]).filter(link=>link&&link.url&&link.url!==mainUrl);
-  const secondaryLinks=otherLinks.map(link=>'<a class="outline-button detail-secondary-link" href="'+esc(link.url)+'" target="_blank" rel="noopener noreferrer">'+esc(link.label||editorDefaultAction(link.type||"other"))+' ↗</a>').join("");
+  const secondaryLinks=otherLinks.map(link=>'<a class="outline-button detail-secondary-link" href="'+esc(link.url)+'" target="_blank" rel="noopener noreferrer">'+esc(link.label||editorDefaultAction(link.type||"other",item.item_type))+' ↗</a>').join("");
   return '<button class="outline-button detail-back" data-action="back">← '+t("detailBack")+'</button>'+
     '<section class="detail-app-header"><div class="detail-app-icon" style="--card-gradient:'+gradient(item)+'">'+(coverUrl&&!state.dataSaver?'<img src="'+esc(coverUrl)+'" alt="">':'<span>'+icon(item)+'</span>')+'</div><div class="detail-app-copy"><span class="discover-eyebrow">'+esc(item.category||"NEXAUREN DISCOVER")+'</span><h1>'+esc(item.name)+'</h1><p>'+esc(item.creator)+(item.creatorHandle?" · "+esc(item.creatorHandle):"")+'</p><small>'+esc(projectType)+'</small></div></section>'+
     '<div class="detail-stat-strip"><div><strong>'+average+'</strong><span>★</span><small>'+count+' '+t("ratings")+'</small></div><i></i><div><strong>'+Number(item.likes||0)+'</strong><span>♥</span><small>'+t("likesMetric")+'</small></div><i></i><div><strong>'+esc(item.category||"—")+'</strong><span>▦</span><small>'+t("mainCategory")+'</small></div></div>'+
@@ -481,7 +481,11 @@ const EDITOR_LINK_TYPES=[
   ["stream","Ouvir"],["watch","Ver vídeo"],["read","Ler"],["documentation","Documentação"],
   ["source_code","Código-fonte"],["support","Suporte"],["contact","Contacto"],["social","Rede social"],["other","Outro"]
 ];
-function editorDefaultAction(type){
+function editorDefaultAction(type,itemType){
+  if(type==="download"&&itemType==="software")return "Instalar aplicação";
+  if(type==="download"&&itemType==="game")return "Descarregar jogo";
+  if(type==="stream"&&itemType==="music_audio")return "Ouvir música";
+  if(type==="read"&&itemType==="book_writing")return "Ler livro";
   const labels={
     website:"Visitar site",demo:"Ver demonstração",download:"Descarregar",purchase:"Comprar",
     stream:"Ouvir agora",watch:"Ver vídeo",read:"Ler agora",documentation:"Ler documentação",
@@ -580,7 +584,7 @@ function renderEditor(){
   const primaryType=details.primary_action_type||(d.links||[])[0]?.type||(
     selectedType==="music_audio"?"stream":selectedType==="video_film"?"watch":selectedType==="book_writing"?"read":
     selectedType==="software"?"download":selectedType==="game"?"download":"website");
-  const primaryLabel=details.primary_action_label||(d.links||[])[0]?.label||editorDefaultAction(primaryType);
+  const primaryLabel=details.primary_action_label||(d.links||[])[0]?.label||editorDefaultAction(primaryType,data.item_type);
   const seoTitle=details.seo_title||d.seo_title||d.title||"";
   const seoDescription=details.seo_description||d.seo_description||d.short_description||"";
   const socialImage=details.social_image_url||"";
@@ -1118,7 +1122,7 @@ async function saveDraft(f){
   }
   for(const link of extraLinks){
     if(links.some(existing=>existing.url===link.url))continue;
-    links.push({type:link.type||"other",label:link.label||editorDefaultAction(link.type),url:link.url});
+    links.push({type:link.type||"other",label:link.label||editorDefaultAction(link.type,data.item_type),url:link.url});
   }
   if(links.length>8)throw new Error("Podes guardar no máximo 8 ligações.");
   if(primaryUrl&&!/^https:\/\//i.test(primaryUrl))throw new Error("A ligação principal deve começar por https://.");
