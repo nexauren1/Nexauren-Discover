@@ -692,6 +692,9 @@ function renderEditor(){
           '<small class="field-help">Sugestões: Instalar aplicação · Ouvir agora · Ver vídeo · Ler livro · Visitar site · Jogar agora.</small></div>'+
         '<div class="editor-links-heading"><div><strong>Outras ligações</strong><small>Até 8 ligações no total, incluindo a principal.</small></div><button type="button" class="editor-add-link" data-action="editor-add-link" '+(linkCount>=8?"disabled":"")+'>＋ Adicionar ligação</button></div>'+
         '<div id="editor-link-list" class="editor-link-list">'+(linkRows||'<div class="editor-links-empty">Podes adicionar páginas de demonstração, lojas de aplicações, redes sociais, documentação, vídeos e muito mais.</div>')+'</div>'+
+        '<div class="editor-bulk-links"><div><strong>Adicionar vários links de uma vez</strong><small>Cola um URL HTTPS por linha. Podes inserir até oito ligações no total.</small></div>'+
+          '<textarea id="editor-bulk-urls" rows="3" placeholder="https://play.google.com/store/apps/...&#10;https://youtube.com/...&#10;https://example.com"></textarea>'+
+          '<button class="editor-bulk-add" type="button" data-action="editor-import-links">Adicionar links colados ↗</button></div>'+
       '</section>'+
       '<section class="editor-panel" id="editor-seo"><div class="editor-panel-heading"><span class="editor-panel-number">04</span><div><h2>Google e partilha social</h2><p>Define como gostarias que o projeto aparecesse nos motores de pesquisa e quando partilhado.</p></div></div>'+
         '<div class="editor-seo-note"><span>⌕</span><p>O Google pode reescrever títulos e descrições. Não existe garantia de posição nos resultados. Conteúdo útil e páginas acessíveis são mais importantes do que listas de palavras-chave.</p></div>'+
@@ -1332,6 +1335,30 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
   state.editorLinksDraftId=state.editingDraft?.id?String(state.editingDraft.id):"new";
   pendingFormKind="draft";
   render(true);
+}else if(a==="editor-import-links"){
+  const form=root.querySelector('form[data-form="draft"]');
+  if(!form)throw new Error("Abre o editor antes de adicionar ligações.");
+  const pasted=document.getElementById("editor-bulk-urls")?.value||"";
+  const urls=pasted.split(/[\r\n;]+/).map(value=>value.trim()).filter(Boolean);
+  if(!urls.length)throw new Error("Cola pelo menos um URL, um por linha.");
+  const rows=Array.from(form.querySelectorAll("[data-editor-link-row]"));
+  const current=rows.map(row=>({
+    type:row.querySelector(".editor-link-type")?.value||"other",
+    label:row.querySelector(".editor-link-label")?.value||"",
+    url:row.querySelector(".editor-link-url-input")?.value||""
+  }));
+  const primary=document.getElementById("draft-url")?.value.trim()||"";
+  const seen=new Set([primary,...current.map(link=>link.url.trim())].filter(Boolean));
+  const newUrls=[...new Set(urls)].filter(url=>!seen.has(url));
+  if(urls.some(url=>!/^https:\/\//i.test(url)))throw new Error("Todos os links devem começar por https://.");
+  if(!newUrls.length)throw new Error("Esses links já estão adicionados.");
+  const available=8-(primary?1:0)-current.length;
+  if(newUrls.length>available)throw new Error("Só podes adicionar mais "+Math.max(0,available)+" ligação(ões). O limite é 8.");
+  state.editorLinks=current.concat(newUrls.map(url=>({type:"website",label:"",url})));
+  state.editorLinksDraftId=state.editingDraft?.id?String(state.editingDraft.id):"new";
+  pendingFormKind="draft";
+  render(true);
+  toast(newUrls.length+" ligação(ões) adicionada(s).","success");
 }else if(a==="editor-remove-media"){
   const mediaId=b.dataset.id,discoveryId=state.editingDraft?.id;
   if(!mediaId||!discoveryId)throw new Error("Não foi possível identificar a imagem.");
