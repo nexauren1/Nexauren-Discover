@@ -466,41 +466,135 @@ function readSchemaDetails(form){
   }
   return details;
 }
+const EDITOR_LINK_TYPES=[
+  ["website","Website"],["demo","Demonstração"],["download","Download"],["purchase","Compra"],
+  ["stream","Ouvir"],["watch","Ver vídeo"],["read","Ler"],["documentation","Documentação"],
+  ["source_code","Código-fonte"],["support","Suporte"],["contact","Contacto"],["social","Rede social"],["other","Outro"]
+];
+function editorDefaultAction(type){
+  const labels={
+    website:"Visitar site",demo:"Ver demonstração",download:"Descarregar",purchase:"Comprar",
+    stream:"Ouvir agora",watch:"Ver vídeo",read:"Ler agora",documentation:"Ler documentação",
+    source_code:"Ver código-fonte",support:"Obter suporte",contact:"Contactar",social:"Ver perfil",other:"Abrir ligação"
+  };
+  return labels[type]||"Abrir ligação";
+}
+function ensureEditorLinks(d){
+  const key=d.id?String(d.id):"new";
+  if(state.editorLinksDraftId===key&&Array.isArray(state.editorLinks))return;
+  const all=Array.isArray(d.links)?d.links:[];
+  const primary=String(d.primary_url||all[0]?.url||"").trim();
+  state.editorLinks=all.filter(link=>link&&String(link.url||"").trim()&&String(link.url).trim()!==primary)
+    .map(link=>({type:link.type||"other",label:link.label||"",url:link.url||""})).slice(0,7);
+  state.editorLinksDraftId=key;
+}
+function renderEditorLinkRows(){
+  const rows=Array.isArray(state.editorLinks)?state.editorLinks:[];
+  return rows.map((link,index)=>{
+    const options=EDITOR_LINK_TYPES.map(([value,label])=>'<option value="'+value+'" '+(link.type===value?"selected":"")+'>'+label+'</option>').join("");
+    return '<article class="editor-link-row" data-editor-link-row>'+
+      '<div class="editor-link-kind"><label>Tipo de destino</label><select class="editor-link-type" aria-label="Tipo do link '+(index+2)+'">'+options+'</select></div>'+
+      '<div class="editor-link-name"><label>Texto do botão</label><input class="editor-link-label" maxlength="80" value="'+esc(link.label||"")+'" placeholder="Ex.: Ver na Google Play"></div>'+
+      '<div class="editor-link-url"><label>URL HTTPS</label><input class="editor-link-url-input" type="url" inputmode="url" value="'+esc(link.url||"")+'" placeholder="https://..."></div>'+
+      '<button class="editor-link-remove" type="button" data-action="editor-remove-link" data-index="'+index+'" aria-label="Remover ligação">×</button>'+
+    '</article>';
+  }).join("");
+}
+function readEditorLinks(form){
+  const rows=Array.from(form.querySelectorAll("[data-editor-link-row]"));
+  const links=rows.map(row=>({
+    type:row.querySelector(".editor-link-type")?.value||"other",
+    label:(row.querySelector(".editor-link-label")?.value||"").trim(),
+    url:(row.querySelector(".editor-link-url-input")?.value||"").trim()
+  })).filter(link=>link.type||link.label||link.url);
+  for(const link of links){
+    if(!link.url)throw new Error("Completa o endereço de cada ligação adicionada.");
+    if(!/^https:\/\//i.test(link.url))throw new Error("Todas as ligações devem começar por https://.");
+    if(!link.label)link.label=editorDefaultAction(link.type);
+  }
+  if(links.length>8)throw new Error("Podes adicionar no máximo 8 ligações.");
+  return links;
+}
 function renderEditor(){
   const d=state.editingDraft||{},details=d.details||{};
+  ensureEditorLinks(d);
   const selectedType=state.editorType||d.item_type||"software";
   const selectedCategory=d.category_id||d.categories?.find(item=>item.is_primary)?.id||"";
   const opts=state.categories.map(category=>'<option value="'+esc(category.id)+'" '+(selectedCategory===category.id?"selected":"")+'>'+esc(category.name)+'</option>').join("");
   const oldMedia=Array.isArray(d.media)?d.media:[];
   const oldCover=oldMedia.find(item=>["cover","logo"].includes(item.role||item.media_role))||null;
-  const coverUrl=oldCover?.url||oldCover?.asset_url||d.cover_url||"";
-  const galleryMedia=oldMedia.filter(item=>(item.role||item.media_role)==="gallery");
-  const mediaCount=(coverUrl?1:0)+galleryMedia.length;
+  const coverUrl=oldCover?.url||oldCover?.asset_url||details.cover_image_url||d.cover_url||"";
+  const galleryMedia=oldMedia.filter(item=>(item.role||item.media_role)==="gallery"&&Boolean(item.url||item.asset_url)).slice(0,3);
+  const mediaCount=galleryMedia.length;
   const selectedLanguage=d.language_code||"pt";
   const tagText=(d.tags||[]).map(tag=>typeof tag==="string"?tag:(document.documentElement.lang==="en"?(tag.name_en||tag.name_pt||tag.slug||""):(tag.name_pt||tag.name_en||tag.slug||""))).join(", ");
   const typeLabels={software:t("projectTypesoftware"),website:t("projectTypewebsite"),game:t("projectTypegame"),education_project:t("projectTypeeducation_project"),digital_product:t("projectTypedigital_product"),physical_product:t("projectTypephysical_product"),music_audio:t("projectTypemusic_audio"),art_design:t("projectTypeart_design"),business_service:t("projectTypebusiness_service"),book_writing:t("projectTypebook_writing"),video_film:t("projectTypevideo_film"),other:t("projectTypeother")};
-  const coverBlock=coverUrl?'<figure class="editor-media-preview editor-cover-preview"><img src="'+esc(coverUrl)+'" alt="'+esc(d.title||t("currentCover"))+'"><figcaption>'+t("currentCover")+'</figcaption></figure>':'<div class="editor-media-empty">▧<span>'+t("coverImageHint")+'</span></div>';
-  const galleryBlock=galleryMedia.length?'<div class="editor-gallery-previews">'+galleryMedia.map((item,index)=>'<figure class="editor-media-preview"><img src="'+esc(item.url||item.asset_url||"")+'" alt="'+esc(item.alt_text||t("capture")+" "+(index+1))+'"><figcaption>'+t("capture")+" "+(index+1)+'</figcaption></figure>').join("")+'</div>':'<div class="editor-media-empty editor-gallery-empty">▤<span>'+t("galleryImagesHint")+'</span></div>';
-  const uploadControls=d.id?'<div class="editor-upload-grid"><label class="editor-upload-card"><span class="editor-upload-symbol">▧</span><strong>'+t("coverImage")+'</strong><small>'+t("coverImageHint")+'</small><span class="editor-upload-cta">'+(coverUrl?t("currentCover"):t("coverImage"))+' ↗</span><input id="draft-cover-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label><label class="editor-upload-card '+(galleryMedia.length>=2?"is-full":"")+'"><span class="editor-upload-symbol">▤</span><strong>'+t("galleryImages")+'</strong><small>'+t("galleryImagesHint")+' · '+Math.max(0,2-galleryMedia.length)+' '+(document.documentElement.lang==="en"?"remaining":"disponíveis")+'</small><span class="editor-upload-cta">'+t("galleryImages")+' ↗</span><input id="draft-gallery-files" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple '+(galleryMedia.length>=2?"disabled":"")+'></label></div>':'<div class="editor-upload-locked"><span>◈</span><div><strong>'+t("saveDraftFirst")+'</strong><small>'+t("imagePolicy")+'</small></div></div>';
-  const progress='<div class="editor-progress-row"><span>'+t("mediaGallery")+'</span><strong>'+mediaCount+'/3</strong></div><div class="editor-progress-track"><span style="width:'+(mediaCount/3*100)+'%"></span></div>';
-  return '<section class="editor-page"><div class="editor-hero editor-hero-premium"><div><span class="eyebrow">NEXAUREN CREATOR STUDIO</span><h1>'+ (d.id?t("editorEditTitle"):t("editorNewTitle"))+'</h1><p>'+t("editorSubtitle")+'</p><small>'+t("privateDraft")+'</small></div><div class="editor-hero-orb">✦</div></div>'+
+  const primaryUrl=d.primary_url||(d.links||[])[0]?.url||"";
+  const primaryType=details.primary_action_type||(d.links||[])[0]?.type||(
+    selectedType==="music_audio"?"stream":selectedType==="video_film"?"watch":selectedType==="book_writing"?"read":
+    selectedType==="software"?"download":selectedType==="game"?"download":"website");
+  const primaryLabel=details.primary_action_label||(d.links||[])[0]?.label||editorDefaultAction(primaryType);
+  const seoTitle=details.seo_title||d.seo_title||d.title||"";
+  const seoDescription=details.seo_description||d.seo_description||d.short_description||"";
+  const socialImage=details.social_image_url||"";
+  const seoKeywords=Array.isArray(details.seo_keywords)?details.seo_keywords.join(", "):(details.seo_keywords||"");
+  const uploadControls='<div class="editor-upload-grid">'+
+    '<label class="editor-upload-card editor-upload-cover"><span class="editor-upload-symbol">▧</span><strong>Imagem de capa</strong><small>Imagem principal do projeto. JPEG, PNG, WebP ou AVIF; máximo 900 KB após compressão.</small><span class="editor-upload-cta">'+(coverUrl?"Substituir capa":"Carregar capa")+' ↗</span><input id="draft-cover-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label>'+
+    '<label class="editor-upload-card '+(mediaCount>=3?"is-full":"")+'"><span class="editor-upload-symbol">▤</span><strong>Capturas e galeria</strong><small>Até 3 imagens adicionais. Podes selecionar várias de uma vez.</small><span class="editor-upload-cta">Adicionar imagens · '+mediaCount+'/3 ↗</span><input id="draft-gallery-files" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple '+(mediaCount>=3?"disabled":"")+'></label></div>';
+  const coverBlock=coverUrl?'<figure class="editor-media-preview editor-cover-preview"><img src="'+esc(coverUrl)+'" alt="'+esc(d.title||"Capa do projeto")+'"><figcaption>Capa atual · pré-visualização do projeto</figcaption></figure>':'<div class="editor-media-empty editor-cover-empty"><span>▧</span><strong>A tua capa aparece aqui</strong><small>Carrega uma imagem ou cola um URL abaixo.</small></div>';
+  const galleryBlock=galleryMedia.length?'<div class="editor-gallery-previews">'+galleryMedia.map((item,index)=>'<figure class="editor-media-preview"><img src="'+esc(item.url||item.asset_url||"")+'" alt="'+esc(item.alt_text||"Captura "+(index+1))+'"><figcaption>Captura '+(index+1)+' · '+Math.max(1,Math.round(Number(item.byte_size||0)/1024))+' KB</figcaption></figure>').join("")+'</div>':'<div class="editor-media-empty editor-gallery-empty"><span>▤</span><strong>A galeria ainda está vazia</strong><small>As capturas ajudam as pessoas a perceber o que o projeto oferece.</small></div>';
+  const linkRows=renderEditorLinkRows();
+  const linkCount=(primaryUrl?1:0)+state.editorLinks.length;
+  const seoTitleCount=seoTitle.length,seoDescriptionCount=seoDescription.length;
+  const seoCardImage=socialImage||coverUrl;
+  const typeSuggestions=EDITOR_LINK_TYPES.map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join("");
+  const requirements=[
+    {ok:String(d.title||"").trim().length>=3,label:"Nome do projeto"},
+    {ok:String(d.short_description||"").trim().length>=20,label:"Descrição curta"},
+    {ok:Boolean(coverUrl),label:"Imagem de capa"},
+    {ok:Boolean(primaryUrl),label:"Ligação principal"},
+    {ok:Array.isArray(d.tags)&&d.tags.length>0,label:"Etiquetas"}
+  ];
+  return '<section class="editor-page">'+
+    '<div class="editor-hero editor-hero-premium"><div><span class="eyebrow">NEXAUREN CREATOR STUDIO · EDITOR</span><h1>'+(d.id?"Editar projeto":"Apresentar um projeto")+'</h1><p>Cria uma página que explica, apresenta e encaminha as pessoas para o teu projeto.</p><small>O teu rascunho fica privado até o enviares para revisão.</small></div><div class="editor-hero-orb">✦</div></div>'+
+    '<nav class="editor-section-nav" aria-label="Secções do editor"><a href="#editor-basics">01 · Apresentação</a><a href="#editor-media">02 · Imagens</a><a href="#editor-links">03 · Ligações</a><a href="#editor-seo">04 · SEO</a><a href="#editor-details">05 · Detalhes</a></nav>'+
     '<form class="editor-form editor-workspace" data-form="draft"><main class="editor-main-column">'+
-      '<section class="editor-panel"><div class="editor-panel-heading"><span class="editor-panel-number">01</span><div><h2>'+t("mainInformation")+'</h2><p>'+t("editorSubtitle")+'</p></div></div>'+
-        '<div class="field"><label for="draft-title">'+t("projectName")+'</label><input id="draft-title" name="title" required minlength="3" maxlength="80" autocomplete="off" value="'+esc(d.title||"")+'" placeholder="Ex.: Image Tools"></div>'+
-        '<div class="field"><label for="draft-tagline">'+t("tagline")+'</label><input id="draft-tagline" name="tagline" required minlength="5" maxlength="100" value="'+esc(d.tagline||"")+'" placeholder="'+t("taglinePlaceholder")+'"></div>'+
-        '<div class="editor-form-grid"><div class="field"><label for="draft-short">'+t("shortDescription")+'</label><textarea id="draft-short" name="short_description" required minlength="20" maxlength="280" rows="4" placeholder="'+t("shortPlaceholder")+'">'+esc(d.short_description||"")+'</textarea><small class="field-help">'+t("shortHint")+'</small></div>'+
-        '<div class="field"><label for="draft-description">'+t("fullDescription")+'</label><textarea id="draft-description" name="description_markdown" required minlength="80" maxlength="8000" rows="4" placeholder="'+t("fullPlaceholder")+'">'+esc(d.description_markdown||"")+'</textarea><small class="field-help">'+t("fullHint")+'</small></div></div></section>'+
-      '<section class="editor-panel"><div class="editor-panel-heading"><span class="editor-panel-number">02</span><div><h2>'+t("categoryPresentation")+'</h2><p>'+t("categoriesTagsSub")+'</p></div></div><div class="form-grid"><div class="field"><label for="draft-type">'+t("projectType")+'</label><select id="draft-type" name="item_type">'+Object.entries(typeLabels).map(([key,label])=>'<option value="'+key+'" '+(selectedType===key?"selected":"")+'>'+esc(label)+'</option>').join("")+'</select></div><div class="field"><label for="draft-category">'+t("mainCategory")+'</label><select id="draft-category" name="category_id" required><option value="">'+t("chooseCategory")+'</option>'+opts+'</select></div></div>'+
-        '<div class="editor-form-grid"><div class="field"><label for="draft-tags">'+t("tags")+'</label><input id="draft-tags" name="tags" value="'+esc(tagText)+'" placeholder="Android, Productivity, Education"><small class="field-help">'+t("tagsHint")+'</small></div><div class="field"><label for="draft-language">'+t("projectLanguage")+'</label><select id="draft-language" name="language_code"><option value="pt" '+(selectedLanguage==="pt"?"selected":"")+'>Português</option><option value="en" '+(selectedLanguage==="en"?"selected":"")+'>English</option><option value="multi" '+(selectedLanguage==="multi"?"selected":"")+'>Multilingual</option><option value="other" '+(selectedLanguage==="other"?"selected":"")+'>Other</option></select></div></div></section>'+
-      '<section class="editor-panel editor-media-panel"><div class="editor-panel-heading"><span class="editor-panel-number">03</span><div><h2>'+t("mediaGallery")+'</h2><p>'+t("mediaHint")+'</p></div><span class="editor-image-count">'+mediaCount+' / 3</span></div>'+
-        '<div class="editor-media-policy"><span class="editor-policy-icon">✧</span><div><strong>'+t("imagePolicy")+'</strong><small>'+t("imageTypes")+' · 1 MB per image · WebP optimisation</small></div></div>'+
-        progress+uploadControls+'<div class="editor-existing-media">'+coverBlock+galleryBlock+'</div></section>'+
-      '<section class="editor-panel"><div class="editor-panel-heading"><span class="editor-panel-number">04</span><div><h2>'+t("linksFiles")+'</h2><p>'+t("officialLinkHint")+'</p></div></div>'+
-        '<div class="field"><label for="draft-url">'+t("officialLink")+'</label><input id="draft-url" name="primary_url" type="url" inputmode="url" autocomplete="url" placeholder="https://example.com" value="'+esc(d.primary_url||"")+'"><small class="field-help">'+t("officialLinkHint")+'</small></div>'+
-        '<div id="type-fields-container">'+renderTypeFields(selectedType,details)+'</div></section>'+
+      '<section class="editor-panel" id="editor-basics"><div class="editor-panel-heading"><span class="editor-panel-number">01</span><div><h2>Apresentação do projeto</h2><p>Primeiro, ajuda as pessoas a perceber o que estás a lançar.</p></div></div>'+
+        '<div class="field"><label for="draft-title">Nome do projeto</label><input id="draft-title" name="title" required minlength="3" maxlength="80" autocomplete="off" value="'+esc(d.title||"")+'" placeholder="Ex.: Image Tools"></div>'+
+        '<div class="field"><label for="draft-tagline">Frase de apresentação</label><input id="draft-tagline" name="tagline" required minlength="5" maxlength="100" value="'+esc(d.tagline||"")+'" placeholder="O que faz o teu projeto, numa frase?"></div>'+
+        '<div class="editor-form-grid"><div class="field"><label for="draft-short">Descrição curta</label><textarea id="draft-short" name="short_description" required minlength="20" maxlength="280" rows="4" placeholder="Uma apresentação clara para cartões e resultados de pesquisa.">'+esc(d.short_description||"")+'</textarea><small class="field-help"><span id="editor-short-count">'+String(d.short_description||"").length+'</span>/280 · Aparece nos cartões.</small></div>'+
+        '<div class="field"><label for="draft-description">Descrição completa</label><textarea id="draft-description" name="description_markdown" required minlength="80" maxlength="8000" rows="4" placeholder="Explica o que é, para quem serve, como funciona e o que o torna útil.">'+esc(d.description_markdown||"")+'</textarea><small class="field-help">'+t("fullHint")+'</small></div></div>'+
+        '<div class="form-grid"><div class="field"><label for="draft-type">Tipo de projeto</label><select id="draft-type" name="item_type">'+Object.entries(typeLabels).map(([key,label])=>'<option value="'+key+'" '+(selectedType===key?"selected":"")+'>'+esc(label)+'</option>').join("")+'</select></div><div class="field"><label for="draft-category">Categoria principal</label><select id="draft-category" name="category_id" required><option value="">Escolher categoria</option>'+opts+'</select></div></div>'+
+        '<div class="editor-form-grid"><div class="field"><label for="draft-tags">Etiquetas do projeto</label><input id="draft-tags" name="tags" value="'+esc(tagText)+'" placeholder="Android, Produtividade, Educação"><small class="field-help">Até 5 etiquetas relevantes para descoberta interna.</small></div><div class="field"><label for="draft-language">Idioma do conteúdo</label><select id="draft-language" name="language_code"><option value="pt" '+(selectedLanguage==="pt"?"selected":"")+'>Português</option><option value="en" '+(selectedLanguage==="en"?"selected":"")+'>English</option><option value="multi" '+(selectedLanguage==="multi"?"selected":"")+'>Multilingue</option><option value="other" '+(selectedLanguage==="other"?"selected":"")+'>Outro</option></select></div></div>'+
+      '</section>'+
+      '<section class="editor-panel editor-media-panel" id="editor-media"><div class="editor-panel-heading"><span class="editor-panel-number">02</span><div><h2>Imagens e pré-visualizações</h2><p>Uma boa imagem de capa e capturas reais fazem a página parecer completa.</p></div><span class="editor-image-count">'+(coverUrl?1:0)+' + '+mediaCount+'/3</span></div>'+
+        '<div class="editor-media-policy"><span class="editor-policy-icon">✧</span><div><strong>Imagens otimizadas automaticamente</strong><small>WebP · até 900 KB por ficheiro após compressão · até 3 capturas de galeria.</small></div></div>'+
+        '<div class="editor-progress-row"><span>Galeria do projeto</span><strong>'+mediaCount+'/3 capturas</strong></div><div class="editor-progress-track"><span style="width:'+(mediaCount/3*100)+'%"></span></div>'+
+        uploadControls+coverBlock+'<div class="field editor-url-field"><label for="draft-cover-url">Ou cola o URL HTTPS da imagem de capa</label><input id="draft-cover-url" name="cover_image_url" type="url" inputmode="url" value="'+esc(coverUrl)+'" placeholder="https://exemplo.com/imagem.webp"><small class="field-help">Usa um link direto e público para a imagem. A capa também será usada por defeito na partilha social e na pré-visualização.</small></div>'+
+        '<div class="editor-gallery-heading"><strong>Capturas do projeto</strong><small>Podes carregar mais '+Math.max(0,3-mediaCount)+' imagem(ns).</small></div>'+galleryBlock+
+      '</section>'+
+      '<section class="editor-panel" id="editor-links"><div class="editor-panel-heading"><span class="editor-panel-number">03</span><div><h2>Ligações e botões</h2><p>Personaliza o que acontece quando alguém carrega no botão principal.</p></div><span class="editor-image-count">'+linkCount+'/8</span></div>'+
+        '<div class="editor-primary-link-card"><div class="editor-primary-link-heading"><span>✦</span><div><strong>Destino principal</strong><small>A ligação mais importante do teu projeto.</small></div></div>'+
+          '<div class="field"><label for="draft-url">URL principal</label><input id="draft-url" name="primary_url" type="url" inputmode="url" autocomplete="url" placeholder="https://..." value="'+esc(primaryUrl)+'"><small class="field-help">Link oficial para experimentar, ouvir, assistir, ler, instalar ou comprar.</small></div>'+
+          '<div class="editor-form-grid"><div class="field"><label for="draft-action-type">O que o visitante vai fazer?</label><select id="draft-action-type" name="primary_action_type">'+EDITOR_LINK_TYPES.map(([value,label])=>'<option value="'+value+'" '+(primaryType===value?"selected":"")+'>'+label+'</option>').join("")+'</select></div><div class="field"><label for="draft-action-label">Texto personalizado do botão</label><input id="draft-action-label" name="primary_action_label" maxlength="40" value="'+esc(primaryLabel)+'" placeholder="Ex.: Instalar aplicação"></div></div>'+
+          '<small class="field-help">Sugestões: Instalar aplicação · Ouvir agora · Ver vídeo · Ler livro · Visitar site · Jogar agora.</small></div>'+
+        '<div class="editor-links-heading"><div><strong>Outras ligações</strong><small>Até 8 ligações no total, incluindo a principal.</small></div><button type="button" class="editor-add-link" data-action="editor-add-link" '+(linkCount>=8?"disabled":"")+'>＋ Adicionar ligação</button></div>'+
+        '<div id="editor-link-list" class="editor-link-list">'+(linkRows||'<div class="editor-links-empty">Podes adicionar páginas de demonstração, lojas de aplicações, redes sociais, documentação, vídeos e muito mais.</div>')+'</div>'+
+      '</section>'+
+      '<section class="editor-panel" id="editor-seo"><div class="editor-panel-heading"><span class="editor-panel-number">04</span><div><h2>Google e partilha social</h2><p>Define como gostarias que o projeto aparecesse nos motores de pesquisa e quando partilhado.</p></div></div>'+
+        '<div class="editor-seo-note"><span>⌕</span><p>O Google pode reescrever títulos e descrições. Não existe garantia de posição nos resultados. Conteúdo útil e páginas acessíveis são mais importantes do que listas de palavras-chave.</p></div>'+
+        '<div class="field"><label for="draft-seo-title">Título SEO</label><input id="draft-seo-title" name="seo_title" maxlength="90" value="'+esc(seoTitle)+'" placeholder="Nome do projeto — benefício principal"><small class="field-help"><span id="editor-seo-title-count">'+seoTitleCount+'</span>/90 · Usa um título único e fiel ao projeto.</small></div>'+
+        '<div class="field"><label for="draft-seo-description">Descrição SEO</label><textarea id="draft-seo-description" name="seo_description" maxlength="200" rows="3" placeholder="Resume o valor do projeto em linguagem natural.">'+esc(seoDescription)+'</textarea><small class="field-help"><span id="editor-seo-description-count">'+seoDescriptionCount+'</span>/200 · O Google pode escolher outro excerto.</small></div>'+
+        '<div class="field"><label for="draft-seo-keywords">Tópicos e termos de pesquisa</label><input id="draft-seo-keywords" name="seo_keywords" maxlength="500" value="'+esc(seoKeywords)+'" placeholder="editor de PDF, produtividade, Android"><small class="field-help">Separa por vírgulas, até 10 termos. São guardados como contexto e não como meta keywords do Google.</small></div>'+
+        '<div class="field"><label for="draft-social-image">Imagem de partilha social (Open Graph)</label><input id="draft-social-image" name="social_image_url" type="url" inputmode="url" value="'+esc(socialImage)+'" placeholder="https://.../social-preview.webp"><small class="field-help">URL público HTTPS. Recomendação: 1200 × 630 px. Se estiver vazio, a capa será utilizada.</small></div>'+
+        '<div class="editor-google-preview"><span class="eyebrow">PRÉ-VISUALIZAÇÃO DE PESQUISA</span><div class="editor-google-result"><small>discover.nexaurenstory.com › discovery › '+esc(d.slug||"o-teu-projeto")+'</small><strong id="editor-preview-seo-title">'+esc(seoTitle||d.title||"Título do teu projeto")+'</strong><p id="editor-preview-seo-description">'+esc(seoDescription||d.short_description||"A descrição do teu projeto aparecerá aqui.")+'</p></div></div>'+
+        '<div class="editor-social-preview"><span class="eyebrow">PRÉ-VISUALIZAÇÃO DE PARTILHA</span><div class="editor-social-card">'+(seoCardImage?'<img id="editor-social-image" src="'+esc(seoCardImage)+'" alt="">':'<div id="editor-social-image-placeholder">Imagem de partilha</div>')+'<div><strong id="editor-preview-social-title">'+esc(seoTitle||d.title||"O teu projeto")+'</strong><small id="editor-preview-social-description">'+esc(seoDescription||d.short_description||"Descrição do projeto")+'</small></div></div></div>'+
+      '</section>'+
+      '<section class="editor-panel" id="editor-details"><div class="editor-panel-heading"><span class="editor-panel-number">05</span><div><h2>Detalhes específicos</h2><p>Campos adicionais consoante o tipo de projeto selecionado.</p></div></div><div id="type-fields-container">'+renderTypeFields(selectedType,details)+'</div></section>'+
       '<section class="editor-panel editor-rights-panel"><label for="draft-rights"><input id="draft-rights" type="checkbox" name="rights_confirmed"> '+t("rightsConfirmation")+'</label><small>'+t("rightsRequired")+'</small></section>'+
-    '</main><aside class="editor-side-column"><section class="editor-preview-card"><span class="eyebrow">NEXAUREN DISCOVER</span><div class="editor-preview-art">'+(coverUrl?'<img src="'+esc(coverUrl)+'" alt="">':'<span>✦</span>')+'</div><h3>'+esc(d.title||t("projectName"))+'</h3><p>'+esc(d.tagline||t("taglinePlaceholder"))+'</p><div class="editor-preview-meta"><span>◈ '+esc(state.categories.find(category=>category.id===selectedCategory)?.name||t("chooseCategory"))+'</span><span>▧ '+mediaCount+'/3</span></div></section>'+
-      '<section class="editor-actions-card"><span class="eyebrow">'+t("saveDraft")+'</span><p>'+t("privateDraft")+'</p><button class="primary-button editor-save-button" type="submit">'+t("saveDraft")+'</button><button class="outline-button" type="button" data-action="studio">'+t("cancel")+'</button>'+(d.id?'<button class="editor-submit-button" type="button" data-action="submit-draft" data-id="'+esc(d.id)+'">'+t("submitReview")+' ↗</button>':"")+'</section></aside></form></section>';
+    '</main><aside class="editor-side-column"><section class="editor-preview-card"><span class="eyebrow">PRÉ-VISUALIZAÇÃO NO DISCOVER</span><div class="editor-preview-art">'+(coverUrl?'<img src="'+esc(coverUrl)+'" alt="">':'<span>✦</span>')+'</div><h3 id="editor-preview-name">'+esc(d.title||"Nome do teu projeto")+'</h3><p id="editor-preview-tagline">'+esc(d.tagline||"A tua frase de apresentação")+'</p><div class="editor-preview-meta"><span>'+esc(state.categories.find(category=>category.id===selectedCategory)?.name||"Categoria")+'</span><span>'+linkCount+'/8 links</span></div></section>'+
+      '<section class="editor-checklist-card"><span class="eyebrow">ANTES DE PUBLICAR</span>'+requirements.map(item=>'<div class="editor-checklist-item '+(item.ok?"is-done":"")+'"><span>'+(item.ok?"✓":"○")+'</span>'+item.label+'</div>').join("")+'</section>'+
+      '<section class="editor-actions-card"><span class="eyebrow">O TEU PROJETO</span><p>Guarda primeiro como rascunho privado. Quando estiver completo, envia-o para revisão.</p><button class="primary-button editor-save-button" type="submit">Guardar rascunho</button><button class="outline-button" type="button" data-action="studio">'+t("cancel")+'</button>'+(d.id?'<button class="editor-submit-button" type="button" data-action="submit-draft" data-id="'+esc(d.id)+'">'+t("submitReview")+' ↗</button>':"")+'</section></aside></form></section>';
 }
 function pageContent(){switch(state.page){case"detail":return renderDetail();case"following":return renderFollowing();case"creator-public":return renderPublicCreator();case"info":return renderInfo();case"creator-setup":return renderCreatorSetup();case"studio":return renderStudio();case"editor":return renderEditor();case"categories":return renderCategories();case"create":return renderCreate();case"saved":return renderSaved();case"profile":return renderProfile();default:return renderDiscover();}}
 function renderAuthModal(){
