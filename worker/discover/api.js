@@ -499,20 +499,23 @@ async function createDiscoveryDraft(db, user, body) {
   if (price !== null && (!Number.isSafeInteger(price) || price < 0)) fail(422, "invalid_price");
   const currency = body.price_currency ? String(body.price_currency).toUpperCase() : null;
   if (currency && !/^[A-Z]{3}$/.test(currency)) fail(422, "invalid_currency");
+  const details = body.details && typeof body.details === "object" && !Array.isArray(body.details)
+    ? body.details : {};
+  if (details.primary_action_label !== undefined) details.primary_action_label = cleanText(details.primary_action_label,40);
   const id = crypto.randomUUID();
   const slug = slugify(title) + "-" + id.slice(0,8);
   await db.prepare(`INSERT INTO discoveries
     (id,creator_id,slug,item_type,title,tagline,short_description,description_markdown,
-     primary_url,language_code,pricing_model,price_amount_minor,price_currency,status,visibility)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'draft','private')`)
+     primary_url,language_code,pricing_model,price_amount_minor,price_currency,details_json,status,visibility)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft','private')`)
     .bind(id,creator.id,slug,itemType,title,tagline,shortDescription,description,
-      primaryUrl,language,pricingModel,price,currency).run();
+      primaryUrl,language,pricingModel,price,currency,JSON.stringify(details)).run();
 
   // Persist the creator's structured draft data in D1, not just the main row.
   if(Array.isArray(body.categories)&&body.categories.length) await replaceCategories(db,id,body.categories);
   else if(body.category_id) await replaceCategories(db,id,[{id:String(body.category_id),is_primary:true}]);
   if(Array.isArray(body.tags)) await replaceTags(db,id,body.tags);
-  if(Array.isArray(body.media)) await replaceMedia(db,id,body.media,true);
+  if(Array.isArray(body.media)) await replaceMedia(db,id,body.media,Boolean(body.replace_cover));
   if(Array.isArray(body.links)) await replaceLinks(db,id,body.links);
 
   return getOwnedDiscovery(db,user,id);

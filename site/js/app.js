@@ -7,7 +7,7 @@ import { SUPPORTED_LOCALES, initLocale, setLocale, t } from "./i18n.js";
 initLocale();
 
 const root=document.getElementById("app");
-const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")!=="false",category:"Todos",categories:[],items:[],saved:[],creators:[],user:null,creator:null,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,adminItems:[],adminLoading:false,isAdmin:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false};
+const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")!=="false",category:"Todos",categories:[],items:[],saved:[],creators:[],formSchemas:null,editorType:null,user:null,creator:null,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,adminItems:[],adminLoading:false,isAdmin:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false};
 const palette={software:["#20245C","#5742B8"],website:["#0D566B","#147FB2"],game:["#68265E","#B14483"],education_project:["#175F64","#179F9E"],digital_product:["#6B3BA7","#A64BBA"],physical_product:["#6B4B22","#B17B35"],music_audio:["#3F286D","#8952C9"],art_design:["#743B56","#C45A80"],business_service:["#174B65","#248EB0"],book_writing:["#4C4A30","#8E8A45"],video_film:["#3F365E","#7955A9"],other:["#263C69","#5376B8"]};
 const typeIcons={software:"▣",website:"⌘",game:"◈",education_project:"✦",digital_product:"◇",physical_product:"⬡",music_audio:"♫",art_design:"✧",business_service:"▤",book_writing:"▧",video_film:"▶",other:"✦"};
 const fallbackCategories=[{id:"software",slug:"software",name:"Aplicações e software",description:"Aplicações, programas e ferramentas"},{id:"website",slug:"website",name:"Websites",description:"Plataformas e experiências digitais"},{id:"game",slug:"game",name:"Jogos",description:"Jogos e entretenimento"},{id:"education",slug:"education",name:"Educação",description:"Projetos e conteúdos educativos"},{id:"digital",slug:"digital",name:"Produtos digitais",description:"Produtos e recursos digitais"},{id:"design",slug:"design",name:"Arte e design",description:"Criações visuais e artísticas"},{id:"music",slug:"music",name:"Música e áudio",description:"Música, som e áudio"},{id:"services",slug:"services",name:"Serviços",description:"Serviços e negócios"}];
@@ -115,23 +115,95 @@ function renderStudio(){
   const pending=docs.filter(d=>d.submission_status==="pending_review").length;
   const published=docs.filter(d=>d.status==="published").length;
   const drafts=docs.filter(d=>d.status==="draft"&&d.submission_status!=="pending_review").length;
-  const statusLabel=d=>d.submission_status==="pending_review"?"Em análise":d.submission_status==="changes_requested"?"Alterações pedidas":d.status==="published"?"Publicado":"Rascunho";
+  const statusLabel=d=>d.status==="pending_review"?"Em análise":d.status==="changes_requested"?"Alterações pedidas":d.status==="published"?"Publicado":d.status==="approved"?"Aprovado":d.status==="rejected"?"Rejeitado":"Rascunho";
   const rows=docs.length?'<div class="studio-project-list">'+docs.map(d=>{
-    const editable=d.status==="draft"&&d.submission_status!=="pending_review";
+    const editable=["draft","changes_requested"].includes(d.status);
     return '<article class="studio-project"><span class="studio-project-icon" style="--card-gradient:'+gradient(d)+'">'+(typeIcons[d.item_type]||"✦")+'</span><div class="studio-project-copy"><strong>'+esc(d.title||"Projeto sem título")+'</strong><small>'+esc(d.tagline||"")+'</small><span class="status-pill status-'+esc(d.submission_status||d.status||"draft")+'">'+statusLabel(d)+'</span></div>'+(editable?'<button class="outline-button" data-action="edit-draft" data-id="'+esc(d.id)+'">Editar</button>':'<span class="studio-project-lock">'+(d.status==="published"?"Publicado":"Em revisão")+'</span>')+'</article>';
   }).join("")+'</div>':panel("O teu primeiro projeto começa aqui","Cria um rascunho, completa a apresentação e envia-o para revisão.");
   return '<section class="studio-page"><div class="studio-hero"><span class="eyebrow">NEXAUREN CREATOR STUDIO</span><h1>O teu espaço de criação.</h1><p>Organiza os teus projetos e prepara novas descobertas para a comunidade.</p><div class="studio-metrics"><div><strong>'+docs.length+'</strong><small>Projetos</small></div><div><strong>'+drafts+'</strong><small>Rascunhos</small></div><div><strong>'+pending+'</strong><small>Em análise</small></div><div><strong>'+published+'</strong><small>Publicados</small></div></div></div><div class="studio-heading"><div><h2>Os teus projetos</h2><p>Acompanha o estado de cada publicação.</p></div><button class="primary-button" data-action="new-draft">＋ Novo projeto</button></div>'+(state.draftsLoading?loading("A carregar os teus projetos..."):rows)+'<p class="studio-footnote">As publicações só ficam visíveis depois da revisão e aprovação.</p></section>';
 }
+function schemaValueText(value){
+  if(value===null||value===undefined)return "";
+  if(Array.isArray(value)){
+    return value.map(item=>{
+      if(item&&typeof item==="object")return [item.key,item.value].filter(Boolean).join(": ");
+      return String(item);
+    }).join(", ");
+  }
+  return String(value);
+}
+function renderSchemaField(field,details){
+  const key=String(field.key||"");
+  const id="detail-"+key;
+  const value=details[key];
+  const label=field.label?.pt||field.label?.en||key;
+  const help=field.help?.pt||field.help?.en||"";
+  const required=field.required===true;
+  const requiredNote=required?'<small class="field-help">Obrigatório para publicar</small>':"";
+  const attr=' data-schema-field="'+esc(key)+'" data-schema-type="'+esc(field.type||"text")+'"';
+  if(field.type==="checkbox"){
+    return '<div class="field schema-checkbox"><label for="'+id+'"><input id="'+id+'" type="checkbox"'+attr+(value===true?" checked":"")+'>'+esc(label)+'</label>'+requiredNote+(help?'<small class="field-help">'+esc(help)+'</small>':"")+'</div>';
+  }
+  if(field.type==="select"||field.type==="multi-select"){
+    const multiple=field.type==="multi-select";
+    const selected=multiple?(Array.isArray(value)?value:[]):[String(value??"")];
+    const options=(field.options||[]).map(option=>'<option value="'+esc(option)+'" '+(selected.includes(option)?"selected":"")+'>'+esc(option)+'</option>').join("");
+    return '<div class="field"><label for="'+id+'">'+esc(label)+'</label><select id="'+id+'"'+attr+(multiple?' multiple size="4"':'')+'>'+(!multiple?'<option value="">Escolher...</option>':"")+options+'</select>'+requiredNote+(help?'<small class="field-help">'+esc(help)+'</small>':"")+'</div>';
+  }
+  if(["text-list","url-list","link-list","key-value-list"].includes(field.type)){
+    const textValue=schemaValueText(value);
+    const placeholder=field.type==="link-list"?"Google Play, GitHub, Website oficial":field.type==="key-value-list"?"Formato: valor\nCompatibilidade: valor":"Separa os valores por vírgulas";
+    return '<div class="field"><label for="'+id+'">'+esc(label)+'</label><textarea id="'+id+'" rows="2"'+attr+' placeholder="'+esc(placeholder)+'">'+esc(textValue)+'</textarea>'+requiredNote+(help?'<small class="field-help">'+esc(help)+'</small>':"")+'</div>';
+  }
+  const isArea=field.type==="textarea";
+  const type=field.type==="url"?"url":field.type==="date"?"date":field.type==="number"?"number":"text";
+  const input=isArea
+    ? '<textarea id="'+id+'" rows="3" maxlength="'+Number(field.maxLength||2000)+'"'+attr+'>'+esc(value??"")+'</textarea>'
+    : '<input id="'+id+'" type="'+type+'"'+(field.maxLength?' maxlength="'+Number(field.maxLength)+'"':"")+(field.min!==undefined?' min="'+Number(field.min)+'"':"")+(field.max!==undefined?' max="'+Number(field.max)+'"':"")+attr+' value="'+esc(value??"")+'" placeholder="'+esc(field.type==="url"?"https://...":"")+'">';
+  return '<div class="field"><label for="'+id+'">'+esc(label)+'</label>'+input+requiredNote+(help?'<small class="field-help">'+esc(help)+'</small>':"")+'</div>';
+}
+function renderTypeFields(itemType,details){
+  const schema=state.formSchemas?.types?.[itemType];
+  if(!schema)return panel("Campos adicionais indisponíveis","Não foi possível carregar o formulário deste tipo de projecto. Actualiza a página.");
+  return (schema.sections||[]).map(section=>{
+    const title=section.title?.pt||section.title?.en||"Detalhes do projecto";
+    return '<div class="editor-section-title">'+esc(title)+'</div><div class="schema-fields">'+(section.fields||[]).map(field=>renderSchemaField(field,details)).join("")+'</div>';
+  }).join("");
+}
+function readSchemaDetails(form){
+  const details={...(state.editingDraft?.details||{})};
+  for(const field of form.querySelectorAll("[data-schema-field]")){
+    const key=field.dataset.schemaField;
+    const kind=field.dataset.schemaType;
+    let value;
+    if(kind==="checkbox")value=field.checked;
+    else if(kind==="multi-select")value=Array.from(field.selectedOptions).map(option=>option.value);
+    else if(["text-list","url-list","link-list"].includes(kind))value=field.value.split(/[,\n]/).map(item=>item.trim()).filter(Boolean);
+    else if(kind==="key-value-list"){
+      value=field.value.split(/\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
+        const split=line.indexOf(":");
+        return split<0?{key:line,value:""}:{key:line.slice(0,split).trim(),value:line.slice(split+1).trim()};
+      });
+    }else if(kind==="number")value=field.value.trim()===""?null:Number(field.value);
+    else value=field.value.trim();
+    if(value!==null&&value!==""&&!(Array.isArray(value)&&value.length===0))details[key]=value;
+    else delete details[key];
+  }
+  return details;
+}
 function renderEditor(){
   const d=state.editingDraft||{};
-  const opts=state.categories.map(c=>'<option value="'+esc(c.id)+'" '+(d.category_id===c.id?"selected":"")+'>'+esc(c.name)+'</option>').join("");
+  const details=d.details||{};
+  const selectedType=state.editorType||d.item_type||"software";
+  const opts=state.categories.map(c=>'<option value="'+esc(c.id)+'" '+((d.category_id||d.categories?.find(x=>x.is_primary)?.id)===c.id?"selected":"")+'>'+esc(c.name)+'</option>').join("");
   const oldMedia=Array.isArray(d.media)?d.media:[];
-  const coverUrl=(oldMedia.find(m=>m&&m.role==="cover")||{}).url||d.cover_url||"";
-  const selectedType=d.item_type||"software";
+  const oldCover=oldMedia.find(m=>m&&(m.role==="cover"||m.media_role==="cover"))||{};
+  const coverUrl=oldCover.url||oldCover.asset_url||d.cover_url||"";
   const selectedLanguage=d.language_code||"pt";
-  const typeLabels={software:"Aplicação / Software",website:"Website",game:"Jogo",education_project:"Projeto educativo",digital_product:"Produto digital",physical_product:"Produto físico",music_audio:"Música e áudio",art_design:"Arte e design",business_service:"Serviço",book_writing:"Livro / Escrita",video_film:"Vídeo / Filme",other:"Outro"};
-  return '<section class="editor-page"><div class="editor-hero"><span class="editor-hero-icon">✎</span><h1>'+(d.id?"Editar projeto":"Novo projeto")+'</h1><p>Prepara uma página que ajude as pessoas a perceber o teu projeto.</p><small>Os teus dados ficam guardados como rascunho privado. Enviar para revisão não publica automaticamente.</small></div><form class="form-card editor-form" data-form="draft"><div class="editor-section-title">Informação principal</div><div class="field"><label for="draft-title">Nome do projeto</label><input id="draft-title" name="title" required minlength="3" maxlength="80" autocomplete="off" value="'+esc(d.title||"")+'" placeholder="Ex.: Image Tools"></div><div class="field"><label for="draft-tagline">Frase de apresentação</label><input id="draft-tagline" name="tagline" required minlength="5" maxlength="100" value="'+esc(d.tagline||"")+'" placeholder="O que torna este projeto útil?"></div><div class="field"><label for="draft-short">Descrição curta</label><textarea id="draft-short" name="short_description" required minlength="20" maxlength="280" rows="3" placeholder="Resume o projeto em poucas frases.">'+esc(d.short_description||"")+'</textarea><small class="field-help">Entre 20 e 280 caracteres.</small></div><div class="field"><label for="draft-description">Descrição completa</label><textarea id="draft-description" name="description_markdown" maxlength="8000" rows="6" placeholder="Explica o que faz, as principais funcionalidades e para quem foi criado.">'+esc(d.description_markdown||"")+'</textarea><small class="field-help">Para enviar à revisão, escreve pelo menos 80 caracteres.</small></div><div class="editor-section-title">Categoria e apresentação</div><div class="form-grid"><div class="field"><label for="draft-type">Tipo de projeto</label><select id="draft-type" name="item_type">'+Object.entries(typeLabels).map(([k,v])=>'<option value="'+k+'" '+(selectedType===k?"selected":"")+'>'+v+'</option>').join("")+'</select></div><div class="field"><label for="draft-category">Categoria principal</label><select id="draft-category" name="category_id" required><option value="">Escolher categoria</option>'+opts+'</select></div></div><div class="field"><label for="draft-cover">Imagem de capa (URL HTTPS, opcional)</label><input id="draft-cover" name="cover_url" type="url" inputmode="url" autocomplete="url" placeholder="https://exemplo.com/imagem.webp" value="'+esc(coverUrl)+'"><small class="field-help">Adiciona uma capa HTTPS. A capa é necessária para enviar o projeto à revisão.</small></div><div class="field"><label for="draft-url">Ligação oficial (HTTPS)</label><input id="draft-url" name="primary_url" type="url" inputmode="url" autocomplete="url" placeholder="https://exemplo.com" value="'+esc(d.primary_url||"")+'"><small class="field-help">Necessária para enviar o projeto para revisão.</small></div><div class="field"><label for="draft-tags">Etiquetas (até 5)</label><input id="draft-tags" name="tags" value="'+esc((d.tags||[]).map(tag=>typeof tag==="string"?tag:(tag.name_pt||tag.name_en||tag.slug||"")).join(", "))+'" placeholder="Android, Produtividade, Educação"><small class="field-help">Separa as etiquetas com vírgulas. Pelo menos uma é necessária para revisão.</small></div><div class="field"><label for="draft-language">Idioma do projeto</label><select id="draft-language" name="language_code"><option value="pt" '+(selectedLanguage==="pt"?"selected":"")+'>Português</option><option value="en" '+(selectedLanguage==="en"?"selected":"")+'>English</option><option value="multi" '+(selectedLanguage==="multi"?"selected":"")+'>Multilingue</option><option value="other" '+(selectedLanguage==="other"?"selected":"")+'>Outro</option></select></div><div class="form-actions editor-actions"><button class="primary-button" type="submit">Guardar rascunho</button><button class="outline-button" type="button" data-action="studio">Cancelar</button>'+(d.id?'<button class="outline-button" type="button" data-action="submit-draft" data-id="'+esc(d.id)+'">Enviar para revisão</button>':"")+'</div></form></section>';
+  const typeLabels={software:"Aplicação / Software",website:"Website",game:"Jogo",education_project:"Projecto educativo",digital_product:"Produto digital",physical_product:"Produto físico",music_audio:"Música e áudio",art_design:"Arte e design",business_service:"Serviço",book_writing:"Livro / Escrita",video_film:"Vídeo / Filme",other:"Outro"};
+  return '<section class="editor-page"><div class="editor-hero"><span class="editor-hero-icon">✎</span><h1>'+(d.id?"Editar projecto":"Novo projecto")+'</h1><p>Prepara uma página completa para as pessoas compreenderem o teu projecto.</p><small>O rascunho fica privado na D1. Só será publicado depois da revisão e aprovação.</small></div><form class="form-card editor-form" data-form="draft"><div class="editor-section-title">Informação principal</div><div class="field"><label for="draft-title">Nome do projecto</label><input id="draft-title" name="title" required minlength="3" maxlength="80" autocomplete="off" value="'+esc(d.title||"")+'" placeholder="Ex.: Image Tools"></div><div class="field"><label for="draft-tagline">Frase de apresentação</label><input id="draft-tagline" name="tagline" required minlength="5" maxlength="100" value="'+esc(d.tagline||"")+'" placeholder="O que torna este projecto útil?"></div><div class="field"><label for="draft-short">Descrição curta</label><textarea id="draft-short" name="short_description" required minlength="20" maxlength="280" rows="3" placeholder="Resume o projecto em poucas frases.">'+esc(d.short_description||"")+'</textarea><small class="field-help">Entre 20 e 280 caracteres.</small></div><div class="field"><label for="draft-description">Descrição completa</label><textarea id="draft-description" name="description_markdown" required minlength="80" maxlength="8000" rows="6" placeholder="Explica o que faz, as principais funcionalidades e para quem foi criado.">'+esc(d.description_markdown||"")+'</textarea><small class="field-help">Pelo menos 80 caracteres para publicação.</small></div><div class="editor-section-title">Categoria e apresentação</div><div class="form-grid"><div class="field"><label for="draft-type">Tipo de projecto</label><select id="draft-type" name="item_type">'+Object.entries(typeLabels).map(([key,label])=>'<option value="'+key+'" '+(selectedType===key?"selected":"")+'>'+label+'</option>').join("")+'</select></div><div class="field"><label for="draft-category">Categoria principal</label><select id="draft-category" name="category_id" required><option value="">Escolher categoria</option>'+opts+'</select></div></div><div class="field"><label for="draft-cover">Imagem de capa (URL HTTPS)</label><input id="draft-cover" name="cover_url" type="url" inputmode="url" autocomplete="url" placeholder="https://exemplo.com/imagem.webp" value="'+esc(coverUrl)+'"><small class="field-help">Necessária para enviar o projecto à revisão. A imagem fica sujeita a aprovação.</small></div><div class="field"><label for="draft-url">Ligação principal (HTTPS)</label><input id="draft-url" name="primary_url" type="url" inputmode="url" autocomplete="url" placeholder="https://exemplo.com" value="'+esc(d.primary_url||"")+'"><small class="field-help">Indica o destino oficial do projecto.</small></div><div class="field"><label for="draft-tags">Etiquetas (até 5)</label><input id="draft-tags" name="tags" value="'+esc((d.tags||[]).map(tag=>typeof tag==="string"?tag:(tag.name_pt||tag.name_en||tag.slug||"")).join(", "))+'" placeholder="Android, Produtividade, Educação"><small class="field-help">Separa por vírgulas. Pelo menos uma é necessária para publicar.</small></div><div class="field"><label for="draft-language">Idioma do projecto</label><select id="draft-language" name="language_code"><option value="pt" '+(selectedLanguage==="pt"?"selected":"")+'>Português</option><option value="en" '+(selectedLanguage==="en"?"selected":"")+'>English</option><option value="multi" '+(selectedLanguage==="multi"?"selected":"")+'>Multilingue</option><option value="other" '+(selectedLanguage==="other"?"selected":"")+'>Outro</option></select></div>'+renderTypeFields(selectedType,details)+'<div class="rights-confirmation"><label for="draft-rights"><input id="draft-rights" type="checkbox" name="rights_confirmed"> Confirmo que tenho os direitos ou autorização para publicar este conteúdo e as imagens.</label><small>Esta confirmação é obrigatória antes de enviar para revisão.</small></div><div class="form-actions editor-actions"><button class="primary-button" type="submit">Guardar rascunho na D1</button><button class="outline-button" type="button" data-action="studio">Cancelar</button>'+(d.id?'<button class="outline-button" type="button" data-action="submit-draft" data-id="'+esc(d.id)+'">Enviar para revisão</button>':"")+'</div></form></section>';
 }
+
 function renderAdmin(){return'<h1 class="page-title">Discover Admin</h1><p class="page-subtitle">Fila de revisão de publicações.</p>'+(state.adminLoading?loading("A carregar a fila..."):state.adminItems.length?'<div class="list-stack">'+state.adminItems.map(d=>'<div class="list-card"><div class="list-icon">⌑</div><div><strong>'+esc(d.title)+'</strong><small>@'+esc(d.creator_handle||"creator")+' · '+esc(d.submission_type||"new")+'</small></div><button class="outline-button" data-action="approve" data-id="'+esc(d.id)+'" data-submission-type="'+esc(d.submission_type||"new")+'">Aprovar</button></div>').join("")+'</div>':panel("Fila vazia","Não há submissões pendentes neste momento."));}
 function pageContent(){switch(state.page){case"detail":return renderDetail();case"info":return renderInfo();case"creator-setup":return renderCreatorSetup();case"studio":return renderStudio();case"editor":return renderEditor();case"admin":return renderAdmin();case"categories":return renderCategories();case"create":return renderCreate();case"saved":return renderSaved();case"profile":return renderProfile();default:return renderDiscover();}}
 function renderAuthModal(){
@@ -161,7 +233,7 @@ function render(force=false){
   }
   const oldForm=pendingFormKind?root.querySelector('form[data-form="'+pendingFormKind+'"]'):null;
   const savedFields=oldForm?Array.from(oldForm.querySelectorAll("input,textarea,select")).map(el=>({
-    id:el.id||"",name:el.name||"",type:el.type||"",value:el.value,checked:!!el.checked
+    id:el.id||"",name:el.name||"",type:el.type||"",value:el.value,checked:!!el.checked,selected:el.multiple?Array.from(el.selectedOptions).map(option=>option.value):null
   })):[];
   const oldAuthMessage=oldForm?.querySelector("#auth-message")?.innerHTML||"";
   const modal=root.querySelector(".modal");
@@ -180,6 +252,7 @@ function render(force=false){
         const field=saved.id?nextForm.querySelector("#"+CSS.escape(saved.id)):Array.from(nextForm.elements).find(el=>el.name===saved.name&&el.type===saved.type);
         if(!field)continue;
         if(field.type==="checkbox"||field.type==="radio")field.checked=saved.checked;
+        else if(field.tagName==="SELECT"&&field.multiple&&Array.isArray(saved.selected)){for(const option of field.options)option.selected=saved.selected.includes(option.value);}
         else if(field.tagName!=="SELECT"&&typeof saved.value==="string")field.value=saved.value;
         else if(field.tagName==="SELECT")field.value=saved.value;
       }
@@ -197,7 +270,13 @@ function scheduleDeferredRender(){
     if(pendingRender&&!formSubmitting&&!editableFieldFocused())render(true);
   },320);
 }
-function showPage(p){state.page=p;if(p==="saved")loadSaved();if(p==="profile")loadAccount();if(p==="studio")loadDrafts();if(p==="admin")loadAdmin();render();window.scrollTo({top:0,behavior:"smooth"});}
+function showPage(p){
+  const leavingDetail=state.page==="detail"&&p!=="detail";
+  state.page=p;
+  if(leavingDetail&&location.pathname.startsWith("/discovery/"))history.pushState({page:p},"","/");
+  if(p==="saved")loadSaved();if(p==="profile")loadAccount();if(p==="studio")loadDrafts();if(p==="admin")loadAdmin();
+  render();window.scrollTo({top:0,behavior:"smooth"});
+}
 
 async function loadCategories(){
   try{
@@ -211,6 +290,16 @@ async function loadCreators(){
     const payload=await apiRequest("/public/creators?limit=5");
     state.creators=payload.creators||[];
   }catch(error){state.creators=[];console.warn("Creators unavailable",error);}
+}
+async function loadFormSchemas(){
+  try{
+    const response=await fetch("/data/discover/form-schemas.json",{cache:"no-cache"});
+    if(!response.ok)throw new Error("schema_not_found");
+    state.formSchemas=await response.json();
+  }catch(error){
+    state.formSchemas=null;
+    console.warn("Project form schemas unavailable",error);
+  }
 }
 async function loadDiscoveries(reset){
   if(reset!==false){state.loading=true;state.error="";state.items=[];state.pageNumber=1;state.hasMore=false;render();}
@@ -318,12 +407,14 @@ async function createCreator(d){
 }
 function slugify(v){return norm(v).replace(/\s+/g,"-").slice(0,48)||"discovery";}
 async function saveDraft(f){
+  const form=root.querySelector('form[data-form="draft"]');
   const data={
     title:(f.title||"").trim(),tagline:(f.tagline||"").trim(),
     short_description:(f.short_description||"").trim(),description_markdown:(f.description_markdown||"").trim(),
     item_type:f.item_type||"other",primary_url:(f.primary_url||"").trim(),cover_url:(f.cover_url||"").trim(),
     category_id:f.category_id,language_code:f.language_code||"pt",
-    tags:(f.tags||"").split(",").map(x=>x.trim()).filter(Boolean).slice(0,5)
+    tags:(f.tags||"").split(",").map(x=>x.trim()).filter(Boolean).slice(0,5),
+    details:form?readSchemaDetails(form):{}
   };
   if(data.title.length<3||data.tagline.length<5||data.short_description.length<20)throw new Error("Preenche o nome, a frase de apresentação e uma descrição com pelo menos 20 caracteres.");
   if(!data.category_id)throw new Error("Escolhe uma categoria para o projecto.");
@@ -334,9 +425,10 @@ async function saveDraft(f){
   const body={
     title:data.title,tagline:data.tagline,short_description:data.short_description,
     description_markdown:data.description_markdown,item_type:data.item_type,
-    primary_url:data.primary_url,language_code:data.language_code,
+    primary_url:data.primary_url,language_code:data.language_code,details:data.details,
     categories:[{id:data.category_id,is_primary:true}],tags:data.tags,
     media:data.cover_url?[{role:"cover",url:data.cover_url,alt_text:data.title}]:[],
+    replace_cover:Boolean(data.cover_url),
     links:data.primary_url?[{type:"website",label:"Website oficial",url:data.primary_url}]:[]
   };
   const endpoint=editing?"/me/discoveries/"+encodeURIComponent(state.editingDraft.id):"/me/discoveries";
@@ -345,6 +437,32 @@ async function saveDraft(f){
   toast("Rascunho guardado na base D1.","success");
 }
 async function submitDraft(id){
+  const rights=document.getElementById("draft-rights");
+  if(!rights?.checked)throw new Error("Confirma os direitos de publicação antes de enviar.");
+  const form=root.querySelector('form[data-form="draft"]');
+  if(form){
+    const f=Object.fromEntries(new FormData(form).entries());
+    const details=readSchemaDetails(form);
+    const data={
+      title:(f.title||"").trim(),tagline:(f.tagline||"").trim(),
+      short_description:(f.short_description||"").trim(),description_markdown:(f.description_markdown||"").trim(),
+      primary_url:(f.primary_url||"").trim(),cover_url:(f.cover_url||"").trim(),
+      tags:(f.tags||"").split(",").map(x=>x.trim()).filter(Boolean)
+    };
+    if(data.title.length<3||data.tagline.length<5||data.short_description.length<20||data.description_markdown.length<80)throw new Error("Completa o nome, a frase, a descrição curta e a descrição completa (mínimo 80 caracteres).");
+    if(!/^https:\/\//i.test(data.primary_url))throw new Error("Adiciona a ligação oficial HTTPS.");
+    if(!/^https:\/\//i.test(data.cover_url))throw new Error("Adiciona uma imagem de capa HTTPS.");
+    if(!data.tags.length)throw new Error("Adiciona pelo menos uma etiqueta.");
+    const body={
+      title:data.title,tagline:data.tagline,short_description:data.short_description,
+      description_markdown:data.description_markdown,item_type:f.item_type,
+      primary_url:data.primary_url,language_code:f.language_code,details,
+      categories:[{id:f.category_id,is_primary:true}],tags:data.tags,
+      media:[{role:"cover",url:data.cover_url,alt_text:data.title}],replace_cover:true,
+      links:[{type:"website",label:"Website oficial",url:data.primary_url}]
+    };
+    await apiRequest("/me/discoveries/"+encodeURIComponent(id),{method:"PATCH",body});
+  }
   await apiRequest("/me/discoveries/"+encodeURIComponent(id)+"/submit",{method:"POST",body:{rights_confirmed:true}});
   await loadDrafts();showPage("studio");toast("Projecto enviado para revisão.","success");
 }
@@ -360,7 +478,7 @@ async function approveSubmission(id,submissionType="new"){
 }
 function friendly(e){const c=e.code||"",m={"auth/invalid-email":"O endereço de email não é válido.","auth/user-not-found":"Email ou palavra-passe incorretos.","auth/wrong-password":"Email ou palavra-passe incorretos.","auth/invalid-credential":"Email ou palavra-passe incorretos.","auth/email-already-in-use":"Este email já tem uma conta. Experimenta iniciar sessão.","auth/weak-password":"Escolhe uma palavra-passe mais forte.","auth/too-many-requests":"Muitas tentativas. Aguarda um pouco e tenta novamente.","auth/network-request-failed":"Sem ligação à internet. Verifica os dados móveis ou Wi-Fi.","auth/popup-closed-by-user":"O início de sessão Google foi cancelado."};return m[c]||e.message||"Não foi possível concluir a operação. Tenta novamente.";}
 async function submitForm(e){const form=e.target.closest("form[data-form]");if(!form)return;e.preventDefault();formSubmitting=true;const kind=form.dataset.form,d=Object.fromEntries(new FormData(form).entries()),button=form.querySelector('button[type="submit"]');if(button){button.disabled=true;button.textContent="A processar...";}try{if(kind==="auth"){if(!configured)throw new Error("O Firebase ainda não está configurado.");if(state.authMode==="register"){const c=await createUserWithEmailAndPassword(auth,d.email.trim(),d.password);if(d.name)await updateProfile(c.user,{displayName:d.name.trim()});await sendEmailVerification(c.user);document.getElementById("auth-message").innerHTML='<div class="success">Conta criada. Enviámos um link de confirmação para '+esc(c.user.email)+'. Confirma o email antes de utilizar as funcionalidades da conta.</div>';}else{const c=await signInWithEmailAndPassword(auth,d.email.trim(),d.password);if(!c.user.emailVerified){await sendEmailVerification(c.user);document.getElementById("auth-message").innerHTML='<div class="notice">Enviámos uma ligação de confirmação para '+esc(c.user.email)+'.</div>';}else{await syncAccount(c.user);state.modal="";toast("Sessão iniciada.","success");render();}}}else if(kind==="creator"){if(!state.user||!state.user.emailVerified)throw new Error("Confirma primeiro o teu email.");await createCreator(d);}else if(kind==="draft"){await saveDraft(d);}}catch(err){const target=kind==="auth"?document.getElementById("auth-message"):null;if(target)target.innerHTML='<div class="error">'+esc(friendly(err))+'</div>';else toast(friendly(err),"error");}finally{if(button&&document.body.contains(button))button.disabled=false;formSubmitting=false;if(pendingRender&&!editableFieldFocused())render(true);}}
-async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)return;const a=b.dataset.action;try{if(a==="tab")showPage(["discover","categories","create","saved","profile"][Number(b.dataset.tab)]||"discover");else if(a==="category"){state.category=b.dataset.category||"Todos";state.page="discover";await loadDiscoveries(true);}else if(a==="theme"){state.theme=state.theme==="dark"?"light":"dark";localStorage.setItem("nd-theme",state.theme);render();}else if(a==="language"){setLocale(e.target.value);render();}else if(a==="saver"){state.dataSaver=!state.dataSaver;localStorage.setItem("nd-saver",String(state.dataSaver));render();}else if(a==="search"){state.modal="search";state.searchResults=[];render();setTimeout(()=>document.getElementById("search-input")?.focus(),50);}else if(a==="close-modal"){if(e.target===b||b.classList.contains("modal-close")){state.modal="";render();}}else if(a==="auth"){state.modal="auth";state.authMode="login";state.showPassword=false;render();}else if(a==="auth-mode"){state.authMode=b.dataset.mode;state.showPassword=false;render();}else if(a==="toggle-password"){
+async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)return;const a=b.dataset.action;try{if(a==="tab")showPage(["discover","categories","create","saved","profile"][Number(b.dataset.tab)]||"discover");else if(a==="category"){state.category=b.dataset.category||"Todos";state.page="discover";await loadDiscoveries(true);}else if(a==="theme"){state.theme=state.theme==="dark"?"light":"dark";localStorage.setItem("nd-theme",state.theme);render();}else if(a==="saver"){state.dataSaver=!state.dataSaver;localStorage.setItem("nd-saver",String(state.dataSaver));render();}else if(a==="search"){state.modal="search";state.searchResults=[];render();setTimeout(()=>document.getElementById("search-input")?.focus(),50);}else if(a==="close-modal"){if(e.target===b||b.classList.contains("modal-close")){state.modal="";render();}}else if(a==="auth"){state.modal="auth";state.authMode="login";state.showPassword=false;render();}else if(a==="auth-mode"){state.authMode=b.dataset.mode;state.showPassword=false;render();}else if(a==="toggle-password"){
   state.showPassword=!state.showPassword;
   const field=document.getElementById("auth-password");
   const toggle=root.querySelector(".password-toggle");
@@ -374,7 +492,7 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
     toggle.textContent=state.showPassword?"◉":"◎";
     toggle.setAttribute("aria-label",state.showPassword?"Ocultar palavra-passe":"Mostrar palavra-passe");
   }
-}else if(a==="google"){if(!configured)throw new Error("O Firebase ainda não está configurado.");const r=await signInWithPopup(auth,new GoogleAuthProvider());await syncAccount(r.user);state.modal="";await loadAccount();toast("Sessão iniciada com Google.","success");}else if(a==="reset-password"){const email=document.querySelector('form[data-form="auth"] input[name="email"]')?.value||"";if(!email.includes("@"))throw new Error("Escreve primeiro o teu endereço de email.");await sendPasswordResetEmail(auth,email.trim());document.getElementById("auth-message").innerHTML='<div class="success">Enviámos uma ligação para redefinir a palavra-passe.</div>';}else if(a==="logout"){await signOut(auth);state.creator=null;state.saved=[];showPage("discover");toast("Sessão terminada.","success");}else if(a==="open-item")await loadDetail(b.dataset.slug||b.dataset.id);else if(a==="toggle-save")await toggleSaved(b.dataset.id);else if(a==="toggle-like")await toggleLike(b.dataset.id);else if(a==="follow-creator")await toggleFollow(b.dataset.handle);else if(a==="refresh-creators"){await loadCreators();render();}else if(a==="back")showPage("discover");else if(a==="more")await loadDiscoveries(false);else if(a==="retry")await loadDiscoveries(true);else if(a==="saved")showPage("saved");else if(a==="creator-start"){if(!state.user){state.modal="auth";render();return;}if(!state.user.emailVerified)throw new Error("Confirma o teu email para ativar um perfil de criador.");if(state.creator)showPage("studio");else showPage("creator-setup");}else if(a==="studio")showPage("studio");else if(a==="new-draft"){state.editingDraft=null;showPage("editor");}else if(a==="edit-draft"){const row=state.drafts.find(x=>x.id===b.dataset.id);if(!row)throw new Error("Rascunho não encontrado.");if(!["draft","changes_requested"].includes(row.status))throw new Error("Este projecto não está editável.");const result=await apiRequest("/me/discoveries/"+encodeURIComponent(row.id));state.editingDraft=result.discovery||row;state.editingDraft.category_id=state.editingDraft.categories?.find(x=>x.is_primary)?.id||"";showPage("editor");}else if(a==="submit-draft")await submitDraft(b.dataset.id);else if(a==="admin")showPage("admin");else if(a==="approve"){await approveSubmission(b.dataset.id,b.dataset.submissionType||"new");toast("Decisão registada.","success");}else if(a==="info")showPage("info");else if(a==="resend-verification"){await sendEmailVerification(state.user);toast("Enviámos outra ligação de confirmação.","success");}else if(a==="refresh-verification"){await reload(state.user);state.user=auth.currentUser;if(state.user.emailVerified)await syncAccount(state.user);await loadAccount();toast(state.user.emailVerified?"Email confirmado.":"O email ainda não aparece como confirmado.","notice");}}catch(err){toast(friendly(err),"error");}}
+}else if(a==="google"){if(!configured)throw new Error("O Firebase ainda não está configurado.");const r=await signInWithPopup(auth,new GoogleAuthProvider());await syncAccount(r.user);state.modal="";await loadAccount();toast("Sessão iniciada com Google.","success");}else if(a==="reset-password"){const email=document.querySelector('form[data-form="auth"] input[name="email"]')?.value||"";if(!email.includes("@"))throw new Error("Escreve primeiro o teu endereço de email.");await sendPasswordResetEmail(auth,email.trim());document.getElementById("auth-message").innerHTML='<div class="success">Enviámos uma ligação para redefinir a palavra-passe.</div>';}else if(a==="logout"){await signOut(auth);state.creator=null;state.saved=[];showPage("discover");toast("Sessão terminada.","success");}else if(a==="open-item")await loadDetail(b.dataset.slug||b.dataset.id);else if(a==="toggle-save")await toggleSaved(b.dataset.id);else if(a==="toggle-like")await toggleLike(b.dataset.id);else if(a==="follow-creator")await toggleFollow(b.dataset.handle);else if(a==="refresh-creators"){await loadCreators();render();}else if(a==="back")showPage("discover");else if(a==="more")await loadDiscoveries(false);else if(a==="retry")await loadDiscoveries(true);else if(a==="saved")showPage("saved");else if(a==="creator-start"){if(!state.user){state.modal="auth";render();return;}if(!state.user.emailVerified)throw new Error("Confirma o teu email para ativar um perfil de criador.");if(state.creator)showPage("studio");else showPage("creator-setup");}else if(a==="studio")showPage("studio");else if(a==="new-draft"){state.editingDraft=null;state.editorType="software";showPage("editor");}else if(a==="edit-draft"){const row=state.drafts.find(x=>x.id===b.dataset.id);if(!row)throw new Error("Rascunho não encontrado.");if(!["draft","changes_requested"].includes(row.status))throw new Error("Este projecto não está editável.");const result=await apiRequest("/me/discoveries/"+encodeURIComponent(row.id));state.editingDraft=result.discovery||row;state.editingDraft.category_id=state.editingDraft.categories?.find(x=>x.is_primary)?.id||"";state.editorType=state.editingDraft.item_type||"software";showPage("editor");}else if(a==="submit-draft")await submitDraft(b.dataset.id);else if(a==="admin")showPage("admin");else if(a==="approve"){await approveSubmission(b.dataset.id,b.dataset.submissionType||"new");toast("Decisão registada.","success");}else if(a==="info")showPage("info");else if(a==="resend-verification"){await sendEmailVerification(state.user);toast("Enviámos outra ligação de confirmação.","success");}else if(a==="refresh-verification"){await reload(state.user);state.user=auth.currentUser;if(state.user.emailVerified)await syncAccount(state.user);await loadAccount();toast(state.user.emailVerified?"Email confirmado.":"O email ainda não aparece como confirmado.","notice");}}catch(err){toast(friendly(err),"error");}}
 async function searchInput(e){if(e.target.id!=="search-input")return;const term=e.target.value.trim(),serial=++state.searchSerial;clearTimeout(state.searchTimer);const box=document.getElementById("search-results");if(term.length<2){if(box)box.innerHTML='<p class="page-subtitle">Escreve pelo menos duas letras para pesquisar.</p>';return;}if(box)box.innerHTML=loading("A pesquisar...");state.searchTimer=setTimeout(async()=>{try{const result=await searchDiscoveries(term);if(serial!==state.searchSerial)return;state.searchResults=result;const target=document.getElementById("search-results");if(target)target.innerHTML=result.length?result.map(x=>'<button class="search-result" data-action="search-open" data-id="'+esc(x.id)+'" style="--card-gradient:'+gradient(x)+'"><span class="list-icon">'+icon(x)+'</span><span><strong>'+esc(x.name)+'</strong><small>'+esc(x.category)+' · '+esc(x.creator)+'</small></span></button>').join(""):panel("Não encontrámos resultados","Experimenta outras palavras.");}catch(err){const target=document.getElementById("search-results");if(target)target.innerHTML=panel("Pesquisa indisponível","Tenta novamente dentro de alguns instantes.");}},350);}
 root.addEventListener("focusin",()=>clearTimeout(renderResumeTimer));
 root.addEventListener("focusout",e=>{
@@ -383,7 +501,10 @@ root.addEventListener("focusout",e=>{
 root.addEventListener("submit",submitForm);
 root.addEventListener("click",async e=>{const b=e.target.closest('[data-action="search-open"]');if(b){const item=state.searchResults.find(x=>x.id===b.dataset.id);state.modal="";render();if(item)await loadDetail(item.id,item);return;}await clickAction(e);});
 root.addEventListener("input",searchInput);
-root.addEventListener("change",e=>{if(e.target.matches('select[data-action="language"]')){setLocale(e.target.value);render();}});
+root.addEventListener("change",e=>{
+  if(e.target.matches('select[data-action="language"]')){setLocale(e.target.value);render();}
+  if(e.target.id==="draft-type"){state.editorType=e.target.value;render();}
+});
 let renderedLayoutSignature="";
 function currentLayoutSignature(){return [innerWidth>760,innerWidth>=860,innerWidth>=1120].join(":");}
 renderedLayoutSignature=currentLayoutSignature();
@@ -397,6 +518,7 @@ window.addEventListener("resize",()=>{
 onAuthStateChanged(auth,async u=>{
   state.user=u;state.creator=null;state.isAdmin=false;state.saved=[];
   if(u?.emailVerified){try{await syncAccount(u);}catch(error){console.warn("D1 account sync unavailable",error);}}
+  if(u?.emailVerified)await loadCreators();
   render();
   if(state.page==="saved"&&u?.emailVerified)loadSaved();
   if(state.page==="profile"&&u?.emailVerified)loadAccount();
@@ -418,7 +540,7 @@ window.addEventListener("popstate",()=>{
 
 async function boot(){
   const direct=directDiscoverySlug();
-  await Promise.all([loadCategories(),loadCreators()]);
+  await Promise.all([loadCategories(),loadCreators(),loadFormSchemas()]);
   render();
   if(direct){await loadDetail(direct,null,{history:false});}
   else await loadDiscoveries(true);
