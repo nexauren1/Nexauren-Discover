@@ -968,7 +968,7 @@ async function uploadEditorFiles(input,role){
     state.editingDraft=refreshed.discovery||state.editingDraft;
     state.editingDraft.category_id=state.editingDraft.categories?.find(item=>item.is_primary)?.id||state.editingDraft.category_id||"";
     state.editorType=state.editingDraft.item_type||"software";
-    render(true);
+    render();
     toast(files.length===1?t("uploadComplete"):files.length+" "+t("uploadCompleteMany"),"success");
   }finally{
     if(input&&document.body.contains(input))input.disabled=false;
