@@ -112,13 +112,13 @@ function renderCreatorSetup(){
 }
 function renderStudio(){
   const docs=state.drafts||[];
-  const pending=docs.filter(d=>d.submission_status==="pending_review").length;
+  const pending=docs.filter(d=>d.status==="pending_review").length;
   const published=docs.filter(d=>d.status==="published").length;
-  const drafts=docs.filter(d=>d.status==="draft"&&d.submission_status!=="pending_review").length;
+  const drafts=docs.filter(d=>["draft","changes_requested"].includes(d.status)).length;
   const statusLabel=d=>d.status==="pending_review"?"Em análise":d.status==="changes_requested"?"Alterações pedidas":d.status==="published"?"Publicado":d.status==="approved"?"Aprovado":d.status==="rejected"?"Rejeitado":"Rascunho";
   const rows=docs.length?'<div class="studio-project-list">'+docs.map(d=>{
     const editable=["draft","changes_requested"].includes(d.status);
-    return '<article class="studio-project"><span class="studio-project-icon" style="--card-gradient:'+gradient(d)+'">'+(typeIcons[d.item_type]||"✦")+'</span><div class="studio-project-copy"><strong>'+esc(d.title||"Projeto sem título")+'</strong><small>'+esc(d.tagline||"")+'</small><span class="status-pill status-'+esc(d.submission_status||d.status||"draft")+'">'+statusLabel(d)+'</span></div>'+(editable?'<button class="outline-button" data-action="edit-draft" data-id="'+esc(d.id)+'">Editar</button>':'<span class="studio-project-lock">'+(d.status==="published"?"Publicado":"Em revisão")+'</span>')+'</article>';
+    return '<article class="studio-project"><span class="studio-project-icon" style="--card-gradient:'+gradient(d)+'">'+(typeIcons[d.item_type]||"✦")+'</span><div class="studio-project-copy"><strong>'+esc(d.title||"Projeto sem título")+'</strong><small>'+esc(d.tagline||"")+'</small><span class="status-pill status-'+esc(d.submission_status||d.status||"draft")+'">'+statusLabel(d)+'</span></div>'+(editable?'<button class="outline-button" data-action="edit-draft" data-id="'+esc(d.id)+'">Editar</button>':'<span class="studio-project-lock">'+statusLabel(d)+'</span>')+'</article>';
   }).join("")+'</div>':panel("O teu primeiro projeto começa aqui","Cria um rascunho, completa a apresentação e envia-o para revisão.");
   return '<section class="studio-page"><div class="studio-hero"><span class="eyebrow">NEXAUREN CREATOR STUDIO</span><h1>O teu espaço de criação.</h1><p>Organiza os teus projetos e prepara novas descobertas para a comunidade.</p><div class="studio-metrics"><div><strong>'+docs.length+'</strong><small>Projetos</small></div><div><strong>'+drafts+'</strong><small>Rascunhos</small></div><div><strong>'+pending+'</strong><small>Em análise</small></div><div><strong>'+published+'</strong><small>Publicados</small></div></div></div><div class="studio-heading"><div><h2>Os teus projetos</h2><p>Acompanha o estado de cada publicação.</p></div><button class="primary-button" data-action="new-draft">＋ Novo projeto</button></div>'+(state.draftsLoading?loading("A carregar os teus projetos..."):rows)+'<p class="studio-footnote">As publicações só ficam visíveis depois da revisão e aprovação.</p></section>';
 }
@@ -523,7 +523,7 @@ window.addEventListener("resize",()=>{
 onAuthStateChanged(auth,async u=>{
   state.user=u;state.creator=null;state.isAdmin=false;state.saved=[];
   if(u?.emailVerified){try{await syncAccount(u);}catch(error){console.warn("D1 account sync unavailable",error);}}
-  if(u?.emailVerified)await loadCreators();
+  await loadCreators();
   render();
   if(state.page==="saved"&&u?.emailVerified)loadSaved();
   if(state.page==="profile"&&u?.emailVerified)loadAccount();
