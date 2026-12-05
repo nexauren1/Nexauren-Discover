@@ -269,11 +269,11 @@ async function discoverySeoPage(request,env,pathname) {
     html=setMeta(html,"property","og:title",title);
     html=setMeta(html,"property","og:description",description);
     html=setMeta(html,"property","og:url",canonical);
-    if(image)html=setMeta(html,"property","og:image",image);
+    if(image){html=setMeta(html,"property","og:image",image);html=setMeta(html,"property","og:image:alt",title+" — Nexauren Discover");}
     html=setMeta(html,"name","twitter:card","summary_large_image");
     html=setMeta(html,"name","twitter:title",title);
     html=setMeta(html,"name","twitter:description",description);
-    if(image)html=setMeta(html,"name","twitter:image",image);
+    if(image){html=setMeta(html,"name","twitter:image",image);html=setMeta(html,"name","twitter:image:alt",title+" — Nexauren Discover");}
     html=setCanonical(html,canonical);
     const lang=item.language_code==="en"?"en":item.language_code==="pt"?"pt":"pt";
     html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="'+lang+'"');
