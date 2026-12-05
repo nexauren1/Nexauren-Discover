@@ -43,8 +43,8 @@ async function getMediaPolicy(db) {
   };
   return {
     avatarMaxBytes:safeLimit(settings.avatar_max_bytes,2*1024*1024,2*1024*1024),
-    listingImageMaxBytes:safeLimit(settings.image_max_bytes,1024*1024,1024*1024),
-    maxDiscoveryImages:safeLimit(settings.max_discovery_images,3,3)
+    listingImageMaxBytes:safeLimit(settings.image_max_bytes,900*1024,900*1024),
+    maxGalleryImages:safeLimit(settings.max_gallery_images,3,3)
   };
 }
 
@@ -76,11 +76,12 @@ async function authorizeUpload(request,env) {
         (SELECT 1 FROM discovery_edit_submissions e WHERE e.discovery_id=d.id AND e.status='pending_review'))) LIMIT 1`)
       .bind(ownerId,profile.id).first();
     if(!item)fail(404,"editable_discovery_not_found");
-    const currentMedia=await db.prepare(`SELECT COUNT(*) AS total FROM discovery_media
-      WHERE owner_type='discovery' AND owner_id=?
-        AND (?=0 OR media_role NOT IN ('cover','logo'))`)
-      .bind(ownerId,role==="cover"||role==="logo"?1:0).first();
-    if(Number(currentMedia?.total||0)>=mediaPolicy.maxDiscoveryImages)fail(422,"too_many_images");
+    if(role==="gallery"){
+      const gallery=await db.prepare(`SELECT COUNT(*) AS total FROM discovery_media
+        WHERE owner_type='discovery' AND owner_id=? AND media_role='gallery'`)
+        .bind(ownerId).first();
+      if(Number(gallery?.total||0)>=mediaPolicy.maxGalleryImages)fail(422,"too_many_gallery_images",{maxItems:mediaPolicy.maxGalleryImages});
+    }
   }
 
   const privateKey=env.IMAGEKIT_PRIVATE_KEY;
@@ -155,12 +156,12 @@ async function completeUpload(request,env) {
       (SELECT 1 FROM discovery_edit_submissions e WHERE e.discovery_id=d.id AND e.status='pending_review'))) LIMIT 1`)
     .bind(discoveryId,profile.id).first();
   if(!item)fail(404,"editable_discovery_not_found");
-  const replacingCover=role==="cover"||role==="logo";
-  const count=await db.prepare(`SELECT COUNT(*) AS total FROM discovery_media
-    WHERE owner_type='discovery' AND owner_id=?
-      AND (?=0 OR media_role NOT IN ('cover','logo'))`)
-    .bind(discoveryId,replacingCover?1:0).first();
-  if(Number(count?.total||0)>=mediaPolicy.maxDiscoveryImages)fail(422,"too_many_images");
+  if(role==="gallery"){
+    const gallery=await db.prepare(`SELECT COUNT(*) AS total FROM discovery_media
+      WHERE owner_type='discovery' AND owner_id=? AND media_role='gallery'`)
+      .bind(discoveryId).first();
+    if(Number(gallery?.total||0)>=mediaPolicy.maxGalleryImages)fail(422,"too_many_gallery_images",{maxItems:mediaPolicy.maxGalleryImages});
+  }
   if(role==="cover"||role==="logo") {
     const cleanupFilter=item.status==="published"
       ? " AND moderation_status='pending'"
