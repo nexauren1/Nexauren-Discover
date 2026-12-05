@@ -1762,6 +1762,7 @@ async function deleteDiscoveryPermanently(db,env,user,id) {
   const hasImageKitRecords=resultRows(mediaResult).some(media=>media.source_type==="imagekit");
   if(!privateKey&&(hasImageKitRecords||fileIds.size))fail(503,"imagekit_delete_not_configured");
   const authorization=privateKey?"Basic "+btoa(String(privateKey)+":"):"";
+  let purgeRequests=0;
   if(privateKey){
   const folderPath="/nexauren-discover/"+item.creator_id+"/discoveries/"+item.id;
   const folderAssets=[];
@@ -1805,7 +1806,6 @@ async function deleteDiscoveryPermanently(db,env,user,id) {
       fail(502,"imagekit_asset_url_invalid_for_purge");
     }
   }
-  let purgeRequests=0;
   for(const purgeUrl of purgeUrls) {
     let purge;
     try {
