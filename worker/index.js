@@ -42,8 +42,16 @@ async function sitemap(request, env, pathname) {
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
         urlEntry(SITE_ORIGIN + "/") +
-        urlEntry(SITE_ORIGIN + "/category") +
         '</urlset>');
+    }
+
+    if (pathname === "/sitemap-creators.xml") {
+      const rows=await env.DB.prepare("SELECT handle,updated_at FROM creator_profiles WHERE visibility='public' ORDER BY handle").all();
+      const entries=(rows.results||[]).map(row=>
+        urlEntry(SITE_ORIGIN+"/creator/"+encodeURIComponent(row.handle),row.updated_at)
+      ).join("");
+      return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>');
     }
 
     if (pathname === "/sitemap-categories.xml") {
@@ -102,7 +110,7 @@ async function sitemap(request, env, pathname) {
     if (pathname === "/sitemap.xml") {
       const [countRow,categoryRows]=await Promise.all([
         env.DB.prepare("SELECT COUNT(*) AS total FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE "+publicFilter).first(),
-        env.DB.prepare(\`SELECT c.id,c.slug,COUNT(DISTINCT d.id) AS total
+        env.DB.prepare(\`SELECT c.id,c.slug,COUNT(DISTINCT CASE WHEN cp.visibility='public' THEN d.id END) AS total
           FROM discover_categories c
           LEFT JOIN discovery_categories dc ON dc.category_id=c.id
           LEFT JOIN discoveries d ON d.id=dc.discovery_id AND d.status='published' AND d.visibility='public'
@@ -113,7 +121,8 @@ async function sitemap(request, env, pathname) {
       const globalPages=Math.max(1,Math.ceil(total/SITEMAP_PAGE_SIZE));
       const children=[
         "<sitemap><loc>"+SITE_ORIGIN+"/sitemap-static.xml</loc></sitemap>",
-        "<sitemap><loc>"+SITE_ORIGIN+"/sitemap-categories.xml</loc></sitemap>"
+        "<sitemap><loc>"+SITE_ORIGIN+"/sitemap-categories.xml</loc></sitemap>",
+        "<sitemap><loc>"+SITE_ORIGIN+"/sitemap-creators.xml</loc></sitemap>"
       ];
       for(let page=1;page<=globalPages;page++){
         children.push("<sitemap><loc>"+SITE_ORIGIN+"/sitemap-discoveries-"+page+".xml</loc></sitemap>");
