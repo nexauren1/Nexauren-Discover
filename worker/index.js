@@ -85,7 +85,7 @@ async function sitemap(request, env, pathname) {
         urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod,row.image_url)
       ).join("");
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>');
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + entries + '</urlset>');
     }
 
     const categoryPageMatch=pathname.match(/^\/sitemap-category-([a-z0-9-]+)-(\d+)\.xml$/i);
@@ -113,7 +113,7 @@ async function sitemap(request, env, pathname) {
         urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod)
       ).join("");
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>');
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + entries + '</urlset>');
     }
 
     if (pathname === "/sitemap.xml") {
@@ -238,7 +238,7 @@ async function discoverySeoPage(request,env,pathname) {
   if(request.method!=="GET"&&request.method!=="HEAD"||!env.DB||!env.ASSETS)return null;
   try{
     const item=await env.DB.prepare(`SELECT d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,
-        d.primary_url,d.details_json,d.seo_title,d.seo_description,d.price_amount_minor,d.price_currency,
+        d.primary_url,d.language_code,d.details_json,d.seo_title,d.seo_description,d.price_amount_minor,d.price_currency,
         d.published_at,cp.public_name AS creator_name,cp.handle AS creator_handle,
         (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
           AND m.moderation_status='approved' AND m.media_role IN ('cover','logo')
@@ -253,7 +253,7 @@ async function discoverySeoPage(request,env,pathname) {
     const title=String(details.seo_title||item.seo_title||item.title||"Nexauren Discover").slice(0,160);
     const description=String(details.seo_description||item.seo_description||item.short_description||item.tagline||"").slice(0,300);
     const image=safeHttps(details.social_image_url)||safeHttps(item.cover_url);
-    const keywords=[...(Array.isArray(details.seo_keywords)?details.seo_keywords:[]),...(item.tag_text?String(item.tag_text).split(" "):[])]
+    const keywords=[...(Array.isArray(details.seo_keywords)?details.seo_keywords:[]),...(item.tag_text?String(item.tag_text).split(/,\\s*/):[])]
       .map(value=>String(value||"").trim()).filter(Boolean).slice(0,20);
     const canonical=SITE_ORIGIN+"/discovery/"+encodeURIComponent(item.slug);
     const pageUrl=new URL("/",request.url);
@@ -276,8 +276,8 @@ async function discoverySeoPage(request,env,pathname) {
     const lang=item.language_code==="en"?"en":item.language_code==="pt"?"pt":"pt";
     html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="'+lang+'"');
     const jsonLd=JSON.stringify(structuredDiscovery(item,details,canonical,image,description,title,keywords))
-      .replace(/</g,"\\\\u003c").replace(/>/g,"\\\\u003e").replace(/&/g,"\\\\u0026");
-    html=html.replace("</head>",'<script type="application/ld+json">'+jsonLd+'</script>\\n</head>');
+      .replace(/</g,"\\u003c").replace(/>/g,"\\u003e").replace(/&/g,"\\u0026");
+    html=html.replace("</head>",'<script type="application/ld+json">'+jsonLd+'</script>\n</head>');
     const headers=new Headers(page.headers);
     headers.set("content-type","text/html; charset=utf-8");
     headers.set("cache-control","public, max-age=60, s-maxage=300, stale-while-revalidate=600");
