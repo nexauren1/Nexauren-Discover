@@ -162,6 +162,18 @@ async function completeUpload(request,env) {
     .bind(discoveryId,replacingCover?1:0).first();
   if(Number(count?.total||0)>=mediaPolicy.maxDiscoveryImages)fail(422,"too_many_images");
   if(role==="cover"||role==="logo") {
+    const cleanupFilter=item.status==="published"
+      ? " AND moderation_status='pending'"
+      : "";
+    const oldAssets=await db.prepare("SELECT storage_file_id FROM discovery_media WHERE owner_type='discovery' AND owner_id=? AND media_role IN ('cover','logo') AND source_type='imagekit' AND storage_file_id IS NOT NULL"+cleanupFilter)
+      .bind(discoveryId).all();
+    for(const old of (oldAssets.results||[])){
+      const cleanup=await fetch("https://api.imagekit.io/v1/files/"+encodeURIComponent(old.storage_file_id),{
+        method:"DELETE",
+        headers:{authorization:"Basic "+basic,accept:"application/json"}
+      });
+      if(!cleanup.ok&&cleanup.status!==404)fail(502,"imagekit_replaced_cover_cleanup_failed");
+    }
     if(item.status==="published") {
       await db.prepare("DELETE FROM discovery_media WHERE owner_type='discovery' AND owner_id=? AND media_role IN ('cover','logo') AND moderation_status='pending'").bind(discoveryId).run();
     } else {
