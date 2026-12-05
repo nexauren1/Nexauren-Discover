@@ -144,7 +144,7 @@ function topbar(){
   const localeOptions=SUPPORTED_LOCALES.map(locale=>'<option value="'+locale.code+'" '+(document.documentElement.lang===locale.code?"selected":"")+'>'+locale.label+'</option>').join("");
   const avatar=state.user?.photoURL||state.creator?.avatar_url||"";
   const initials=(state.user?.displayName||state.creator?.public_name||"N").trim().slice(0,1).toUpperCase();
-  const appLabel=state.page==="studio"?"CREATOR":state.page==="admin"?"ADMIN":"DISCOVER";
+  const appLabel=state.page==="studio"?"CREATOR":"DISCOVER";
   const brand='<div class="top-brand"><div class="brand-square">N</div><div><div class="brand-name">Nexauren</div><div class="brand-kicker">'+appLabel+'</div></div></div>';
   const search=state.page==="discover"||state.page==="categories"||state.page==="saved"||state.page==="profile"
     ? (wide?'<button class="search-trigger" data-action="search"><span class="search-trigger-icon">⌕</span><span>'+t("search")+'</span><kbd>Ctrl + K</kbd></button>':'<button class="icon-button" aria-label="'+t("search")+'" data-action="search">⌕</button>')
@@ -751,34 +751,7 @@ function renderEditor(){
       '<section class="editor-actions-card"><span class="eyebrow">A TUA DESCOBERTA</span><p>'+(d.status==="published"?"As alterações ficam numa proposta privada até serem aprovadas. A versão pública atual mantém-se ativa.":"Guarda primeiro como rascunho privado. Quando estiver completo, envia-o para revisão.")+'</p><button class="primary-button editor-save-button" type="submit">'+(d.status==="published"?"Guardar alterações":"Guardar rascunho")+'</button><button class="outline-button" type="button" data-action="studio">'+t("cancel")+'</button>'+(d.id?'<button class="editor-submit-button" type="button" data-action="submit-draft" data-id="'+esc(d.id)+'">'+t("submitReview")+' ↗</button>':"")+'</section></aside></form></section>';
 }
 
-function renderAdmin(){
-  const english=document.documentElement.lang==="en";
-  if(!state.user)return '<section class="admin-gate"><span class="eyebrow">NEXAUREN DISCOVER · ADMIN</span><h1>Administração</h1><p>Inicia sessão com a conta autorizada para gerir o Discover.</p><button class="primary-button" data-action="auth">Iniciar sessão</button></section>';
-  if(!state.adminRole)return '<section class="admin-gate"><span class="eyebrow">NEXAUREN DISCOVER · ADMIN</span><h1>Acesso restrito</h1><p>Esta conta não tem permissões de administração.</p><button class="outline-button" data-action="back">Voltar ao Discover</button></section>';
-  if(state.adminLoading)return loading(english?"Loading administration...":"A carregar a administração...");
-  const overview=state.adminOverview||{};
-  const notices=state.adminNotifications||{};
-  const history=Array.isArray(notices.history)?notices.history:[];
-  const senderReady=notices.sender_configured===true;
-  const subscribers=Number(notices.subscriber_count||0);
-  const configNote=senderReady
-    ? '<p class="admin-config-ok">O serviço de envio está configurado.</p>'
-    : '<p class="admin-config-warning">Falta configurar o segredo <code>FCM_SERVICE_ACCOUNT_JSON</code> no Worker Cloudflare. Sem ele, o envio fica bloqueado.</p>';
-  const audienceNote=subscribers
-    ? subscribers+" navegador(es) registado(s) para receber notificações."
-    : "Ainda não existem navegadores inscritos. Ativa as notificações numa conta do Discover para testar.";
-  const historyHtml=history.length?'<div class="admin-notification-history">'+history.map(item=>
-    '<article class="admin-history-item"><div><strong>'+esc(item.title)+'</strong><p>'+esc(item.body)+'</p><small>'+esc(item.created_at||"")+' · '+Number(item.sent_count||0)+' aceites / '+Number(item.failed_count||0)+' falhas</small></div><a href="'+esc(item.target_url||"/")+'" target="_blank" rel="noopener noreferrer">Abrir ↗</a></article>'
-  ).join("")+'</div>':'<div class="admin-history-empty">Ainda não foram enviadas notificações.</div>';
-  return '<section class="admin-page"><div class="admin-hero"><div><span class="eyebrow">NEXAUREN DISCOVER · CONTROL CENTER</span><h1>Administração</h1><p>Gerir qualidade, comunidade e comunicação do Discover.</p></div><button class="outline-button" data-action="refresh-admin">↻ '+(english?"Refresh":"Atualizar")+'</button></div>'+
-    '<div class="admin-stat-grid"><article><small>Descobertas publicadas</small><strong>'+Number(overview.publishedDiscoveries||0).toLocaleString()+'</strong></article><article><small>À espera de revisão</small><strong>'+Number(overview.pendingReview||0).toLocaleString()+'</strong></article><article><small>Criadores</small><strong>'+Number(overview.creators||0).toLocaleString()+'</strong></article><article><small>Relatórios abertos</small><strong>'+Number(overview.openReports||0).toLocaleString()+'</strong></article></div>'+
-    '<section class="admin-notification-panel"><div class="admin-panel-heading"><div><span class="eyebrow">CHROME WEB PUSH</span><h2>Enviar notificação</h2><p>Envia uma mensagem aos utilizadores que autorizaram notificações no Chrome ou noutro navegador compatível.</p></div><span class="admin-recipient-count">'+subscribers+' inscritos</span></div>'+
-    configNote+'<p class="admin-audience-note">'+esc(audienceNote)+'</p>'+
-    '<form class="admin-notification-form" data-form="admin-notification"><div class="field"><label for="admin-notice-title">Título</label><input id="admin-notice-title" name="title" required minlength="2" maxlength="80" placeholder="Ex.: Novas descobertas esta semana"></div><div class="field"><label for="admin-notice-body">Mensagem</label><textarea id="admin-notice-body" name="body" required minlength="2" maxlength="240" rows="3" placeholder="Escreve uma mensagem curta e útil."></textarea></div><div class="field"><label for="admin-notice-link">Ligação ao abrir (opcional)</label><input id="admin-notice-link" name="target_url" type="text" inputmode="url" maxlength="500" value="/" placeholder="/"></div><button class="primary-button" type="submit" '+(!senderReady||!subscribers?"disabled":"")+'>Enviar para os utilizadores ↗</button><small>O navegador só recebe notificações depois de o utilizador autorizar. O envio não garante que a mensagem tenha sido vista.</small></form></section>'+
-    '<section class="admin-history-panel"><div class="admin-panel-heading"><div><span class="eyebrow">REGISTO DE ENVIO</span><h2>Notificações recentes</h2></div></div>'+historyHtml+'</section></section>';
-}
-
-function pageContent(){switch(state.page){case"admin":return renderAdmin();case"detail":return renderDetail();case"following":return renderFollowing();case"creator-public":return renderPublicCreator();case"info":return renderInfo();case"creator-setup":return renderCreatorSetup();case"studio":return renderStudio();case"editor":return renderEditor();case"categories":return renderCategories();case"create":return renderCreate();case"saved":return renderSaved();case"profile":return renderProfile();default:return renderDiscover();}}
+function pageContent(){switch(state.page){case"detail":return renderDetail();case"following":return renderFollowing();case"creator-public":return renderPublicCreator();case"info":return renderInfo();case"creator-setup":return renderCreatorSetup();case"studio":return renderStudio();case"editor":return renderEditor();case"categories":return renderCategories();case"create":return renderCreate();case"saved":return renderSaved();case"profile":return renderProfile();default:return renderDiscover();}}
 function renderAuthModal(){
   const reg=state.authMode==="register";
   const passType=state.showPassword?"text":"password";
@@ -854,7 +827,6 @@ function showPage(page){
   if(page==="profile")loadAccount();
   if(page==="following")loadFollowing(true);
   if(page==="studio"){loadDrafts();loadCreatorAnalytics();}
-  if(page==="admin")loadAdmin();
   render();window.scrollTo({top:0,behavior:"smooth"});
 }
 
@@ -1398,7 +1370,7 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
     toggle.textContent=state.showPassword?"◉":"◎";
     toggle.setAttribute("aria-label",state.showPassword?"Ocultar palavra-passe":"Mostrar palavra-passe");
   }
-}else if(a==="google"){if(!configured)throw new Error("O Firebase ainda não está configurado.");const r=await signInWithPopup(auth,new GoogleAuthProvider());await syncAccount(r.user);state.modal="";await loadAccount();toast("Sessão iniciada com Google.","success");}else if(a==="reset-password"){const email=document.querySelector('form[data-form="auth"] input[name="email"]')?.value||"";if(!email.includes("@"))throw new Error("Escreve primeiro o teu endereço de email.");await sendPasswordResetEmail(auth,email.trim());document.getElementById("auth-message").innerHTML='<div class="success">Enviámos uma ligação para redefinir a palavra-passe.</div>';}else if(a==="logout"){await signOut(auth);state.creator=null;state.saved=[];showPage("discover");toast("Sessão terminada.","success");}else if(a==="creator-profile"){const handle=b.dataset.handle;if(handle)await loadCreatorProfile(handle);}else if(a==="open-item")await loadDetail(b.dataset.slug||b.dataset.id);else if(a==="toggle-save")await toggleSaved(b.dataset.id);else if(a==="toggle-like")await toggleLike(b.dataset.id);else if(a==="follow-creator"){await toggleFollow(b.dataset.handle);if(state.page==="creator-public"&&state.publicCreator)await loadCreatorProfile(state.publicCreator.handle,{history:false});}else if(a==="refresh-creators"){await loadCreators();render();}else if(a==="back")showPage("discover");else if(a==="more")await loadDiscoveries(false);else if(a==="retry")await loadDiscoveries(true);else if(a==="saved")showPage("saved");else if(a==="creator-start"){if(!state.user){state.modal="auth";render();return;}if(!state.user.emailVerified)throw new Error("Confirma o teu email para ativar um perfil de criador.");if(state.creator)showPage("studio");else showPage("creator-setup");}else if(a==="studio")showPage("studio");else if(a==="admin")showPage("admin");else if(a==="enable-push")await enablePushNotifications();else if(a==="refresh-admin")await loadAdmin();else if(a==="creator-refresh-analytics")await loadCreatorAnalytics();else if(a==="refresh-account")await loadAccount();else if(a==="discover-following")showPage("following");else if(a==="following-more")await loadFollowing(false);else if(a==="new-draft"){state.editingDraft=null;state.editorType="software";state.editorLinks=[];state.editorLinksDraftId="new";showPage("editor");}else if(a==="delete-discovery"){
+}else if(a==="google"){if(!configured)throw new Error("O Firebase ainda não está configurado.");const r=await signInWithPopup(auth,new GoogleAuthProvider());await syncAccount(r.user);state.modal="";await loadAccount();toast("Sessão iniciada com Google.","success");}else if(a==="reset-password"){const email=document.querySelector('form[data-form="auth"] input[name="email"]')?.value||"";if(!email.includes("@"))throw new Error("Escreve primeiro o teu endereço de email.");await sendPasswordResetEmail(auth,email.trim());document.getElementById("auth-message").innerHTML='<div class="success">Enviámos uma ligação para redefinir a palavra-passe.</div>';}else if(a==="logout"){await signOut(auth);state.creator=null;state.saved=[];showPage("discover");toast("Sessão terminada.","success");}else if(a==="creator-profile"){const handle=b.dataset.handle;if(handle)await loadCreatorProfile(handle);}else if(a==="open-item")await loadDetail(b.dataset.slug||b.dataset.id);else if(a==="toggle-save")await toggleSaved(b.dataset.id);else if(a==="toggle-like")await toggleLike(b.dataset.id);else if(a==="follow-creator"){await toggleFollow(b.dataset.handle);if(state.page==="creator-public"&&state.publicCreator)await loadCreatorProfile(state.publicCreator.handle,{history:false});}else if(a==="refresh-creators"){await loadCreators();render();}else if(a==="back")showPage("discover");else if(a==="more")await loadDiscoveries(false);else if(a==="retry")await loadDiscoveries(true);else if(a==="saved")showPage("saved");else if(a==="creator-start"){if(!state.user){state.modal="auth";render();return;}if(!state.user.emailVerified)throw new Error("Confirma o teu email para ativar um perfil de criador.");if(state.creator)showPage("studio");else showPage("creator-setup");}else if(a==="studio")showPage("studio");else if(a==="enable-push")await enablePushNotifications();else if(a==="creator-refresh-analytics")await loadCreatorAnalytics();else if(a==="refresh-account")await loadAccount();else if(a==="discover-following")showPage("following");else if(a==="following-more")await loadFollowing(false);else if(a==="new-draft"){state.editingDraft=null;state.editorType="software";state.editorLinks=[];state.editorLinksDraftId="new";showPage("editor");}else if(a==="delete-discovery"){
   const id=b.dataset.id;
   if(!id)throw new Error("Não foi possível identificar a descoberta.");
   if(!confirm("Eliminar definitivamente esta descoberta e os seus ficheiros? Esta ação não pode ser desfeita."))return;
@@ -1551,28 +1523,6 @@ window.addEventListener("resize",()=>{
 });
 
 async function checkAdminAccess(){state.adminRole=null;}
-async function loadAdmin(){
-  if(!state.user?.emailVerified){state.modal="auth";render();return;}
-  state.adminLoading=true;state.adminError="";render();
-  try{
-    const [overview,notifications]=await Promise.all([
-      apiRequest("/admin/overview"),
-      apiRequest("/admin/notifications")
-    ]);
-    state.adminOverview=overview.overview||{};
-    state.adminNotifications=notifications||{};
-  }catch(error){state.adminError=friendly(error);toast(state.adminError,"error");}
-  finally{state.adminLoading=false;render();}
-}
-async function sendAdminNotification(data){
-  const result=await apiRequest("/admin/notifications",{
-    method:"POST",
-    body:{title:String(data.title||"").trim(),body:String(data.body||"").trim(),target_url:String(data.target_url||"/").trim()||"/"}
-  });
-  const details=result.notification||{};
-  toast("Notificação aceite para "+Number(details.accepted_count||0)+" navegador(es).","success");
-  await loadAdmin();
-}
 async function enablePushNotifications(){
   if(!state.user?.emailVerified)throw new Error("Inicia sessão e confirma o email antes de ativar notificações.");
   if(!messagingVapidKey)throw new Error("A chave pública VAPID ainda não foi configurada no GitHub Actions.");
@@ -1626,7 +1576,6 @@ function attachAuthListener(){
     if(state.page==="following"&&user?.emailVerified)loadFollowing(true);
     if(state.page==="studio"&&user?.emailVerified){await loadAccount();loadDrafts();loadCreatorAnalytics();}
     if(state.page==="creator-public"&&user?.emailVerified)loadAccount();
-    if(state.page==="admin"&&user?.emailVerified)loadAdmin();
   });
 }
 
