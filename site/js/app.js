@@ -1,8 +1,10 @@
-import {
-  auth, configured, onAuthStateChanged, createUserWithEmailAndPassword,
-  signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut,
-  sendEmailVerification, sendPasswordResetEmail, updateProfile, reload
-} from "./firebase.js";
+// Firebase is intentionally loaded after the public interface starts.
+// A slow or blocked Google SDK must never prevent the Discover shell from opening.
+let auth = null;
+let configured = false;
+let onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword;
+let GoogleAuthProvider, signInWithPopup, signOut, sendEmailVerification;
+let sendPasswordResetEmail, updateProfile, reload;
 import { SUPPORTED_LOCALES, initLocale, setLocale, localeText, t } from "./i18n.js";
 initLocale();
 
@@ -16,7 +18,7 @@ function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 function norm(v){return String(v??"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();}
 function tokens(v){return [...new Set(norm(v).split(" ").filter(x=>x.length>1))].slice(0,8);}
 async function apiRequest(path, options = {}, userOverride = null) {
-  const identity = userOverride || state.user || auth.currentUser;
+  const identity = userOverride || state.user || auth?.currentUser;
   const headers = new Headers(options.headers || {});
   if (options.body !== undefined) headers.set("content-type", "application/json");
   if (identity) {
@@ -1146,18 +1148,43 @@ window.addEventListener("resize",()=>{
   clearTimeout(render.resizeTimer);
   render.resizeTimer=setTimeout(render,120);
 });
-onAuthStateChanged(auth,async user=>{
-  state.user=user;state.creator=null;state.isAdmin=false;state.adminRole=null;state.saved=[];
-  if(user?.emailVerified){try{await syncAccount(user);}catch(error){console.warn("D1 account sync unavailable",error);}}
-  await loadCreators();
-  render();
-  if(state.page==="saved"&&user?.emailVerified)loadSaved();
-  if(state.page==="profile"&&user?.emailVerified)loadAccount();
-  if(state.page==="following"&&user?.emailVerified)loadFollowing(true);
-  if(state.page==="studio"&&user?.emailVerified){await loadAccount();loadDrafts();loadCreatorAnalytics();}
-  if(state.page==="admin"&&user?.emailVerified){await loadAccount();loadAdmin();}
-  if(state.page==="creator-public"&&user?.emailVerified)loadAccount();
-});
+function attachAuthListener(){
+  onAuthStateChanged(auth,async user=>{
+    state.user=user;state.creator=null;state.isAdmin=false;state.adminRole=null;state.saved=[];
+    if(user?.emailVerified){try{await syncAccount(user);}catch(error){console.warn("D1 account sync unavailable",error);}}
+    await loadCreators();
+    render();
+    if(state.page==="saved"&&user?.emailVerified)loadSaved();
+    if(state.page==="profile"&&user?.emailVerified)loadAccount();
+    if(state.page==="following"&&user?.emailVerified)loadFollowing(true);
+    if(state.page==="studio"&&user?.emailVerified){await loadAccount();loadDrafts();loadCreatorAnalytics();}
+    if(state.page==="admin"&&user?.emailVerified){await loadAccount();loadAdmin();}
+    if(state.page==="creator-public"&&user?.emailVerified)loadAccount();
+  });
+}
+
+async function initializeFirebase(){
+  try{
+    const firebase=await import("./firebase.js");
+    auth=firebase.auth;
+    configured=firebase.configured;
+    onAuthStateChanged=firebase.onAuthStateChanged;
+    createUserWithEmailAndPassword=firebase.createUserWithEmailAndPassword;
+    signInWithEmailAndPassword=firebase.signInWithEmailAndPassword;
+    GoogleAuthProvider=firebase.GoogleAuthProvider;
+    signInWithPopup=firebase.signInWithPopup;
+    signOut=firebase.signOut;
+    sendEmailVerification=firebase.sendEmailVerification;
+    sendPasswordResetEmail=firebase.sendPasswordResetEmail;
+    updateProfile=firebase.updateProfile;
+    reload=firebase.reload;
+    attachAuthListener();
+  }catch(error){
+    console.warn("Firebase authentication could not initialize; public Discover remains available.",error);
+    state.user=null;
+    render();
+  }
+}
 
 function directDiscoverySlug(){
   const prefix="/discovery/";
@@ -1220,3 +1247,4 @@ function boot(){
     });
 }
 boot();
+initializeFirebase();
