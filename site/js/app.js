@@ -124,7 +124,7 @@ function topbar(){
   return '<header class="topbar '+(desktop?"topbar-desktop":"")+(standalone?" topbar-standalone":"")+'">'+((desktop&&!standalone)?"":brand)+search+
     '<div class="topbar-actions"><select class="language-select" data-action="language" aria-label="Language">'+localeOptions+'</select>'+
     (state.page==="discover"||state.page==="categories"||state.page==="saved"||state.page==="profile"?'<button class="icon-button" title="'+t("dataSaver")+'" data-action="saver">'+(state.dataSaver?"◉":"◌")+'</button>':"")+
-    (state.adminRole?'<button class="outline-button admin-shortcut" data-action="admin">ADMIN</button>':"")+
+    ""+
     '<button class="icon-button" title="'+t("theme")+'" data-action="theme">'+(state.theme==="dark"?"☼":"◐")+'</button>'+profile+
     (standalone?'<button class="outline-button topbar-back" data-action="'+backAction+'">'+backLabel+'</button>':"")+'</div></header>';
 }
@@ -1512,13 +1512,7 @@ window.addEventListener("resize",()=>{
   render.resizeTimer=setTimeout(render,120);
 });
 
-async function checkAdminAccess(){
-  if(!state.user?.emailVerified){state.adminRole=null;return;}
-  try{
-    const result=await apiRequest("/admin/role");
-    state.adminRole=["owner","administrator"].includes(result.role)?result.role:null;
-  }catch{state.adminRole=null;}
-}
+async function checkAdminAccess(){state.adminRole=null;}
 async function loadAdmin(){
   if(!state.user?.emailVerified){state.modal="auth";render();return;}
   state.adminLoading=true;state.adminError="";render();
@@ -1586,7 +1580,7 @@ async function enablePushNotifications(){
 function attachAuthListener(){
   onAuthStateChanged(auth,async user=>{
     state.user=user;state.creator=null;state.saved=[];state.adminRole=null;state.pushEnabled=false;
-    if(user?.emailVerified){try{await syncAccount(user);}catch(error){console.warn("D1 account sync unavailable",error);}await checkAdminAccess();}
+    if(user?.emailVerified){try{await syncAccount(user);}catch(error){console.warn("D1 account sync unavailable",error);}}
     await loadCreators();
     render();
     if(state.page==="saved"&&user?.emailVerified)loadSaved();
@@ -1645,13 +1639,10 @@ function directCreatorHandle(){
 function directCreatorApp(){
   return location.pathname.replace(/\/+$/,"")==="/creator";
 }
-function directAdminPage(){
-  return location.pathname.replace(/\/+$/,"")==="/admin";
-}
+function directAdminPage(){return false;}
 window.addEventListener("popstate",()=>{
   const slug=directDiscoverySlug(),categorySlug=directCategorySlug(),creatorHandle=directCreatorHandle();
-  if(directAdminPage()){state.page="admin";render();if(state.user?.emailVerified)loadAdmin();}
-  else if(slug){loadDetail(slug,null,{history:false});}
+  if(slug){loadDetail(slug,null,{history:false});}
   else if(directCreatorApp()){state.page="studio";render();if(state.user?.emailVerified){loadDrafts();loadCreatorAnalytics();}}
   else if(creatorHandle){loadCreatorProfile(creatorHandle,{history:false});}
   else{
@@ -1664,8 +1655,8 @@ window.addEventListener("popstate",()=>{
 
 function boot(){
   const direct=directDiscoverySlug(),categorySlug=directCategorySlug(),creatorHandle=directCreatorHandle();
-  if(directAdminPage())state.page="admin";
-  else if(directCreatorApp())state.page="studio";
+  if(location.pathname.replace(/\/+$/,"")==="/admin")history.replaceState({page:"discover"},"","/");
+  if(directCreatorApp())state.page="studio";
 
   // Never keep the user trapped on the splash screen while network services initialize.
   render();
