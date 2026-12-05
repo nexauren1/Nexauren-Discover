@@ -1255,8 +1255,8 @@ async function handlePublicRoutes(request,env,url,db,path) {
     if(!/^[A-Za-z0-9_-]{16,80}$/.test(visitorId))fail(422,"invalid_visitor_id");
     const query=cleanText(body.query,100,true);
     if(query.length<2)fail(422,"search_query_too_short");
-    if(/\\b(password|senha|medical|diagnosis|diagn[oó]stico|religion|relig[iã]o|sexual|political|pol[ií]tic[oa]|bank account|conta banc[aá]ria)\\b/i.test(query))
-      return response({stored:false,reason:"sensitive_query_not_stored"});
+    const sensitiveTerms=["password","senha","medical","health","saúde","doctor","médico","diagnosis","diagnóstico","religion","religião","sexual","political","politics","política","bank account","conta bancária","therapy","terapia"];
+    if(sensitiveTerms.some(term=>query.toLocaleLowerCase().includes(term)))return response({stored:false,reason:"sensitive_query_not_stored"});
     await enforceRateLimit(db,request,"consented-search-interest",80,3600,visitorId);
     await db.prepare("DELETE FROM discover_search_interests WHERE expires_at<datetime('now')").run();
     await db.prepare("INSERT INTO discover_search_interests(id,visitor_id,query_text,consent_version,expires_at) VALUES (?,?,?,?,datetime('now','+90 days'))")
