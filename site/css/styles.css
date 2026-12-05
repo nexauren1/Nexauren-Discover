@@ -261,3 +261,16 @@ body{background-image:radial-gradient(ellipse at 15% 0%,rgba(34,80,255,.14),tran
 [dir="rtl"] .home-layout,[dir="rtl"] .topbar{direction:rtl}
 [dir="rtl"] .hero-art{right:auto;left:3%}
 [dir="rtl"] .card-reactions{right:auto;left:12px}
+
+/* Structured creator form fields */
+.schema-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px;align-items:start}
+.schema-fields .field{min-width:0;margin-bottom:13px}
+.schema-fields .field-help{display:block}
+.schema-fields select[multiple]{min-height:116px;padding:10px}
+.schema-checkbox label{display:flex;align-items:flex-start;gap:10px;line-height:1.45}
+.schema-checkbox input,.rights-confirmation input{width:18px;height:18px;min-height:18px;flex:0 0 18px;margin:1px 0 0;accent-color:var(--primary)}
+.rights-confirmation{margin-top:18px;padding:15px;border:1px solid rgba(24,200,245,.24);border-radius:16px;background:rgba(24,200,245,.055)}
+.rights-confirmation label{display:flex;align-items:flex-start;gap:10px;color:var(--ink);font-size:12px;font-weight:700;line-height:1.5}
+.rights-confirmation small{display:block;margin:8px 0 0 28px;color:var(--muted);font-size:10px;line-height:1.45}
+.editor-form .field select[multiple] option{padding:5px;border-radius:6px}
+@media(max-width:580px){.schema-fields{grid-template-columns:1fr}.rights-confirmation{padding:13px}}
