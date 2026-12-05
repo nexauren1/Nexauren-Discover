@@ -1,5 +1,93 @@
 import { handleDiscoverApi } from "./discover/api.js";
 
+
+const SITE_ORIGIN = "https://discover.nexaurenstory.com";
+const SITEMAP_PAGE_SIZE = 45000;
+
+function xmlEscape(value) {
+  return String(value ?? "").replace(/[<>&"']/g, char => ({
+    "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;"
+  })[char]);
+}
+
+function xmlResponse(xml) {
+  return new Response(xml, {
+    status: 200,
+    headers: {
+      "content-type": "application/xml; charset=utf-8",
+      "cache-control": "public, max-age=300, s-maxage=900, stale-while-revalidate=3600"
+    }
+  });
+}
+
+function urlEntry(loc, lastmod = null) {
+  return "<url><loc>" + xmlEscape(loc) + "</loc>" +
+    (lastmod ? "<lastmod>" + xmlEscape(String(lastmod).slice(0, 10)) + "</lastmod>" : "") +
+    "</url>";
+}
+
+async function sitemap(request, env, pathname) {
+  if (pathname === "/robots.txt") {
+    return new Response(
+      "User-agent: *\\nAllow: /\\nDisallow: /api/\\nSitemap: " + SITE_ORIGIN + "/sitemap.xml\\n",
+      { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=300" } }
+    );
+  }
+  if (!pathname.startsWith("/sitemap")) return null;
+  if (!env.DB) return new Response("Sitemap database unavailable", { status: 503 });
+  try {
+    if (pathname === "/sitemap-static.xml") {
+      return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+        urlEntry(SITE_ORIGIN + "/") + '</urlset>');
+    }
+    const match = pathname.match(/^\\/sitemap-discoveries-(\\d+)\\.xml$/);
+    const countRow = await env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE d.status='published' AND d.visibility='public' AND cp.visibility='public'"
+    ).first();
+    const total = Number(countRow?.total || 0);
+    const pages = Math.max(1, Math.ceil(total / SITEMAP_PAGE_SIZE));
+    if (pathname === "/sitemap.xml") {
+      if (total <= SITEMAP_PAGE_SIZE) {
+        const rows = await env.DB.prepare(
+          "SELECT d.slug, COALESCE(d.updated_at,d.published_at) AS lastmod FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE d.status='published' AND d.visibility='public' AND cp.visibility='public' ORDER BY d.published_at DESC LIMIT ?"
+        ).bind(SITEMAP_PAGE_SIZE).all();
+        const entries = (rows.results || []).map(row =>
+          urlEntry(SITE_ORIGIN + "/discovery/" + encodeURIComponent(row.slug), row.lastmod)
+        ).join("");
+        return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+          urlEntry(SITE_ORIGIN + "/") + entries + '</urlset>');
+      }
+      const childMaps = Array.from({ length: pages }, (_, index) =>
+        "<sitemap><loc>" + SITE_ORIGIN + "/sitemap-discoveries-" + (index + 1) + ".xml</loc></sitemap>"
+      ).join("");
+      return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
+        '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+        "<sitemap><loc>" + SITE_ORIGIN + "/sitemap-static.xml</loc></sitemap>" +
+        childMaps + '</sitemapindex>');
+    }
+    if (match) {
+      const page = Number(match[1]);
+      if (!Number.isSafeInteger(page) || page < 1 || page > pages) {
+        return new Response("Sitemap page not found", { status: 404 });
+      }
+      const rows = await env.DB.prepare(
+        "SELECT d.slug, COALESCE(d.updated_at,d.published_at) AS lastmod FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE d.status='published' AND d.visibility='public' AND cp.visibility='public' ORDER BY d.published_at DESC LIMIT ? OFFSET ?"
+      ).bind(SITEMAP_PAGE_SIZE, (page - 1) * SITEMAP_PAGE_SIZE).all();
+      const entries = (rows.results || []).map(row =>
+        urlEntry(SITE_ORIGIN + "/discovery/" + encodeURIComponent(row.slug), row.lastmod)
+      ).join("");
+      return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+        entries + '</urlset>');
+    }
+    return new Response("Sitemap not found", { status: 404 });
+  } catch (error) {
+    return new Response("Sitemap generation failed", { status: 503, headers: { "cache-control": "no-store" } });
+  }
+}
+
 const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
@@ -59,6 +147,8 @@ async function health(env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const sitemapResponse = await sitemap(request, env, url.pathname);
+    if (sitemapResponse) return secure(sitemapResponse);
     const isDiscoverApi =
       url.pathname === "/api/v1/discover" ||
       url.pathname.startsWith("/api/v1/discover/");
