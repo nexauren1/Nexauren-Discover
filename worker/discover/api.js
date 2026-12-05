@@ -1248,6 +1248,21 @@ async function handlePublicRoutes(request,env,url,db,path) {
     return response({report:{id:reportId,status:"open"}},201);
   }
 
+  if(request.method==="POST"&&path==="/public/search-events") {
+    const body=await readJson(request);
+    if(body.analytics_consent!==true||body.ads_consent!==true)fail(403,"search_tracking_consent_required");
+    const visitorId=String(body.visitor_id||"");
+    if(!/^[A-Za-z0-9_-]{16,80}$/.test(visitorId))fail(422,"invalid_visitor_id");
+    const query=cleanText(body.query,100,true);
+    if(query.length<2)fail(422,"search_query_too_short");
+    if(/\\b(password|senha|medical|diagnosis|diagn[oó]stico|religion|relig[iã]o|sexual|political|pol[ií]tic[oa]|bank account|conta banc[aá]ria)\\b/i.test(query))
+      return response({stored:false,reason:"sensitive_query_not_stored"});
+    await enforceRateLimit(db,request,"consented-search-interest",80,3600,visitorId);
+    await db.prepare("DELETE FROM discover_search_interests WHERE expires_at<datetime('now')").run();
+    await db.prepare("INSERT INTO discover_search_interests(id,visitor_id,query_text,consent_version,expires_at) VALUES (?,?,?,?,datetime('now','+90 days'))")
+      .bind(crypto.randomUUID(),visitorId,query,"2026-12-05-v1").run();
+    return response({stored:true,retention_days:90},201);
+  }
   if(request.method==="GET"&&path==="/public/summary"){
     const [projects,creators,categories,views]=await Promise.all([
       db.prepare("SELECT COUNT(*) AS total FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE d.status='published' AND d.visibility='public' AND cp.visibility='public'").first(),

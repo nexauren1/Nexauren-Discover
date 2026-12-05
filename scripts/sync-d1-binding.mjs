@@ -106,6 +106,17 @@ await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS discover_admin_notificatio
 )`);
 await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_discover_admin_notifications_recent ON discover_admin_notifications(created_at DESC)");
 
+// Consent-based search interests are kept for 90 days only after explicit permission.
+await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS discover_search_interests (
+  id TEXT PRIMARY KEY,
+  visitor_id TEXT NOT NULL,
+  query_text TEXT NOT NULL,
+  consent_version TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at TEXT NOT NULL
+)`);
+await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_discover_search_interests_recent ON discover_search_interests(created_at DESC, expires_at)");
+
 // Rename the former product catalogue category to a discovery-oriented category.
 // Keep the existing ID/slug so prior discovery links and category associations remain valid.
 await queryD1(databaseId, `UPDATE discover_categories
