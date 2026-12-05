@@ -302,6 +302,25 @@ function renderDetail(){
   const tags=(item.tags||[]).map(tag=>'<span class="chip">'+esc(tag)+'</span>').join("");
   const description=esc(item.longDescription||item.description||item.tagline).replace(/\n/g,"<br>");
   const saved=item.is_favorited||state.saved.some(entry=>entry.id===item.id);
+  const seoTitle=item.seo?.title||item.details?.seo_title||item.name;
+  const seoDescription=item.seo?.description||item.details?.seo_description||item.description||"";
+  const seoImage=item.seo?.image||item.details?.social_image_url||coverUrl;
+  document.title=seoTitle+" | Nexauren Discover";
+  const metaDescription=document.querySelector('meta[name="description"]');
+  if(metaDescription)metaDescription.content=seoDescription;
+  const syncMeta=(selector,value)=>{
+    const meta=document.querySelector(selector);
+    if(meta&&value)meta.setAttribute("content",value);
+  };
+  syncMeta('meta[property="og:title"]',seoTitle);
+  syncMeta('meta[property="og:description"]',seoDescription);
+  syncMeta('meta[property="og:url"]',location.origin+"/discovery/"+encodeURIComponent(item.slug||""));
+  syncMeta('meta[property="og:image"]',seoImage);
+  syncMeta('meta[name="twitter:title"]',seoTitle);
+  syncMeta('meta[name="twitter:description"]',seoDescription);
+  syncMeta('meta[name="twitter:image"]',seoImage);
+  const canonical=document.querySelector('link[rel="canonical"]');
+  if(canonical)canonical.href=location.origin+"/discovery/"+encodeURIComponent(item.slug||"");
   const ratings=item.ratings||{count:0,average:null,distribution:[]};
   const average=ratings.average==null?"—":Number(ratings.average).toFixed(1).replace(".",",");
   const count=Number(ratings.count||0),distribution=Array.isArray(ratings.distribution)?ratings.distribution:[];
@@ -806,6 +825,7 @@ async function loadDetail(id,seed=null,options={}){
     state.detail.ratings=d.ratings||{count:0,average:null,distribution:[]};
     state.detail.reviews=Array.isArray(d.reviews)?d.reviews:[];
     state.detail.details=d.details||{};
+    state.detail.seo=d.seo||{};
     state.detail.is_liked=d.is_liked===true;state.detail.is_favorited=d.is_favorited===true;
     state.detail.likes=Number(d.likes_count||0);state.detail.favorites=Number(d.favorites_count||0);
   }catch(error){if(!from)state.detail=null;toast(error.message||"Não foi possível abrir esta descoberta.","error");}
