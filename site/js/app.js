@@ -122,13 +122,26 @@ function modalContent(){
   if(state.modal==="search")return '<div class="modal-backdrop" data-action="close-modal"><section class="modal search-modal" role="dialog" aria-modal="true"><div class="modal-head"><h2>Pesquisar no Discover</h2><button class="modal-close" data-action="close-modal">×</button></div><input id="search-input" class="search-input" type="search" autofocus autocomplete="off" placeholder="Aplicações, ferramentas, projetos ou criadores..."><div id="search-results" class="search-results"><p class="page-subtitle">Escreve pelo menos duas letras para pesquisar.</p></div></section></div>';
   return "";
 }
-function render(){
+let pendingRender=false;
+let pendingFormKind=null;
+let renderResumeTimer=null;
+let formSubmitting=false;
+function editableFieldFocused(){
   const active=document.activeElement;
-  let focusState=null;
-  if(active&&root.contains(active)&&active.matches("input,textarea,select")){
-    focusState={id:active.id||"",name:active.name||"",tag:active.tagName,type:active.type||"",value:active.value,start:null,end:null};
-    try{focusState.start=active.selectionStart;focusState.end=active.selectionEnd;}catch(_){}
+  return !!(active&&root.contains(active)&&active.matches("input,textarea,select"));
+}
+function render(force=false){
+  if(!force&&editableFieldFocused()){
+    pendingRender=true;
+    const form=document.activeElement.closest("form[data-form]");
+    if(form)pendingFormKind=form.dataset.form;
+    return;
   }
+  const oldForm=pendingFormKind?root.querySelector('form[data-form="'+pendingFormKind+'"]'):null;
+  const savedFields=oldForm?Array.from(oldForm.querySelectorAll("input,textarea,select")).map(el=>({
+    id:el.id||"",name:el.name||"",type:el.type||"",value:el.value,checked:!!el.checked
+  })):[];
+  const oldAuthMessage=oldForm?.querySelector("#auth-message")?.innerHTML||"";
   const modal=root.querySelector(".modal");
   const modalScroll=modal?modal.scrollTop:0;
   document.documentElement.dataset.theme=state.theme;
@@ -138,18 +151,29 @@ function render(){
   root.innerHTML=(standalone?'<div class="main-area"><div class="main-wrap">'+pageContent()+'</div></div>':'<div class="app-shell">'+(wide?renderNav(true):"")+body+(wide?"":renderNav(false))+'</div>')+modalContent();
   const nextModal=root.querySelector(".modal");
   if(nextModal)nextModal.scrollTop=modalScroll;
-  renderToast();
-  if(focusState){
-    const fields=Array.from(root.querySelectorAll("input,textarea,select"));
-    const next=focusState.id?root.querySelector("#"+CSS.escape(focusState.id)):fields.find(el=>el.tagName===focusState.tag&&el.name===focusState.name&&el.type===focusState.type);
-    if(next){
-      if(typeof focusState.value==="string"&&next.value!==focusState.value)next.value=focusState.value;
-      next.focus({preventScroll:true});
-      if(focusState.start!==null&&focusState.end!==null&&typeof next.setSelectionRange==="function"){
-        try{next.setSelectionRange(focusState.start,focusState.end);}catch(_){}
+  if(pendingFormKind){
+    const nextForm=root.querySelector('form[data-form="'+pendingFormKind+'"]');
+    if(nextForm){
+      for(const saved of savedFields){
+        const field=saved.id?nextForm.querySelector("#"+CSS.escape(saved.id)):Array.from(nextForm.elements).find(el=>el.name===saved.name&&el.type===saved.type);
+        if(!field)continue;
+        if(field.type==="checkbox"||field.type==="radio")field.checked=saved.checked;
+        else if(field.tagName!=="SELECT"&&typeof saved.value==="string")field.value=saved.value;
+        else if(field.tagName==="SELECT")field.value=saved.value;
       }
+      const message=nextForm.querySelector("#auth-message");
+      if(message&&oldAuthMessage)message.innerHTML=oldAuthMessage;
     }
   }
+  pendingRender=false;
+  pendingFormKind=null;
+  renderToast();
+}
+function scheduleDeferredRender(){
+  clearTimeout(renderResumeTimer);
+  renderResumeTimer=setTimeout(()=>{
+    if(pendingRender&&!formSubmitting&&!editableFieldFocused())render(true);
+  },320);
 }
 function showPage(p){state.page=p;if(p==="saved")loadSaved();if(p==="profile")loadAccount();if(p==="studio")loadDrafts();if(p==="admin")loadAdmin();render();window.scrollTo({top:0,behavior:"smooth"});}
 
@@ -221,7 +245,7 @@ async function saveDraft(f){
 async function submitDraft(id){const ref=doc(db,"discoveries",id),snap=await getDoc(ref);if(!snap.exists())throw new Error("Rascunho não encontrado.");const d=snap.data(),url=(d.primary_url||"").trim();if((d.title||"").trim().length<3||(d.tagline||"").trim().length<5||(d.short_description||"").trim().length<20||(d.description_markdown||"").trim().length<80||!/^https:\/\//i.test(url)||!d.category_id||!Array.isArray(d.tags)||!d.tags.length)throw new Error("Completa a descrição (80 caracteres), ligação HTTPS, categoria e pelo menos uma etiqueta antes de enviar.");const batch=writeBatch(db),sub=doc(db,"discoverySubmissions",id);batch.set(sub,{discovery_id:id,creator_uid:state.user.uid,title:d.title.trim(),submitted_at:serverTimestamp(),status:"pending_review",creator_message:""},{merge:true});batch.update(ref,{submission_status:"pending_review",updated_at:serverTimestamp()});await batch.commit();showPage("studio");toast("Projeto enviado para revisão.","success");}
 async function approveSubmission(id){const sub=doc(db,"discoverySubmissions",id),s=await getDoc(sub);if(!s.exists())throw new Error("Submissão não encontrada.");const target=doc(db,"discoveries",s.data().discovery_id);await runTransaction(db,async tx=>{const a=await tx.get(sub),d=await tx.get(target);if(!a.exists()||a.data().status!=="pending_review"||!d.exists())throw new Error("A submissão já não está pendente.");tx.update(target,{status:"published",visibility:"public",submission_status:"approved",published_at:serverTimestamp(),updated_at:serverTimestamp(),is_featured:false});tx.update(sub,{status:"approved",reviewer_uid:state.user.uid,reviewed_at:serverTimestamp(),moderator_message:""});});await loadAdmin();}
 function friendly(e){const c=e.code||"",m={"auth/invalid-email":"O endereço de email não é válido.","auth/user-not-found":"Email ou palavra-passe incorretos.","auth/wrong-password":"Email ou palavra-passe incorretos.","auth/invalid-credential":"Email ou palavra-passe incorretos.","auth/email-already-in-use":"Este email já tem uma conta. Experimenta iniciar sessão.","auth/weak-password":"Escolhe uma palavra-passe mais forte.","auth/too-many-requests":"Muitas tentativas. Aguarda um pouco e tenta novamente.","auth/network-request-failed":"Sem ligação à internet. Verifica os dados móveis ou Wi-Fi.","auth/popup-closed-by-user":"O início de sessão Google foi cancelado."};return m[c]||e.message||"Não foi possível concluir a operação. Tenta novamente.";}
-async function submitForm(e){const form=e.target.closest("form[data-form]");if(!form)return;e.preventDefault();const kind=form.dataset.form,d=Object.fromEntries(new FormData(form).entries()),button=form.querySelector('button[type="submit"]');if(button){button.disabled=true;button.textContent="A processar...";}try{if(kind==="auth"){if(!configured)throw new Error("O Firebase ainda não está configurado.");if(state.authMode==="register"){const c=await createUserWithEmailAndPassword(auth,d.email.trim(),d.password);if(d.name)await updateProfile(c.user,{displayName:d.name.trim()});await sendEmailVerification(c.user);document.getElementById("auth-message").innerHTML='<div class="success">Conta criada. Enviámos um link de confirmação para '+esc(c.user.email)+'. Confirma o email antes de utilizar as funcionalidades da conta.</div>';}else{const c=await signInWithEmailAndPassword(auth,d.email.trim(),d.password);if(!c.user.emailVerified){await sendEmailVerification(c.user);document.getElementById("auth-message").innerHTML='<div class="notice">Enviámos uma ligação de confirmação para '+esc(c.user.email)+'.</div>';}else{await syncAccount(c.user);state.modal="";toast("Sessão iniciada.","success");render();}}}else if(kind==="creator"){if(!state.user||!state.user.emailVerified)throw new Error("Confirma primeiro o teu email.");await createCreator(d);}else if(kind==="draft"){await saveDraft(d);}}catch(err){const target=kind==="auth"?document.getElementById("auth-message"):null;if(target)target.innerHTML='<div class="error">'+esc(friendly(err))+'</div>';else toast(friendly(err),"error");}finally{if(button&&document.body.contains(button))button.disabled=false;}}
+async function submitForm(e){const form=e.target.closest("form[data-form]");if(!form)return;e.preventDefault();formSubmitting=true;const kind=form.dataset.form,d=Object.fromEntries(new FormData(form).entries()),button=form.querySelector('button[type="submit"]');if(button){button.disabled=true;button.textContent="A processar...";}try{if(kind==="auth"){if(!configured)throw new Error("O Firebase ainda não está configurado.");if(state.authMode==="register"){const c=await createUserWithEmailAndPassword(auth,d.email.trim(),d.password);if(d.name)await updateProfile(c.user,{displayName:d.name.trim()});await sendEmailVerification(c.user);document.getElementById("auth-message").innerHTML='<div class="success">Conta criada. Enviámos um link de confirmação para '+esc(c.user.email)+'. Confirma o email antes de utilizar as funcionalidades da conta.</div>';}else{const c=await signInWithEmailAndPassword(auth,d.email.trim(),d.password);if(!c.user.emailVerified){await sendEmailVerification(c.user);document.getElementById("auth-message").innerHTML='<div class="notice">Enviámos uma ligação de confirmação para '+esc(c.user.email)+'.</div>';}else{await syncAccount(c.user);state.modal="";toast("Sessão iniciada.","success");render();}}}else if(kind==="creator"){if(!state.user||!state.user.emailVerified)throw new Error("Confirma primeiro o teu email.");await createCreator(d);}else if(kind==="draft"){await saveDraft(d);}}catch(err){const target=kind==="auth"?document.getElementById("auth-message"):null;if(target)target.innerHTML='<div class="error">'+esc(friendly(err))+'</div>';else toast(friendly(err),"error");}finally{if(button&&document.body.contains(button))button.disabled=false;formSubmitting=false;if(pendingRender&&!editableFieldFocused())render(true);}}
 async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)return;const a=b.dataset.action;try{if(a==="tab")showPage(["discover","categories","create","saved","profile"][Number(b.dataset.tab)]||"discover");else if(a==="category"){state.category=b.dataset.category||"Todos";state.page="discover";await loadDiscoveries(true);}else if(a==="theme"){state.theme=state.theme==="dark"?"light":"dark";localStorage.setItem("nd-theme",state.theme);render();}else if(a==="saver"){state.dataSaver=!state.dataSaver;localStorage.setItem("nd-saver",String(state.dataSaver));render();}else if(a==="search"){state.modal="search";state.searchResults=[];render();setTimeout(()=>document.getElementById("search-input")?.focus(),50);}else if(a==="close-modal"){if(e.target===b||b.classList.contains("modal-close")){state.modal="";render();}}else if(a==="auth"){state.modal="auth";state.authMode="login";state.showPassword=false;render();}else if(a==="auth-mode"){state.authMode=b.dataset.mode;state.showPassword=false;render();}else if(a==="toggle-password"){
   state.showPassword=!state.showPassword;
   const field=document.getElementById("auth-password");
@@ -238,6 +262,10 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
   }
 }else if(a==="google"){if(!configured)throw new Error("O Firebase ainda não está configurado.");const r=await signInWithPopup(auth,new GoogleAuthProvider());await syncAccount(r.user);state.modal="";await loadAccount();toast("Sessão iniciada com Google.","success");}else if(a==="reset-password"){const email=document.querySelector('form[data-form="auth"] input[name="email"]')?.value||"";if(!email.includes("@"))throw new Error("Escreve primeiro o teu endereço de email.");await sendPasswordResetEmail(auth,email.trim());document.getElementById("auth-message").innerHTML='<div class="success">Enviámos uma ligação para redefinir a palavra-passe.</div>';}else if(a==="logout"){await signOut(auth);state.creator=null;state.saved=[];showPage("discover");toast("Sessão terminada.","success");}else if(a==="open-item")await loadDetail(b.dataset.id);else if(a==="toggle-save")await toggleSaved(b.dataset.id);else if(a==="back")showPage("discover");else if(a==="more")await loadDiscoveries(false);else if(a==="retry")await loadDiscoveries(true);else if(a==="saved")showPage("saved");else if(a==="creator-start"){if(!state.user){state.modal="auth";render();return;}if(!state.user.emailVerified)throw new Error("Confirma o teu email para ativar um perfil de criador.");if(state.creator)showPage("studio");else showPage("creator-setup");}else if(a==="studio")showPage("studio");else if(a==="new-draft"){state.editingDraft=null;showPage("editor");}else if(a==="edit-draft"){const d=state.drafts.find(x=>x.id===b.dataset.id);if(!d)throw new Error("Rascunho não encontrado.");if(d.status!=="draft")throw new Error("Só podes editar projetos que ainda estão em rascunho.");if(d.submission_status==="pending_review")throw new Error("Este projeto está em revisão e não pode ser alterado.");state.editingDraft=d;showPage("editor");}else if(a==="submit-draft")await submitDraft(b.dataset.id);else if(a==="admin")showPage("admin");else if(a==="approve"){await approveSubmission(b.dataset.id);toast("Projeto aprovado e publicado.","success");}else if(a==="info")showPage("info");else if(a==="resend-verification"){await sendEmailVerification(state.user);toast("Enviámos outra ligação de confirmação.","success");}else if(a==="refresh-verification"){await reload(state.user);state.user=auth.currentUser;if(state.user.emailVerified)await syncAccount(state.user);await loadAccount();toast(state.user.emailVerified?"Email confirmado.":"O email ainda não aparece como confirmado.","notice");}}catch(err){toast(friendly(err),"error");}}
 async function searchInput(e){if(e.target.id!=="search-input")return;const term=e.target.value.trim(),serial=++state.searchSerial;clearTimeout(state.searchTimer);const box=document.getElementById("search-results");if(term.length<2){if(box)box.innerHTML='<p class="page-subtitle">Escreve pelo menos duas letras para pesquisar.</p>';return;}if(box)box.innerHTML=loading("A pesquisar...");state.searchTimer=setTimeout(async()=>{try{const result=await searchDiscoveries(term);if(serial!==state.searchSerial)return;state.searchResults=result;const target=document.getElementById("search-results");if(target)target.innerHTML=result.length?result.map(x=>'<button class="search-result" data-action="search-open" data-id="'+esc(x.id)+'" style="--card-gradient:'+gradient(x)+'"><span class="list-icon">'+icon(x)+'</span><span><strong>'+esc(x.name)+'</strong><small>'+esc(x.category)+' · '+esc(x.creator)+'</small></span></button>').join(""):panel("Não encontrámos resultados","Experimenta outras palavras.");}catch(err){const target=document.getElementById("search-results");if(target)target.innerHTML=panel("Pesquisa indisponível","Tenta novamente dentro de alguns instantes.");}},350);}
+root.addEventListener("focusin",()=>clearTimeout(renderResumeTimer));
+root.addEventListener("focusout",e=>{
+  if(e.target&&e.target.matches("input,textarea,select"))scheduleDeferredRender();
+});
 root.addEventListener("submit",submitForm);
 root.addEventListener("click",async e=>{const b=e.target.closest('[data-action="search-open"]');if(b){const item=state.searchResults.find(x=>x.id===b.dataset.id);state.modal="";render();if(item)await loadDetail(item.id,item);return;}await clickAction(e);});
 root.addEventListener("input",searchInput);
