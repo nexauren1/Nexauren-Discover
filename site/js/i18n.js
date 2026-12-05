@@ -41,6 +41,14 @@ for (const [locale, values] of Object.entries(discoveryMessages)) {
   Object.assign(messages[locale], values);
 }
 
+
+const heroLineTranslations = {
+  pt:"Tudo num só lugar.",en:"Everything in one place.",es:"Todo en un solo lugar.",
+  "zh-Hans":"尽在一处。",hi:"सब कुछ एक ही जगह।",ar:"كل شيء في مكان واحد.",
+  fr:"Tout au même endroit.",bn:"সবকিছু এক জায়গায়।",id:"Semua dalam satu tempat.",ur:"سب کچھ ایک ہی جگہ۔"
+};
+for(const [locale,value] of Object.entries(heroLineTranslations))messages[locale].heroTitleD=value;
+
 let activeLocale = "pt";
 export function getLocale() { return activeLocale; }
 export function setLocale(locale) {
