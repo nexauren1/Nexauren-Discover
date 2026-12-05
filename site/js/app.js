@@ -9,7 +9,7 @@ import { SUPPORTED_LOCALES, initLocale, setLocale, localeText, t } from "./i18n.
 initLocale();
 
 const root=document.getElementById("app");
-const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,user:null,creator:null,userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,creatorAnalytics:null,creatorAnalyticsLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,publicSummary:null,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false};
+const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,creatorAnalytics:null,creatorAnalyticsLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,publicSummary:null,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false};
 const palette={software:["#20245C","#5742B8"],website:["#0D566B","#147FB2"],game:["#68265E","#B14483"],education_project:["#175F64","#179F9E"],digital_product:["#6B3BA7","#A64BBA"],physical_product:["#6B4B22","#B17B35"],music_audio:["#3F286D","#8952C9"],art_design:["#743B56","#C45A80"],business_service:["#174B65","#248EB0"],book_writing:["#4C4A30","#8E8A45"],video_film:["#3F365E","#7955A9"],other:["#263C69","#5376B8"]};
 const typeIcons={software:"▣",website:"⌘",game:"◈",education_project:"✦",digital_product:"◇",physical_product:"⬡",music_audio:"♫",art_design:"✧",business_service:"▤",book_writing:"▧",video_film:"▶",other:"✦"};
 const fallbackCategories=[{id:"software",slug:"software",name:"Aplicações e software",description:"Aplicações, programas e ferramentas"},{id:"website",slug:"website",name:"Websites",description:"Plataformas e experiências digitais"},{id:"game",slug:"game",name:"Jogos",description:"Jogos e entretenimento"},{id:"education",slug:"education",name:"Educação",description:"Projetos e conteúdos educativos"},{id:"digital",slug:"digital",name:"Produtos digitais",description:"Produtos e recursos digitais"},{id:"design",slug:"design",name:"Arte e design",description:"Criações visuais e artísticas"},{id:"music",slug:"music",name:"Música e áudio",description:"Música, som e áudio"},{id:"services",slug:"services",name:"Serviços",description:"Serviços e negócios"}];
@@ -966,104 +966,176 @@ async function uploadDiscoveryMedia(file,role,discoveryId,altText=""){
 async function uploadEditorFiles(input,role){
   const files=Array.from(input.files||[]);
   if(!files.length)return;
-  const discoveryId=state.editingDraft?.id;
-  if(!discoveryId)throw new Error(t("saveDraftFirst"));
-  if(role==="cover"&&files.length!==1)throw new Error(t("coverOnly"));
+  let discoveryId=state.editingDraft?.id;
+  if(!discoveryId){
+    const form=root.querySelector('form[data-form="draft"]');
+    if(!form)throw new Error("Abre o editor e preenche primeiro o nome, a frase e a descrição curta.");
+    const values=Object.fromEntries(new FormData(form).entries());
+    toast("A guardar o rascunho antes de carregar as imagens…","notice");
+    await saveDraft(values);
+    discoveryId=state.editingDraft?.id;
+  }
+  if(!discoveryId)throw new Error("Não foi possível preparar o rascunho para receber imagens.");
+  if(role==="cover"&&files.length!==1)throw new Error("Seleciona apenas uma imagem para a capa.");
   const existing=Array.isArray(state.editingDraft.media)?state.editingDraft.media:[];
   const galleryCount=existing.filter(item=>(item.role||item.media_role)==="gallery").length;
-  const remainingGallery=Math.max(0,2-galleryCount);
-  if(role==="gallery"&&files.length>remainingGallery)throw new Error(t("galleryLimitReached"));
-  const existingCount=existing.length;
-  if(role==="gallery"&&existingCount+files.length>3)throw new Error(t("imageLimitReached"));
+  const remainingGallery=Math.max(0,3-galleryCount);
+  if(role==="gallery"&&files.length>remainingGallery)throw new Error("A galeria permite no máximo 3 capturas. Ainda tens espaço para "+remainingGallery+".");
   input.disabled=true;
   try{
     for(let i=0;i<files.length;i++){
-      toast(t("compressing")+" "+(i+1)+"/"+files.length,"notice");
+      toast("A otimizar imagem "+(i+1)+"/"+files.length+"…","notice");
       const uploaded=await uploadDiscoveryMedia(files[i],role,discoveryId,state.editingDraft.title||files[i].name);
       const savedKb=Math.max(1,Math.round(uploaded.stored_bytes/1024));
-      toast(t("uploadingImage")+" "+(i+1)+"/"+files.length+" · "+savedKb+" KB","notice");
+      toast("Imagem otimizada · "+savedKb+" KB · "+(i+1)+"/"+files.length,"notice");
     }
     const refreshed=await apiRequest("/me/discoveries/"+encodeURIComponent(discoveryId));
     state.editingDraft=refreshed.discovery||state.editingDraft;
     state.editingDraft.category_id=state.editingDraft.categories?.find(item=>item.is_primary)?.id||state.editingDraft.category_id||"";
     state.editorType=state.editingDraft.item_type||"software";
-    render();
-    toast(files.length===1?t("uploadComplete"):files.length+" "+t("uploadCompleteMany"),"success");
+    state.editorLinksDraftId=null;
+    render(true);
+    toast(files.length===1?"Imagem carregada e otimizada.":files.length+" imagens carregadas e otimizadas.","success");
   }finally{
     if(input&&document.body.contains(input))input.disabled=false;
   }
 }
-
 async function saveDraft(f){
   const form=root.querySelector('form[data-form="draft"]');
   const data={
-    title:(f.title||"").trim(),tagline:(f.tagline||"").trim(),
-    short_description:(f.short_description||"").trim(),description_markdown:(f.description_markdown||"").trim(),
-    item_type:f.item_type||"other",primary_url:(f.primary_url||"").trim(),cover_url:(f.cover_url||"").trim(),
-    category_id:f.category_id,language_code:f.language_code||"pt",
+    title:(f.title||"").trim(),
+    tagline:(f.tagline||"").trim(),
+    short_description:(f.short_description||"").trim(),
+    description_markdown:(f.description_markdown||"").trim(),
+    item_type:f.item_type||"other",
+    primary_url:(f.primary_url||"").trim(),
+    cover_image_url:(f.cover_image_url||"").trim(),
+    category_id:f.category_id||"",
+    language_code:f.language_code||"pt",
     tags:(f.tags||"").split(",").map(x=>x.trim()).filter(Boolean).slice(0,5),
     details:form?readSchemaDetails(form):{}
   };
-  if(data.title.length<3||data.tagline.length<5||data.short_description.length<20)throw new Error("Preenche o nome, a frase de apresentação e uma descrição com pelo menos 20 caracteres.");
-  if(!data.category_id)throw new Error("Escolhe uma categoria para o projecto.");
-  if(data.primary_url&&!/^https:\/\//i.test(data.primary_url))throw new Error("A ligação oficial deve começar por https://.");
-  if(data.cover_url&&!/^https:\/\//i.test(data.cover_url))throw new Error("A imagem de capa deve começar por https://.");
-  const editing=state.editingDraft&&state.editingDraft.id;
-  const category=state.categories.find(item=>item.id===data.category_id);
-  const retainedExternalMedia=(state.editingDraft?.media||[])
-    .filter(m=>m&&m.source_type!=="imagekit")
-    .map(m=>({role:m.role||m.media_role||"gallery",url:m.url||m.asset_url,alt_text:m.alt_text||data.title}))
-    .filter(m=>m.url);
-  const body={
-    title:data.title,tagline:data.tagline,short_description:data.short_description,
-    description_markdown:data.description_markdown,item_type:data.item_type,
-    primary_url:data.primary_url,language_code:data.language_code,details:data.details,
-    categories:[{id:data.category_id,is_primary:true}],tags:data.tags,
-    media:retainedExternalMedia,replace_cover:false,
-    links:data.primary_url?[{type:"website",label:"Website oficial",url:data.primary_url}]:[]
+  if(data.title.length<3||data.tagline.length<5||data.short_description.length<20)
+    throw new Error("Preenche o nome, a frase de apresentação e uma descrição curta com pelo menos 20 caracteres.");
+  if(data.primary_url&&!/^https:\/\//i.test(data.primary_url))
+    throw new Error("A ligação principal deve começar por https://.");
+  if(data.cover_image_url&&!/^https:\/\//i.test(data.cover_image_url))
+    throw new Error("O URL da capa deve começar por https://.");
+  const seoTitle=(f.seo_title||"").trim();
+  const seoDescription=(f.seo_description||"").trim();
+  const socialImage=(f.social_image_url||"").trim();
+  if(socialImage&&!/^https:\/\//i.test(socialImage))
+    throw new Error("A imagem de partilha deve usar um URL HTTPS.");
+  const seoKeywords=(f.seo_keywords||"").split(/[,\n]/).map(value=>value.trim()).filter(Boolean).slice(0,10);
+  const details={
+    ...data.details,
+    seo_title:seoTitle,
+    seo_description:seoDescription,
+    seo_keywords:seoKeywords,
+    social_image_url:socialImage,
+    primary_action_type:f.primary_action_type||"website",
+    primary_action_label:(f.primary_action_label||"").trim()
   };
+  if(data.cover_image_url)details.cover_image_url=data.cover_image_url;
+  else delete details.cover_image_url;
+
+  const existingMedia=Array.isArray(state.editingDraft?.media)?state.editingDraft.media:[];
+  const currentCover=existingMedia.find(media=>["cover","logo"].includes(media.role||media.media_role))||null;
+  const sameImageKitCover=currentCover?.source_type==="imagekit"&&
+    data.cover_image_url===String(currentCover.url||currentCover.asset_url||"");
+  const externalMedia=existingMedia.filter(media=>media&&media.source_type!=="imagekit");
+  const externalGallery=externalMedia
+    .filter(media=>(media.role||media.media_role)==="gallery")
+    .map(media=>({role:"gallery",url:media.url||media.asset_url,alt_text:media.alt_text||data.title}))
+    .filter(media=>media.url);
+  let media=externalGallery;
+  let replaceCover=false;
+  if(data.cover_image_url&&!sameImageKitCover){
+    media=[{role:"cover",url:data.cover_image_url,alt_text:data.title},...externalGallery];
+    replaceCover=true;
+  }else{
+    const existingExternalCover=externalMedia.find(media=>["cover","logo"].includes(media.role||media.media_role));
+    if(existingExternalCover){
+      media=[{role:"cover",url:existingExternalCover.url||existingExternalCover.asset_url,alt_text:existingExternalCover.alt_text||data.title},...externalGallery]
+        .filter(item=>item.url);
+    }
+  }
+
+  const extraLinks= form ? readEditorLinks(form) : (Array.isArray(state.editorLinks)?state.editorLinks:[]);
+  const primaryUrl=data.primary_url||(extraLinks[0]?.url||"");
+  const primaryType=f.primary_action_type||"website";
+  const primaryLabel=(f.primary_action_label||"").trim()||editorDefaultAction(primaryType);
+  const links=[];
+  if(primaryUrl){
+    links.push({type:primaryType,label:primaryLabel,url:primaryUrl});
+  }
+  for(const link of extraLinks){
+    if(links.some(existing=>existing.url===link.url))continue;
+    links.push({type:link.type||"other",label:link.label||editorDefaultAction(link.type),url:link.url});
+  }
+  if(links.length>8)throw new Error("Podes guardar no máximo 8 ligações.");
+  if(primaryUrl&&!/^https:\/\//i.test(primaryUrl))throw new Error("A ligação principal deve começar por https://.");
+
+  const body={
+    title:data.title,
+    tagline:data.tagline,
+    short_description:data.short_description,
+    description_markdown:data.description_markdown,
+    item_type:data.item_type,
+    primary_url:primaryUrl,
+    language_code:data.language_code,
+    details,
+    categories:data.category_id?[{id:data.category_id,is_primary:true}]:[],
+    tags:data.tags,
+    media,
+    replace_cover:replaceCover,
+    links
+  };
+  const editing=state.editingDraft&&state.editingDraft.id;
   const endpoint=editing?"/me/discoveries/"+encodeURIComponent(state.editingDraft.id):"/me/discoveries";
   const saved=await apiRequest(endpoint,{method:editing?"PATCH":"POST",body});
   state.editingDraft=saved.discovery||state.editingDraft;
   if(!state.editingDraft?.id)throw new Error("O rascunho foi guardado, mas não foi possível abrir o editor.");
-  state.editingDraft.category_id=state.editingDraft.categories?.find(item=>item.is_primary)?.id||data.category_id;
+  state.editingDraft.category_id=state.editingDraft.categories?.find(item=>item.is_primary)?.id||data.category_id||"";
   state.editorType=state.editingDraft.item_type||data.item_type;
-  state.page="editor";
-  await loadDrafts();
-  state.page="editor";
-  render();
-  toast("Rascunho guardado. Agora adiciona a capa e as capturas do projeto.","success");
+  state.editorLinks=links.filter(link=>link.url!==primaryUrl).map(link=>({...link}));
+  state.editorLinksDraftId=String(state.editingDraft.id);
+  if(form){
+    state.editingDraft.details=details;
+    state.editingDraft.links=links;
+    state.editingDraft.primary_url=primaryUrl;
+  }
+  toast("Rascunho guardado com sucesso.","success");
 }
 async function submitDraft(id){
+  const form=root.querySelector('form[data-form="draft"]');
   const rights=document.getElementById("draft-rights");
   if(!rights?.checked)throw new Error("Confirma os direitos de publicação antes de enviar.");
-  const form=root.querySelector('form[data-form="draft"]');
   if(form){
     const f=Object.fromEntries(new FormData(form).entries());
-    const details=readSchemaDetails(form);
-    const data={
-      title:(f.title||"").trim(),tagline:(f.tagline||"").trim(),
-      short_description:(f.short_description||"").trim(),description_markdown:(f.description_markdown||"").trim(),
-      primary_url:(f.primary_url||"").trim(),cover_url:(f.cover_url||"").trim(),
-      tags:(f.tags||"").split(",").map(x=>x.trim()).filter(Boolean)
-    };
-    if(data.title.length<3||data.tagline.length<5||data.short_description.length<20||data.description_markdown.length<80)throw new Error("Completa o nome, a frase, a descrição curta e a descrição completa (mínimo 80 caracteres).");
-    if(!/^https:\/\//i.test(data.primary_url))throw new Error("Adiciona a ligação oficial HTTPS.");
-    const hasStoredCover=(state.editingDraft?.media||[]).some(media=>["cover","logo"].includes(media.role||media.media_role)&&Boolean(media.url||media.asset_url));
-    if(!data.cover_url&&!hasStoredCover)throw new Error("Carrega uma imagem de capa através do ImageKit antes de enviar.");
-    if(!data.tags.length)throw new Error("Adiciona pelo menos uma etiqueta.");
-    const body={
-      title:data.title,tagline:data.tagline,short_description:data.short_description,
-      description_markdown:data.description_markdown,item_type:f.item_type,
-      primary_url:data.primary_url,language_code:f.language_code,details,
-      categories:[{id:f.category_id,is_primary:true}],tags:data.tags,
-      media:data.cover_url?[{role:"cover",url:data.cover_url,alt_text:data.title}]:[],replace_cover:Boolean(data.cover_url),
-      links:[{type:"website",label:"Website oficial",url:data.primary_url}]
-    };
-    await apiRequest("/me/discoveries/"+encodeURIComponent(id),{method:"PATCH",body});
+    const title=(f.title||"").trim();
+    const tagline=(f.tagline||"").trim();
+    const shortDescription=(f.short_description||"").trim();
+    const description=(f.description_markdown||"").trim();
+    if(title.length<3||tagline.length<5||shortDescription.length<20||description.length<80)
+      throw new Error("Completa o nome, a frase, a descrição curta e a descrição completa (mínimo 80 caracteres).");
+    if(!(f.category_id||"").trim())throw new Error("Escolhe pelo menos uma categoria.");
+    const tags=(f.tags||"").split(",").map(value=>value.trim()).filter(Boolean);
+    if(!tags.length)throw new Error("Adiciona pelo menos uma etiqueta.");
+    const cover=(f.cover_image_url||"").trim();
+    const hasStoredCover=(state.editingDraft?.media||[]).some(media=>
+      ["cover","logo"].includes(media.role||media.media_role)&&Boolean(media.url||media.asset_url));
+    if(!cover&&!hasStoredCover)throw new Error("Carrega uma imagem de capa ou cola um URL HTTPS.");
+    const primary=(f.primary_url||"").trim()||readEditorLinks(form)[0]?.url||"";
+    if(!/^https:\/\//i.test(primary))throw new Error("Adiciona uma ligação principal HTTPS.");
+    await saveDraft(f);
   }
-  await apiRequest("/me/discoveries/"+encodeURIComponent(id)+"/submit",{method:"POST",body:{rights_confirmed:true}});
-  await loadDrafts();showPage("studio");toast("Projecto enviado para revisão.","success");
+  const discoveryId=state.editingDraft?.id||id;
+  if(!discoveryId)throw new Error("Guarda primeiro o rascunho.");
+  await apiRequest("/me/discoveries/"+encodeURIComponent(discoveryId)+"/submit",{method:"POST",body:{rights_confirmed:true}});
+  await loadDrafts();
+  showPage("studio");
+  toast("Projeto enviado para revisão.","success");
 }
 function friendly(e){const c=e.code||"",m={"auth/invalid-email":"O endereço de email não é válido.","auth/user-not-found":"Email ou palavra-passe incorretos.","auth/wrong-password":"Email ou palavra-passe incorretos.","auth/invalid-credential":"Email ou palavra-passe incorretos.","auth/email-already-in-use":"Este email já tem uma conta. Experimenta iniciar sessão.","auth/weak-password":"Escolhe uma palavra-passe mais forte.","auth/too-many-requests":"Muitas tentativas. Aguarda um pouco e tenta novamente.","auth/network-request-failed":"Sem ligação à internet. Verifica os dados móveis ou Wi-Fi.","auth/popup-closed-by-user":"O início de sessão Google foi cancelado."};return m[c]||e.message||"Não foi possível concluir a operação. Tenta novamente.";}
 
