@@ -334,3 +334,67 @@ body{background-image:radial-gradient(ellipse at 15% 0%,rgba(34,80,255,.14),tran
  .creation-card,.card-open{min-height:245px}
  .section-heading h2{font-size:20px}
 }
+
+/* Play Store-inspired discovery rhythm, expressed in Nexauren's neon identity */
+.discover-intro-strip{margin:0 0 18px}
+.discover-intro-strip .category-strip{gap:9px;padding:3px 1px 8px}
+.discover-section{margin-top:30px;min-width:0}
+.discover-section-heading{display:flex;align-items:end;justify-content:space-between;gap:14px;margin:0 0 13px}
+.discover-section-heading h2{margin:2px 0 0;color:var(--ink);font-size:clamp(19px,2vw,24px);font-weight:850;letter-spacing:-.55px;line-height:1.2}
+.discover-section-heading p{margin:5px 0 0;color:var(--muted);font-size:12px;line-height:1.45}
+.discover-eyebrow{color:var(--secondary);font-size:9px;font-weight:900;letter-spacing:1.5px}
+.discover-section-mark{width:36px;height:36px;flex:0 0 36px;border:1px solid rgba(133,71,255,.25);border-radius:13px;background:linear-gradient(135deg,rgba(24,200,245,.12),rgba(133,71,255,.2));color:#C7B2FF;display:grid;place-items:center}
+.discover-view-category{min-height:35px;padding:0 12px;border:1px solid rgba(133,71,255,.24);border-radius:18px;background:rgba(133,71,255,.10);color:#CDBAFF;font-size:11px;font-weight:800;white-space:nowrap}
+.discover-rail{display:flex;gap:15px;overflow-x:auto;overflow-y:hidden;padding:2px 2px 12px;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.discover-rail::-webkit-scrollbar{display:none}
+.discover-card{position:relative;flex:0 0 clamp(245px,29%,310px);min-width:0;overflow:hidden;scroll-snap-align:start;border:1px solid rgba(160,151,255,.17);border-radius:21px;background:linear-gradient(155deg,var(--surface),var(--surface-soft));box-shadow:0 12px 30px rgba(0,0,0,.20);transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
+.discover-card:hover{transform:translateY(-4px);border-color:rgba(24,200,245,.42);box-shadow:0 18px 36px rgba(0,0,0,.28),0 0 24px rgba(99,67,226,.12)}
+.discover-card-open{display:block;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
+.discover-media{position:relative;display:block;height:166px;overflow:hidden;background:var(--card-gradient)}
+.discover-media:after{content:"";position:absolute;inset:25% 0 0;background:linear-gradient(180deg,transparent,rgba(5,7,25,.50));pointer-events:none}
+.discover-image{display:block;width:100%;height:100%;object-fit:cover;transition:transform .5s ease,filter .35s ease}
+.discover-card:hover .discover-image{transform:scale(1.055);filter:saturate(1.12)}
+.discover-artwork-fallback{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.87);font-size:76px;font-weight:900;text-shadow:0 8px 30px rgba(0,0,0,.25)}
+.discover-category{position:absolute;z-index:2;left:13px;top:13px;max-width:72%;overflow:hidden;padding:6px 10px;border:1px solid rgba(255,255,255,.26);border-radius:18px;background:rgba(7,9,28,.62);color:#fff;font-size:10px;font-weight:800;text-overflow:ellipsis;white-space:nowrap;backdrop-filter:blur(12px)}
+.discover-open-glyph{position:absolute;z-index:2;right:13px;top:13px;width:31px;height:31px;border:1px solid rgba(255,255,255,.25);border-radius:50%;background:rgba(7,9,28,.55);color:#fff;display:grid;place-items:center;font-size:17px;backdrop-filter:blur(12px)}
+.discover-card-body{display:grid;gap:5px;min-height:132px;padding:13px 15px 12px}
+.discover-type{display:flex;align-items:center;gap:6px;color:#9EDFFF;font-size:11px;font-weight:850;text-transform:capitalize}
+.discover-type>span{color:var(--muted);font-size:9px;letter-spacing:.5px}
+.discover-title{overflow:hidden;color:var(--ink);font-size:15px;font-weight:850;line-height:1.28;text-overflow:ellipsis;white-space:nowrap}
+.discover-description{display:-webkit-box;overflow:hidden;color:var(--body);font-size:11px;line-height:1.42;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.discover-creator{overflow:hidden;color:var(--muted);font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.discover-card-actions{position:absolute;right:12px;bottom:12px;display:flex;gap:6px}
+.discover-card-actions .reaction-button{min-width:34px;height:29px;padding:0 8px;border-color:rgba(255,255,255,.18);background:rgba(7,9,28,.76);font-size:10px}
+.discover-card-actions .reaction-button.active{border-color:#D45AF0;background:rgba(119,48,207,.78)}
+.discover-more-wrap{display:flex;justify-content:center;margin:14px 0 10px}
+.discover-rail-featured .discover-card{flex-basis:clamp(275px,35%,360px)}
+.discover-rail-featured .discover-media{height:190px}
+@media(max-width:1050px){
+ .discover-card{flex-basis:clamp(245px,37%,300px)}
+}
+@media(max-width:859px){
+ .discover-intro-strip{margin-top:0;margin-bottom:14px}
+ .discover-section{margin-top:25px}
+ .discover-section-heading h2{font-size:21px}
+ .discover-rail{gap:12px;margin-right:-15px;padding-right:15px}
+ .discover-card{flex-basis:min(78vw,310px)}
+ .home-rail{margin-top:22px}
+}
+@media(max-width:580px){
+ .discover-intro-strip .category-strip{gap:7px}
+ .discover-intro-strip .chip{min-height:39px;padding:0 14px;font-size:11px}
+ .discover-section{margin-top:23px}
+ .discover-section-heading{margin-bottom:11px}
+ .discover-section-heading h2{font-size:19px}
+ .discover-section-heading p{font-size:11px}
+ .discover-card{flex-basis:min(82vw,310px);border-radius:19px}
+ .discover-media{height:166px}
+ .discover-rail-featured .discover-card{flex-basis:min(88vw,350px)}
+ .discover-rail-featured .discover-media{height:185px}
+ .discover-card-body{min-height:133px;padding:12px 13px}
+ .discover-title{font-size:14px}
+ .discover-card-actions{right:10px;bottom:10px}
+}
+@media(prefers-reduced-motion:reduce){
+ .discover-card,.discover-image{transition:none}
+}
