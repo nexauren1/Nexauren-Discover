@@ -1,0 +1,644 @@
+package com.nexauren.admin
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.Executors
+
+class MainActivity : Activity() {
+    private val io = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var auth: FirebaseAuthClient
+    private lateinit var api: DiscoverAdminApi
+    private lateinit var tokenStore: SecureTokenStore
+    private var session: AdminSession? = null
+    private var selectedTab = "overview"
+    private lateinit var root: LinearLayout
+    private lateinit var contentHost: LinearLayout
+
+    private val tabs = listOf(
+        "overview" to "Visão geral",
+        "review" to "Revisão",
+        "publications" to "Publicações",
+        "creators" to "Criadores",
+        "reports" to "Denúncias",
+        "users" to "Utilizadores"
+    )
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        auth = FirebaseAuthClient(BuildConfig.FIREBASE_API_KEY)
+        api = DiscoverAdminApi(BuildConfig.ADMIN_API_BASE_URL)
+        tokenStore = SecureTokenStore(this)
+        showSplash()
+        restoreSession()
+    }
+
+    private fun restoreSession() {
+        val refresh = tokenStore.readRefreshToken()
+        if (refresh.isNullOrBlank()) {
+            showLogin()
+            return
+        }
+        io.execute {
+            try {
+                val restored = auth.refresh(refresh, tokenStore.readEmail())
+                verifyOwner(restored)
+                tokenStore.save(restored.refreshToken, restored.email)
+                main.post { session = restored; showDashboard(); loadCurrentTab() }
+            } catch (error: Exception) {
+                tokenStore.clear()
+                main.post { showLogin(error.message) }
+            }
+        }
+    }
+
+    private fun verifyOwner(value: AdminSession) {
+        val role = api.getRole(value).optString("role")
+        if (role != "owner") throw SecurityException("Apenas a conta proprietária tem acesso ao Admin.")
+    }
+
+    private fun showSplash() {
+        root = column(BG).apply { gravity = Gravity.CENTER; setPadding(dp(26), dp(28), dp(26), dp(28)) }
+        root.addView(brand(72), centered(72))
+        root.addView(txt("NEXAUREN", 11, CYAN, true).apply { gravity = Gravity.CENTER; letterSpacing = .2f }, match())
+        root.addView(txt("ADMIN", 27, WHITE, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(5), 0, dp(18)) }, match())
+        root.addView(ProgressBar(this).apply { indeterminateTintList = android.content.res.ColorStateList.valueOf(CYAN) }, centered(30))
+        root.addView(txt("A validar a sessão segura…", 12, MUTED, false).apply { gravity = Gravity.CENTER; setPadding(0, dp(14), 0, 0) }, match())
+        setContentView(root)
+    }
+
+    private fun showLogin(message: String? = null) {
+        session = null
+        root = column(BG)
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val page = column(BG).apply { setPadding(dp(24), dp(42), dp(24), dp(32)) }
+        page.addView(brand(62), centered(62))
+        page.addView(txt("NEXAUREN  /  OPERATIONS", 10, CYAN, true).apply {
+            gravity = Gravity.CENTER; letterSpacing = .13f; setPadding(0, dp(18), 0, dp(9))
+        }, match())
+        page.addView(txt("Admin Console", 29, WHITE, true).apply {
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(7))
+        }, match())
+        page.addView(txt("Gestão central da plataforma Nexauren Discover.", 13, MUTED, false).apply {
+            gravity = Gravity.CENTER; setPadding(dp(8), 0, dp(8), dp(27))
+        }, match())
+
+        val panel = column(SURFACE).apply {
+            background = rounded(SURFACE, 22); setPadding(dp(19), dp(20), dp(19), dp(19))
+        }
+        panel.addView(txt("Acesso do proprietário", 17, WHITE, true), match())
+        panel.addView(txt(
+            "Inicia sessão com a conta autorizada. Este aplicativo não permite criar contas nem atribuir privilégios.",
+            11, MUTED, false
+        ).apply { setPadding(0, dp(6), 0, dp(18)) }, match())
+
+        val email = input("Email de administrador", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        val password = input("Palavra-passe", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        panel.addView(fieldLabel("EMAIL"), match())
+        panel.addView(email, full())
+        panel.addView(fieldLabel("PALAVRA-PASSE").apply { setPadding(0, dp(15), 0, dp(6)) }, match())
+        panel.addView(password, full())
+
+        val errorText = txt(message.orEmpty(), 11, RED, false).apply {
+            visibility = if (message.isNullOrBlank()) View.GONE else View.VISIBLE
+            setPadding(0, dp(12), 0, dp(2))
+        }
+        panel.addView(errorText, match())
+        val submit = button("Entrar no Admin", true)
+        panel.addView(submit, full().apply { topMargin = dp(18) })
+        submit.setOnClickListener {
+            val address = email.text.toString().trim()
+            val secret = password.text.toString()
+            if (!address.contains("@") || secret.isBlank()) {
+                errorText.text = "Escreve um email válido e a palavra-passe."
+                errorText.visibility = View.VISIBLE
+                return@setOnClickListener
+            }
+            submit.isEnabled = false
+            submit.text = "A verificar acesso…"
+            errorText.visibility = View.GONE
+            io.execute {
+                try {
+                    val signedIn = auth.signIn(address, secret)
+                    verifyOwner(signedIn)
+                    tokenStore.save(signedIn.refreshToken, signedIn.email)
+                    main.post { session = signedIn; showDashboard(); loadCurrentTab() }
+                } catch (e: Exception) {
+                    main.post {
+                        submit.isEnabled = true
+                        submit.text = "Entrar no Admin"
+                        errorText.text = e.message ?: "Não foi possível validar o acesso."
+                        errorText.visibility = View.VISIBLE
+                    }
+                }
+            }
+        }
+
+        page.addView(panel, full())
+        page.addView(txt("PROTEÇÃO", 9, CYAN, true).apply {
+            gravity = Gravity.CENTER; letterSpacing = .18f; setPadding(0, dp(23), 0, dp(5))
+        }, match())
+        page.addView(txt(
+            "As permissões são verificadas no Cloudflare Worker e no D1. A interface Android não concede acesso administrativo.",
+            10, MUTED, false
+        ).apply { gravity = Gravity.CENTER; setPadding(dp(12), 0, dp(12), 0) }, match())
+        scroll.addView(page)
+        root.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        setContentView(root)
+    }
+
+    private fun showDashboard() {
+        root = column(BG)
+        val header = column(SURFACE).apply {
+            background = rounded(SURFACE, 0, 0, 20, 20)
+            setPadding(dp(17), dp(15), dp(17), dp(14))
+        }
+        val top = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        top.addView(brand(42), LinearLayout.LayoutParams(dp(42), dp(42)))
+        val brandText = column(Color.TRANSPARENT).apply {
+            setPadding(dp(10), 0, 0, 0)
+            addView(txt("NEXAUREN", 9, CYAN, true), match())
+            addView(txt("ADMIN", 19, WHITE, true), match())
+        }
+        top.addView(brandText, LinearLayout.LayoutParams(0, WRAP, 1f))
+        top.addView(button("Sair", false).apply {
+            minHeight = dp(36); setOnClickListener { signOut() }
+        }, wrap())
+        header.addView(top, full())
+        header.addView(txt("Painel restrito  •  Proprietário", 10, MUTED, false).apply {
+            setPadding(dp(52), dp(3), 0, 0)
+        }, match())
+        root.addView(header, full())
+
+        val navScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(dp(12), dp(10), dp(12), dp(8))
+        }
+        val nav = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        tabs.forEach { (key, title) ->
+            val chip = txt(title, 11, if (key == selectedTab) WHITE else MUTED, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(13), dp(10), dp(13), dp(10))
+                background = rounded(if (key == selectedTab) VIOLET else SURFACE, 18)
+                setOnClickListener {
+                    if (selectedTab != key) {
+                        selectedTab = key
+                        showDashboard()
+                        loadCurrentTab()
+                    }
+                }
+            }
+            nav.addView(chip, wrap().apply { rightMargin = dp(7) })
+        }
+        navScroll.addView(nav)
+        root.addView(navScroll, full())
+
+        val scroll = ScrollView(this).apply {
+            clipToPadding = false
+            setPadding(dp(15), dp(3), dp(15), dp(22))
+        }
+        contentHost = column(Color.TRANSPARENT)
+        scroll.addView(contentHost, full())
+        root.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        root.addView(txt("NEXAUREN ADMIN  •  ACESSO VALIDADO NO SERVIDOR", 8, MUTED, true).apply {
+            gravity = Gravity.CENTER; letterSpacing = .08f; setPadding(dp(8), dp(8), dp(8), dp(9))
+        }, full())
+        setContentView(root)
+    }
+
+    private fun freshSession(): AdminSession {
+        val current = session ?: throw SecurityException("Sessão não disponível.")
+        if (current.expiresAtMillis > System.currentTimeMillis() + 90000L) return current
+        val updated = auth.refresh(current.refreshToken, current.email)
+        verifyOwner(updated)
+        return updated
+    }
+
+    private fun loadCurrentTab() {
+        val tab = selectedTab
+        renderLoading()
+        io.execute {
+            try {
+                val fresh = freshSession()
+                val data: Any = when (tab) {
+                    "overview" -> OverviewData(api.getOverview(fresh), api.getReviewQueue(fresh))
+                    "review" -> api.getReviewQueue(fresh)
+                    "publications" -> PublicationData(api.getDiscoveries(fresh, "approved"), api.getDiscoveries(fresh, "published"))
+                    "creators" -> api.getCreators(fresh)
+                    "reports" -> api.getReports(fresh)
+                    "users" -> api.getUsers(fresh)
+                    else -> JSONObject()
+                }
+                main.post {
+                    session = fresh
+                    tokenStore.save(fresh.refreshToken, fresh.email)
+                    renderTabData(tab, data)
+                }
+            } catch (e: Exception) {
+                main.post { renderError(e) }
+            }
+        }
+    }
+
+    private fun renderLoading() {
+        contentHost.removeAllViews()
+        val box = column(SURFACE).apply {
+            gravity = Gravity.CENTER; background = rounded(SURFACE, 18)
+            setPadding(dp(22), dp(32), dp(22), dp(32))
+        }
+        box.addView(ProgressBar(this).apply {
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(CYAN)
+        }, centered(32))
+        box.addView(txt("A carregar dados protegidos…", 12, MUTED, false).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(13), 0, 0)
+        }, match())
+        contentHost.addView(box, full())
+    }
+
+    private fun renderError(error: Exception) {
+        contentHost.removeAllViews()
+        val box = column(SURFACE).apply {
+            background = rounded(SURFACE, 18); setPadding(dp(18), dp(20), dp(18), dp(18))
+        }
+        box.addView(txt("Não foi possível abrir esta área", 16, WHITE, true), match())
+        box.addView(txt(error.message ?: "Erro inesperado.", 11, MUTED, false).apply {
+            setPadding(0, dp(8), 0, dp(16))
+        }, match())
+        box.addView(button("Tentar novamente", true).apply { setOnClickListener { loadCurrentTab() } }, full())
+        contentHost.addView(box, full())
+        if (error is AdminApiException &&
+            (error.errorCode == "authentication_required" || error.errorCode == "invalid_token" ||
+             error.errorCode == "verified_email_required")) {
+            tokenStore.clear()
+            session = null
+            showLogin(error.message)
+        }
+    }
+
+    private fun renderTabData(tab: String, data: Any) {
+        contentHost.removeAllViews()
+        when (tab) {
+            "overview" -> renderOverview(data as OverviewData)
+            "review" -> renderReviewQueue(data as JSONArray)
+            "publications" -> renderPublications(data as PublicationData)
+            "creators" -> renderCreators(data as JSONArray)
+            "reports" -> renderReports(data as JSONArray)
+            "users" -> renderUsers(data as JSONArray)
+        }
+    }
+
+    private fun renderOverview(data: OverviewData) {
+        contentHost.addView(section("Resumo da plataforma", "Indicadores atuais do Discover."), full())
+        val grid = column(Color.TRANSPARENT)
+        val first = row()
+        first.addView(metric("Por rever", data.overview.optLong("pendingReview"), CYAN), LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(6) })
+        first.addView(metric("Publicados", data.overview.optLong("publishedDiscoveries"), GREEN), LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(6) })
+        val second = row().apply { setPadding(0, dp(10), 0, 0) }
+        second.addView(metric("Criadores", data.overview.optLong("creators"), VIOLET), LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(6) })
+        second.addView(metric("Denúncias", data.overview.optLong("openReports"), RED), LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(6) })
+        grid.addView(first, full()); grid.addView(second, full())
+        contentHost.addView(grid, full())
+        contentHost.addView(section("Submissões recentes", "Projetos à espera de revisão."), full())
+        if (data.queue.length() == 0) {
+            contentHost.addView(empty("Tudo em dia", "Não existem submissões pendentes."), full())
+        } else {
+            for (i in 0 until minOf(data.queue.length(), 5)) {
+                contentHost.addView(reviewCard(data.queue.getJSONObject(i), true), full())
+            }
+            contentHost.addView(button("Abrir fila de revisão", false).apply {
+                setOnClickListener { selectedTab = "review"; showDashboard(); loadCurrentTab() }
+            }, full().apply { topMargin = dp(8) })
+        }
+    }
+
+    private fun renderReviewQueue(items: JSONArray) {
+        contentHost.addView(section("Fila de revisão", "${items.length()} submissões pendentes."), full())
+        if (items.length() == 0) {
+            contentHost.addView(empty("Fila vazia", "Novos projetos submetidos pelos criadores aparecerão aqui."), full())
+            return
+        }
+        for (i in 0 until items.length()) {
+            contentHost.addView(reviewCard(items.getJSONObject(i), false), full())
+            contentHost.addView(View(this), LinearLayout.LayoutParams(1, dp(9)))
+        }
+    }
+
+    private fun reviewCard(item: JSONObject, compact: Boolean): View {
+        val panel = column(SURFACE).apply {
+            background = rounded(SURFACE, 16)
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+        }
+        val type = if (item.optString("submission_type") == "edit") "ALTERAÇÃO" else "NOVO PROJETO"
+        panel.addView(txt(type, 8, CYAN, true).apply { letterSpacing = .12f }, match())
+        panel.addView(txt(item.optString("title", "Projeto sem título"), 14, WHITE, true).apply {
+            setPadding(0, dp(5), 0, dp(4))
+        }, match())
+        val creator = item.optString("creator_name", "Criador")
+        val handle = item.optString("creator_handle")
+        panel.addView(txt("$creator  •  @$handle", 10, MUTED, false), match())
+        val description = item.optString("short_description").ifBlank { item.optString("tagline") }
+        if (description.isNotBlank()) panel.addView(txt(description, 10, BODY, false).apply {
+            maxLines = if (compact) 2 else 3; setPadding(0, dp(7), 0, dp(7))
+        }, match())
+        if (!compact) {
+            val actions = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            val approve = button("Aprovar", true).apply { textSize = 10f }
+            val changes = button("Pedir ajuste", false).apply { textSize = 10f }
+            val reject = txt("Rejeitar", 9, RED, true).apply {
+                gravity = Gravity.CENTER; background = rounded(SURFACE_2, 11)
+                setPadding(dp(5), 0, dp(5), 0)
+            }
+            approve.setOnClickListener { decide(item, "approve") }
+            changes.setOnClickListener { messageDialog(item, "request_changes") }
+            reject.setOnClickListener { messageDialog(item, "reject") }
+            actions.addView(approve, LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(4) })
+            actions.addView(changes, LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(4); rightMargin = dp(4) })
+            actions.addView(reject, LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(4) })
+            panel.addView(actions, full().apply { topMargin = dp(8) })
+        }
+        return panel
+    }
+
+    private fun messageDialog(item: JSONObject, action: String) {
+        val editor = EditText(this).apply {
+            hint = "Mensagem obrigatória para o criador"
+            setTextColor(WHITE); setHintTextColor(MUTED)
+            textSize = 14f; minLines = 3; gravity = Gravity.TOP
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(SURFACE_2, 12)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (action == "reject") "Rejeitar submissão" else "Pedir alterações")
+            .setMessage("A mensagem será enviada ao criador.")
+            .setView(editor)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Continuar") { _, _ ->
+                val message = editor.text.toString().trim()
+                if (message.length < 8) toast("Escreve uma mensagem com pelo menos 8 caracteres.")
+                else decide(item, action, message)
+            }
+            .show()
+    }
+
+    private fun decide(item: JSONObject, action: String, message: String = "") {
+        perform("A guardar decisão…") { fresh ->
+            api.decideSubmission(fresh, item.optString("id"), item.optString("submission_type", "new"), action, message)
+        }
+    }
+
+    private fun renderPublications(data: PublicationData) {
+        contentHost.addView(section("Aprovados para publicar", "Aprovações que ainda não estão visíveis no Discover."), full())
+        if (data.approved.length() == 0) contentHost.addView(empty("Nada para publicar", "Os projetos aprovados aparecerão aqui."), full())
+        for (i in 0 until data.approved.length()) {
+            val item = data.approved.getJSONObject(i)
+            val panel = itemCard(item.optString("title"), "@${item.optString("creator_handle")}  •  Aprovado")
+            panel.addView(button("Publicar no Discover", true).apply {
+                setOnClickListener { perform("A publicar…") { fresh -> api.publishDiscovery(fresh, item.optString("id")) } }
+            }, full().apply { topMargin = dp(10) })
+            contentHost.addView(panel, full())
+            contentHost.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
+        }
+        contentHost.addView(section("Já publicados", "Projetos que estão visíveis no Discover."), full())
+        if (data.published.length() == 0) contentHost.addView(empty("Ainda sem publicações", "Os projetos publicados serão apresentados aqui."), full())
+        for (i in 0 until minOf(data.published.length(), 20)) {
+            val item = data.published.getJSONObject(i)
+            contentHost.addView(itemCard(item.optString("title"), "@${item.optString("creator_handle")}  •  Publicado"), full())
+            contentHost.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
+        }
+    }
+
+    private fun renderCreators(items: JSONArray) {
+        contentHost.addView(section("Criadores", "${items.length()} perfis na listagem."), full())
+        if (items.length() == 0) contentHost.addView(empty("Sem criadores", "Ainda não existem perfis para apresentar."), full())
+        for (i in 0 until items.length()) {
+            val item = items.getJSONObject(i)
+            val panel = itemCard(item.optString("public_name", "Criador"),
+                "@${item.optString("handle")}  •  ${item.optString("verification_status", "unverified")}")
+            if (item.optString("verification_status") != "verified") {
+                panel.addView(button("Verificar criador", false).apply {
+                    setOnClickListener { perform("A atualizar verificação…") { fresh -> api.verifyCreator(fresh, item.optString("id")) } }
+                }, full().apply { topMargin = dp(10) })
+            }
+            contentHost.addView(panel, full())
+            contentHost.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
+        }
+    }
+
+    private fun renderReports(items: JSONArray) {
+        contentHost.addView(section("Denúncias abertas", "${items.length()} casos por analisar."), full())
+        if (items.length() == 0) contentHost.addView(empty("Sem denúncias abertas", "Não existem casos por tratar."), full())
+        for (i in 0 until items.length()) {
+            val item = items.getJSONObject(i)
+            val panel = itemCard(item.optString("reason", item.optString("report_type", "Denúncia")),
+                item.optString("description", "Sem descrição adicional."))
+            val actions = row()
+            actions.addView(button("Resolver", true).apply {
+                setOnClickListener { perform("A resolver denúncia…") { fresh -> api.resolveReport(fresh, item.optString("id"), "resolved") } }
+            }, LinearLayout.LayoutParams(0, dp(39), 1f).apply { rightMargin = dp(5) })
+            actions.addView(button("Arquivar", false).apply {
+                setOnClickListener { perform("A arquivar denúncia…") { fresh -> api.resolveReport(fresh, item.optString("id"), "dismissed") } }
+            }, LinearLayout.LayoutParams(0, dp(39), 1f).apply { leftMargin = dp(5) })
+            panel.addView(actions, full().apply { topMargin = dp(10) })
+            contentHost.addView(panel, full())
+            contentHost.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
+        }
+    }
+
+    private fun renderUsers(items: JSONArray) {
+        contentHost.addView(section("Utilizadores ativos", "${items.length()} contas nesta página."), full())
+        if (items.length() == 0) contentHost.addView(empty("Sem utilizadores", "Não existem contas nesta listagem."), full())
+        for (i in 0 until items.length()) {
+            val item = items.getJSONObject(i)
+            val id = item.optString("id")
+            val panel = itemCard(item.optString("display_name").ifBlank { item.optString("email") }, item.optString("email"))
+            panel.addView(button("Suspender conta", false).apply {
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Suspender utilizador?")
+                        .setMessage("A conta deixa de poder utilizar as funcionalidades protegidas.")
+                        .setNegativeButton("Cancelar", null)
+                        .setPositiveButton("Suspender") { _, _ ->
+                            perform("A suspender conta…") { fresh -> api.updateUserStatus(fresh, id, "suspended") }
+                        }
+                        .show()
+                }
+            }, full().apply { topMargin = dp(10) })
+            contentHost.addView(panel, full())
+            contentHost.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
+        }
+    }
+
+    private fun perform(message: String, action: (AdminSession) -> Unit) {
+        contentHost.removeAllViews()
+        val loading = column(SURFACE).apply {
+            gravity = Gravity.CENTER; background = rounded(SURFACE, 18)
+            setPadding(dp(24), dp(28), dp(24), dp(28))
+        }
+        loading.addView(ProgressBar(this).apply {
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(CYAN)
+        }, centered(30))
+        loading.addView(txt(message, 12, MUTED, false).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0)
+        }, match())
+        contentHost.addView(loading, full())
+        io.execute {
+            try {
+                val fresh = freshSession()
+                action(fresh)
+                main.post {
+                    session = fresh
+                    tokenStore.save(fresh.refreshToken, fresh.email)
+                    toast("Operação concluída.")
+                    loadCurrentTab()
+                }
+            } catch (e: Exception) {
+                main.post {
+                    toast(e.message ?: "Não foi possível concluir a operação.")
+                    loadCurrentTab()
+                }
+            }
+        }
+    }
+
+    private fun itemCard(title: String, subtitle: String): LinearLayout {
+        val panel = column(SURFACE).apply {
+            background = rounded(SURFACE, 16); setPadding(dp(13), dp(13), dp(13), dp(13))
+        }
+        panel.addView(txt(title, 13, WHITE, true), match())
+        panel.addView(txt(subtitle, 10, MUTED, false).apply { setPadding(0, dp(5), 0, 0) }, match())
+        return panel
+    }
+
+    private fun section(title: String, subtitle: String): LinearLayout {
+        val panel = column(Color.TRANSPARENT).apply { setPadding(0, dp(11), 0, dp(10)) }
+        panel.addView(txt(title, 18, WHITE, true), match())
+        panel.addView(txt(subtitle, 10, MUTED, false).apply { setPadding(0, dp(4), 0, 0) }, match())
+        return panel
+    }
+
+    private fun metric(title: String, value: Long, color: Int): View {
+        val panel = column(SURFACE).apply {
+            background = rounded(SURFACE, 15); setPadding(dp(12), dp(13), dp(12), dp(13))
+        }
+        panel.addView(txt(title.uppercase(), 8, MUTED, true), match())
+        panel.addView(txt(value.toString(), 25, WHITE, true).apply { setPadding(0, dp(5), 0, 0) }, match())
+        panel.addView(View(this).apply { background = rounded(color, 3) },
+            LinearLayout.LayoutParams(dp(28), dp(3)).apply { topMargin = dp(9) })
+        return panel
+    }
+
+    private fun empty(title: String, subtitle: String): View {
+        val panel = column(SURFACE).apply {
+            gravity = Gravity.CENTER; background = rounded(SURFACE, 16)
+            setPadding(dp(18), dp(24), dp(18), dp(24))
+        }
+        panel.addView(txt(title, 14, WHITE, true).apply { gravity = Gravity.CENTER }, match())
+        panel.addView(txt(subtitle, 10, MUTED, false).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0)
+        }, match())
+        return panel
+    }
+
+    private fun signOut() {
+        tokenStore.clear()
+        session = null
+        selectedTab = "overview"
+        showLogin()
+    }
+
+    private fun fieldLabel(value: String) = txt(value, 9, MUTED, true).apply {
+        letterSpacing = .10f; setPadding(0, dp(5), 0, dp(6))
+    }
+
+    private fun input(hintText: String, type: Int) = EditText(this).apply {
+        hint = hintText; inputType = type; textSize = 14f
+        setSingleLine(type != (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD))
+        setTextColor(WHITE); setHintTextColor(MUTED)
+        setPadding(dp(13), dp(9), dp(13), dp(9))
+        background = rounded(SURFACE_2, 12)
+    }
+
+    private fun button(title: String, primary: Boolean) = Button(this).apply {
+        text = title; textSize = 11f; isAllCaps = false
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(if (primary) WHITE else CYAN)
+        background = rounded(if (primary) VIOLET else SURFACE_2, 12)
+        minHeight = dp(42); minimumHeight = dp(42)
+        stateListAnimator = null; setPadding(dp(12), 0, dp(12), 0)
+    }
+
+    private fun brand(size: Int) = TextView(this).apply {
+        text = "N"; textSize = size * .52f
+        typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+        setTextColor(WHITE); gravity = Gravity.CENTER
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(CYAN, VIOLET, 0xFFB43CE8.toInt())
+        ).apply { cornerRadius = dp((size * .29f).toInt()).toFloat() }
+        elevation = dp(7).toFloat()
+    }
+
+    private fun txt(value: String, size: Int, color: Int, bold: Boolean) = TextView(this).apply {
+        text = value; textSize = size.toFloat(); setTextColor(color)
+        if (bold) typeface = Typeface.DEFAULT_BOLD
+        setLineSpacing(dp(2).toFloat(), 1f)
+    }
+
+    private fun rounded(color: Int, radius: Int, tl: Int = radius, tr: Int = radius, bl: Int = radius, br: Int = radius) =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadii = floatArrayOf(dp(tl).toFloat(), dp(tl).toFloat(), dp(tr).toFloat(), dp(tr).toFloat(),
+                dp(br).toFloat(), dp(br).toFloat(), dp(bl).toFloat(), dp(bl).toFloat())
+        }
+
+    private fun column(color: Int) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; setBackgroundColor(color)
+    }
+    private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun full() = LinearLayout.LayoutParams(MATCH, WRAP)
+    private fun match() = LinearLayout.LayoutParams(MATCH, WRAP)
+    private fun wrap() = LinearLayout.LayoutParams(WRAP, WRAP)
+    private fun centered(size: Int) = LinearLayout.LayoutParams(dp(size), dp(size)).apply { gravity = Gravity.CENTER }
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+
+    override fun onDestroy() {
+        io.shutdownNow()
+        super.onDestroy()
+    }
+
+    private data class OverviewData(val overview: JSONObject, val queue: JSONArray)
+    private data class PublicationData(val approved: JSONArray, val published: JSONArray)
+
+    private companion object {
+        const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+        const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+        const val BG = 0xFF080A1B.toInt()
+        const val SURFACE = 0xFF111832.toInt()
+        const val SURFACE_2 = 0xFF1A2444.toInt()
+        const val WHITE = 0xFFF4F6FF.toInt()
+        const val BODY = 0xFFD6DDF2.toInt()
+        const val MUTED = 0xFF95A1C1.toInt()
+        const val CYAN = 0xFF28D4F5.toInt()
+        const val VIOLET = 0xFF7148E8.toInt()
+        const val GREEN = 0xFF35D7A0.toInt()
+        const val RED = 0xFFFF728E.toInt()
+    }
+}
