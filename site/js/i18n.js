@@ -72,7 +72,7 @@ const experienceMessages = {
 };
 for (const [locale, values] of Object.entries(experienceMessages)) Object.assign(messages[locale], values);
 
-function localeText(value, fallback="") {
+export function localeText(value, fallback="") {
   if(value&&typeof value==="object"){
     const preferred=activeLocale;
     return value[preferred] ?? value.en ?? value.pt ?? fallback;
