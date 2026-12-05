@@ -7,7 +7,7 @@ import { SUPPORTED_LOCALES, initLocale, setLocale, t } from "./i18n.js";
 initLocale();
 
 const root=document.getElementById("app");
-const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,user:null,creator:null,userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,creatorAnalytics:null,creatorAnalyticsLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,adminItems:[],adminLoading:false,adminRole:null,adminTab:"overview",adminOverview:null,adminAnalytics:null,adminQueue:[],adminPublications:[],adminCategories:[],adminCreators:[],adminUsers:[],adminReports:[],adminRights:[],adminAudit:[],adminErrors:{},adminBusy:false,isAdmin:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false};
+const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,user:null,creator:null,userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,creatorAnalytics:null,creatorAnalyticsLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,adminItems:[],adminLoading:false,adminRole:null,adminTab:"overview",adminOverview:null,adminAnalytics:null,adminQueue:[],adminPublications:[],adminCategories:[],adminCreators:[],adminUsers:[],adminReports:[],adminRights:[],adminAudit:[],adminErrors:{},adminBusy:false,isAdmin:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false};
 const palette={software:["#20245C","#5742B8"],website:["#0D566B","#147FB2"],game:["#68265E","#B14483"],education_project:["#175F64","#179F9E"],digital_product:["#6B3BA7","#A64BBA"],physical_product:["#6B4B22","#B17B35"],music_audio:["#3F286D","#8952C9"],art_design:["#743B56","#C45A80"],business_service:["#174B65","#248EB0"],book_writing:["#4C4A30","#8E8A45"],video_film:["#3F365E","#7955A9"],other:["#263C69","#5376B8"]};
 const typeIcons={software:"▣",website:"⌘",game:"◈",education_project:"✦",digital_product:"◇",physical_product:"⬡",music_audio:"♫",art_design:"✧",business_service:"▤",book_writing:"▧",video_film:"▶",other:"✦"};
 const fallbackCategories=[{id:"software",slug:"software",name:"Aplicações e software",description:"Aplicações, programas e ferramentas"},{id:"website",slug:"website",name:"Websites",description:"Plataformas e experiências digitais"},{id:"game",slug:"game",name:"Jogos",description:"Jogos e entretenimento"},{id:"education",slug:"education",name:"Educação",description:"Projetos e conteúdos educativos"},{id:"digital",slug:"digital",name:"Produtos digitais",description:"Produtos e recursos digitais"},{id:"design",slug:"design",name:"Arte e design",description:"Criações visuais e artísticas"},{id:"music",slug:"music",name:"Música e áudio",description:"Música, som e áudio"},{id:"services",slug:"services",name:"Serviços",description:"Serviços e negócios"}];
@@ -215,8 +215,23 @@ function renderSaved(){
 }
 function renderFollowing(){
   const rows=state.followingCreators||[];
-  const content=rows.length?'<div class="following-grid">'+rows.map(creator=>'<article class="following-card"><div class="following-avatar">'+(creator.avatar_url?'<img src="'+esc(creator.avatar_url)+'" alt="">':esc((creator.public_name||"N").trim().slice(0,1).toUpperCase()))+'</div><div class="following-copy"><strong>'+esc(creator.public_name||"Criador")+'</strong><small>@'+esc(creator.handle||"")+'</small><span>'+esc(creator.headline||"Criador Nexauren")+'</span><small>'+Number(creator.published_count||0)+' projetos · '+Number(creator.follower_count||0)+' seguidores</small></div><a class="outline-button" href="/creator/'+encodeURIComponent(creator.handle||"")+'" data-action="creator-profile" data-handle="'+esc(creator.handle||"")+'">Ver perfil</a></article>').join("")+'</div>':panel("Ainda não segues nenhum criador","Quando encontrares um perfil interessante, toca em Seguir para o acompanhar.","♟");
+  const content=rows.length?'<div class="following-grid">'+rows.map(creator=>'<article class="following-card"><div class="following-avatar">'+(creator.avatar_url?'<img src="'+esc(creator.avatar_url)+'" alt="">':esc((creator.public_name||"N").trim().slice(0,1).toUpperCase()))+'</div><div class="following-copy"><strong>'+esc(creator.public_name||"Criador")+'</strong><small>@'+esc(creator.handle||"")+'</small><span>'+esc(creator.headline||"Criador Nexauren")+'</span><small>'+Number(creator.published_count||0)+' projetos · '+Number(creator.follower_count||0)+' seguidores</small></div><button class="outline-button" data-action="creator-profile" data-handle="'+esc(creator.handle||"")+'">Ver perfil</button></article>').join("")+'</div>':panel("Ainda não segues nenhum criador","Quando encontrares um perfil interessante, toca em Seguir para o acompanhar.","♟");
   return '<section class="page-intro"><span class="eyebrow">A TUA COMUNIDADE</span><h1 class="page-title">Criadores que segues</h1><p class="page-subtitle">Acompanha as pessoas e equipas cujos projetos te interessam.</p></section>'+(state.followingLoading?loading("A carregar a tua comunidade..."):content)+(state.followingHasMore?'<div class="discover-more-wrap"><button class="outline-button" data-action="following-more">Carregar mais criadores</button></div>':"");
+}
+
+function renderPublicCreator(){
+  if(state.publicCreatorLoading)return loading("A abrir o perfil do criador...");
+  const c=state.publicCreator;
+  if(!c)return panel("Perfil indisponível","Este perfil não existe ou não está público.","♟")+'<button class="outline-button" data-action="back">Voltar ao Discover</button>';
+  const items=Array.isArray(c.discoveries)?c.discoveries:[];
+  const own=state.creator?.handle===c.handle;
+  const links=Object.entries(c.social_links||{}).map(([key,url])=>'<a class="creator-social-link" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(key)+'</a>').join("");
+  return '<button class="outline-button detail-back" data-action="back">← Voltar ao Discover</button><section class="public-creator-hero"><div class="public-creator-avatar">'+(c.avatar_url?'<img src="'+esc(c.avatar_url)+'" alt="">':esc((c.public_name||"N").slice(0,1).toUpperCase()))+'</div><div class="public-creator-copy"><span class="eyebrow">PERFIL DE CRIADOR</span><h1>'+esc(c.public_name)+'</h1><p>@'+esc(c.handle)+' · '+esc(c.headline||"Criador independente")+'</p><div class="public-creator-stats"><span><strong>'+Number(c.published_count||0)+'</strong> projetos</span><span><strong>'+Number(c.follower_count||0)+'</strong> seguidores</span></div></div>'+(own?'<button class="outline-button" data-action="studio">Gerir perfil</button>':state.user?.emailVerified?'<button class="primary-button" data-action="follow-creator" data-handle="'+esc(c.handle)+'">'+(c.is_following?"A seguir":"Seguir criador")+'</button>':'<button class="primary-button" data-action="auth">Seguir criador</button>')+'</section>'+
+    (c.biography?'<section class="public-creator-bio"><h2>Sobre</h2><p>'+esc(c.biography).replace(/\n/g,"<br>")+'</p></section>':"")+
+    (c.expertise?.length?'<div class="detail-tags">'+c.expertise.map(item=>'<span class="chip">'+esc(item)+'</span>').join("")+'</div>':"")+
+    (links?'<div class="creator-social-links">'+links+'</div>':"")+
+    '<div class="discover-section-heading"><div><span class="discover-eyebrow">TRABALHO PUBLICADO</span><h2>Projetos de '+esc(c.public_name)+'</h2><p>Descobre as criações deste perfil.</p></div></div>'+
+    (items.length?cards(items.map(item=>mapCreation({id:item.id,data:()=>item}))):panel("Ainda sem projetos publicados","Quando este criador publicar os seus projetos, aparecerão aqui.","✦"));
 }
 
 function renderProfile(){
@@ -446,7 +461,7 @@ function renderAdmin(){
   else content=panel("Área administrativa","Escolhe uma secção do painel.");
   return '<section class="admin-shell"><div class="admin-hero"><div><span class="eyebrow">NEXAUREN · CONTROLO DA PLATAFORMA</span><h1>Admin Console</h1><p>Modera conteúdo, organiza categorias, destaca publicações e acompanha a atividade do Discover.</p></div><div class="admin-hero-actions"><span class="admin-role-pill">'+esc(state.adminRole||"Admin")+'</span><button class="outline-button" data-action="admin-refresh">↻ Atualizar tudo</button></div></div>'+nav+'<div class="admin-content">'+(state.adminLoading?loading("A carregar o centro de controlo..."):content)+'</div></section>';
 }
-function pageContent(){switch(state.page){case"detail":return renderDetail();case"following":return renderFollowing();case"info":return renderInfo();case"creator-setup":return renderCreatorSetup();case"studio":return renderStudio();case"editor":return renderEditor();case"admin":return renderAdmin();case"categories":return renderCategories();case"create":return renderCreate();case"saved":return renderSaved();case"profile":return renderProfile();default:return renderDiscover();}}
+function pageContent(){switch(state.page){case"detail":return renderDetail();case"following":return renderFollowing();case"creator-public":return renderPublicCreator();case"info":return renderInfo();case"creator-setup":return renderCreatorSetup();case"studio":return renderStudio();case"editor":return renderEditor();case"admin":return renderAdmin();case"categories":return renderCategories();case"create":return renderCreate();case"saved":return renderSaved();case"profile":return renderProfile();default:return renderDiscover();}}
 function renderAuthModal(){
   const reg=state.authMode==="register";
   const passType=state.showPassword?"text":"password";
@@ -661,6 +676,18 @@ async function loadAccount(){
   try{const [data,summary]=await Promise.all([apiRequest("/me"),apiRequest("/me/summary").catch(()=>({summary:null}))]);state.creator=data.creator_profile||null;state.userSummary=summary.summary||null;try{await apiRequest("/admin/role");state.isAdmin=true;}catch(_){state.isAdmin=false;}}
   catch(error){state.creator=null;state.isAdmin=false;toast(error.message||"Não foi possível carregar a conta.","error");}
   state.accountLoading=false;render();
+}
+async function loadCreatorProfile(handle,options={}){
+  const clean=String(handle||"").trim().toLowerCase();
+  if(!/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(clean))throw new Error("Identificador de criador inválido.");
+  state.publicCreatorLoading=true;state.page="creator-public";render();
+  if(options.history!==false)history.pushState({page:"creator-public",handle:clean},"","/creator/"+encodeURIComponent(clean));
+  try{
+    const result=await apiRequest("/public/creators/"+encodeURIComponent(clean));
+    state.publicCreator=result.creator||null;
+    if(!state.publicCreator)throw new Error("Perfil de criador não encontrado.");
+  }catch(error){state.publicCreator=null;toast(error.message||"Não foi possível abrir o perfil do criador.","error");}
+  state.publicCreatorLoading=false;render();window.scrollTo({top:0,behavior:"smooth"});
 }
 async function loadCreatorAnalytics(){
   if(!state.user||!state.creator){state.creatorAnalytics=null;state.creatorAnalyticsLoading=false;return;}
@@ -955,25 +982,29 @@ function directCategorySlug(){
   const match=location.pathname.match(/^\/category\/([a-z0-9-]+)\/?$/i);
   return match?match[1].toLowerCase():"";
 }
+function directCreatorHandle(){
+  const match=location.pathname.match(/^\/creator\/([a-z0-9-]+)\/?$/i);
+  return match?match[1].toLowerCase():"";
+}
 window.addEventListener("popstate",()=>{
-  const slug=directDiscoverySlug(),categorySlug=directCategorySlug();
+  const slug=directDiscoverySlug(),categorySlug=directCategorySlug(),creatorHandle=directCreatorHandle();
   if(slug){loadDetail(slug,null,{history:false});}
+  else if(creatorHandle){loadCreatorProfile(creatorHandle,{history:false});}
   else{
-    state.page="discover";state.detail=null;
+    state.page="discover";state.detail=null;state.publicCreator=null;
     const category=state.categories.find(item=>item.slug===categorySlug);
-    state.category=category?category.name:"Todos";
-    state.feedSort="newest";
-    render();
-    Promise.all([loadDiscoveries(true),loadPopularDiscoveries()]);
+    state.category=category?category.name:"Todos";state.feedSort="newest";
+    render();Promise.all([loadDiscoveries(true),loadPopularDiscoveries()]);
   }
 });
 
 async function boot(){
-  const direct=directDiscoverySlug(),categorySlug=directCategorySlug();
+  const direct=directDiscoverySlug(),categorySlug=directCategorySlug(),creatorHandle=directCreatorHandle();
   await Promise.all([loadCategories(),loadCreators(),loadFormSchemas()]);
   if(categorySlug){const category=state.categories.find(item=>item.slug===categorySlug);state.category=category?category.name:"Todos";}
   render();
   if(direct){await loadDetail(direct,null,{history:false});}
+  else if(creatorHandle){await loadCreatorProfile(creatorHandle,{history:false});}
   else await Promise.all([loadDiscoveries(true),loadPopularDiscoveries()]);
 }
 boot();
