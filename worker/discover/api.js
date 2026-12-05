@@ -7,7 +7,7 @@ const ITEM_TYPES = new Set([
   "game","art_design","other"
 ]);
 const PRICING_MODELS = new Set(["not_applicable","free","freemium","one_time","subscription","quote","varies"]);
-const LINK_TYPES = new Set(["website","demo","download","purchase","stream","watch","read","documentation","source_code","support","contact","social","other"]);
+const LINK_TYPES = new Set(["website","demo","install","download","purchase","stream","watch","read","documentation","source_code","support","contact","social","other"]);
 const MEDIA_ROLES = new Set(["logo","cover","gallery"]);
 const HANDLE_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/;
 const MAX_JSON_BYTES = 65536;
