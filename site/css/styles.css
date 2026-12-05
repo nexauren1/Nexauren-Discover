@@ -1042,3 +1042,138 @@ body{background-image:radial-gradient(ellipse at 13% 0%,rgba(20,94,255,.17),tran
  .editor-existing-media{grid-template-columns:1fr}.editor-gallery-previews{grid-template-columns:1fr 1fr}
  .editor-side-column{grid-template-columns:1fr}.editor-panel{padding:13px}.editor-preview-art{height:124px}
 }
+
+
+/* Discover home refinement — tighter cards, clearer hierarchy, less visual bulk */
+.home-layout{
+  grid-template-columns:minmax(0,1fr) 248px;
+  gap:22px;
+}
+.home-main{min-width:0}
+.hero{
+  min-height:226px;
+  padding:24px 28px;
+  border-radius:22px;
+  box-shadow:0 12px 32px rgba(72,52,180,.16),inset 0 1px 0 rgba(255,255,255,.07);
+}
+.hero-content{max-width:68%}
+.hero h1{font-size:clamp(27px,3vw,39px);letter-spacing:-1.2px}
+.hero p{font-size:12px;line-height:1.5}
+.hero .primary-button{min-height:39px;margin-top:13px;padding:0 16px;font-size:11px}
+.hero-art{width:39%;opacity:.82}
+.hero-creator-art{object-position:58% center}
+.discover-intro-strip{margin-top:13px}
+.discover-intro-strip .category-strip{gap:7px}
+.discover-intro-strip .chip{min-height:35px;padding:0 12px;font-size:10px}
+.discover-section{margin-top:22px}
+.discover-section-heading{margin-bottom:9px}
+.discover-section-heading h2{font-size:18px;letter-spacing:-.35px}
+.discover-section-heading p{font-size:10px}
+.discover-eyebrow{font-size:8px;letter-spacing:1.2px}
+.discover-section-mark{width:30px;height:30px;flex-basis:30px}
+.discover-rail{gap:11px;padding:1px 1px 9px}
+.discover-card{
+  flex:0 0 216px;
+  border:1px solid var(--outline);
+  border-radius:16px;
+  background:linear-gradient(155deg,var(--surface),var(--surface-soft));
+  box-shadow:0 7px 18px rgba(10,16,44,.10);
+}
+.discover-card:hover{
+  transform:translateY(-2px);
+  border-color:rgba(24,200,245,.38);
+  box-shadow:0 10px 22px rgba(10,16,44,.14);
+}
+.discover-media{height:108px}
+.discover-media:after{inset:42% 0 0;background:linear-gradient(180deg,transparent,rgba(4,8,25,.34))}
+.discover-artwork-fallback{font-size:54px}
+.discover-category{left:9px;top:9px;padding:4px 8px;font-size:8px}
+.discover-open-glyph{right:9px;top:9px;width:25px;height:25px;font-size:14px}
+.discover-card-body{
+  min-height:108px;
+  padding:9px 11px 31px;
+  gap:4px;
+}
+.discover-type{font-size:9px;gap:5px}
+.discover-type>span{font-size:8px}
+.discover-title{font-size:12px;line-height:1.25}
+.discover-description{
+  font-size:9px;
+  line-height:1.35;
+  -webkit-line-clamp:2;
+}
+.discover-creator{font-size:8px;gap:5px}
+.discover-creator-avatar{width:19px;height:19px;flex-basis:19px;font-size:8px}
+.discover-card-actions{right:8px;bottom:7px;gap:5px}
+.discover-card-actions .reaction-button{min-width:29px;height:25px;padding:0 7px;font-size:9px;border-radius:9px}
+.discover-rail-featured .discover-card{flex-basis:232px}
+.discover-rail-featured .discover-media{height:116px}
+.home-rail{gap:11px;top:12px}
+.rail-panel,.rail-stat,.rail-callout,.rail-spotlight{border-radius:16px;box-shadow:0 8px 22px rgba(10,16,44,.09)}
+.rail-panel{padding:13px}
+.rail-heading strong{font-size:11px}
+.creator-mini{gap:7px;padding:8px 0}
+.creator-avatar{width:31px;height:31px;flex-basis:31px}
+.creator-mini-copy strong{font-size:10px}
+.creator-mini-copy small{font-size:8px}
+.follow-button{min-height:25px;padding:0 8px;font-size:8px}
+.rail-spotlight{padding:11px}
+.rail-spotlight-heading{font-size:10px;margin-bottom:7px}
+.rail-spotlight-open>img,.rail-spotlight-fallback{height:96px}
+.rail-spotlight-copy{padding:8px 10px 10px;gap:4px}
+.rail-spotlight-copy strong{font-size:11px}
+.rail-spotlight-copy span{font-size:9px}
+.rail-stat{padding:12px}
+.rail-stat strong{font-size:20px}
+.rail-callout{padding:13px}
+.rail-callout strong{font-size:12px}
+.rail-callout p{font-size:10px;line-height:1.45}
+.rail-callout .primary-button{min-height:34px;padding:0 13px;font-size:10px}
+@media(max-width:1120px){
+  .home-layout{grid-template-columns:minmax(0,1fr) 220px;gap:16px}
+  .discover-card{flex-basis:208px}
+  .discover-rail-featured .discover-card{flex-basis:224px}
+}
+@media(max-width:859px){
+  .home-layout{display:block}
+  .home-rail{position:static;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin-top:18px}
+  .home-rail .rail-panel{grid-row:span 2}
+  .hero{min-height:210px;padding:21px 22px}
+  .hero-content{max-width:70%}
+  .hero-art{width:39%}
+  .discover-rail{margin-right:-10px;padding-right:10px}
+}
+@media(max-width:600px){
+  .main-wrap{padding:10px 13px calc(94px + env(safe-area-inset-bottom))}
+  .topbar{margin-bottom:13px}
+  .hero{min-height:194px;padding:18px 16px;border-radius:18px}
+  .hero-content{max-width:76%}
+  .hero h1{font-size:clamp(24px,6.8vw,30px);letter-spacing:-.9px}
+  .hero p{max-width:95%;font-size:10px}
+  .hero .primary-button{min-height:35px;margin-top:10px;padding:0 13px;font-size:10px}
+  .hero-art{right:-4%;width:42%;opacity:.63}
+  .discover-intro-strip{margin-top:9px}
+  .discover-intro-strip .category-strip{gap:6px}
+  .discover-intro-strip .chip{min-height:33px;padding:0 10px;font-size:9px}
+  .discover-section{margin-top:18px}
+  .discover-section-heading{margin-bottom:8px}
+  .discover-section-heading h2{font-size:16px}
+  .discover-section-heading p{font-size:9px}
+  .discover-rail{gap:9px}
+  .discover-card{flex:0 0 min(70vw,218px);border-radius:14px}
+  .discover-media{height:101px}
+  .discover-card-body{min-height:104px;padding:8px 9px 29px;gap:3px}
+  .discover-title{font-size:11px}
+  .discover-description{font-size:8px;line-height:1.3}
+  .discover-type{font-size:8px}
+  .discover-creator{font-size:8px}
+  .discover-card-actions{right:7px;bottom:6px}
+  .discover-card-actions .reaction-button{height:23px;min-width:27px;padding:0 6px;font-size:8px}
+  .discover-rail-featured .discover-card{flex:0 0 min(76vw,230px)}
+  .discover-rail-featured .discover-media{height:108px}
+  .home-rail{grid-template-columns:1fr;gap:10px;margin-top:15px}
+  .home-rail .rail-panel{grid-row:auto}
+  .rail-panel,.rail-callout,.rail-spotlight{padding:11px;border-radius:14px}
+  .rail-spotlight-open>img,.rail-spotlight-fallback{height:88px}
+  .app-footer{padding:19px 0 8px;font-size:8px}
+}
