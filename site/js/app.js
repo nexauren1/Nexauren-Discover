@@ -23,11 +23,21 @@ async function apiRequest(path, options = {}, userOverride = null) {
     const token = await identity.getIdToken();
     if (token) headers.set("authorization", "Bearer " + token);
   }
-  const response = await fetch("/api/v1/discover" + path, {
-    method: options.method || "GET", headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    cache: "no-store"
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 12000);
+  let response;
+  try {
+    response = await fetch("/api/v1/discover" + path, {
+      method: options.method || "GET", headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      cache: "no-store", signal: controller.signal
+    });
+  } catch (error) {
+    if (error.name === "AbortError") throw new Error("O servidor demorou demasiado a responder. Verifica a ligação e tenta novamente.");
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(payload.message || "Não foi possível concluir o pedido.");
@@ -1184,17 +1194,29 @@ window.addEventListener("popstate",()=>{
   }
 });
 
-async function boot(){
+function boot(){
   const direct=directDiscoverySlug(),categorySlug=directCategorySlug(),creatorHandle=directCreatorHandle();
-  await Promise.all([loadCategories(),loadCreators(),loadFormSchemas(),loadPublicSummary()]);
-  if(categorySlug){const category=state.categories.find(item=>item.slug===categorySlug);state.category=category?category.name:"Todos";}
   if(directAdminApp())state.page="admin";
   else if(directCreatorApp())state.page="studio";
+
+  // Never keep the user trapped on the splash screen while network services initialize.
   render();
-  if(direct){await loadDetail(direct,null,{history:false});}
-  else if(creatorHandle){await loadCreatorProfile(creatorHandle,{history:false});}
-  else if(directAdminApp()||directCreatorApp()){
-    if(state.user?.emailVerified){if(directAdminApp())await loadAdmin();else{await loadDrafts();await loadCreatorAnalytics();}}
-  }else await Promise.all([loadDiscoveries(true),loadPopularDiscoveries()]);
+
+  Promise.all([loadCategories(),loadCreators(),loadFormSchemas(),loadPublicSummary()])
+    .then(async()=>{
+      if(categorySlug){const category=state.categories.find(item=>item.slug===categorySlug);state.category=category?category.name:"Todos";}
+      render();
+      if(direct){await loadDetail(direct,null,{history:false});}
+      else if(creatorHandle){await loadCreatorProfile(creatorHandle,{history:false});}
+      else if(directAdminApp()||directCreatorApp()){
+        if(state.user?.emailVerified){if(directAdminApp())await loadAdmin();else{await loadDrafts();await loadCreatorAnalytics();}}
+      }else await Promise.all([loadDiscoveries(true),loadPopularDiscoveries()]);
+    })
+    .catch(error=>{
+      console.error("Discover initialization failed",error);
+      state.loading=false;
+      render();
+      toast("Alguns serviços não responderam. A plataforma continua disponível; tenta atualizar a página.","error");
+    });
 }
 boot();
