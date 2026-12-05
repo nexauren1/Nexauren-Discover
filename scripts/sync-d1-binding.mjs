@@ -53,6 +53,33 @@ if (d1Bindings.length) {
   console.log("Não existia binding D1 no Worker. Vou associar a única base de dados inequívoca: " + databaseName);
 }
 
+// Inspect the remote schema before applying migrations. The database may contain
+// legacy D1 records; never run a new schema over unknown tables automatically.
+const schemaResponse = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database/${databaseId}/query`, {
+  method: "POST",
+  headers: {
+    authorization: "Bearer " + apiToken,
+    "content-type": "application/json"
+  },
+  body: JSON.stringify({
+    sql: "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+  })
+});
+const schemaPayload = await schemaResponse.json().catch(() => ({}));
+if (!schemaResponse.ok || schemaPayload.success !== true) {
+  const details = (schemaPayload.errors || []).map(error => error.message).join("; ");
+  throw new Error("Não foi possível inspeccionar o esquema D1: " + (details || schemaResponse.status));
+}
+const queryResults = Array.isArray(schemaPayload.result) ? schemaPayload.result : [];
+const tables = queryResults.flatMap(result => Array.isArray(result.results) ? result.results : []);
+console.log("D1 tables currently present (schema is read-only):");
+for (const table of tables) {
+  console.log("D1_SCHEMA " + JSON.stringify({ name: table.name, sql: table.sql }));
+}
+if (tables.length) {
+  throw new Error("A base D1 contém tabelas existentes. A migração automática foi interrompida para adaptar o esquema sem perder dados.");
+}
+
 const config = JSON.parse(await readFile("wrangler.jsonc", "utf8"));
 config.d1_databases = [{
   binding: binding.name,
