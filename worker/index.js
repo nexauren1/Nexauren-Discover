@@ -202,6 +202,8 @@ function structuredDiscovery(item,details,canonical,image,description,title,tags
       ...(tags.length?{keywords:tags.join(", ")}:{})
     }
   };
+  const imageAlt=String(details.social_image_alt||title).trim().slice(0,160);
+  if(base.primaryImageOfPage)base.primaryImageOfPage.caption=imageAlt;
   const kind=item.item_type;
   const entity=base.mainEntity;
   if(kind==="software"){
@@ -255,6 +257,7 @@ async function discoverySeoPage(request,env,pathname) {
     const title=String(details.seo_title||item.seo_title||item.title||"Nexauren Discover").slice(0,160);
     const description=String(details.seo_description||item.seo_description||item.short_description||item.tagline||"").slice(0,300);
     const image=safeHttps(details.social_image_url)||safeHttps(details.cover_image_url)||safeHttps(item.cover_url);
+    const imageAlt=String(details.social_image_alt||title+" — Nexauren Discover").trim().slice(0,160);
     const keywords=[...(Array.isArray(details.seo_keywords)?details.seo_keywords:[]),...(item.tag_text?String(item.tag_text).split(/,\\s*/):[])]
       .map(value=>String(value||"").trim()).filter(Boolean).slice(0,20);
     const canonical=SITE_ORIGIN+"/discovery/"+encodeURIComponent(item.slug);
@@ -269,11 +272,11 @@ async function discoverySeoPage(request,env,pathname) {
     html=setMeta(html,"property","og:title",title);
     html=setMeta(html,"property","og:description",description);
     html=setMeta(html,"property","og:url",canonical);
-    if(image){html=setMeta(html,"property","og:image",image);html=setMeta(html,"property","og:image:alt",title+" — Nexauren Discover");}
+    if(image){html=setMeta(html,"property","og:image",image);html=setMeta(html,"property","og:image:alt",imageAlt);}
     html=setMeta(html,"name","twitter:card","summary_large_image");
     html=setMeta(html,"name","twitter:title",title);
     html=setMeta(html,"name","twitter:description",description);
-    if(image){html=setMeta(html,"name","twitter:image",image);html=setMeta(html,"name","twitter:image:alt",title+" — Nexauren Discover");}
+    if(image){html=setMeta(html,"name","twitter:image",image);html=setMeta(html,"name","twitter:image:alt",imageAlt);}
     html=setCanonical(html,canonical);
     const lang=item.language_code==="en"?"en":item.language_code==="pt"?"pt":"pt";
     html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="'+lang+'"');
