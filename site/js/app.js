@@ -165,37 +165,33 @@ function renderCreatorsRail(){
 }
 function renderDiscover(){
   const categoryGlyphs={todos:"▦",software:"▣",website:"⌘",game:"◈",education:"✦",digital:"◇",design:"✧",music:"♫",services:"▤"};
-  const cats=[t("all"),...state.categories.map(c=>c.name)].map(name=>{
+  const cats=[t("all"),...state.categories.map(category=>category.name)].map(name=>{
     const key=norm(name).replace(/\s+/g,"");
-    const matched=Object.keys(categoryGlyphs).find(item=>key.includes(item));
+    const matched=Object.keys(categoryGlyphs).find(item=>key.toLowerCase().includes(item));
     const glyph=categoryGlyphs[key]||categoryGlyphs[matched]||"✧";
     return '<button class="chip '+(state.category===name||((name===t("all"))&&state.category==="Todos")?"selected":"")+'" data-action="category" data-category="'+esc(name===t("all")?"Todos":name)+'"><span>'+glyph+'</span>'+esc(name)+'</button>';
   }).join("");
   const category=state.categories.find(item=>item.name===state.category);
-  document.title=state.category==="Todos"?"Nexauren Discover — Descobre. Cria. Partilha.":state.category+" | Nexauren Discover";
-  const description=document.querySelector('meta[name="description"]');if(description)description.content=category?.description||"Descobre projetos e criadores no Nexauren Discover.";
+  document.title=state.category==="Todos"?"Nexauren Discover — "+t("heroTitleA")+" "+t("heroTitleB")+" "+t("heroTitleC"):state.category+" | Nexauren Discover";
+  const description=document.querySelector('meta[name="description"]');if(description)description.content=category?.description||t("heroText");
   const hero='<section class="hero"><div class="hero-content"><span class="hero-pill">'+t("heroPill")+'</span><h1>'+t("heroTitleA")+' <span class="pink">'+t("heroTitleB")+'</span> <span class="blue">'+t("heroTitleC")+'</span><br><span class="hero-title-line">'+t("heroTitleD")+'</span></h1><p>'+t("heroText")+'</p><button class="primary-button" data-action="category" data-category="Todos">✧ '+t("explore")+' <span>→</span></button><div class="hero-dots" aria-hidden="true"><i class="active"></i><i></i><i></i></div></div><div class="hero-art" aria-hidden="true"><img class="hero-creator-art" src="/images/discover-hero.webp" alt="" loading="eager" decoding="async"><div class="hero-art-glow"></div><span class="hero-art-orbit orbit-one"></span><span class="hero-art-orbit orbit-two"></span></div><span class="hero-arrow hero-arrow-left" aria-hidden="true">‹</span><span class="hero-arrow hero-arrow-right" aria-hidden="true">›</span></section>';
   let content="";
   if(state.loading&&!state.items.length){
-    content=loading("A descobrir novas criações...");
+    content=loading(t("loadingDiscoveries"));
   }else if(state.error&&!state.items.length){
-    content=panel("Não foi possível carregar o Discover",state.error,"☁")+'<button class="outline-button" data-action="retry">Tentar novamente</button>';
+    content=panel(t("discoverLoadFailed"),state.error,"☁")+'<button class="outline-button" data-action="retry">'+t("tryAgain")+'</button>';
   }else if(!state.items.length){
-    content=panel("Ainda não há descobertas publicadas","Esta categoria está à espera das primeiras criações aprovadas. Volta em breve.","✦");
+    content=panel(t("noDiscoveries"),t("categoryWaiting"),"✦");
   }else if(state.feedSort==="popular"){
-    content+=discoverySection("🔥 Projetos em Alta","As criações com maior atividade na comunidade.",state.items.slice(0,12),"discover-rail-hot");
+    content+=discoverySection(t("popularProjects"),t("popularSub"),state.items.slice(0,12),"discover-rail-hot");
   }else{
     const popular=state.category==="Todos"?(state.popularItems.length?state.popularItems:state.items.slice().sort((a,b)=>b.popularityScore-a.popularityScore).slice(0,8)):state.items.slice().sort((a,b)=>b.popularityScore-a.popularityScore).slice(0,8);
-    content+=discoverySection("🔥 Projetos em Alta","Descobre as criações que estão a ganhar atenção.",popular,"discover-rail-hot");
+    content+=discoverySection(t("popularProjects"),t("popularSub"),popular,"discover-rail-hot");
     const featured=state.items.filter(item=>item.featured);
     if(featured.length)content+=discoverySection(t("featured"),t("featuredSub"),featured.slice(0,8),"discover-rail-featured");
-    content+=discoverySection(t("recent"),t("communitySub"),state.items.slice(0,12),"discover-rail-recent");
+    content+=discoverySection(t("recentDiscoveries"),t("communityProjects"),state.items.slice(0,12),"discover-rail-recent");
     const groups=new Map();
-    state.items.forEach(item=>{
-      const key=item.category||"Outros";
-      if(!groups.has(key))groups.set(key,[]);
-      groups.get(key).push(item);
-    });
+    state.items.forEach(item=>{const key=item.category||"Other";if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);});
     let shownGroups=0;
     for(const [name,rows] of groups){
       if(rows.length<2||shownGroups>=3)continue;
@@ -204,11 +200,13 @@ function renderDiscover(){
       shownGroups++;
     }
   }
-  if(state.hasMore)content+='<div class="discover-more-wrap"><button class="outline-button" data-action="more" '+(state.loadingMore?"disabled":"")+'>'+(state.loadingMore?"A carregar...":"Carregar mais descobertas")+'</button></div>';
+  if(state.hasMore)content+='<div class="discover-more-wrap"><button class="outline-button" data-action="more" '+(state.loadingMore?"disabled":"")+'>'+(state.loadingMore?t("loadingMore"):t("loadMoreDiscoveries"))+'</button></div>';
   return '<div class="home-layout"><main class="home-main">'+hero+
     '<section class="discover-intro-strip"><div class="category-strip">'+cats+'</div></section>'+content+
-    '<footer class="app-footer">NEXAUREN DISCOVER &nbsp;•&nbsp; DESCOBRE. CRIA. PARTILHA.</footer></main>'+renderCreatorsRail()+'</div>';
+    '<footer class="app-footer">NEXAUREN DISCOVER &nbsp;•&nbsp; '+t("heroTitleA").toUpperCase()+' '+t("heroTitleB").toUpperCase()+' '+t("heroTitleC").toUpperCase()+'</footer></main>'+renderCreatorsRail()+'</div>';
 }
+
+
 function renderCategories(){
   const rows=(state.categories.length?state.categories:fallbackCategories).filter(category=>category.name!=="Todos");
   const glyphs={software:"▣",website:"⌘",game:"◈",education:"✦",digital:"◇",design:"✧",music:"♫",services:"▤",applications:"▣",tools:"⌁",books:"▤",video:"▶"};
@@ -228,16 +226,17 @@ function renderCreate(){
   return '<section class="create-page"><div class="create-mark">＋</div><h1 class="page-title">'+t("createTitle")+'</h1><p class="create-intro">'+t("createIntro")+'</p><div class="section-heading"><span class="section-accent"></span><div><h2>'+t("createIncludes")+'</h2><p>'+t("createIncludesSub")+'</p></div></div><div class="feature-list">'+features.map((feature,index)=>'<article class="feature-tile"><span class="feature-icon">'+feature[0]+'</span><span class="feature-copy"><strong>'+feature[1]+'</strong><small>'+feature[2]+'</small></span><span class="feature-number">0'+(index+1)+'</span></article>').join("")+'</div><button class="primary-button create-cta" data-action="creator-start">↗ '+t("createProfileCta")+'</button><p class="create-footnote">'+t("sameLogin")+'</p></section>';
 }
 function renderSaved(){
-  if(!state.user)return '<section class="page-intro"><span class="eyebrow">A TUA COLEÇÃO</span><h1 class="page-title">Guardados</h1><p class="page-subtitle">As criações que queres voltar a visitar.</p></section>'+panel("Inicia sessão para guardar projetos","Os teus projetos guardados ficam associados à tua conta.","♡")+'<div class="empty-action"><button class="primary-button" data-action="auth">Iniciar sessão</button></div>';
-  if(!state.user.emailVerified)return panel("Confirma o teu email","Confirma o endereço para aceder aos teus projetos guardados.");
-  if(state.savedLoading)return loading("A carregar os teus guardados...");
-  const content=state.saved.length?'<div class="saved-list">'+state.saved.map(x=>'<button class="saved-row" data-action="open-item" data-id="'+esc(x.id)+'"><span class="saved-icon" style="--card-gradient:'+gradient(x)+'">'+icon(x)+'</span><span class="saved-copy"><strong>'+esc(x.name)+'</strong><small>'+esc(x.category)+' · '+esc(x.creator)+'</small></span><span class="saved-arrow">›</span></button>').join("")+'</div>':panel("Ainda não guardaste nenhuma criação","Abre uma publicação e toca em Guardar.","♡");
-  return '<section class="page-intro"><span class="eyebrow">A TUA COLEÇÃO</span><h1 class="page-title">Guardados</h1><p class="page-subtitle">As criações que queres voltar a visitar.</p></section>'+content;
+  if(!state.user)return '<section class="page-intro"><span class="eyebrow">NEXAUREN DISCOVER</span><h1 class="page-title">'+t("savedPage")+'</h1><p class="page-subtitle">'+t("savedIntro")+'</p></section>'+panel(t("signInToSave"),t("savedAccountOnly"),"♡")+'<div class="empty-action"><button class="primary-button" data-action="auth">'+t("signIn")+'</button></div>';
+  if(!state.user.emailVerified)return panel(t("verifyEmail"),t("savedNeedsVerification"));
+  if(state.savedLoading)return loading(t("loadingSaved"));
+  const content=state.saved.length?'<div class="saved-list">'+state.saved.map(item=>'<button class="saved-row" data-action="open-item" data-id="'+esc(item.id)+'"><span class="saved-icon" style="--card-gradient:'+gradient(item)+'">'+icon(item)+'</span><span class="saved-copy"><strong>'+esc(item.name)+'</strong><small>'+esc(item.category)+' · '+esc(item.creator)+'</small></span><span class="saved-arrow">›</span></button>').join("")+'</div>':panel(t("nothingSaved"),t("saveInstruction"),"♡");
+  return '<section class="page-intro"><span class="eyebrow">NEXAUREN DISCOVER</span><h1 class="page-title">'+t("savedPage")+'</h1><p class="page-subtitle">'+t("savedIntro")+'</p></section>'+content;
 }
+
 function renderFollowing(){
-  const rows=state.followingCreators||[];
-  const content=rows.length?'<div class="following-grid">'+rows.map(creator=>'<article class="following-card"><div class="following-avatar">'+(creator.avatar_url?'<img src="'+esc(creator.avatar_url)+'" alt="">':esc((creator.public_name||"N").trim().slice(0,1).toUpperCase()))+'</div><div class="following-copy"><strong>'+esc(creator.public_name||"Criador")+'</strong><small>@'+esc(creator.handle||"")+'</small><span>'+esc(creator.headline||"Criador Nexauren")+'</span><small>'+Number(creator.published_count||0)+' projetos · '+Number(creator.follower_count||0)+' seguidores</small></div><button class="outline-button" data-action="creator-profile" data-handle="'+esc(creator.handle||"")+'">Ver perfil</button></article>').join("")+'</div>':panel("Ainda não segues nenhum criador","Quando encontrares um perfil interessante, toca em Seguir para o acompanhar.","♟");
-  return '<section class="page-intro"><span class="eyebrow">A TUA COMUNIDADE</span><h1 class="page-title">Criadores que segues</h1><p class="page-subtitle">Acompanha as pessoas e equipas cujos projetos te interessam.</p></section>'+(state.followingLoading?loading("A carregar a tua comunidade..."):content)+(state.followingHasMore?'<div class="discover-more-wrap"><button class="outline-button" data-action="following-more">Carregar mais criadores</button></div>':"");
+  const creators=state.followingCreators||[];
+  const content=creators.length?'<div class="following-grid">'+creators.map(creator=>'<article class="following-card"><div class="following-avatar">'+(creator.avatar_url?'<img src="'+esc(creator.avatar_url)+'" alt="">':esc((creator.public_name||"N").trim().slice(0,1).toUpperCase()))+'</div><div class="following-copy"><strong>'+esc(creator.public_name||"Creator")+'</strong><small>@'+esc(creator.handle||"")+'</small><span>'+esc(creator.headline||"Nexauren Creator")+'</span><small>'+Number(creator.published_count||0)+' '+t("projects").toLowerCase()+' · '+Number(creator.follower_count||0)+' '+t("followers").toLowerCase()+'</small></div><button class="outline-button" data-action="creator-profile" data-handle="'+esc(creator.handle||"")+'">'+t("viewCreatorProfile")+'</button></article>').join("")+'</div>':panel(t("noFollowing"),t("followingHint"),"♟");
+  return '<section class="page-intro"><span class="eyebrow">NEXAUREN DISCOVER</span><h1 class="page-title">'+t("followingTitle")+'</h1><p class="page-subtitle">'+t("followingSub")+'</p></section>'+(state.followingLoading?loading(t("loadingFollowing")):content)+(state.followingHasMore?'<div class="discover-more-wrap"><button class="outline-button" data-action="following-more">'+t("loadMoreFollowing")+'</button></div>':"");
 }
 
 function renderPublicCreator(){
@@ -323,9 +322,11 @@ function renderDetail(){
 
 function renderInfo(){return'<section class="promo-panel"><div class="hero-pill">NEXAUREN DISCOVER</div><h2>Boas ideias merecem ser descobertas.</h2><p>Um espaço para encontrar criações, conhecer os seus autores e dar visibilidade a projetos de qualquer dimensão.</p></section><div class="section-heading"><span class="section-accent"></span><div><h2>A nossa missão</h2></div></div><p style="font-size:14px;line-height:1.7;max-width:900px">O Nexauren Discover quer tornar aplicações, ferramentas, websites e outras criações mais fáceis de encontrar. Queremos que estudantes, programadores, artistas, músicos, empreendedores e equipas independentes possam apresentar o seu trabalho num espaço organizado e útil.</p><div class="section-heading"><span class="section-accent"></span><div><h2>Perguntas frequentes</h2></div></div><div class="faq-list">'+faqs.map(f=>'<details class="faq-item"><summary>'+esc(f[0])+'</summary><p>'+esc(f[1])+'</p></details>').join("")+'</div><div class="section-heading"><span class="section-accent"></span><div><h2>Documentos</h2><p>Informação para utilizar a plataforma.</p></div></div><div class="list-stack"><div class="list-card"><div class="list-icon">⌑</div><div><strong>Privacidade</strong><small>Os dados de conta são geridos pelo Firebase.</small></div></div><div class="list-card"><div class="list-icon">§</div><div><strong>Termos e regras da comunidade</strong><small>As publicações passam por moderação.</small></div></div></div>';}
 function renderCreatorSetup(){
-  if(!state.user)return panel("Inicia sessão primeiro","É necessária uma conta confirmada para criar o teu perfil.");
-  return '<section class="setup-page"><div class="setup-hero"><span class="setup-hero-icon">✦</span><h1>Apresenta o teu trabalho ao mundo.</h1><p>O teu login continua a ser o mesmo. Vamos apenas criar um perfil público de criador ligado à tua conta pessoal.</p></div><h2 class="page-title">Perfil de criador</h2><p class="page-subtitle">Escolhe como queres aparecer na comunidade.</p><form class="form-card" data-form="creator"><div class="field"><label for="creator-name">Nome público</label><input id="creator-name" name="public_name" required minlength="2" maxlength="80" autocomplete="name" value="'+esc(state.user.displayName||"")+'" placeholder="O teu nome ou nome da equipa"></div><div class="field"><label for="creator-handle">Identificador público</label><input id="creator-handle" name="handle" required minlength="3" maxlength="30" pattern="[a-z0-9][a-z0-9-]{1,28}[a-z0-9]" autocapitalize="none" autocomplete="off" placeholder="o-teu-nome"><small class="field-help">3–30 caracteres: letras minúsculas, números e hífen.</small></div><div class="field"><label for="creator-kind">Tipo de criador</label><select id="creator-kind" name="account_kind"><option value="person">Pessoa</option><option value="team">Equipa</option><option value="business">Empresa</option><option value="studio">Estúdio</option><option value="organization">Organização</option></select></div><div class="field"><label for="creator-headline">Título ou especialidade (opcional)</label><input id="creator-headline" name="headline" maxlength="120" placeholder="O que fazes?"></div><div class="field"><label for="creator-bio">Apresentação (opcional)</label><textarea id="creator-bio" name="biography" maxlength="2400" rows="4" placeholder="Conta um pouco sobre ti, a tua equipa ou o teu trabalho."></textarea></div><div class="field"><label for="creator-language">Idioma do perfil</label><select id="creator-language" name="profile_language"><option value="pt">Português</option><option value="en">English</option></select></div><div class="form-actions"><button class="primary-button" type="submit">✦ Criar perfil de criador</button><button class="outline-button" type="button" data-action="tab" data-tab="4">Cancelar</button></div></form></section>';
+  if(!state.user)return panel(t("signInFirst"),t("verifiedAccountRequired"));
+  const typeOptions=[["person",t("person")],["team",t("team")],["business",t("business")],["studio",t("studio")],["organization",t("organization")]];
+  return '<section class="setup-page"><div class="setup-hero"><span class="setup-hero-icon">✦</span><h1>'+t("setupTitle")+'</h1><p>'+t("setupSub")+'</p></div><h2 class="page-title">'+t("creatorProfile")+'</h2><p class="page-subtitle">'+t("setupSubTitle")+'</p><form class="form-card" data-form="creator"><div class="field"><label for="creator-name">'+t("publicName")+'</label><input id="creator-name" name="public_name" required minlength="2" maxlength="80" autocomplete="name" value="'+esc(state.user.displayName||"")+'" placeholder="'+t("yourNameOrTeam")+'"></div><div class="field"><label for="creator-handle">'+t("publicHandle")+'</label><input id="creator-handle" name="handle" required minlength="3" maxlength="30" pattern="[a-z0-9][a-z0-9-]{1,28}[a-z0-9]" autocapitalize="none" autocomplete="off" placeholder="your-name"><small class="field-help">'+t("handleHint")+'</small></div><div class="field"><label for="creator-kind">'+t("creatorKind")+'</label><select id="creator-kind" name="account_kind">'+typeOptions.map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join("")+'</select></div><div class="field"><label for="creator-headline">'+t("headline")+'</label><input id="creator-headline" name="headline" maxlength="120" placeholder="'+t("whatYouDo")+'"></div><div class="field"><label for="creator-bio">'+t("biography")+'</label><textarea id="creator-bio" name="biography" maxlength="2400" rows="4" placeholder="'+t("bioPlaceholder")+'"></textarea></div><div class="field"><label for="creator-language">'+t("profileLanguage")+'</label><select id="creator-language" name="profile_language"><option value="pt">Português</option><option value="en">English</option></select></div><div class="form-actions"><button class="primary-button" type="submit">✦ '+t("createCreatorProfile")+'</button><button class="outline-button" type="button" data-action="tab" data-tab="4">'+t("cancel")+'</button></div></form></section>';
 }
+
 function renderStudio(){
   if(!state.user)return '<section class="creator-gate"><span class="eyebrow">NEXAUREN CREATOR</span><h1>'+t("studioTitle")+'</h1><p>'+t("studioSub")+'</p><button class="primary-button" data-action="auth">'+t("signIn")+' ↗</button></section>';
   if(!state.creator)return '<section class="creator-gate"><span class="eyebrow">NEXAUREN CREATOR</span><h1>'+t("presentWork")+'</h1><p>'+t("activateCreatorSub")+'</p><button class="primary-button" data-action="creator-start">'+t("activateCreator")+' ↗</button></section>';
