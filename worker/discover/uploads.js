@@ -181,6 +181,7 @@ async function completeUpload(request,env) {
       await db.prepare("DELETE FROM discovery_media WHERE owner_type='discovery' AND owner_id=? AND media_role IN ('cover','logo')").bind(discoveryId).run();
     }
   }
+  const count=await db.prepare("SELECT COUNT(*) AS total FROM discovery_media WHERE owner_type='discovery' AND owner_id=?").bind(discoveryId).first();
   const mediaId=crypto.randomUUID();
   await db.prepare(`INSERT INTO discovery_media
     (id,owner_type,owner_id,media_role,source_type,asset_url,storage_file_id,mime_type,byte_size,alt_text,position,moderation_status)
