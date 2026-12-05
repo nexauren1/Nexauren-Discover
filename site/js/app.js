@@ -569,7 +569,7 @@ function scheduleDeferredRender(){
 function showPage(page){
   state.page=page;
   let target=null;
-  else if(["studio","editor","creator-setup"].includes(page))target="/creator";
+  if(["studio","editor","creator-setup"].includes(page))target="/creator";
   else if(page!=="detail"&&page!=="creator-public")target="/";
   if(target&&location.pathname!==target)history.pushState({page},"",target);
   if(page==="saved")loadSaved();
