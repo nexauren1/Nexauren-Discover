@@ -114,3 +114,84 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
           wrangler deploy --config wrangler.jsonc
+
+      - name: Test the deployed site in a real browser
+        run: |
+          set -euo pipefail
+          npm install --no-save --package-lock=false playwright
+          npx playwright install chromium
+          node --input-type=module <<'NODE'
+          import { chromium } from "playwright";
+
+          const targets = [
+            ["Cloudflare Worker", "https://discover.nexaurenstore.workers.dev"],
+            ["Custom domain", "https://discover.nexaurenstory.com"]
+          ];
+
+          const browser = await chromium.launch({ headless: true });
+          let failed = false;
+
+          for (const [label, base] of targets) {
+            const page = await browser.newPage();
+            const pageErrors = [];
+            const consoleErrors = [];
+            const failedRequests = [];
+            const assetResponses = [];
+
+            page.on("pageerror", error => pageErrors.push(error.message));
+            page.on("console", message => {
+              if (message.type() === "error") consoleErrors.push(message.text());
+            });
+            page.on("requestfailed", request => {
+              failedRequests.push({
+                url: request.url(),
+                error: request.failure()?.errorText || "request_failed"
+              });
+            });
+            page.on("response", response => {
+              const url = response.url();
+              if (/\/js\/(app|i18n|firebase)(\.js)?/.test(url) || /\/css\/styles\.css/.test(url)) {
+                assetResponses.push({ url, status: response.status(), contentType: response.headers()["content-type"] || "" });
+              }
+            });
+
+            let navigationError = null;
+            try {
+              await page.goto(base, { waitUntil: "domcontentloaded", timeout: 30000 });
+              await page.waitForTimeout(6000);
+            } catch (error) {
+              navigationError = error.message;
+            }
+
+            let rendered = null;
+            try {
+              rendered = await page.evaluate(() => ({
+                title: document.title,
+                splashStillVisible: !!document.querySelector("#app .startup"),
+                appShellVisible: !!document.querySelector("#app .app-shell, #app .standalone-app"),
+                appText: (document.querySelector("#app")?.innerText || "").slice(0, 500)
+              }));
+            } catch (error) {
+              rendered = { evaluationError: error.message };
+            }
+
+            console.log(JSON.stringify({
+              target: label,
+              base,
+              navigationError,
+              rendered,
+              assetResponses,
+              pageErrors,
+              consoleErrors: consoleErrors.slice(0, 12),
+              failedRequests: failedRequests.slice(0, 12)
+            }, null, 2));
+
+            if (navigationError || !rendered?.appShellVisible || rendered?.splashStillVisible || pageErrors.length) {
+              failed = true;
+            }
+            await page.close();
+          }
+
+          await browser.close();
+          if (failed) process.exit(1);
+          NODE
