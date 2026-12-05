@@ -240,6 +240,7 @@ service cloud.firestore {
           && request.resource.data.short_description.size() <= 280
           && request.resource.data.description_markdown is string
           && request.resource.data.description_markdown.size() <= 8000
+          && request.resource.data.pricing_model in ['not_applicable', 'free', 'freemium', 'paid', 'subscription', 'open_source']
           && request.resource.data.categories is list
           && request.resource.data.categories.size() <= 4
           && request.resource.data.tags is list
@@ -260,7 +261,7 @@ service cloud.firestore {
           )
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'title', 'tagline', 'short_description', 'description_markdown',
-            'primary_url', 'language_code', 'item_type', 'category_id',
+            'primary_url', 'language_code', 'pricing_model', 'item_type', 'category_id',
             'categories', 'tags', 'media', 'links', 'search_tokens',
             'search_text', 'updated_at', 'submission_status',
             'primary_category'
