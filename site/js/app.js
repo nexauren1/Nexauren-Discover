@@ -496,20 +496,20 @@ function readSchemaDetails(form){
   return details;
 }
 const EDITOR_LINK_TYPES=[
-  ["website","Website"],["demo","Demonstração"],["download","Download"],["purchase","Compra"],
-  ["stream","Ouvir"],["watch","Ver vídeo"],["read","Ler"],["documentation","Documentação"],
-  ["source_code","Código-fonte"],["support","Suporte"],["contact","Contacto"],["social","Rede social"],["other","Outro"]
+  ["website","Abrir site"],["demo","Ver demonstração"],["install","Instalar aplicação"],["download","Descarregar"],
+  ["purchase","Comprar"],["stream","Ouvir música / áudio"],["watch","Ver vídeo"],["read","Ler livro / conteúdo"],
+  ["documentation","Documentação"],["source_code","Código-fonte"],["support","Suporte"],["contact","Contacto"],
+  ["social","Rede social"],["other","Outro destino"]
 ];
 function editorDefaultAction(type,itemType){
-  if(type==="download"&&itemType==="software")return "Instalar aplicação";
-  if(type==="download"&&itemType==="game")return "Descarregar jogo";
-  if(type==="stream"&&itemType==="music_audio")return "Ouvir música";
-  if(type==="read"&&itemType==="book_writing")return "Ler livro";
-  const labels={
-    website:"Visitar site",demo:"Ver demonstração",download:"Descarregar",purchase:"Comprar",
-    stream:"Ouvir agora",watch:"Ver vídeo",read:"Ler agora",documentation:"Ler documentação",
-    source_code:"Ver código-fonte",support:"Obter suporte",contact:"Contactar",social:"Ver perfil",other:"Abrir ligação"
-  };
+  if(type==="install")return itemType==="game"?"Instalar jogo":"Instalar aplicação";
+  if(type==="stream")return itemType==="music_audio"?"Ouvir música":"Ouvir áudio";
+  if(type==="watch")return "Ver vídeo";
+  if(type==="read")return itemType==="book_writing"?"Ler livro":"Ler conteúdo";
+  if(type==="website")return "Abrir site";
+  const labels={demo:"Ver demonstração",download:"Descarregar ficheiro",purchase:"Comprar",
+    documentation:"Abrir documentação",source_code:"Ver código-fonte",support:"Obter suporte",
+    contact:"Contactar",social:"Ver perfil",other:"Abrir ligação"};
   return labels[type]||"Abrir ligação";
 }
 function ensureEditorLinks(d){
@@ -548,6 +548,26 @@ function readEditorLinks(form){
   if(links.length>8)throw new Error("Podes adicionar no máximo 8 ligações.");
   return links;
 }
+function applyEditorDescriptionFormat(event){
+  const button=event.target.closest("[data-editor-format]");
+  if(!button)return;
+  event.preventDefault();
+  const field=document.getElementById("draft-description");
+  if(!field)return;
+  const start=field.selectionStart??field.value.length,end=field.selectionEnd??start;
+  const selected=field.value.slice(start,end),mode=button.dataset.editorFormat;
+  let insertion="";
+  if(mode==="bold")insertion="**"+(selected||"texto")+"**";
+  else if(mode==="italic")insertion="*"+(selected||"texto")+"*";
+  else if(mode==="heading")insertion="## "+(selected||"Título da secção");
+  else if(mode==="list")insertion=(selected||"Primeiro ponto").split("\n").map(line=>"- "+line).join("\n");
+  else if(mode==="quote")insertion=(selected||"Uma citação").split("\n").map(line=>"> "+line).join("\n");
+  else if(mode==="link")insertion="["+(selected||"texto do link")+"](https://)";
+  if(!insertion)return;
+  field.focus({preventScroll:true});
+  field.setRangeText(insertion,start,end,"end");
+  field.dispatchEvent(new Event("input",{bubbles:true}));
+}
 function updateEditorLivePreview(event){
   if(state.page!=="editor")return;
   const target=event.target;
@@ -560,6 +580,12 @@ function updateEditorLivePreview(event){
   }
   if(target?.id==="draft-tagline")setText("editor-preview-tagline",value||"A tua frase de apresentação");
   if(target?.id==="draft-short")setText("editor-short-count",String(value.length));
+  if(target?.id==="draft-description")setText("editor-description-count",String(value.length));
+  if(target?.id==="draft-action-label")setText("editor-preview-action",value||editorDefaultAction(document.getElementById("draft-action-type")?.value||"website",state.editorType||"other"));
+  if(target?.id==="draft-action-type"){
+    const custom=document.getElementById("draft-action-label")?.value.trim();
+    setText("editor-preview-action",custom||editorDefaultAction(value,state.editorType||"other"));
+  }
   if(target?.id==="draft-seo-title"){
     setText("editor-seo-title-count",String(value.length));
     setText("editor-preview-seo-title",value||document.getElementById("draft-title")?.value||"Título do teu projeto");
@@ -617,7 +643,7 @@ function renderEditor(){
     '<label class="editor-upload-card editor-upload-cover" data-editor-drop="cover"><span class="editor-upload-symbol">▧</span><strong>Imagem de capa</strong><small>Arrasta uma imagem para aqui ou toca para escolher. JPEG, PNG, WebP ou AVIF; alvo de 620 KB após compressão.</small><span class="editor-upload-cta">'+(coverUrl?"Substituir capa":"Carregar capa")+' ↗</span><input id="draft-cover-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label>'+
     '<label class="editor-upload-card '+(mediaCount>=3?"is-full":"")+'" data-editor-drop="gallery"><span class="editor-upload-symbol">▤</span><strong>Capturas e galeria</strong><small>Até 3 imagens adicionais. Arrasta ficheiros ou seleciona vários de uma vez.</small><span class="editor-upload-cta">Adicionar imagens · '+mediaCount+'/3 ↗</span><input id="draft-gallery-files" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple '+(mediaCount>=3?"disabled":"")+'></label></div>';
   const coverBlock=coverUrl?'<figure class="editor-media-preview editor-cover-preview"><img src="'+esc(coverUrl)+'" alt="'+esc(d.title||"Capa do projeto")+'"><figcaption>Capa atual · pré-visualização do projeto</figcaption></figure>':'<div class="editor-media-empty editor-cover-empty"><span>▧</span><strong>A tua capa aparece aqui</strong><small>Carrega uma imagem ou cola um URL abaixo.</small></div>';
-  const galleryBlock=galleryMedia.length?'<div class="editor-gallery-previews">'+galleryMedia.map((item,index)=>'<figure class="editor-media-preview"><img src="'+esc(item.url||item.asset_url||"")+'" alt="'+esc(item.alt_text||"Captura "+(index+1))+'"><figcaption>Captura '+(index+1)+' · '+Math.max(1,Math.round(Number(item.byte_size||0)/1024))+' KB</figcaption></figure>').join("")+'</div>':'<div class="editor-media-empty editor-gallery-empty"><span>▤</span><strong>A galeria ainda está vazia</strong><small>As capturas ajudam as pessoas a perceber o que o projeto oferece.</small></div>';
+  const galleryBlock=galleryMedia.length?'<div class="editor-gallery-previews">'+galleryMedia.map((item,index)=>'<figure class="editor-media-preview"><img src="'+esc(item.url||item.asset_url||"")+'" alt="'+esc(item.alt_text||"Captura "+(index+1))+'"><figcaption>Captura '+(index+1)+' · '+Math.max(1,Math.round(Number(item.byte_size||0)/1024))+' KB</figcaption>'+(item.id?'<button class="editor-media-remove" type="button" data-action="editor-remove-media" data-id="'+esc(item.id)+'" aria-label="Remover captura '+(index+1)+'" title="Remover imagem">×</button>':'')+'</figure>').join("")+'</div>':'<div class="editor-media-empty editor-gallery-empty"><span>▤</span><strong>A galeria ainda está vazia</strong><small>As capturas ajudam as pessoas a perceber o que o projeto oferece.</small></div>';
   const linkRows=renderEditorLinkRows();
   const linkCount=(primaryUrl?1:0)+state.editorLinks.length;
   const seoTitleCount=seoTitle.length,seoDescriptionCount=seoDescription.length;
@@ -638,7 +664,17 @@ function renderEditor(){
         '<div class="field"><label for="draft-title">Nome do projeto</label><input id="draft-title" name="title" required minlength="3" maxlength="80" autocomplete="off" value="'+esc(d.title||"")+'" placeholder="Ex.: Image Tools"></div>'+
         '<div class="field"><label for="draft-tagline">Frase de apresentação</label><input id="draft-tagline" name="tagline" required minlength="5" maxlength="100" value="'+esc(d.tagline||"")+'" placeholder="O que faz o teu projeto, numa frase?"></div>'+
         '<div class="editor-form-grid"><div class="field"><label for="draft-short">Descrição curta</label><textarea id="draft-short" name="short_description" required minlength="20" maxlength="280" rows="4" placeholder="Uma apresentação clara para cartões e resultados de pesquisa.">'+esc(d.short_description||"")+'</textarea><small class="field-help"><span id="editor-short-count">'+String(d.short_description||"").length+'</span>/280 · Aparece nos cartões.</small></div>'+
-        '<div class="field"><label for="draft-description">Descrição completa</label><textarea id="draft-description" name="description_markdown" required minlength="80" maxlength="8000" rows="4" placeholder="Explica o que é, para quem serve, como funciona e o que o torna útil.">'+esc(d.description_markdown||"")+'</textarea><small class="field-help">'+t("fullHint")+'</small></div></div>'+
+        '<div class="field editor-description-field"><label for="draft-description">Descrição completa</label>'+
+          '<div class="editor-rich-toolbar" role="toolbar" aria-label="Formatação da descrição">'+
+            '<button type="button" data-editor-format="bold" title="Negrito"><strong>B</strong></button>'+
+            '<button type="button" data-editor-format="italic" title="Itálico"><em>I</em></button>'+
+            '<button type="button" data-editor-format="heading" title="Título de secção">H2</button>'+
+            '<button type="button" data-editor-format="list" title="Lista">☷</button>'+
+            '<button type="button" data-editor-format="quote" title="Citação">❝</button>'+
+            '<button type="button" data-editor-format="link" title="Ligação">↗</button>'+
+            '<span>MARKDOWN</span></div>'+
+          '<textarea id="draft-description" name="description_markdown" required minlength="80" maxlength="8000" rows="7" placeholder="Explica o que é, para quem serve, como funciona e o que o torna útil.">'+esc(d.description_markdown||"")+'</textarea>'+
+          '<small class="field-help"><span id="editor-description-count">'+String(d.description_markdown||"").length+'</span>/8000 · '+t("fullHint")+'</small></div></div>'+
         '<div class="form-grid"><div class="field"><label for="draft-type">Tipo de projeto</label><select id="draft-type" name="item_type">'+Object.entries(typeLabels).map(([key,label])=>'<option value="'+key+'" '+(selectedType===key?"selected":"")+'>'+esc(label)+'</option>').join("")+'</select></div><div class="field"><label for="draft-category">Categoria principal</label><select id="draft-category" name="category_id" required><option value="">Escolher categoria</option>'+opts+'</select></div></div>'+
         '<div class="editor-form-grid"><div class="field"><label for="draft-tags">Etiquetas do projeto</label><input id="draft-tags" name="tags" value="'+esc(tagText)+'" placeholder="Android, Produtividade, Educação"><small class="field-help">Até 5 etiquetas relevantes para descoberta interna.</small></div><div class="field"><label for="draft-language">Idioma do conteúdo</label><select id="draft-language" name="language_code"><option value="pt" '+(selectedLanguage==="pt"?"selected":"")+'>Português</option><option value="en" '+(selectedLanguage==="en"?"selected":"")+'>English</option><option value="multi" '+(selectedLanguage==="multi"?"selected":"")+'>Multilingue</option><option value="other" '+(selectedLanguage==="other"?"selected":"")+'>Outro</option></select></div></div>'+
       '</section>'+
@@ -1078,7 +1114,8 @@ async function uploadEditorFileList(files,role,input=null){
     for(let i=0;i<files.length;i++){
       setEditorUploadStatus("A otimizar e enviar imagem "+(i+1)+"/"+files.length+"…","working");
       toast("A otimizar imagem "+(i+1)+"/"+files.length+"…","notice");
-      const uploaded=await uploadDiscoveryMedia(files[i],role,discoveryId,state.editingDraft.title||files[i].name);
+      const mediaDescription=role==="cover"?"Imagem de capa de "+(state.editingDraft.title||"projeto"):"Captura "+(i+1)+" de "+(state.editingDraft.title||"projeto");
+      const uploaded=await uploadDiscoveryMedia(files[i],role,discoveryId,mediaDescription);
       const savedKb=Math.max(1,Math.round(uploaded.stored_bytes/1024));
       setEditorUploadStatus("Imagem "+(i+1)+"/"+files.length+" carregada · "+savedKb+" KB após compressão.","success");
       toast("Imagem otimizada · "+savedKb+" KB · "+(i+1)+"/"+files.length,"notice");
@@ -1291,6 +1328,17 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
   state.editorLinksDraftId=state.editingDraft?.id?String(state.editingDraft.id):"new";
   pendingFormKind="draft";
   render(true);
+}else if(a==="editor-remove-media"){
+  const mediaId=b.dataset.id,discoveryId=state.editingDraft?.id;
+  if(!mediaId||!discoveryId)throw new Error("Não foi possível identificar a imagem.");
+  b.disabled=true;
+  await apiRequest("/me/uploads/media/"+encodeURIComponent(mediaId),{method:"DELETE"});
+  const refreshed=await apiRequest("/me/discoveries/"+encodeURIComponent(discoveryId));
+  state.editingDraft=refreshed.discovery||state.editingDraft;
+  state.editingDraft.category_id=state.editingDraft.categories?.find(x=>x.is_primary)?.id||state.editingDraft.category_id||"";
+  state.editorLinksDraftId=String(discoveryId);
+  render(true);
+  toast("Imagem removida da galeria.","success");
 }else if(a==="submit-draft")await submitDraft(b.dataset.id);else if(a==="info")showPage("info");else if(a==="resend-verification"){await sendEmailVerification(state.user);toast("Enviámos outra ligação de confirmação.","success");}else if(a==="refresh-verification"){await reload(state.user);state.user=auth.currentUser;if(state.user.emailVerified)await syncAccount(state.user);await loadAccount();toast(state.user.emailVerified?"Email confirmado.":"O email ainda não aparece como confirmado.","notice");}}catch(err){toast(friendly(err),"error");}}
 async function searchInput(e){if(e.target.id!=="search-input")return;const term=e.target.value.trim(),serial=++state.searchSerial;clearTimeout(state.searchTimer);const box=document.getElementById("search-results");if(term.length<2){if(box)box.innerHTML='<p class="page-subtitle">Escreve pelo menos duas letras para pesquisar.</p>';return;}if(box)box.innerHTML=loading("A pesquisar...");state.searchTimer=setTimeout(async()=>{try{const result=await searchDiscoveries(term);if(serial!==state.searchSerial)return;state.searchResults=result;const target=document.getElementById("search-results");if(target)target.innerHTML=result.length?result.map(x=>'<button class="search-result" data-action="search-open" data-id="'+esc(x.id)+'" style="--card-gradient:'+gradient(x)+'"><span class="list-icon">'+icon(x)+'</span><span><strong>'+esc(x.name)+'</strong><small>'+esc(x.category)+' · '+esc(x.creator)+'</small></span></button>').join(""):panel("Não encontrámos resultados","Experimenta outras palavras.");}catch(err){const target=document.getElementById("search-results");if(target)target.innerHTML=panel("Pesquisa indisponível","Tenta novamente dentro de alguns instantes.");}},350);}
 root.addEventListener("focusin",()=>clearTimeout(renderResumeTimer));
@@ -1319,6 +1367,7 @@ root.addEventListener("drop",async e=>{
   catch(error){setEditorUploadStatus(error.message||"Não foi possível carregar as imagens.","error");toast(friendly(error),"error");}
 });
 root.addEventListener("submit",submitForm);
+root.addEventListener("click",applyEditorDescriptionFormat);
 root.addEventListener("click",async e=>{const b=e.target.closest('[data-action="search-open"]');if(b){const item=state.searchResults.find(x=>x.id===b.dataset.id);state.modal="";render();if(item)await loadDetail(item.id,item);return;}await clickAction(e);});
 root.addEventListener("input",searchInput);
 root.addEventListener("input",updateEditorLivePreview);
