@@ -795,17 +795,73 @@ async function uploadCreatorAvatar(input){
   }
 }
 
-async function uploadDiscoveryMedia(file,role,discoveryId,altText=""){
+async function compressImageForImageKit(file){
   const allowed=["image/jpeg","image/png","image/webp","image/avif"];
-  if(!allowed.includes(String(file.type||"").toLowerCase()))throw new Error("Formato não suportado. Usa JPEG, PNG, WebP ou AVIF.");
-  if(file.size>5*1024*1024)throw new Error("Cada imagem deve ter no máximo 5 MB.");
+  if(!allowed.includes(String(file.type||"").toLowerCase()))throw new Error(t("imageTypes"));
+  const maxBytes=900*1024;
+  let bitmap=null,objectUrl="";
+  try{
+    if(typeof createImageBitmap==="function"){
+      bitmap=await createImageBitmap(file);
+    }else{
+      objectUrl=URL.createObjectURL(file);
+      bitmap=await new Promise((resolve,reject)=>{
+        const image=new Image();
+        image.onload=()=>resolve(image);
+        image.onerror=()=>reject(new Error(t("imageCompressionFailed")));
+        image.src=objectUrl;
+      });
+    }
+    const sourceWidth=bitmap.width||bitmap.naturalWidth;
+    const sourceHeight=bitmap.height||bitmap.naturalHeight;
+    if(!sourceWidth||!sourceHeight)throw new Error(t("imageCompressionFailed"));
+    let scale=Math.min(1,1920/Math.max(sourceWidth,sourceHeight));
+    const qualities=[0.88,0.82,0.76,0.70,0.64,0.58,0.52,0.46,0.40];
+    let best=null;
+    for(let attempt=0;attempt<qualities.length;attempt++){
+      const width=Math.max(1,Math.round(sourceWidth*scale));
+      const height=Math.max(1,Math.round(sourceHeight*scale));
+      const canvas=document.createElement("canvas");
+      canvas.width=width;canvas.height=height;
+      const context=canvas.getContext("2d",{alpha:true});
+      if(!context)throw new Error(t("imageCompressionFailed"));
+      context.imageSmoothingEnabled=true;
+      context.imageSmoothingQuality="high";
+      context.drawImage(bitmap,0,0,width,height);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",qualities[attempt]));
+      if(!blob)throw new Error(t("imageCompressionFailed"));
+      if(!best||blob.size<best.size)best=blob;
+      if(blob.size<=maxBytes){best=blob;break;}
+      if(attempt===3||attempt===6)scale*=0.84;
+    }
+    if(!best)throw new Error(t("imageCompressionFailed"));
+    let finalBlob=best;
+    let extension=finalBlob.type==="image/webp"?"webp":finalBlob.type==="image/jpeg"?"jpg":"png";
+    let name=String(file.name||"project-image").replace(/\.[^.]+$/,"");
+    let compressed=new File([finalBlob],name+"."+extension,{type:finalBlob.type||"image/webp",lastModified:Date.now()});
+    if(compressed.size>maxBytes&&file.size<=maxBytes)return file;
+    if(compressed.size>maxBytes)throw new Error(t("imageUnderLimit"));
+    if(file.size<compressed.size&&file.size<=maxBytes)return file;
+    return compressed;
+  }catch(error){
+    if(file.size<=maxBytes)return file;
+    throw error;
+  }finally{
+    if(bitmap&&typeof bitmap.close==="function")bitmap.close();
+    if(objectUrl)URL.revokeObjectURL(objectUrl);
+  }
+}
+
+async function uploadDiscoveryMedia(file,role,discoveryId,altText=""){
+  const compressed=await compressImageForImageKit(file);
+  if(compressed.size>1024*1024)throw new Error(t("imageUnderLimit"));
   const auth=await apiRequest("/me/uploads/auth",{method:"POST",body:{
     purpose:"discovery_media",role,discovery_id:discoveryId,
-    mime_type:file.type,size:file.size,file_name:file.name
+    mime_type:compressed.type,size:compressed.size,file_name:compressed.name
   }});
   const form=new FormData();
-  form.append("file",file);
-  form.append("fileName",auth.fileName||file.name);
+  form.append("file",compressed);
+  form.append("fileName",auth.fileName||compressed.name);
   form.append("token",auth.token);
   form.append("expire",String(auth.expire));
   form.append("signature",auth.signature);
@@ -814,32 +870,39 @@ async function uploadDiscoveryMedia(file,role,discoveryId,altText=""){
   form.append("useUniqueFileName","true");
   const response=await fetch("https://upload.imagekit.io/api/v1/files/upload",{method:"POST",body:form});
   const uploaded=await response.json().catch(()=>({}));
-  if(!response.ok||!uploaded.fileId)throw new Error(uploaded.message||uploaded.help||"O ImageKit não conseguiu receber esta imagem.");
+  if(!response.ok||!uploaded.fileId)throw new Error(uploaded.message||uploaded.help||"ImageKit upload failed.");
   const result=await apiRequest("/me/uploads/complete",{method:"POST",body:{
     purpose:"discovery_media",role,discovery_id:discoveryId,
-    file_id:uploaded.fileId,alt_text:altText||file.name
+    file_id:uploaded.fileId,alt_text:altText||compressed.name
   }});
-  return result.media;
+  return {...result.media,source_bytes:file.size,stored_bytes:compressed.size};
 }
 async function uploadEditorFiles(input,role){
   const files=Array.from(input.files||[]);
   if(!files.length)return;
   const discoveryId=state.editingDraft?.id;
-  if(!discoveryId)throw new Error("Guarda primeiro o rascunho antes de carregar imagens.");
-  if(role==="cover"&&files.length!==1)throw new Error("Escolhe apenas uma imagem de capa.");
-  if(role==="gallery"&&files.length>7)throw new Error("Podes selecionar até 7 capturas de uma vez.");
+  if(!discoveryId)throw new Error(t("saveDraftFirst"));
+  if(role==="cover"&&files.length!==1)throw new Error(t("coverOnly"));
+  const existing=Array.isArray(state.editingDraft.media)?state.editingDraft.media:[];
+  const galleryCount=existing.filter(item=>(item.role||item.media_role)==="gallery").length;
+  const remainingGallery=Math.max(0,2-galleryCount);
+  if(role==="gallery"&&files.length>remainingGallery)throw new Error(t("galleryLimitReached"));
+  const existingCount=existing.length;
+  if(role==="gallery"&&existingCount+files.length>3)throw new Error(t("imageLimitReached"));
   input.disabled=true;
   try{
     for(let i=0;i<files.length;i++){
-      toast("A enviar imagem "+(i+1)+" de "+files.length+" para o ImageKit…","notice");
-      await uploadDiscoveryMedia(files[i],role,discoveryId,state.editingDraft.title||files[i].name);
+      toast(t("compressing")+" "+(i+1)+"/"+files.length,"notice");
+      const uploaded=await uploadDiscoveryMedia(files[i],role,discoveryId,state.editingDraft.title||files[i].name);
+      const savedKb=Math.max(1,Math.round(uploaded.stored_bytes/1024));
+      toast(t("uploadingImage")+" "+(i+1)+"/"+files.length+" · "+savedKb+" KB","notice");
     }
     const refreshed=await apiRequest("/me/discoveries/"+encodeURIComponent(discoveryId));
     state.editingDraft=refreshed.discovery||state.editingDraft;
     state.editingDraft.category_id=state.editingDraft.categories?.find(item=>item.is_primary)?.id||state.editingDraft.category_id||"";
     state.editorType=state.editingDraft.item_type||"software";
-    render();
-    toast(files.length===1?"Imagem carregada no ImageKit.":files.length+" imagens carregadas no ImageKit.","success");
+    render(true);
+    toast(files.length===1?t("uploadComplete"):files.length+" "+t("uploadCompleteMany"),"success");
   }finally{
     if(input&&document.body.contains(input))input.disabled=false;
   }
