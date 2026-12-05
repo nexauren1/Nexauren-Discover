@@ -67,4 +67,4 @@ if (output) {
   await appendFile(output, "binding=" + binding.name + "\n");
   await appendFile(output, "database_name=" + databaseName + "\n");
 }
-console.log("Binding D1 confirmado e incluído no Wrangler: " + binding.name + " → " + database.name);
+console.log("Binding D1 confirmado e incluído no Wrangler: " + binding.name + " → " + databaseName);
