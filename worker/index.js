@@ -112,7 +112,7 @@ async function sitemap(request, env, pathname) {
         ORDER BY d.published_at DESC LIMIT ? OFFSET ?`)
         .bind(category.id,SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
       const entries=(rows.results||[]).map(row=>
-        urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod)
+        urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod,row.image_url)
       ).join("");
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + entries + '</urlset>');
@@ -254,7 +254,7 @@ async function discoverySeoPage(request,env,pathname) {
     const details=parseDetails(item.details_json);
     const title=String(details.seo_title||item.seo_title||item.title||"Nexauren Discover").slice(0,160);
     const description=String(details.seo_description||item.seo_description||item.short_description||item.tagline||"").slice(0,300);
-    const image=safeHttps(details.social_image_url)||safeHttps(item.cover_url);
+    const image=safeHttps(details.social_image_url)||safeHttps(details.cover_image_url)||safeHttps(item.cover_url);
     const keywords=[...(Array.isArray(details.seo_keywords)?details.seo_keywords:[]),...(item.tag_text?String(item.tag_text).split(/,\\s*/):[])]
       .map(value=>String(value||"").trim()).filter(Boolean).slice(0,20);
     const canonical=SITE_ORIGIN+"/discovery/"+encodeURIComponent(item.slug);
