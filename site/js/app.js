@@ -3,11 +3,11 @@ import {
   signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut,
   sendEmailVerification, sendPasswordResetEmail, updateProfile, reload
 } from "./firebase.js";
-import { SUPPORTED_LOCALES, initLocale, setLocale, t } from "./i18n.js";
+import { SUPPORTED_LOCALES, initLocale, setLocale, localeText, t } from "./i18n.js";
 initLocale();
 
 const root=document.getElementById("app");
-const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,user:null,creator:null,userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,creatorAnalytics:null,creatorAnalyticsLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,adminItems:[],adminLoading:false,adminRole:null,adminTab:"overview",adminOverview:null,adminAnalytics:null,adminQueue:[],adminPublications:[],adminCategories:[],adminCreators:[],adminUsers:[],adminReports:[],adminRights:[],adminAudit:[],adminErrors:{},adminBusy:false,isAdmin:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false};
+const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,user:null,creator:null,userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,creatorAnalytics:null,creatorAnalyticsLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,adminItems:[],adminLoading:false,adminRole:null,adminTab:"overview",adminOverview:null,adminAnalytics:null,adminQueue:[],adminPublications:[],adminCategories:[],adminCreators:[],adminUsers:[],adminReports:[],adminRights:[],adminAudit:[],adminErrors:{},adminBusy:false,publicSummary:null,isAdmin:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false};
 const palette={software:["#20245C","#5742B8"],website:["#0D566B","#147FB2"],game:["#68265E","#B14483"],education_project:["#175F64","#179F9E"],digital_product:["#6B3BA7","#A64BBA"],physical_product:["#6B4B22","#B17B35"],music_audio:["#3F286D","#8952C9"],art_design:["#743B56","#C45A80"],business_service:["#174B65","#248EB0"],book_writing:["#4C4A30","#8E8A45"],video_film:["#3F365E","#7955A9"],other:["#263C69","#5376B8"]};
 const typeIcons={software:"▣",website:"⌘",game:"◈",education_project:"✦",digital_product:"◇",physical_product:"⬡",music_audio:"♫",art_design:"✧",business_service:"▤",book_writing:"▧",video_film:"▶",other:"✦"};
 const fallbackCategories=[{id:"software",slug:"software",name:"Aplicações e software",description:"Aplicações, programas e ferramentas"},{id:"website",slug:"website",name:"Websites",description:"Plataformas e experiências digitais"},{id:"game",slug:"game",name:"Jogos",description:"Jogos e entretenimento"},{id:"education",slug:"education",name:"Educação",description:"Projetos e conteúdos educativos"},{id:"digital",slug:"digital",name:"Produtos digitais",description:"Produtos e recursos digitais"},{id:"design",slug:"design",name:"Arte e design",description:"Criações visuais e artísticas"},{id:"music",slug:"music",name:"Música e áudio",description:"Música, som e áudio"},{id:"services",slug:"services",name:"Serviços",description:"Serviços e negócios"}];
@@ -337,14 +337,39 @@ function schemaValueText(value){
   }
   return String(value);
 }
+function schemaOptionLabel(option){
+  if(document.documentElement.lang!=="en"){
+    const pt={"New":"Novo","Used":"Usado","Handmade":"Feito à mão","Refurbished":"Recondicionado","Other":"Outro","In stock":"Em stock","Made to order":"Por encomenda","Pre-order":"Pré-encomenda","Out of stock":"Sem stock","Contact seller":"Contactar vendedor","Mobile":"Telemóvel","Tablet":"Tablet","Desktop":"Computador","No account required":"Sem conta","Account required":"Requer conta","Invitation only":"Só por convite"};
+    return pt[option]||option;
+  }
+  return option;
+}
+function schemaFieldMeta(key){
+  const schemas=state.formSchemas||{};
+  for(const field of schemas.shared||[])if(field.key===key)return field;
+  for(const schema of Object.values(schemas.types||{})){
+    for(const section of schema.sections||[])for(const field of section.fields||[])if(field.key===key)return field;
+  }
+  return null;
+}
+function schemaValueLabel(key,value){
+  const labels={
+    pricing_model:{not_applicable:t("notApplicable"),free:t("free"),freemium:t("freemium"),one_time:t("oneTime"),subscription:t("subscription"),quote:t("quote"),varies:t("varies")},
+    language_code:{pt:"Português",en:"English",multi:t("multilingual"),other:t("other")}
+  };
+  if(labels[key]&&labels[key][value])return labels[key][value];
+  if(Array.isArray(value))return value.map(item=>schemaValueLabel("",item)).join(", ");
+  if(value&&typeof value==="object")return JSON.stringify(value);
+  return String(value??"");
+}
 function renderSchemaField(field,details){
   const key=String(field.key||"");
   const id="detail-"+key;
   const value=details[key];
-  const label=field.label?.pt||field.label?.en||key;
-  const help=field.help?.pt||field.help?.en||"";
+  const label=localeText(field.label,key);
+  const help=localeText(field.help,"");
   const required=field.required===true;
-  const requiredNote=required?'<small class="field-help">Obrigatório para publicar</small>':"";
+  const requiredNote=required?'<small class="field-help">'+(document.documentElement.lang==="en"?"Required for submission":"Obrigatório para publicar")+"</small>":"";
   const attr=' data-schema-field="'+esc(key)+'" data-schema-type="'+esc(field.type||"text")+'"';
   if(field.type==="checkbox"){
     return '<div class="field schema-checkbox"><label for="'+id+'"><input id="'+id+'" type="checkbox"'+attr+(value===true?" checked":"")+'>'+esc(label)+'</label>'+requiredNote+(help?'<small class="field-help">'+esc(help)+'</small>':"")+'</div>';
@@ -352,7 +377,7 @@ function renderSchemaField(field,details){
   if(field.type==="select"||field.type==="multi-select"){
     const multiple=field.type==="multi-select";
     const selected=multiple?(Array.isArray(value)?value:[]):[String(value??"")];
-    const options=(field.options||[]).map(option=>'<option value="'+esc(option)+'" '+(selected.includes(option)?"selected":"")+'>'+esc(option)+'</option>').join("");
+    const options=(field.options||[]).map(option=>'<option value="'+esc(option)+'" '+(selected.includes(option)?"selected":"")+'">'+esc(schemaOptionLabel(option))+'</option>').join("");
     return '<div class="field"><label for="'+id+'">'+esc(label)+'</label><select id="'+id+'"'+attr+(multiple?' multiple size="4"':'')+'>'+(!multiple?'<option value="">Escolher...</option>':"")+options+'</select>'+requiredNote+(help?'<small class="field-help">'+esc(help)+'</small>':"")+'</div>';
   }
   if(["text-list","url-list","link-list","key-value-list"].includes(field.type)){
@@ -371,7 +396,7 @@ function renderTypeFields(itemType,details){
   const schema=state.formSchemas?.types?.[itemType];
   if(!schema)return panel("Campos adicionais indisponíveis","Não foi possível carregar o formulário deste tipo de projecto. Actualiza a página.");
   return (schema.sections||[]).map(section=>{
-    const title=section.title?.pt||section.title?.en||"Detalhes do projecto";
+    const title=localeText(section.title,t("projectDetails"));
     return '<div class="editor-section-title">'+esc(title)+'</div><div class="schema-fields">'+(section.fields||[]).map(field=>renderSchemaField(field,details)).join("")+'</div>';
   }).join("");
 }
