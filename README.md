@@ -1,61 +1,111 @@
 # Nexauren Discover
 
-Nexauren Discover is a platform to discover apps, tools, games, websites, creative work, educational projects, services and other creations from independent creators.
+Nexauren Discover is a discovery and creator platform for apps, tools, games, websites, digital products, educational projects, creative work, services and other public creations.
 
-## Application technologies
+## Application architecture
 
-- Website: semantic HTML, CSS and vanilla JavaScript. No Flutter Web runtime or frontend framework is used.
-- Android: Kotlin Activity hosting the responsive Nexauren Discover web experience.
-- Backend: Firebase Authentication and Cloud Firestore.
-- Hosting: Cloudflare Workers Static Assets.
-- Delivery: GitHub Actions deploys the web application. A separate workflow builds the Kotlin Android APK.
+- **Frontend:** semantic HTML, CSS and vanilla JavaScript in \`site/\`.
+- **Authentication:** Firebase Authentication (Google and Email/Password).
+- **Application API:** Cloudflare Worker in \`worker/\`.
+- **Primary application database:** Cloudflare D1. The Worker owns public discovery, creator profiles, moderation, categories, follows, saves, comments, ratings, notifications, audit records and platform metrics.
+- **Media:** ImageKit. Browsers receive short-lived signed upload credentials from the Worker. The ImageKit private key stays in the Worker environment and is never shipped to the browser.
+- **Hosting and delivery:** Cloudflare Workers Static Assets; GitHub Actions deploys the website and Worker through Wrangler.
+- **Android:** the Android project currently hosts the responsive Discover experience in a Kotlin WebView. The current web dashboard is shared across phone and desktop; dedicated native Creator and Discover apps can be built as separate Android clients later.
 
-The original Flutter/Dart source in lib/ is retained temporarily as a migration reference. It is no longer used by the web deployment or Android build.
+Firebase Authentication is the identity provider. D1 is the primary source for Discover application data. Do not move production application records to a new database or create a replacement D1 database without an explicit migration plan.
 
-## Preserved visual identity
+## Product areas
 
-The migration changes implementation technology, not product design. The HTML/CSS interface follows the existing Nexauren Discover visual system: violet, blue and cyan gradients, the N brand mark, hero banner, rounded project cards, category chips, responsive side/bottom navigation, light and dark themes, and data-saver option.
+### Discover members
+- Public project discovery, categories, search and creator profiles.
+- Saved projects, likes, creator follows, comments and ratings.
+- A personal account area with saved/following and community activity summaries.
 
-## Firebase
+### Creators
+- A public creator profile linked to the same Firebase account as the personal account.
+- Creator Studio for project drafts, images, submission status and published work.
+- ImageKit profile photo, project cover and screenshot uploads.
+- Creator analytics for views, outbound clicks, follows, saves, likes, comments, ratings and top-performing projects.
+
+### Platform administration
+- Protected Admin Console based on D1 admin memberships and role permissions.
+- Submission review, approval, publication, change requests, rejection and archiving.
+- Publication featuring, categories, creator verification and account status management.
+- Reports, rights requests, platform analytics and audit history.
+- Admin API permissions are checked by the Worker. Hiding a UI control is not a substitute for server-side authorization.
+
+## SEO and sitemaps
+
+The Worker generates XML dynamically from current public D1 records:
+
+- \`/robots.txt\`
+- \`/sitemap.xml\` — sitemap index
+- \`/sitemap-static.xml\`
+- \`/sitemap-categories.xml\`
+- \`/sitemap-creators.xml\`
+- \`/sitemap-discoveries-N.xml\` — paginated public discoveries
+- \`/sitemap-category-{slug}-{page}.xml\` — public discoveries grouped by category
+
+Public category pages use \`/category/{slug}\`; public creator pages use \`/creator/{handle}\`; public discovery pages use \`/discovery/{slug}\`. Private, removed, draft and non-public records must not be included in public sitemaps.
+
+After deployment, submit \`https://discover.nexaurenstory.com/sitemap.xml\` in Google Search Console and Bing Webmaster Tools.
+
+## Firebase configuration
 
 The existing Firebase project remains in use:
 
-- Project ID: studio-5739835328-3b0c7
-- Authentication: Email/Password and Google
-- Firestore: categories, discoveries, personal accounts, saved discoveries, creator profiles and moderation submissions
+- Project ID: \`studio-5739835328-3b0c7\`
+- Authentication providers: Google and Email/Password
 
-GitHub Actions generates site/js/firebase-config.js from repository variables before deployment:
+GitHub Actions generates \`site/js/firebase-config.js\` from repository variables:
 
-- FIREBASE_API_KEY
-- FIREBASE_PROJECT_ID
-- FIREBASE_MESSAGING_SENDER_ID
-- FIREBASE_WEB_APP_ID
-- FIREBASE_AUTH_DOMAIN
-- FIREBASE_STORAGE_BUCKET (optional)
+- \`FIREBASE_API_KEY\`
+- \`FIREBASE_PROJECT_ID\`
+- \`FIREBASE_MESSAGING_SENDER_ID\`
+- \`FIREBASE_WEB_APP_ID\`
+- \`FIREBASE_AUTH_DOMAIN\`
+- \`FIREBASE_STORAGE_BUCKET\` (optional)
 
-These are public Firebase client configuration values. Never include service-account JSON or Cloudflare tokens in the website. The FIREBASE_SERVICE_ACCOUNT_JSON secret is only for trusted administrative deployment jobs.
+These are public Firebase web-client configuration values. Never put service-account JSON, Firebase Admin credentials or Cloudflare tokens in the browser bundle.
 
-Keep discover.nexaurenstory.com in Firebase Authentication's authorized domains. Enable Google and Email/Password in Firebase Authentication.
+Keep \`discover.nexaurenstory.com\` in Firebase Authentication's authorized domains and enable Google and Email/Password sign-in.
 
-## Cloudflare deployment
+## Cloudflare and ImageKit
 
-GitHub Actions deploys the site/ directory through Wrangler. Cloudflare Workers Builds should remain disabled because GitHub Actions owns deployment.
+GitHub Actions deploys the \`site/\` assets and Worker through Wrangler. Keep Cloudflare Workers Builds disabled when GitHub Actions is the chosen deployment owner.
 
-Required GitHub repository secrets:
+Required GitHub repository secrets / variables:
 
-- CLOUDFLARE_API_TOKEN
-- CLOUDFLARE_ACCOUNT_ID (a repository variable with this name is also accepted)
+- \`CLOUDFLARE_API_TOKEN\` (secret)
+- \`CLOUDFLARE_ACCOUNT_ID\` (repository variable, or secret)
 
-The Worker retains /api/v1/health. Application data is read directly from Firebase; the retired D1 API is not used.
+Required Cloudflare Worker secrets:
 
-## Android
+- \`IMAGEKIT_PRIVATE_KEY\`
+- \`IMAGEKIT_PUBLIC_KEY\`
+- \`IMAGEKIT_URL_ENDPOINT\`
 
-The Android project is Kotlin-based. The first Kotlin build hosts the same responsive web interface in Android WebView, providing consistent visual design while native Android functions are migrated. The Android CI artifact currently uses debug signing; configure a private release keystore before store publication.
+The Worker signing and verification routes enforce the media policy and validate ImageKit file metadata before adding media records to D1. The ImageKit private key must never be exposed in GitHub source files or frontend JavaScript.
 
-## Low-data performance
+## D1 protection and deployment
 
-- The website has no Flutter runtime and no frontend framework.
-- Firestore public feed requests are paginated to 20 discoveries.
-- Cover images are disabled in the feed by default; when enabled, images load lazily.
-- JavaScript and CSS are static files served by Cloudflare with short browser caching and edge caching.
-- The app uses Firebase modular SDK imports and one-shot reads.
+The deployment script \`scripts/sync-d1-binding.mjs\` identifies the existing Discover D1 binding, checks the required tables, reports small aggregate counts, and applies only additive \`IF NOT EXISTS\` changes. It must not create or silently switch to a replacement database.
+
+The deployment workflow validates frontend and Worker JavaScript before running \`wrangler deploy --config wrangler.jsonc\`. Required ImageKit secrets are declared in Wrangler configuration so a deployment is stopped if one is missing.
+
+## Low-data and responsive design
+
+- The frontend does not ship a Flutter Web runtime or a large UI framework.
+- Public discovery requests are paginated.
+- Images use lazy loading where appropriate, and the data-saver option can suppress image loading.
+- The same responsive visual system supports desktop navigation and mobile bottom navigation.
+- The product identity uses the Nexauren N mark, dark navy surfaces, violet/blue/cyan gradients, luminous highlights and rounded discovery cards.
+
+## Operational checklist
+
+1. Confirm the existing D1 binding is still named \`DB\` in the Worker.
+2. Confirm the Firebase authorized domain and sign-in providers.
+3. Confirm all three ImageKit secrets exist in the Cloudflare Worker.
+4. Check GitHub Actions after every push; a commit in \`main\` is not proof of a successful production deployment.
+5. Test a real signed-in creator upload and a protected Admin action after configuration changes.
+6. Submit the sitemap index to search engines after the new sitemap deployment.
