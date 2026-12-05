@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var tokenStore: SecureTokenStore
     private var session: AdminSession? = null
     private var selectedTab = "overview"
+    private var adminRole = "owner"
     private lateinit var root: LinearLayout
     private lateinit var contentHost: LinearLayout
 
@@ -65,7 +66,7 @@ class MainActivity : Activity() {
         io.execute {
             try {
                 val restored = auth.refresh(refresh, tokenStore.readEmail())
-                verifyOwner(restored)
+                verifyAdmin(restored)
                 tokenStore.save(restored.refreshToken, restored.email)
                 main.post { session = restored; showDashboard(); loadCurrentTab() }
             } catch (error: Exception) {
@@ -75,9 +76,11 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun verifyOwner(value: AdminSession) {
+    private fun verifyAdmin(value: AdminSession) {
         val role = api.getRole(value).optString("role")
-        if (role != "owner") throw SecurityException("Apenas a conta proprietária tem acesso ao Admin.")
+        if (role !in setOf("owner","administrator","editor","moderator","analyst"))
+            throw SecurityException("Esta conta Google não tem uma função administrativa ativa.")
+        adminRole = role
     }
 
     private fun showSplash() {
@@ -163,7 +166,7 @@ class MainActivity : Activity() {
             io.execute {
                 try {
                     val signedIn = auth.signInWithGoogle(googleToken)
-                    verifyOwner(signedIn)
+                    verifyAdmin(signedIn)
                     tokenStore.save(signedIn.refreshToken, signedIn.email)
                     main.post { session = signedIn; showDashboard(); loadCurrentTab() }
                 } catch (error: Exception) { main.post { showLogin(error.message ?: "Esta conta Google não tem acesso ao Admin.") } }
@@ -191,7 +194,7 @@ class MainActivity : Activity() {
             minHeight = dp(36); setOnClickListener { signOut() }
         }, wrap())
         header.addView(top, full())
-        header.addView(txt("Painel restrito  •  Proprietário", 10, MUTED, false).apply {
+        header.addView(txt("Painel seguro  •  "+adminRole.uppercase(), 10, MUTED, false).apply {
             setPadding(dp(52), dp(3), 0, 0)
         }, match())
         root.addView(header, full())
@@ -201,7 +204,14 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(10), dp(12), dp(8))
         }
         val nav = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        tabs.forEach { (key, title) ->
+        val visibleTabs = when(adminRole) {
+            "owner","administrator" -> tabs
+            "editor" -> tabs.filter { it.first in setOf("overview","review","publications","catalog","categories") }
+            "moderator" -> tabs.filter { it.first in setOf("overview","review","reports","rights") }
+            "analyst" -> tabs.filter { it.first in setOf("overview","analytics") }
+            else -> listOf("overview" to "Visão geral")
+        }
+        visibleTabs.forEach { (key, title) ->
             val chip = txt(title, 11, if (key == selectedTab) WHITE else MUTED, true).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(13), dp(10), dp(13), dp(10))
@@ -236,7 +246,7 @@ class MainActivity : Activity() {
         val current = session ?: throw SecurityException("Sessão não disponível.")
         if (current.expiresAtMillis > System.currentTimeMillis() + 90000L) return current
         val updated = auth.refresh(current.refreshToken, current.email)
-        verifyOwner(updated)
+        verifyAdmin(updated)
         return updated
     }
 
@@ -542,7 +552,7 @@ class MainActivity : Activity() {
         for(i in 0 until items.length()){
             val item=items.getJSONObject(i)
             val panel=itemCard(item.optString("title"),item.optString("status")+"  •  @"+item.optString("creator_handle"))
-            panel.addView(button("Eliminar definitivamente",false).apply { setTextColor(RED);setOnClickListener {
+            if(adminRole=="owner")panel.addView(button("Eliminar definitivamente",false).apply { setTextColor(RED);setOnClickListener {
                 AlertDialog.Builder(this@MainActivity).setTitle("Eliminar descoberta?")
                     .setMessage("Esta ação remove a descoberta, os dados associados e os ficheiros do ImageKit.")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar") { _,_ ->
@@ -555,12 +565,12 @@ class MainActivity : Activity() {
 
     private fun renderCategories(items:JSONArray) {
         contentHost.addView(section("Categorias","Ativa, desativa ou cria categorias públicas."),full())
-        contentHost.addView(button("＋ Nova categoria",true).apply { setOnClickListener { categoryDialog() } },full())
+        if(adminRole in setOf("owner","administrator","editor"))contentHost.addView(button("＋ Nova categoria",true).apply { setOnClickListener { categoryDialog() } },full())
         for(i in 0 until items.length()){
             val item=items.getJSONObject(i)
             val active=item.optInt("is_active")==1
             val panel=itemCard(item.optString("name_pt"),item.optString("slug")+"  •  "+item.optInt("discovery_count")+" descobertas")
-            panel.addView(button(if(active)"Desativar" else "Ativar",false).apply {
+            if(adminRole in setOf("owner","administrator","editor"))panel.addView(button(if(active)"Desativar" else "Ativar",false).apply {
                 setOnClickListener { perform("A atualizar categoria…") { fresh -> api.updateCategory(fresh,item.optString("id"),JSONObject().put("is_active",!active)) } }
             },full().apply { topMargin=dp(8) })
             contentHost.addView(panel,full())
@@ -591,11 +601,11 @@ class MainActivity : Activity() {
 
     private fun renderRoles(items:JSONArray) {
         contentHost.addView(section("Equipa administrativa","Apenas o proprietário pode gerir os acessos."),full())
-        contentHost.addView(button("＋ Adicionar membro por UID",true).apply { setOnClickListener { memberDialog() } },full())
+        if(adminRole=="owner")contentHost.addView(button("＋ Adicionar membro por UID",true).apply { setOnClickListener { memberDialog() } },full())
         for(i in 0 until items.length()){
             val item=items.getJSONObject(i)
             val panel=itemCard(item.optString("email"),item.optString("role")+"  •  "+if(item.optInt("is_active")==1)"Ativo" else "Desativado")
-            if(item.optString("role")!="owner")panel.addView(button("Alterar função / retirar acesso",false).apply {
+            if(adminRole=="owner"&&item.optString("role")!="owner")panel.addView(button("Alterar função / retirar acesso",false).apply {
                 setOnClickListener {
                     val roles=arrayOf("administrator","moderator","editor","analyst","Retirar acesso")
                     AlertDialog.Builder(this@MainActivity).setTitle("Permissões de "+item.optString("email")).setItems(roles) { _,which ->
@@ -622,7 +632,7 @@ class MainActivity : Activity() {
             val item=items.getJSONObject(i)
             val value=item.optJSONObject("value")?.toString(2)?:item.optJSONArray("value")?.toString(2)?:item.optString("value")
             val panel=itemCard(item.optString("key"),value)
-            panel.addView(button("Editar JSON",false).apply { setOnClickListener {
+            if(adminRole in setOf("owner","administrator"))panel.addView(button("Editar JSON",false).apply { setOnClickListener {
                 val editor=EditText(this@MainActivity).apply { setText(value);setTextColor(WHITE);setHintTextColor(MUTED);minLines=4;gravity=Gravity.TOP }
                 AlertDialog.Builder(this@MainActivity).setTitle(item.optString("key")).setView(editor).setNegativeButton("Cancelar",null)
                     .setPositiveButton("Guardar") { _,_ ->
@@ -639,7 +649,7 @@ class MainActivity : Activity() {
         contentHost.addView(section("Notificações push","Só os utilizadores que deram autorização recebem mensagens."),full())
         contentHost.addView(metric("Navegadores inscritos",data.optLong("subscriber_count"),CYAN),full())
         contentHost.addView(txt(if(data.optBoolean("sender_configured"))"FCM configurado" else "Falta configurar FCM_SERVICE_ACCOUNT_JSON",10,if(data.optBoolean("sender_configured"))GREEN else RED,true),full())
-        contentHost.addView(button("＋ Enviar notificação",true).apply { setOnClickListener { pushDialog() } },full())
+        if(adminRole in setOf("owner","administrator"))contentHost.addView(button("＋ Enviar notificação",true).apply { setOnClickListener { pushDialog() } },full())
         val history=data.optJSONArray("history")?:JSONArray()
         for(i in 0 until history.length()){
             val item=history.getJSONObject(i)
