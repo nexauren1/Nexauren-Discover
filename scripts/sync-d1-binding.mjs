@@ -76,8 +76,45 @@ console.log("D1 tables currently present (schema is read-only):");
 for (const table of tables) {
   console.log("D1_SCHEMA " + JSON.stringify({ name: table.name, sql: table.sql }));
 }
+
+async function queryD1(sql) {
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database/${databaseId}/query`, {
+    method: "POST",
+    headers: { authorization: "Bearer " + apiToken, "content-type": "application/json" },
+    body: JSON.stringify({ sql })
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload.success !== true) {
+    const details = (payload.errors || []).map(error => error.message).join("; ");
+    throw new Error("A leitura SQL da D1 falhou: " + (details || response.status));
+  }
+  return (Array.isArray(payload.result) ? payload.result : [])
+    .flatMap(result => Array.isArray(result.results) ? result.results : []);
+}
+
 if (tables.length) {
-  throw new Error("A base D1 contém tabelas existentes. A migração automática foi interrompida para adaptar o esquema sem perder dados.");
+  const countRows = await queryD1(`
+    SELECT 'discover_users' AS table_name, COUNT(*) AS total FROM discover_users
+    UNION ALL SELECT 'creator_profiles', COUNT(*) FROM creator_profiles
+    UNION ALL SELECT 'discoveries', COUNT(*) FROM discoveries
+    UNION ALL SELECT 'discover_categories', COUNT(*) FROM discover_categories
+    UNION ALL SELECT 'discovery_categories', COUNT(*) FROM discovery_categories
+    UNION ALL SELECT 'discovery_favorites', COUNT(*) FROM discovery_favorites
+    UNION ALL SELECT 'creator_follows', COUNT(*) FROM creator_follows
+    UNION ALL SELECT 'discovery_comments', COUNT(*) FROM discovery_comments
+    UNION ALL SELECT 'discovery_reviews', COUNT(*) FROM discovery_reviews
+    UNION ALL SELECT 'discovery_edit_submissions', COUNT(*) FROM discovery_edit_submissions
+  `);
+  console.log("D1_READ_ONLY_COUNTS " + JSON.stringify(countRows));
+  const migrationRows = await queryD1("SELECT name, applied_at FROM d1_migrations ORDER BY id");
+  console.log("D1_READ_ONLY_MIGRATIONS " + JSON.stringify(migrationRows));
+  const categoryRows = await queryD1("SELECT id, slug, name_pt, name_en, sort_order, is_active FROM discover_categories ORDER BY sort_order LIMIT 20");
+  console.log("D1_READ_ONLY_CATEGORIES " + JSON.stringify(categoryRows));
+  const discoveryRows = await queryD1("SELECT id, creator_id, slug, item_type, title, language_code, status, visibility, is_featured, published_at, updated_at FROM discoveries ORDER BY updated_at DESC LIMIT 8");
+  console.log("D1_READ_ONLY_DISCOVERIES " + JSON.stringify(discoveryRows));
+  const creatorRows = await queryD1("SELECT id, user_id, handle, public_name, profile_language, visibility FROM creator_profiles ORDER BY created_at DESC LIMIT 8");
+  console.log("D1_READ_ONLY_CREATORS " + JSON.stringify(creatorRows));
+  throw new Error("A base D1 contém dados e um esquema de produção existente. Não vou aplicar uma migração incompatível; o Worker será adaptado ao esquema actual.");
 }
 
 const config = JSON.parse(await readFile("wrangler.jsonc", "utf8"));
