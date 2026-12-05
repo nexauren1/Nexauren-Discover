@@ -498,6 +498,7 @@ function normalizeCreatorDetails(input){
   }
   if(details.seo_title!==undefined)details.seo_title=cleanText(details.seo_title,90);
   if(details.seo_description!==undefined)details.seo_description=cleanText(details.seo_description,200);
+  if(details.social_image_alt!==undefined)details.social_image_alt=cleanText(details.social_image_alt,160);
   if(details.social_image_url!==undefined){
     const image=isHttpsUrl(details.social_image_url,{optional:true,maxLength:2048});
     if(image===false)fail(422,"invalid_social_image_url");
