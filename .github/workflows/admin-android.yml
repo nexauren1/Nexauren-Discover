@@ -1,0 +1,66 @@
+name: Nexauren Admin Android (Kotlin)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "admin-android/**"
+      - ".github/workflows/admin-android.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "admin-android/**"
+      - ".github/workflows/admin-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexauren-admin-android
+  cancel-in-progress: true
+
+jobs:
+  build-admin:
+    name: Build native Nexauren Admin APK
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Validate Firebase configuration
+        run: |
+          set -euo pipefail
+          if [ -z "$FIREBASE_API_KEY" ]; then
+            echo "::error::Missing GitHub Actions variable: FIREBASE_API_KEY"
+            exit 1
+          fi
+
+      - name: Build release APK
+        run: gradle --no-daemon -p admin-android :app:assembleRelease -PFIREBASE_API_KEY="$FIREBASE_API_KEY"
+
+      - name: Upload Nexauren Admin APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexauren-admin-kotlin-apk
+          path: admin-android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
