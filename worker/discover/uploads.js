@@ -1,10 +1,11 @@
 import { requireDiscoverUser } from "./auth.js";
 
 class UploadError extends Error {
-  constructor(status, code) {
+  constructor(status, code, details = undefined) {
     super(code);
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 

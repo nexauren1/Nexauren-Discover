@@ -1,153 +1,914 @@
 {
-  "version": 1,
+  "version": 2,
   "shared": [
-    {"key":"title","type":"text","required":true,"maxLength":80,"label":{"en":"Name","pt":"Nome"},"help":{"en":"Use the name people already know your creation by.","pt":"Usa o nome pelo qual as pessoas conhecem a tua criação."}},
-    {"key":"tagline","type":"text","required":true,"maxLength":100,"label":{"en":"Short tagline","pt":"Frase curta"},"help":{"en":"Explain what it does in one clear sentence.","pt":"Explica o que faz numa frase clara."}},
-    {"key":"short_description","type":"textarea","required":true,"maxLength":280,"label":{"en":"Short description","pt":"Descrição curta"},"help":{"en":"This appears in cards and search results.","pt":"Esta descrição aparece nos cartões e resultados de pesquisa."}},
-    {"key":"description_markdown","type":"richtext","required":true,"maxLength":8000,"label":{"en":"Full description","pt":"Descrição completa"},"help":{"en":"Explain the purpose, audience, benefits and important details. Avoid unsupported claims.","pt":"Explica o objetivo, público, benefícios e detalhes importantes. Evita afirmações sem fundamento."}},
-    {"key":"primary_url","type":"url","required":false,"label":{"en":"Main destination link","pt":"Link principal"},"help":{"en":"Where visitors can use, buy, read, watch or learn more. Use the direct official link.","pt":"Onde os visitantes podem usar, comprar, ler, assistir ou saber mais. Usa o link oficial direto."}},
-    {"key":"primary_action_label","type":"text","required":false,"maxLength":40,"label":{"en":"Main button text","pt":"Texto do botão principal"},"help":{"en":"Choose what the main button says, for example Open link, Install, View project or Listen.","pt":"Escolhe o texto do botão principal, por exemplo Abrir link, Instalar, Ver projecto ou Ouvir."}},
-    {"key":"language_code","type":"select","required":true,"options":["en","pt","multi","other"],"label":{"en":"Content language","pt":"Idioma do conteúdo"}},
-    {"key":"country_code","type":"country","required":false,"label":{"en":"Country or market","pt":"País ou mercado"}},
-    {"key":"pricing_model","type":"select","required":true,"options":["not_applicable","free","freemium","one_time","subscription","quote","varies"],"label":{"en":"Pricing","pt":"Preço"}},
-    {"key":"price_amount_minor","type":"money","required":false,"dependsOn":{"field":"pricing_model","not":["not_applicable","free","quote","varies"]},"label":{"en":"Price","pt":"Valor"}},
-    {"key":"price_currency","type":"currency","required":false,"label":{"en":"Currency","pt":"Moeda"}},
-    {"key":"categories","type":"category-picker","required":true,"min":1,"max":4,"label":{"en":"Categories","pt":"Categorias"}},
-    {"key":"tags","type":"tag-picker","required":true,"min":1,"max":5,"label":{"en":"Tags","pt":"Etiquetas"}},
-    {"key":"cover","type":"image","required":true,"label":{"en":"Cover image or logo","pt":"Imagem de capa ou logótipo"}},
-    {"key":"gallery","type":"image-gallery","required":false,"maxItems":7,"label":{"en":"Gallery images","pt":"Imagens da galeria"}},
-    {"key":"creator_rights_confirmation","type":"checkbox","required":true,"label":{"en":"I have the rights or permission to publish this content and media.","pt":"Tenho os direitos ou autorização para publicar este conteúdo e as imagens."}}
+    {
+      "key": "title",
+      "type": "text",
+      "required": true,
+      "maxLength": 80,
+      "label": {
+        "en": "Name",
+        "pt": "Nome"
+      },
+      "help": {
+        "en": "Use the name people already know your creation by.",
+        "pt": "Usa o nome pelo qual as pessoas conhecem a tua criação."
+      }
+    },
+    {
+      "key": "tagline",
+      "type": "text",
+      "required": true,
+      "maxLength": 100,
+      "label": {
+        "en": "Short tagline",
+        "pt": "Frase curta"
+      },
+      "help": {
+        "en": "Explain what it does in one clear sentence.",
+        "pt": "Explica o que faz numa frase clara."
+      }
+    },
+    {
+      "key": "short_description",
+      "type": "textarea",
+      "required": true,
+      "maxLength": 280,
+      "label": {
+        "en": "Short description",
+        "pt": "Descrição curta"
+      },
+      "help": {
+        "en": "This appears in cards and search results.",
+        "pt": "Esta descrição aparece nos cartões e resultados de pesquisa."
+      }
+    },
+    {
+      "key": "description_markdown",
+      "type": "richtext",
+      "required": true,
+      "maxLength": 8000,
+      "label": {
+        "en": "Full description",
+        "pt": "Descrição completa"
+      },
+      "help": {
+        "en": "Explain the purpose, audience, benefits and important details. Avoid unsupported claims.",
+        "pt": "Explica o objetivo, público, benefícios e detalhes importantes. Evita afirmações sem fundamento."
+      }
+    },
+    {
+      "key": "primary_url",
+      "type": "url",
+      "required": false,
+      "label": {
+        "en": "Main destination link",
+        "pt": "Link principal"
+      },
+      "help": {
+        "en": "Where visitors can try, read, watch, explore or learn more. Use the direct official link.",
+        "pt": "Onde os visitantes podem experimentar, ler, assistir, explorar ou saber mais. Usa a ligação oficial direta."
+      }
+    },
+    {
+      "key": "primary_action_label",
+      "type": "text",
+      "required": false,
+      "maxLength": 40,
+      "label": {
+        "en": "Main button text",
+        "pt": "Texto do botão principal"
+      },
+      "help": {
+        "en": "Choose a useful action label, such as Open website, Try it, Install, View, Watch or Listen.",
+        "pt": "Escolhe um texto útil para a ação, como Abrir website, Experimentar, Instalar, Ver, Assistir ou Ouvir."
+      }
+    },
+    {
+      "key": "language_code",
+      "type": "select",
+      "required": true,
+      "options": [
+        "en",
+        "pt",
+        "multi",
+        "other"
+      ],
+      "label": {
+        "en": "Content language",
+        "pt": "Idioma do conteúdo"
+      }
+    },
+    {
+      "key": "country_code",
+      "type": "country",
+      "required": false,
+      "label": {
+        "en": "Country or market",
+        "pt": "País ou mercado"
+      }
+    },
+    {
+      "key": "categories",
+      "type": "category-picker",
+      "required": true,
+      "min": 1,
+      "max": 4,
+      "label": {
+        "en": "Categories",
+        "pt": "Categorias"
+      }
+    },
+    {
+      "key": "tags",
+      "type": "tag-picker",
+      "required": true,
+      "min": 1,
+      "max": 5,
+      "label": {
+        "en": "Tags",
+        "pt": "Etiquetas"
+      }
+    },
+    {
+      "key": "cover",
+      "type": "image",
+      "required": true,
+      "label": {
+        "en": "Cover image or logo",
+        "pt": "Imagem de capa ou logótipo"
+      }
+    },
+    {
+      "key": "gallery",
+      "type": "image-gallery",
+      "required": false,
+      "maxItems": 7,
+      "label": {
+        "en": "Gallery images",
+        "pt": "Imagens da galeria"
+      }
+    },
+    {
+      "key": "creator_rights_confirmation",
+      "type": "checkbox",
+      "required": true,
+      "label": {
+        "en": "I have the rights or permission to publish this content and media.",
+        "pt": "Tenho os direitos ou autorização para publicar este conteúdo e as imagens."
+      }
+    }
   ],
   "types": {
     "software": {
-      "label":{"en":"App or software","pt":"Aplicação ou software"},
-      "sections":[
-        {"title":{"en":"Platforms","pt":"Plataformas"},"fields":[
-          {"key":"platforms","type":"multi-select","required":true,"options":["Android","iOS","Web","Windows","macOS","Linux","Other"],"label":{"en":"Available on","pt":"Disponível em"}},
-          {"key":"application_category","type":"text","required":false,"maxLength":80,"label":{"en":"App category","pt":"Categoria da aplicação"}},
-          {"key":"version","type":"text","required":false,"maxLength":40,"label":{"en":"Current version","pt":"Versão atual"}},
-          {"key":"minimum_requirements","type":"textarea","required":false,"maxLength":500,"label":{"en":"Requirements","pt":"Requisitos"}}
-        ]},
-        {"title":{"en":"Official links","pt":"Links oficiais"},"fields":[
-          {"key":"store_links","type":"link-list","required":false,"options":["Google Play","App Store","APKPure","GitHub","Official website","Other"],"label":{"en":"Download or source links","pt":"Links de download ou origem"}}
-        ]}
+      "label": {
+        "en": "App or software",
+        "pt": "Aplicação ou software"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Platforms",
+            "pt": "Plataformas"
+          },
+          "fields": [
+            {
+              "key": "platforms",
+              "type": "multi-select",
+              "required": true,
+              "options": [
+                "Android",
+                "iOS",
+                "Web",
+                "Windows",
+                "macOS",
+                "Linux",
+                "Other"
+              ],
+              "label": {
+                "en": "Available on",
+                "pt": "Disponível em"
+              }
+            },
+            {
+              "key": "application_category",
+              "type": "text",
+              "required": false,
+              "maxLength": 80,
+              "label": {
+                "en": "App category",
+                "pt": "Categoria da aplicação"
+              }
+            },
+            {
+              "key": "version",
+              "type": "text",
+              "required": false,
+              "maxLength": 40,
+              "label": {
+                "en": "Current version",
+                "pt": "Versão atual"
+              }
+            },
+            {
+              "key": "minimum_requirements",
+              "type": "textarea",
+              "required": false,
+              "maxLength": 500,
+              "label": {
+                "en": "Requirements",
+                "pt": "Requisitos"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "Official links",
+            "pt": "Links oficiais"
+          },
+          "fields": [
+            {
+              "key": "store_links",
+              "type": "link-list",
+              "required": false,
+              "options": [
+                "Google Play",
+                "App Store",
+                "APKPure",
+                "GitHub",
+                "Official website",
+                "Other"
+              ],
+              "label": {
+                "en": "Download or source links",
+                "pt": "Links de download ou origem"
+              }
+            }
+          ]
+        }
       ]
     },
     "website": {
-      "label":{"en":"Website or online tool","pt":"Website ou ferramenta online"},
-      "sections":[{"title":{"en":"Website details","pt":"Detalhes do website"},"fields":[
-        {"key":"tool_purpose","type":"textarea","required":true,"maxLength":1000,"label":{"en":"What can visitors do here?","pt":"O que os visitantes podem fazer aqui?"}},
-        {"key":"supported_devices","type":"multi-select","required":false,"options":["Mobile","Tablet","Desktop"],"label":{"en":"Supported devices","pt":"Dispositivos compatíveis"}},
-        {"key":"access_model","type":"select","required":false,"options":["No account required","Account required","Invitation only","Other"],"label":{"en":"Access","pt":"Acesso"}}
-      ]}]
-    },
-    "physical_product": {
-      "label":{"en":"Physical product","pt":"Produto físico"},
-      "sections":[{"title":{"en":"Product information","pt":"Informações do produto"},"fields":[
-        {"key":"product_kind","type":"text","required":true,"maxLength":80,"label":{"en":"Product type","pt":"Tipo de produto"}},
-        {"key":"brand","type":"text","required":false,"maxLength":80,"label":{"en":"Brand","pt":"Marca"}},
-        {"key":"model","type":"text","required":false,"maxLength":80,"label":{"en":"Model","pt":"Modelo"}},
-        {"key":"condition","type":"select","required":true,"options":["New","Used","Handmade","Refurbished","Other"],"label":{"en":"Condition","pt":"Condição"}},
-        {"key":"materials_specifications","type":"textarea","required":false,"maxLength":2000,"label":{"en":"Materials and specifications","pt":"Materiais e especificações"}},
-        {"key":"variants","type":"key-value-list","required":false,"label":{"en":"Variants (size, colour, model)","pt":"Variantes (tamanho, cor, modelo)"}},
-        {"key":"availability","type":"select","required":false,"options":["In stock","Made to order","Pre-order","Out of stock","Contact seller"],"label":{"en":"Availability","pt":"Disponibilidade"}},
-        {"key":"shipping_regions","type":"text-list","required":false,"label":{"en":"Shipping regions","pt":"Regiões de entrega"}}
-      ]}]
-    },
-    "digital_product": {
-      "label":{"en":"Digital product","pt":"Produto digital"},
-      "sections":[{"title":{"en":"What is included?","pt":"O que está incluído?"},"fields":[
-        {"key":"digital_format","type":"select","required":true,"options":["Template","Design asset","Course","Preset","Document","Software asset","Audio pack","Other"],"label":{"en":"Format","pt":"Formato"}},
-        {"key":"included_items","type":"textarea","required":true,"maxLength":2000,"label":{"en":"Included files or resources","pt":"Ficheiros ou recursos incluídos"}},
-        {"key":"compatibility","type":"text","required":false,"maxLength":300,"label":{"en":"Compatibility","pt":"Compatibilidade"}},
-        {"key":"licence","type":"textarea","required":true,"maxLength":1200,"label":{"en":"Licence and usage rights","pt":"Licença e direitos de utilização"}},
-        {"key":"delivery_method","type":"text","required":false,"maxLength":300,"label":{"en":"How does the buyer receive it?","pt":"Como é feita a entrega?"}},
-        {"key":"updates_support","type":"textarea","required":false,"maxLength":1000,"label":{"en":"Updates and support","pt":"Atualizações e suporte"}}
-      ]}]
+      "label": {
+        "en": "Website or online tool",
+        "pt": "Website ou ferramenta online"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Website details",
+            "pt": "Detalhes do website"
+          },
+          "fields": [
+            {
+              "key": "tool_purpose",
+              "type": "textarea",
+              "required": true,
+              "maxLength": 1000,
+              "label": {
+                "en": "What can visitors do here?",
+                "pt": "O que os visitantes podem fazer aqui?"
+              }
+            },
+            {
+              "key": "supported_devices",
+              "type": "multi-select",
+              "required": false,
+              "options": [
+                "Mobile",
+                "Tablet",
+                "Desktop"
+              ],
+              "label": {
+                "en": "Supported devices",
+                "pt": "Dispositivos compatíveis"
+              }
+            },
+            {
+              "key": "access_model",
+              "type": "select",
+              "required": false,
+              "options": [
+                "No account required",
+                "Account required",
+                "Invitation only",
+                "Other"
+              ],
+              "label": {
+                "en": "Access",
+                "pt": "Acesso"
+              }
+            }
+          ]
+        }
+      ]
     },
     "music_audio": {
-      "label":{"en":"Music or audio","pt":"Música ou áudio"},
-      "sections":[{"title":{"en":"Release details","pt":"Detalhes do lançamento"},"fields":[
-        {"key":"artist_name","type":"text","required":true,"maxLength":100,"label":{"en":"Artist or creator","pt":"Artista ou criador"}},
-        {"key":"release_type","type":"select","required":true,"options":["Single","EP","Album","Podcast","Instrumental","Sound effect","Other"],"label":{"en":"Release type","pt":"Tipo de lançamento"}},
-        {"key":"genre","type":"text-list","required":false,"label":{"en":"Genre","pt":"Género"}},
-        {"key":"release_date","type":"date","required":false,"label":{"en":"Release date","pt":"Data de lançamento"}},
-        {"key":"duration_seconds","type":"number","required":false,"min":1,"max":86400,"label":{"en":"Duration in seconds","pt":"Duração em segundos"}},
-        {"key":"listening_links","type":"link-list","required":true,"options":["SoundCloud","YouTube","Spotify","Apple Music","Other"],"label":{"en":"Listening links","pt":"Links para ouvir"}}
-      ]}]
+      "label": {
+        "en": "Music or audio",
+        "pt": "Música ou áudio"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Release details",
+            "pt": "Detalhes do lançamento"
+          },
+          "fields": [
+            {
+              "key": "artist_name",
+              "type": "text",
+              "required": true,
+              "maxLength": 100,
+              "label": {
+                "en": "Artist or creator",
+                "pt": "Artista ou criador"
+              }
+            },
+            {
+              "key": "release_type",
+              "type": "select",
+              "required": true,
+              "options": [
+                "Single",
+                "EP",
+                "Album",
+                "Podcast",
+                "Instrumental",
+                "Sound effect",
+                "Other"
+              ],
+              "label": {
+                "en": "Release type",
+                "pt": "Tipo de lançamento"
+              }
+            },
+            {
+              "key": "genre",
+              "type": "text-list",
+              "required": false,
+              "label": {
+                "en": "Genre",
+                "pt": "Género"
+              }
+            },
+            {
+              "key": "release_date",
+              "type": "date",
+              "required": false,
+              "label": {
+                "en": "Release date",
+                "pt": "Data de lançamento"
+              }
+            },
+            {
+              "key": "duration_seconds",
+              "type": "number",
+              "required": false,
+              "min": 1,
+              "max": 86400,
+              "label": {
+                "en": "Duration in seconds",
+                "pt": "Duração em segundos"
+              }
+            },
+            {
+              "key": "listening_links",
+              "type": "link-list",
+              "required": true,
+              "options": [
+                "SoundCloud",
+                "YouTube",
+                "Spotify",
+                "Apple Music",
+                "Other"
+              ],
+              "label": {
+                "en": "Listening links",
+                "pt": "Links para ouvir"
+              }
+            }
+          ]
+        }
+      ]
     },
     "book_writing": {
-      "label":{"en":"Book or written work","pt":"Livro ou obra escrita"},
-      "sections":[{"title":{"en":"Publication details","pt":"Detalhes da publicação"},"fields":[
-        {"key":"author","type":"text","required":true,"maxLength":100,"label":{"en":"Author","pt":"Autor"}},
-        {"key":"format","type":"select","required":true,"options":["Printed book","Ebook","Article","Story","Poetry","Research paper","Other"],"label":{"en":"Format","pt":"Formato"}},
-        {"key":"genre_subject","type":"text-list","required":false,"label":{"en":"Genre or subject","pt":"Género ou assunto"}},
-        {"key":"publisher","type":"text","required":false,"maxLength":100,"label":{"en":"Publisher","pt":"Editora"}},
-        {"key":"isbn","type":"text","required":false,"maxLength":20,"label":{"en":"ISBN","pt":"ISBN"}},
-        {"key":"publication_date","type":"date","required":false,"label":{"en":"Publication date","pt":"Data de publicação"}},
-        {"key":"sample_url","type":"url","required":false,"label":{"en":"Sample or preview link","pt":"Link de amostra ou pré-visualização"}},
-        {"key":"reading_purchase_url","type":"url","required":true,"label":{"en":"Read or purchase link","pt":"Link para ler ou comprar"}}
-      ]}]
+      "label": {
+        "en": "Book or written work",
+        "pt": "Livro ou obra escrita"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Publication details",
+            "pt": "Detalhes da publicação"
+          },
+          "fields": [
+            {
+              "key": "author",
+              "type": "text",
+              "required": true,
+              "maxLength": 100,
+              "label": {
+                "en": "Author",
+                "pt": "Autor"
+              }
+            },
+            {
+              "key": "format",
+              "type": "select",
+              "required": true,
+              "options": [
+                "Printed book",
+                "Ebook",
+                "Article",
+                "Story",
+                "Poetry",
+                "Research paper",
+                "Other"
+              ],
+              "label": {
+                "en": "Format",
+                "pt": "Formato"
+              }
+            },
+            {
+              "key": "genre_subject",
+              "type": "text-list",
+              "required": false,
+              "label": {
+                "en": "Genre or subject",
+                "pt": "Género ou assunto"
+              }
+            },
+            {
+              "key": "publisher",
+              "type": "text",
+              "required": false,
+              "maxLength": 100,
+              "label": {
+                "en": "Publisher",
+                "pt": "Editora"
+              }
+            },
+            {
+              "key": "isbn",
+              "type": "text",
+              "required": false,
+              "maxLength": 20,
+              "label": {
+                "en": "ISBN",
+                "pt": "ISBN"
+              }
+            },
+            {
+              "key": "publication_date",
+              "type": "date",
+              "required": false,
+              "label": {
+                "en": "Publication date",
+                "pt": "Data de publicação"
+              }
+            },
+            {
+              "key": "sample_url",
+              "type": "url",
+              "required": false,
+              "label": {
+                "en": "Sample or preview link",
+                "pt": "Link de amostra ou pré-visualização"
+              }
+            },
+            {
+              "key": "reading_url",
+              "type": "url",
+              "required": false,
+              "label": {
+                "en": "Reading link",
+                "pt": "Ligação para leitura"
+              }
+            }
+          ]
+        }
+      ]
     },
     "video_film": {
-      "label":{"en":"Video or film","pt":"Vídeo ou filme"},
-      "sections":[{"title":{"en":"Video details","pt":"Detalhes do vídeo"},"fields":[
-        {"key":"video_type","type":"select","required":true,"options":["Short film","Documentary","Tutorial","Animation","Music video","Educational","Other"],"label":{"en":"Video type","pt":"Tipo de vídeo"}},
-        {"key":"director_creator","type":"text","required":true,"maxLength":100,"label":{"en":"Creator or director","pt":"Criador ou realizador"}},
-        {"key":"video_url","type":"url","required":true,"label":{"en":"Watch link","pt":"Link para assistir"}},
-        {"key":"duration_seconds","type":"number","required":false,"min":1,"max":86400,"label":{"en":"Duration in seconds","pt":"Duração em segundos"}},
-        {"key":"spoken_language","type":"text","required":false,"maxLength":50,"label":{"en":"Language","pt":"Idioma"}},
-        {"key":"captions_available","type":"checkbox","required":false,"label":{"en":"Captions or subtitles available","pt":"Tem legendas"}}
-      ]}]
+      "label": {
+        "en": "Video or film",
+        "pt": "Vídeo ou filme"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Video details",
+            "pt": "Detalhes do vídeo"
+          },
+          "fields": [
+            {
+              "key": "video_type",
+              "type": "select",
+              "required": true,
+              "options": [
+                "Short film",
+                "Documentary",
+                "Tutorial",
+                "Animation",
+                "Music video",
+                "Educational",
+                "Other"
+              ],
+              "label": {
+                "en": "Video type",
+                "pt": "Tipo de vídeo"
+              }
+            },
+            {
+              "key": "director_creator",
+              "type": "text",
+              "required": true,
+              "maxLength": 100,
+              "label": {
+                "en": "Creator or director",
+                "pt": "Criador ou realizador"
+              }
+            },
+            {
+              "key": "video_url",
+              "type": "url",
+              "required": true,
+              "label": {
+                "en": "Watch link",
+                "pt": "Link para assistir"
+              }
+            },
+            {
+              "key": "duration_seconds",
+              "type": "number",
+              "required": false,
+              "min": 1,
+              "max": 86400,
+              "label": {
+                "en": "Duration in seconds",
+                "pt": "Duração em segundos"
+              }
+            },
+            {
+              "key": "spoken_language",
+              "type": "text",
+              "required": false,
+              "maxLength": 50,
+              "label": {
+                "en": "Language",
+                "pt": "Idioma"
+              }
+            },
+            {
+              "key": "captions_available",
+              "type": "checkbox",
+              "required": false,
+              "label": {
+                "en": "Captions or subtitles available",
+                "pt": "Tem legendas"
+              }
+            }
+          ]
+        }
+      ]
     },
     "business_service": {
-      "label":{"en":"Business or service","pt":"Negócio ou serviço"},
-      "sections":[{"title":{"en":"Business information","pt":"Informações do negócio"},"fields":[
-        {"key":"business_name","type":"text","required":true,"maxLength":120,"label":{"en":"Business name","pt":"Nome do negócio"}},
-        {"key":"service_type","type":"text","required":true,"maxLength":100,"label":{"en":"Product or service offered","pt":"Produto ou serviço oferecido"}},
-        {"key":"service_area","type":"text-list","required":false,"label":{"en":"Areas served","pt":"Áreas abrangidas"}},
-        {"key":"contact_url","type":"url","required":true,"label":{"en":"Contact or booking link","pt":"Link de contacto ou reservas"}},
-        {"key":"price_range","type":"text","required":false,"maxLength":100,"label":{"en":"Price range","pt":"Faixa de preços"}},
-        {"key":"business_hours","type":"text","required":false,"maxLength":200,"label":{"en":"Business hours","pt":"Horário de funcionamento"}}
-      ]}]
+      "label": {
+        "en": "Business or service",
+        "pt": "Negócio ou serviço"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Business information",
+            "pt": "Informações do negócio"
+          },
+          "fields": [
+            {
+              "key": "business_name",
+              "type": "text",
+              "required": true,
+              "maxLength": 120,
+              "label": {
+                "en": "Business name",
+                "pt": "Nome do negócio"
+              }
+            },
+            {
+              "key": "service_type",
+              "type": "text",
+              "required": true,
+              "maxLength": 100,
+              "label": {
+                "en": "Service or value offered",
+                "pt": "Serviço ou valor apresentado"
+              }
+            },
+            {
+              "key": "service_area",
+              "type": "text-list",
+              "required": false,
+              "label": {
+                "en": "Areas served",
+                "pt": "Áreas abrangidas"
+              }
+            },
+            {
+              "key": "contact_url",
+              "type": "url",
+              "required": true,
+              "label": {
+                "en": "Contact or booking link",
+                "pt": "Link de contacto ou reservas"
+              }
+            },
+            {
+              "key": "business_hours",
+              "type": "text",
+              "required": false,
+              "maxLength": 200,
+              "label": {
+                "en": "Business hours",
+                "pt": "Horário de funcionamento"
+              }
+            }
+          ]
+        }
+      ]
     },
     "education_project": {
-      "label":{"en":"Educational resource or project","pt":"Recurso educativo ou projeto"},
-      "sections":[{"title":{"en":"Project details","pt":"Detalhes do projeto"},"fields":[
-        {"key":"project_type","type":"select","required":true,"options":["Learning resource","School project","Research","Course","Experiment","Invention","Other"],"label":{"en":"Project type","pt":"Tipo de projeto"}},
-        {"key":"target_audience","type":"text","required":true,"maxLength":120,"label":{"en":"Target audience or school level","pt":"Público-alvo ou nível escolar"}},
-        {"key":"subjects","type":"text-list","required":false,"label":{"en":"Subjects","pt":"Disciplinas"}},
-        {"key":"learning_objectives","type":"textarea","required":true,"maxLength":1500,"label":{"en":"What will people learn?","pt":"O que as pessoas vão aprender?"}},
-        {"key":"references","type":"url-list","required":false,"label":{"en":"Sources and references","pt":"Fontes e referências"}},
-        {"key":"resource_url","type":"url","required":true,"label":{"en":"Project or resource link","pt":"Link do projeto ou recurso"}}
-      ]}]
+      "label": {
+        "en": "Educational resource or project",
+        "pt": "Recurso educativo ou projeto"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Project details",
+            "pt": "Detalhes do projeto"
+          },
+          "fields": [
+            {
+              "key": "project_type",
+              "type": "select",
+              "required": true,
+              "options": [
+                "Learning resource",
+                "School project",
+                "Research",
+                "Course",
+                "Experiment",
+                "Invention",
+                "Other"
+              ],
+              "label": {
+                "en": "Project type",
+                "pt": "Tipo de projeto"
+              }
+            },
+            {
+              "key": "target_audience",
+              "type": "text",
+              "required": true,
+              "maxLength": 120,
+              "label": {
+                "en": "Target audience or school level",
+                "pt": "Público-alvo ou nível escolar"
+              }
+            },
+            {
+              "key": "subjects",
+              "type": "text-list",
+              "required": false,
+              "label": {
+                "en": "Subjects",
+                "pt": "Disciplinas"
+              }
+            },
+            {
+              "key": "learning_objectives",
+              "type": "textarea",
+              "required": true,
+              "maxLength": 1500,
+              "label": {
+                "en": "What will people learn?",
+                "pt": "O que as pessoas vão aprender?"
+              }
+            },
+            {
+              "key": "references",
+              "type": "url-list",
+              "required": false,
+              "label": {
+                "en": "Sources and references",
+                "pt": "Fontes e referências"
+              }
+            },
+            {
+              "key": "resource_url",
+              "type": "url",
+              "required": true,
+              "label": {
+                "en": "Project or resource link",
+                "pt": "Link do projeto ou recurso"
+              }
+            }
+          ]
+        }
+      ]
     },
     "game": {
-      "label":{"en":"Game or interactive experience","pt":"Jogo ou experiência interativa"},
-      "sections":[{"title":{"en":"Game details","pt":"Detalhes do jogo"},"fields":[
-        {"key":"genre","type":"text-list","required":true,"label":{"en":"Genre","pt":"Género"}},
-        {"key":"platforms","type":"multi-select","required":true,"options":["Android","iOS","Web","Windows","macOS","Linux","Console","Other"],"label":{"en":"Platforms","pt":"Plataformas"}},
-        {"key":"player_mode","type":"select","required":false,"options":["Single player","Multiplayer","Co-op","Online","Other"],"label":{"en":"Player mode","pt":"Modo de jogo"}},
-        {"key":"age_rating","type":"text","required":false,"maxLength":40,"label":{"en":"Age/content rating","pt":"Classificação etária/conteúdo"}},
-        {"key":"play_url","type":"url","required":true,"label":{"en":"Play or download link","pt":"Link para jogar ou descarregar"}}
-      ]}]
+      "label": {
+        "en": "Game or interactive experience",
+        "pt": "Jogo ou experiência interativa"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Game details",
+            "pt": "Detalhes do jogo"
+          },
+          "fields": [
+            {
+              "key": "genre",
+              "type": "text-list",
+              "required": true,
+              "label": {
+                "en": "Genre",
+                "pt": "Género"
+              }
+            },
+            {
+              "key": "platforms",
+              "type": "multi-select",
+              "required": true,
+              "options": [
+                "Android",
+                "iOS",
+                "Web",
+                "Windows",
+                "macOS",
+                "Linux",
+                "Console",
+                "Other"
+              ],
+              "label": {
+                "en": "Platforms",
+                "pt": "Plataformas"
+              }
+            },
+            {
+              "key": "player_mode",
+              "type": "select",
+              "required": false,
+              "options": [
+                "Single player",
+                "Multiplayer",
+                "Co-op",
+                "Online",
+                "Other"
+              ],
+              "label": {
+                "en": "Player mode",
+                "pt": "Modo de jogo"
+              }
+            },
+            {
+              "key": "age_rating",
+              "type": "text",
+              "required": false,
+              "maxLength": 40,
+              "label": {
+                "en": "Age/content rating",
+                "pt": "Classificação etária/conteúdo"
+              }
+            },
+            {
+              "key": "play_url",
+              "type": "url",
+              "required": true,
+              "label": {
+                "en": "Play or download link",
+                "pt": "Link para jogar ou descarregar"
+              }
+            }
+          ]
+        }
+      ]
     },
     "art_design": {
-      "label":{"en":"Art or design work","pt":"Obra de arte ou design"},
-      "sections":[{"title":{"en":"Artwork details","pt":"Detalhes da obra"},"fields":[
-        {"key":"art_form","type":"select","required":true,"options":["Illustration","Photography","Painting","Graphic design","UI/UX","3D","Animation","Other"],"label":{"en":"Art form","pt":"Forma artística"}},
-        {"key":"artist","type":"text","required":true,"maxLength":100,"label":{"en":"Artist or designer","pt":"Artista ou designer"}},
-        {"key":"medium_style","type":"text","required":false,"maxLength":300,"label":{"en":"Medium or style","pt":"Técnica ou estilo"}},
-        {"key":"year_created","type":"number","required":false,"min":1900,"max":2100,"label":{"en":"Year created","pt":"Ano de criação"}},
-        {"key":"portfolio_url","type":"url","required":false,"label":{"en":"Portfolio or collection link","pt":"Link do portefólio ou coleção"}}
-      ]}]
+      "label": {
+        "en": "Art or design work",
+        "pt": "Obra de arte ou design"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Artwork details",
+            "pt": "Detalhes da obra"
+          },
+          "fields": [
+            {
+              "key": "art_form",
+              "type": "select",
+              "required": true,
+              "options": [
+                "Illustration",
+                "Photography",
+                "Painting",
+                "Graphic design",
+                "UI/UX",
+                "3D",
+                "Animation",
+                "Other"
+              ],
+              "label": {
+                "en": "Art form",
+                "pt": "Forma artística"
+              }
+            },
+            {
+              "key": "artist",
+              "type": "text",
+              "required": true,
+              "maxLength": 100,
+              "label": {
+                "en": "Artist or designer",
+                "pt": "Artista ou designer"
+              }
+            },
+            {
+              "key": "medium_style",
+              "type": "text",
+              "required": false,
+              "maxLength": 300,
+              "label": {
+                "en": "Medium or style",
+                "pt": "Técnica ou estilo"
+              }
+            },
+            {
+              "key": "year_created",
+              "type": "number",
+              "required": false,
+              "min": 1900,
+              "max": 2100,
+              "label": {
+                "en": "Year created",
+                "pt": "Ano de criação"
+              }
+            },
+            {
+              "key": "portfolio_url",
+              "type": "url",
+              "required": false,
+              "label": {
+                "en": "Portfolio or collection link",
+                "pt": "Link do portefólio ou coleção"
+              }
+            }
+          ]
+        }
+      ]
     },
     "other": {
-      "label":{"en":"Other creation","pt":"Outra criação"},
-      "sections":[{"title":{"en":"Additional context","pt":"Contexto adicional"},"fields":[
-        {"key":"why_other","type":"textarea","required":true,"maxLength":1000,"label":{"en":"Why does this not fit another type?","pt":"Porque não se enquadra noutro tipo?"}},
-        {"key":"extra_details","type":"key-value-list","required":false,"label":{"en":"Additional details","pt":"Detalhes adicionais"}}
-      ]}]
+      "label": {
+        "en": "Other creation",
+        "pt": "Outra criação"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Additional context",
+            "pt": "Contexto adicional"
+          },
+          "fields": [
+            {
+              "key": "why_other",
+              "type": "textarea",
+              "required": true,
+              "maxLength": 1000,
+              "label": {
+                "en": "Why does this not fit another type?",
+                "pt": "Porque não se enquadra noutro tipo?"
+              }
+            },
+            {
+              "key": "extra_details",
+              "type": "key-value-list",
+              "required": false,
+              "label": {
+                "en": "Additional details",
+                "pt": "Detalhes adicionais"
+              }
+            }
+          ]
+        }
+      ]
     }
   }
 }

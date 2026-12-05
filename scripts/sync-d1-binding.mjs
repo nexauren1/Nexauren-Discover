@@ -80,6 +80,44 @@ for(const row of adminRoles)console.log("D1_ADMIN_ROLE_COUNT "+String(row.role||
 // Só adiciona a tabela de gostos se ainda não existir.
 await queryD1(databaseId, "CREATE TABLE IF NOT EXISTS discovery_likes (user_id TEXT NOT NULL REFERENCES discover_users(id) ON DELETE CASCADE, discovery_id TEXT NOT NULL REFERENCES discoveries(id) ON DELETE CASCADE, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (user_id, discovery_id))");
 await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_discovery_likes_discovery ON discovery_likes(discovery_id, created_at DESC)");
+
+// Browser push subscriptions and the Admin delivery history are additive tables.
+// They are created in the existing Discover D1 database; no existing rows are rewritten.
+await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS discover_push_subscriptions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES discover_users(id) ON DELETE CASCADE,
+  installation_id TEXT NOT NULL UNIQUE,
+  user_agent TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`);
+await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_discover_push_user ON discover_push_subscriptions(user_id, updated_at DESC)");
+await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS discover_admin_notifications (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  target_url TEXT NOT NULL,
+  audience TEXT NOT NULL DEFAULT 'all',
+  recipient_count INTEGER NOT NULL DEFAULT 0,
+  sent_count INTEGER NOT NULL DEFAULT 0,
+  failed_count INTEGER NOT NULL DEFAULT 0,
+  sent_by TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`);
+await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_discover_admin_notifications_recent ON discover_admin_notifications(created_at DESC)");
+
+// Rename the former product catalogue category to a discovery-oriented category.
+// Keep the existing ID/slug so prior discovery links and category associations remain valid.
+await queryD1(databaseId, `UPDATE discover_categories
+  SET name_en='Brands & Services',
+      name_pt='Marcas e Serviços',
+      description_en='Discover brands, independent businesses, local services and organisations.',
+      description_pt='Descobre marcas, negócios independentes, serviços locais e organizações.'
+  WHERE slug='products-businesses'`);
+
+
+
+
 if (tables.has("d1_migrations")) {
   await queryD1(databaseId, "INSERT OR IGNORE INTO d1_migrations(name) VALUES ('0002_discovery_likes.sql')");
 }

@@ -1,85 +1,195 @@
 {
-  "version": 1,
+  "version": 2,
   "categories": [
     {
       "id": "technology-apps",
-      "name": {"en": "Technology & Apps", "pt": "Tecnologia e Aplicações"},
+      "name": {
+        "en": "Technology & Apps",
+        "pt": "Tecnologia e Aplicações"
+      },
       "description": {
         "en": "Apps, software, online tools, AI and technology projects.",
         "pt": "Aplicações, software, ferramentas online, IA e projetos tecnológicos."
       },
-      "types": ["software", "website", "digital_product", "education_project", "other"],
-      "suggestedTags": ["Android", "iOS", "Web", "AI", "Productivity", "Developer tools"]
+      "types": [
+        "software",
+        "website",
+        "education_project",
+        "other"
+      ],
+      "suggestedTags": [
+        "Android",
+        "iOS",
+        "Web",
+        "AI",
+        "Productivity",
+        "Developer tools"
+      ]
     },
     {
       "id": "music-audio",
-      "name": {"en": "Music & Audio", "pt": "Música e Áudio"},
+      "name": {
+        "en": "Music & Audio",
+        "pt": "Música e Áudio"
+      },
       "description": {
         "en": "Music, albums, podcasts, instrumentals and audio projects.",
         "pt": "Música, álbuns, podcasts, instrumentais e projetos de áudio."
       },
-      "types": ["music_audio", "other"],
-      "suggestedTags": ["Single", "Album", "Podcast", "Instrumental", "Electronic", "Acoustic"]
+      "types": [
+        "music_audio",
+        "other"
+      ],
+      "suggestedTags": [
+        "Single",
+        "Album",
+        "Podcast",
+        "Instrumental",
+        "Electronic",
+        "Acoustic"
+      ]
     },
     {
       "id": "art-design",
-      "name": {"en": "Art & Design", "pt": "Arte e Design"},
+      "name": {
+        "en": "Art & Design",
+        "pt": "Arte e Design"
+      },
       "description": {
         "en": "Illustration, photography, visual art, animation and design.",
         "pt": "Ilustração, fotografia, arte visual, animação e design."
       },
-      "types": ["art_design", "digital_product", "other"],
-      "suggestedTags": ["Illustration", "Photography", "Branding", "UI design", "Animation", "3D"]
+      "types": [
+        "art_design",
+        "other"
+      ],
+      "suggestedTags": [
+        "Illustration",
+        "Photography",
+        "Branding",
+        "UI design",
+        "Animation",
+        "3D"
+      ]
     },
     {
       "id": "books-writing",
-      "name": {"en": "Books & Writing", "pt": "Livros e Escrita"},
+      "name": {
+        "en": "Books & Writing",
+        "pt": "Livros e Escrita"
+      },
       "description": {
         "en": "Books, ebooks, articles, stories, poetry and writing projects.",
         "pt": "Livros, ebooks, artigos, histórias, poesia e projetos de escrita."
       },
-      "types": ["book_writing", "digital_product", "other"],
-      "suggestedTags": ["Book", "Ebook", "Fiction", "Non-fiction", "Poetry", "Research"]
+      "types": [
+        "book_writing",
+        "other"
+      ],
+      "suggestedTags": [
+        "Book",
+        "Ebook",
+        "Fiction",
+        "Non-fiction",
+        "Poetry",
+        "Research"
+      ]
     },
     {
       "id": "video-film",
-      "name": {"en": "Video & Film", "pt": "Vídeo e Cinema"},
+      "name": {
+        "en": "Video & Film",
+        "pt": "Vídeo e Cinema"
+      },
       "description": {
         "en": "Short films, documentaries, animation and educational video.",
         "pt": "Curtas-metragens, documentários, animação e vídeos educativos."
       },
-      "types": ["video_film", "other"],
-      "suggestedTags": ["Short film", "Documentary", "Animation", "Tutorial", "Education", "Series"]
+      "types": [
+        "video_film",
+        "other"
+      ],
+      "suggestedTags": [
+        "Short film",
+        "Documentary",
+        "Animation",
+        "Tutorial",
+        "Education",
+        "Series"
+      ]
     },
     {
       "id": "products-businesses",
-      "name": {"en": "Products & Businesses", "pt": "Produtos e Negócios"},
-      "description": {
-        "en": "Physical products, digital products, brands, businesses and services.",
-        "pt": "Produtos físicos, produtos digitais, marcas, empresas e serviços."
+      "name": {
+        "en": "Brands & Services",
+        "pt": "Marcas e Serviços"
       },
-      "types": ["physical_product", "digital_product", "business_service", "other"],
-      "suggestedTags": ["Physical product", "Digital product", "Startup", "Local business", "Service", "Handmade"]
+      "description": {
+        "en": "Discover brands, independent businesses, local services and organisations.",
+        "pt": "Descobre marcas, negócios independentes, serviços locais e organizações."
+      },
+      "types": [
+        "business_service",
+        "other"
+      ],
+      "suggestedTags": [
+        "Brand",
+        "Local business",
+        "Service",
+        "Startup",
+        "Studio",
+        "Organisation"
+      ]
     },
     {
       "id": "education-projects",
-      "name": {"en": "Education & Projects", "pt": "Educação e Projetos"},
+      "name": {
+        "en": "Education & Projects",
+        "pt": "Educação e Projetos"
+      },
       "description": {
         "en": "Learning resources, school projects, research and inventions.",
         "pt": "Recursos educativos, projetos escolares, pesquisa e invenções."
       },
-      "types": ["education_project", "software", "book_writing", "other"],
-      "suggestedTags": ["Learning", "Research", "School project", "Science", "Course", "Invention"]
+      "types": [
+        "education_project",
+        "software",
+        "book_writing",
+        "other"
+      ],
+      "suggestedTags": [
+        "Learning",
+        "Research",
+        "School project",
+        "Science",
+        "Course",
+        "Invention"
+      ]
     },
     {
       "id": "games-entertainment",
-      "name": {"en": "Games & Entertainment", "pt": "Jogos e Entretenimento"},
+      "name": {
+        "en": "Games & Entertainment",
+        "pt": "Jogos e Entretenimento"
+      },
       "description": {
         "en": "Games, interactive experiences and entertainment projects.",
         "pt": "Jogos, experiências interativas e projetos de entretenimento."
       },
-      "types": ["game", "video_film", "music_audio", "other"],
-      "suggestedTags": ["Mobile game", "PC game", "Web game", "Indie", "Multiplayer", "Interactive"]
+      "types": [
+        "game",
+        "video_film",
+        "music_audio",
+        "other"
+      ],
+      "suggestedTags": [
+        "Mobile game",
+        "PC game",
+        "Web game",
+        "Indie",
+        "Multiplayer",
+        "Interactive"
+      ]
     }
   ]
 }

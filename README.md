@@ -1,6 +1,6 @@
 # Nexauren Discover
 
-Nexauren Discover is a discovery and creator platform for apps, tools, games, websites, digital products, educational projects, creative work, services and other public creations.
+Nexauren Discover is a discovery and creator platform for apps, tools, games, websites, educational resources, creative work, services, brands and other public discoveries. It is not an online store and does not provide a checkout or payment flow.
 
 ## Application architecture
 
@@ -17,15 +17,15 @@ Firebase Authentication is the identity provider. D1 is the primary source for D
 ## Product areas
 
 ### Discover members
-- Public project discovery, categories, search and creator profiles.
-- Saved projects, likes, creator follows, comments and ratings.
+- Public discovery feed, categories, search and creator profiles.
+- Saved discoveries, likes, creator follows, comments and ratings.
 - A personal account area with saved/following and community activity summaries.
 
 ### Creators
 - A public creator profile linked to the same Firebase account as the personal account.
-- Creator Studio for project drafts, images, submission status and published work.
-- ImageKit profile photo, project cover and screenshot uploads.
-- Creator analytics for views, outbound clicks, follows, saves, likes, comments, ratings and top-performing projects.
+- Creator Studio for discovery drafts, image uploads, submission status and published work.
+- ImageKit profile photos, discovery covers and gallery uploads.
+- Creator analytics for views, outbound clicks, follows, saves, likes, comments, ratings and top-performing discoveries.
 
 ### Platform administration
 - Protected Admin Console based on D1 admin memberships and role permissions.
@@ -86,6 +86,20 @@ Required Cloudflare Worker secrets:
 - \`IMAGEKIT_URL_ENDPOINT\`
 
 The Worker signing and verification routes enforce the media policy and validate ImageKit file metadata before adding media records to D1. The ImageKit private key must never be exposed in GitHub source files or frontend JavaScript.
+
+## Web Push notifications
+
+The Admin notification console is available at `/admin` for accounts with the `owner` or `administrator` role. It sends Firebase Cloud Messaging Web Push to browsers that have explicitly opted in. FCM acceptance does not guarantee delivery or that a user read the notification.
+
+Additional configuration is documented in [docs/WEB_PUSH_SETUP.md](docs/WEB_PUSH_SETUP.md). The first-version functional criteria and manual test plan are in [docs/V1_ACCEPTANCE.md](docs/V1_ACCEPTANCE.md).
+
+Required GitHub Actions repository variable:
+
+- `FIREBASE_WEB_PUSH_CERTIFICATE_KEY` (public VAPID key)
+
+Required Cloudflare Worker secret:
+
+- `FCM_SERVICE_ACCOUNT_JSON` (private service-account JSON; never commit or expose it)
 
 ## D1 protection and deployment
 

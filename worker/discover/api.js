@@ -1,5 +1,6 @@
 import { DiscoverAuthError, requireDiscoverUser } from "./auth.js";
 import { handleDiscoverUploadRoutes } from "./uploads.js";
+import { PushError, getAdminPushOverview, sendAdminPush } from "./push.js";
 
 const ITEM_TYPES = new Set([
   "software","website","physical_product","digital_product","music_audio",
@@ -1355,6 +1356,24 @@ async function handleCreatorRoutes(request,env,url,db,path) {
     const profile = await getCurrentProfile(db,user.id);
     return response({account:{id:user.id,email:user.email,email_verified:Boolean(user.email_verified),display_name:user.display_name},creator_profile:profile});
   }
+  if(request.method==="POST"&&path==="/me/push/register"){
+    const body=await readJson(request);
+    const installationId=String(body.installation_id||"").trim();
+    if(!/^[A-Za-z0-9_-]{10,128}$/.test(installationId))fail(422,"invalid_push_installation_id");
+    const userAgent=cleanText(String(body.user_agent||""),300);
+    await db.prepare(`INSERT INTO discover_push_subscriptions(id,user_id,installation_id,user_agent,created_at,updated_at)
+      VALUES (?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+      ON CONFLICT(installation_id) DO UPDATE SET user_id=excluded.user_id,user_agent=excluded.user_agent,updated_at=CURRENT_TIMESTAMP`)
+      .bind(crypto.randomUUID(),user.id,installationId,userAgent).run();
+    return response({registered:true});
+  }
+  if(request.method==="DELETE"&&path==="/me/push/register"){
+    const body=await readJson(request);
+    const installationId=String(body.installation_id||"").trim();
+    if(!installationId)fail(422,"invalid_push_installation_id");
+    await db.prepare("DELETE FROM discover_push_subscriptions WHERE installation_id=? AND user_id=?").bind(installationId,user.id).run();
+    return response({registered:false});
+  }
   if(request.method==="GET"&&path==="/me/summary"){
     const [favorites,follows,comments,reviews,likes,creator]=await Promise.all([
       db.prepare("SELECT COUNT(*) AS total FROM discovery_favorites WHERE user_id=?").bind(user.id).first(),
@@ -1508,6 +1527,7 @@ function adminHas(membership,permission) {
   if(role==="owner"||role==="administrator")return true;
   const map={
     read:["editor","moderator","analyst"],
+    notifications:[],
     content:["editor"],
     categories:["editor"],
     featured:["editor"],
@@ -1999,7 +2019,6 @@ async function listAdminAudit(db,url) {
 async function handleAdminRoutes(request,env,url,db,path) {
   const user=await requireDiscoverUser(request,env);
   const membership=await requireAdmin(db,user);
-  if(membership.role!=="owner")fail(403,"owner_access_required");
 
   if(request.method==="GET"&&path==="/admin/members") {
     if(membership.role!=="owner")fail(403,"owner_access_required");
@@ -2013,6 +2032,16 @@ async function handleAdminRoutes(request,env,url,db,path) {
   if(request.method==="DELETE"&&adminMemberMatch) {
     if(membership.role!=="owner")fail(403,"owner_access_required");
     return response({member:await deactivateAdminMember(db,user,adminMemberMatch[1])});
+  }
+  if(request.method==="GET"&&path==="/admin/notifications"){
+    requirePermission(membership,"notifications");
+    return response(await getAdminPushOverview(db,env));
+  }
+  if(request.method==="POST"&&path==="/admin/notifications"){
+    requirePermission(membership,"notifications");
+    const result=await sendAdminPush(db,env,user,await readJson(request),url.origin);
+    await auditAdmin(db,user,"discover.admin.notification.send","notification",result.id,result);
+    return response({notification:result},201);
   }
   if(request.method==="GET"&&path==="/admin/overview") {
     requirePermission(membership,"read");
@@ -2177,6 +2206,7 @@ export async function handleDiscoverApi(request,env) {
     if (["GET","POST","PATCH"].includes(request.method)) return response({error:"discover_route_not_found"},404);
     return response({error:"method_not_allowed"},405);
   } catch (error) {
+    if (error instanceof PushError) return response({error:error.code,details:error.details},error.status);
     if (error instanceof DiscoverAuthError || error instanceof ApiError) {
       return response({error:error.code,details:error.details},error.status);
     }
