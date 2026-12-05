@@ -77,18 +77,21 @@ function renderNav(wide){
 }
 function topbar(){
   const wide=innerWidth>760,desktop=innerWidth>=1120;
-  const localeOptions=SUPPORTED_LOCALES.map(l=>'<option value="'+l.code+'" '+(document.documentElement.lang===l.code?"selected":"")+'>'+l.label+'</option>').join("");
+  const standalone=["detail","info","creator-setup","studio","editor","admin"].includes(state.page);
+  const localeOptions=SUPPORTED_LOCALES.map(locale=>'<option value="'+locale.code+'" '+(document.documentElement.lang===locale.code?"selected":"")+'>'+locale.label+'</option>').join("");
   const avatar=state.user?.photoURL||state.creator?.avatar_url||"";
   const initials=(state.user?.displayName||state.creator?.public_name||"N").trim().slice(0,1).toUpperCase();
-  const brand='<div class="top-brand"><div class="brand-square">N</div><div><div class="brand-name">Nexauren</div><div class="brand-kicker">DISCOVER</div></div></div>';
-  const search=wide
-    ? '<button class="search-trigger" data-action="search"><span class="search-trigger-icon">⌕</span><span>'+t("search")+'</span><kbd>Ctrl + K</kbd></button>'
-    : '<button class="icon-button" aria-label="'+t("search")+'" data-action="search">⌕</button>';
-  const profile='<button class="top-profile" data-action="tab" data-tab="4" aria-label="Abrir perfil">'+(avatar?'<img src="'+esc(avatar)+'" alt="">':'<span>'+esc(initials)+'</span>')+'</button>';
-  return '<header class="topbar '+(desktop?"topbar-desktop":"")+'">'+(desktop?"":brand)+search+
+  const appLabel=state.page==="studio"?"CREATOR":state.page==="admin"?"ADMIN":"DISCOVER";
+  const brand='<div class="top-brand"><div class="brand-square">N</div><div><div class="brand-name">Nexauren</div><div class="brand-kicker">'+appLabel+'</div></div></div>';
+  const search=state.page==="discover"||state.page==="categories"||state.page==="saved"||state.page==="profile"
+    ? (wide?'<button class="search-trigger" data-action="search"><span class="search-trigger-icon">⌕</span><span>'+t("search")+'</span><kbd>Ctrl + K</kbd></button>':'<button class="icon-button" aria-label="'+t("search")+'" data-action="search">⌕</button>')
+    : '<div class="topbar-context">'+(state.page==="studio"?"Creator Studio":state.page==="admin"?"Admin Console":state.page==="editor"?t("newProject"):state.detail?.name||"Nexauren Discover")+'</div>';
+  const profile='<button class="top-profile" data-action="tab" data-tab="4" aria-label="'+t("profile")+'">'+(avatar?'<img src="'+esc(avatar)+'" alt="">':'<span>'+esc(initials)+'</span>')+'</button>';
+  return '<header class="topbar '+(desktop?"topbar-desktop":"")+(standalone?" topbar-standalone":"")+'">'+((desktop&&!standalone)?"":brand)+search+
     '<div class="topbar-actions"><select class="language-select" data-action="language" aria-label="Language">'+localeOptions+'</select>'+
-    '<button class="icon-button" title="'+t("dataSaver")+'" data-action="saver">'+(state.dataSaver?"◉":"◌")+'</button>'+
-    '<button class="icon-button" title="'+t("theme")+'" data-action="theme">'+(state.theme==="dark"?"☼":"◐")+'</button>'+profile+'</div></header>';
+    (state.page==="discover"||state.page==="categories"||state.page==="saved"||state.page==="profile"?'<button class="icon-button" title="'+t("dataSaver")+'" data-action="saver">'+(state.dataSaver?"◉":"◌")+'</button>':"")+
+    '<button class="icon-button" title="'+t("theme")+'" data-action="theme">'+(state.theme==="dark"?"☼":"◐")+'</button>'+profile+
+    (standalone?'<button class="outline-button topbar-back" data-action="back">'+t("backDiscover")+'</button>':"")+'</div></header>';
 }
 function card(x){const image=!state.dataSaver&&x.coverUrl?'<img class="creation-cover" src="'+esc(x.coverUrl)+'" alt="" loading="lazy" decoding="async">':"";const favored=x.is_favorited||state.saved.some(item=>item.id===x.id);return'<article class="creation-card" style="--card-gradient:'+gradient(x)+'">'+image+'<span class="creation-watermark">'+icon(x)+'</span><button class="card-open" data-action="open-item" data-id="'+esc(x.id)+'" data-slug="'+esc(x.slug)+'"><span class="card-top"><span class="glass-pill">'+esc(x.category)+'</span><span class="card-arrow">↗</span></span><span class="card-copy"><span class="card-icon">'+icon(x)+'</span><strong class="card-title">'+esc(x.name)+'</strong><span class="card-subtitle">'+esc(x.tagline)+'</span><span class="card-creator">por '+esc(x.creator)+'</span></span></button><div class="card-reactions"><button class="reaction-button '+(x.is_liked?"active":"")+'" data-action="toggle-like" data-id="'+esc(x.id)+'" aria-label="Gostar">♥ <span>'+Number(x.likes||0)+'</span></button><button class="reaction-button '+(favored?"active":"")+'" data-action="toggle-save" data-id="'+esc(x.id)+'" aria-label="'+t("saved")+'">♡</button></div></article>';}
 function cards(rows){return'<div class="creation-grid">'+rows.map(card).join("")+'</div>';}
@@ -184,7 +187,7 @@ function renderDiscover(){
     }
   }
   if(state.hasMore)content+='<div class="discover-more-wrap"><button class="outline-button" data-action="more" '+(state.loadingMore?"disabled":"")+'>'+(state.loadingMore?"A carregar...":"Carregar mais descobertas")+'</button></div>';
-  return topbar()+'<div class="home-layout"><main class="home-main">'+hero+
+  return '<div class="home-layout"><main class="home-main">'+hero+
     '<section class="discover-intro-strip"><div class="category-strip">'+cats+'</div></section>'+content+
     '<footer class="app-footer">NEXAUREN DISCOVER &nbsp;•&nbsp; DESCOBRE. CRIA. PARTILHA.</footer></main>'+renderCreatorsRail()+'</div>';
 }
@@ -543,37 +546,36 @@ function render(force=false){
     return;
   }
   const oldForm=pendingFormKind?root.querySelector('form[data-form="'+pendingFormKind+'"]'):null;
-  const savedFields=oldForm?Array.from(oldForm.querySelectorAll("input,textarea,select")).map(el=>({
-    id:el.id||"",name:el.name||"",type:el.type||"",value:el.value,checked:!!el.checked,selected:el.multiple?Array.from(el.selectedOptions).map(option=>option.value):null
-  })):[];
+  const savedFields=oldForm?Array.from(oldForm.querySelectorAll("input,textarea,select")).map(element=>({
+    id:element.id||"",name:element.name||"",type:element.type||"",value:element.value,checked:!!element.checked,
+    selected:element.multiple?Array.from(element.selectedOptions).map(option=>option.value):null
+  })): [];
   const oldAuthMessage=oldForm?.querySelector("#auth-message")?.innerHTML||"";
-  const modal=root.querySelector(".modal");
-  const modalScroll=modal?modal.scrollTop:0;
+  const modal=root.querySelector(".modal"),modalScroll=modal?modal.scrollTop:0;
   document.documentElement.dataset.theme=state.theme;
   const standalone=["detail","info","creator-setup","studio","editor","admin"].includes(state.page);
   const wide=innerWidth>=860;
   const body='<main class="main-area"><div class="main-wrap">'+pageContent()+'</div></main>';
-  root.innerHTML=(standalone?'<div class="main-area"><div class="main-wrap">'+pageContent()+'</div></div>':'<div class="app-shell">'+(wide?renderNav(true):"")+body+(wide?"":renderNav(false))+'</div>')+modalContent();
-  const nextModal=root.querySelector(".modal");
-  if(nextModal)nextModal.scrollTop=modalScroll;
+  if(standalone){
+    root.innerHTML='<div class="standalone-app">'+topbar()+body+'</div>'+modalContent();
+  }else{
+    root.innerHTML='<div class="app-shell">'+(wide?renderNav(true):"")+'<div class="main-area">'+topbar()+'<div class="main-wrap">'+pageContent()+'</div></div>'+(wide?"":renderNav(false))+'</div>'+modalContent();
+  }
+  const nextModal=root.querySelector(".modal");if(nextModal)nextModal.scrollTop=modalScroll;
   if(pendingFormKind){
     const nextForm=root.querySelector('form[data-form="'+pendingFormKind+'"]');
     if(nextForm){
       for(const saved of savedFields){
-        const field=saved.id?nextForm.querySelector("#"+CSS.escape(saved.id)):Array.from(nextForm.elements).find(el=>el.name===saved.name&&el.type===saved.type);
+        const field=saved.id?nextForm.querySelector("#"+CSS.escape(saved.id)):Array.from(nextForm.elements).find(element=>element.name===saved.name&&element.type===saved.type);
         if(!field)continue;
         if(field.type==="checkbox"||field.type==="radio")field.checked=saved.checked;
         else if(field.tagName==="SELECT"&&field.multiple&&Array.isArray(saved.selected)){for(const option of field.options)option.selected=saved.selected.includes(option.value);}
-        else if(field.tagName!=="SELECT"&&typeof saved.value==="string")field.value=saved.value;
-        else if(field.tagName==="SELECT")field.value=saved.value;
+        else if(typeof saved.value==="string")field.value=saved.value;
       }
-      const message=nextForm.querySelector("#auth-message");
-      if(message&&oldAuthMessage)message.innerHTML=oldAuthMessage;
+      const message=nextForm.querySelector("#auth-message");if(message&&oldAuthMessage)message.innerHTML=oldAuthMessage;
     }
   }
-  pendingRender=false;
-  pendingFormKind=null;
-  renderToast();
+  pendingRender=false;pendingFormKind=null;renderToast();
 }
 function scheduleDeferredRender(){
   clearTimeout(renderResumeTimer);
