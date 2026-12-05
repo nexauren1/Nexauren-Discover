@@ -1177,3 +1177,20 @@ body{background-image:radial-gradient(ellipse at 13% 0%,rgba(20,94,255,.17),tran
   .rail-spotlight-open>img,.rail-spotlight-fallback{height:88px}
   .app-footer{padding:19px 0 8px;font-size:8px}
 }
+
+
+/* Extra compact card scale for phone-first browsing */
+@media(min-width:860px){
+  .discover-card{flex-basis:204px}
+  .discover-media{height:102px}
+  .discover-card-body{min-height:101px;padding:8px 10px 30px}
+  .discover-rail-featured .discover-card{flex-basis:216px}
+  .discover-rail-featured .discover-media{height:108px}
+}
+@media(max-width:600px){
+  .discover-card{flex:0 0 min(60vw,190px)}
+  .discover-media{height:88px}
+  .discover-card-body{min-height:99px;padding:8px 9px 28px}
+  .discover-rail-featured .discover-card{flex:0 0 min(64vw,200px)}
+  .discover-rail-featured .discover-media{height:94px}
+}
