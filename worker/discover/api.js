@@ -304,12 +304,18 @@ async function getPublicDiscovery(db, slug) {
     rating,
     count: resultRows(ratingRows).find(row=>Number(row.rating)===rating)?.total || 0
   }));
+  const creatorDetails=parseJson(details?.details_json,{});
   return {
     ...item,
     description_markdown: details?.description_markdown || "",
     primary_url: details?.primary_url || null,
-    details: parseJson(details?.details_json, {}),
-    seo: { title: details?.seo_title || item.title, description: details?.seo_description || item.short_description },
+    details: creatorDetails,
+    seo: {
+      title: creatorDetails.seo_title || details?.seo_title || item.title,
+      description: creatorDetails.seo_description || details?.seo_description || item.short_description,
+      image: creatorDetails.social_image_url || null,
+      keywords: Array.isArray(creatorDetails.seo_keywords) ? creatorDetails.seo_keywords : []
+    },
     categories: resultRows(categoriesResult),
     tags: resultRows(tagsResult),
     links: resultRows(linksResult),
@@ -481,6 +487,37 @@ async function ensureCreator(db, userId) {
   return profile;
 }
 
+function normalizeCreatorDetails(input){
+  if(!input||typeof input!=="object"||Array.isArray(input))fail(422,"invalid_details");
+  const details={...input};
+  if(details.primary_action_label!==undefined)details.primary_action_label=cleanText(details.primary_action_label,40);
+  if(details.primary_action_type!==undefined){
+    const action=String(details.primary_action_type||"");
+    if(!LINK_TYPES.has(action))fail(422,"invalid_primary_action_type");
+    details.primary_action_type=action;
+  }
+  if(details.seo_title!==undefined)details.seo_title=cleanText(details.seo_title,90);
+  if(details.seo_description!==undefined)details.seo_description=cleanText(details.seo_description,200);
+  if(details.social_image_url!==undefined){
+    const image=isHttpsUrl(details.social_image_url,{optional:true,maxLength:2048});
+    if(image===false)fail(422,"invalid_social_image_url");
+    details.social_image_url=image;
+  }
+  if(details.seo_keywords!==undefined){
+    const source=Array.isArray(details.seo_keywords)
+      ? details.seo_keywords
+      : String(details.seo_keywords||"").split(/[ ,\\n]+/);
+    if(source.length>10)fail(422,"too_many_seo_topics");
+    details.seo_keywords=[...new Set(source.map(value=>cleanText(String(value||""),40)).filter(Boolean))].slice(0,10);
+  }
+  if(details.cover_image_url!==undefined){
+    const cover=isHttpsUrl(details.cover_image_url,{optional:true,maxLength:2048});
+    if(cover===false)fail(422,"invalid_cover_image_url");
+    details.cover_image_url=cover;
+  }
+  return details;
+}
+
 async function createDiscoveryDraft(db, user, body) {
   const creator = await ensureCreator(db, user.id);
   const itemType = body.item_type || "other";
@@ -500,9 +537,7 @@ async function createDiscoveryDraft(db, user, body) {
   if (price !== null && (!Number.isSafeInteger(price) || price < 0)) fail(422, "invalid_price");
   const currency = body.price_currency ? String(body.price_currency).toUpperCase() : null;
   if (currency && !/^[A-Z]{3}$/.test(currency)) fail(422, "invalid_currency");
-  const details = body.details && typeof body.details === "object" && !Array.isArray(body.details)
-    ? body.details : {};
-  if (details.primary_action_label !== undefined) details.primary_action_label = cleanText(details.primary_action_label,40);
+  const details = normalizeCreatorDetails(body.details);
   const id = crypto.randomUUID();
   const slug = slugify(title) + "-" + id.slice(0,8);
   await db.prepare(`INSERT INTO discoveries
@@ -563,11 +598,9 @@ async function updateDiscoveryDraft(db, user, id, body) {
   const currency = body.price_currency === undefined ? current.price_currency :
     (body.price_currency ? String(body.price_currency).toUpperCase() : null);
   if (currency && !/^[A-Z]{3}$/.test(currency)) fail(422, "invalid_currency");
-  const details = body.details === undefined ? parseJson(current.details_json,{}) : body.details;
-  if (!details || typeof details !== "object" || Array.isArray(details)) fail(422, "invalid_details");
-  if (details.primary_action_label !== undefined) {
-    details.primary_action_label = cleanText(details.primary_action_label, 40);
-  }
+  const details = body.details === undefined
+    ? parseJson(current.details_json,{})
+    : normalizeCreatorDetails(body.details);
   const countryCode = body.country_code === undefined ? current.country_code :
     (body.country_code ? String(body.country_code).toUpperCase() : null);
   if (countryCode && !/^[A-Z]{2}$/.test(countryCode)) fail(422, "invalid_country_code");
@@ -596,7 +629,7 @@ async function savePublishedDiscoveryEdit(db,user,current,id,body,values) {
     if(!url)fail(422,"invalid_link_url");
     return {type,label:cleanText(link.label||type,80,true),url,position:index};
   }):owned.links;
-  if(links.length>10)fail(422,"too_many_links");
+  if(links.length>8)fail(422,"too_many_links");
 
   let media=owned.media.map(item=>({...item}));
   if(Array.isArray(body.media)) {
@@ -753,7 +786,7 @@ async function replaceMedia(db, discoveryId, input, replaceCover = false) {
 }
 
 async function replaceLinks(db, discoveryId, input) {
-  if (input.length > 10) fail(422, "too_many_links");
+  if (input.length > 8) fail(422, "too_many_links");
   const links = input.map((item,index)=>{
     const type = item.type || "other";
     if (!LINK_TYPES.has(type)) fail(422, "invalid_link_type");
@@ -962,7 +995,7 @@ async function decideDiscoveryEdit(db,user,membership,id,body) {
     const media=snapshot.media||[];
     const links=snapshot.links||[];
     if(!categories.length||!tags.length||!media.some(entry=>["cover","logo"].includes(entry.role)))fail(422,"invalid_edit_snapshot");
-    if(media.length>8||links.length>10)fail(422,"invalid_edit_snapshot");
+    if(media.length>8||links.length>8)fail(422,"invalid_edit_snapshot");
     const statements=[
       db.prepare(`INSERT INTO discovery_revisions(id,discovery_id,revision_number,snapshot_json,created_by)
         VALUES (?,?,?,?,?)`).bind(crypto.randomUUID(),id,Number(revisionRow?.next_number||1),JSON.stringify(before),user.id),
