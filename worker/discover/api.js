@@ -506,7 +506,7 @@ function normalizeCreatorDetails(input){
   if(details.seo_keywords!==undefined){
     const source=Array.isArray(details.seo_keywords)
       ? details.seo_keywords
-      : String(details.seo_keywords||"").split(/[,\\s]+/);
+      : String(details.seo_keywords||"").split(/[,\\r\\n]+/);
     if(source.length>10)fail(422,"too_many_seo_topics");
     details.seo_keywords=[...new Set(source.map(value=>cleanText(String(value||""),40)).filter(Boolean))].slice(0,10);
   }
