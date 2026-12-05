@@ -56,7 +56,7 @@ if (d1Bindings.length) {
 const config = JSON.parse(await readFile("wrangler.jsonc", "utf8"));
 config.d1_databases = [{
   binding: binding.name,
-  database_name: database.name,
+  database_name: databaseName,
   database_id: databaseId,
   migrations_dir: "migrations"
 }];
