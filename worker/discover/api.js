@@ -1212,6 +1212,21 @@ async function handlePublicRoutes(request,env,url,db,path) {
     return response({report:{id:reportId,status:"open"}},201);
   }
 
+  if(request.method==="GET"&&path==="/public/summary"){
+    const [projects,creators,categories,views]=await Promise.all([
+      db.prepare("SELECT COUNT(*) AS total FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE d.status='published' AND d.visibility='public' AND cp.visibility='public'").first(),
+      db.prepare("SELECT COUNT(*) AS total FROM creator_profiles WHERE visibility='public'").first(),
+      db.prepare("SELECT COUNT(*) AS total FROM discover_categories WHERE is_active=1").first(),
+      db.prepare("SELECT COALESCE(SUM(dm.page_views),0) AS total FROM discovery_daily_metrics dm JOIN discoveries d ON d.id=dm.discovery_id JOIN creator_profiles cp ON cp.id=d.creator_id WHERE d.status='published' AND d.visibility='public' AND cp.visibility='public'").first()
+    ]);
+    return response({summary:{
+      published_projects:Number(projects?.total||0),
+      public_creators:Number(creators?.total||0),
+      active_categories:Number(categories?.total||0),
+      page_views:Number(views?.total||0)
+    }});
+  }
+
   if (request.method === "GET" && path === "/public/categories") {
     const result = await db.prepare(`SELECT id,slug,name_en,name_pt,description_en,description_pt,icon,sort_order
       FROM discover_categories WHERE is_active=1 ORDER BY sort_order,name_en`).all();
@@ -1949,6 +1964,7 @@ async function listAdminAudit(db,url) {
 async function handleAdminRoutes(request,env,url,db,path) {
   const user=await requireDiscoverUser(request,env);
   const membership=await requireAdmin(db,user);
+  if(membership.role!=="owner")fail(403,"owner_access_required");
 
   if(request.method==="GET"&&path==="/admin/members") {
     if(membership.role!=="owner")fail(403,"owner_access_required");
