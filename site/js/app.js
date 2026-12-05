@@ -107,15 +107,15 @@ function renderNav(wide){
 
 function topbar(){
   const wide=innerWidth>760,desktop=innerWidth>=1120;
-  const standalone=["detail","info","creator-setup","studio","editor","admin"].includes(state.page);
+  const standalone=["detail","info","creator-setup","studio","editor"].includes(state.page);
   const localeOptions=SUPPORTED_LOCALES.map(locale=>'<option value="'+locale.code+'" '+(document.documentElement.lang===locale.code?"selected":"")+'>'+locale.label+'</option>').join("");
   const avatar=state.user?.photoURL||state.creator?.avatar_url||"";
   const initials=(state.user?.displayName||state.creator?.public_name||"N").trim().slice(0,1).toUpperCase();
-  const appLabel=state.page==="studio"?"CREATOR":state.page==="admin"?"ADMIN":"DISCOVER";
+  const appLabel=state.page==="studio"?"CREATOR":"DISCOVER";
   const brand='<div class="top-brand"><div class="brand-square">N</div><div><div class="brand-name">Nexauren</div><div class="brand-kicker">'+appLabel+'</div></div></div>';
   const search=state.page==="discover"||state.page==="categories"||state.page==="saved"||state.page==="profile"
     ? (wide?'<button class="search-trigger" data-action="search"><span class="search-trigger-icon">⌕</span><span>'+t("search")+'</span><kbd>Ctrl + K</kbd></button>':'<button class="icon-button" aria-label="'+t("search")+'" data-action="search">⌕</button>')
-    : '<div class="topbar-context">'+(state.page==="studio"?"Creator Studio":state.page==="admin"?"Admin Console":state.page==="editor"?t("newProject"):state.detail?.name||"Nexauren Discover")+'</div>';
+    : '<div class="topbar-context">'+(state.page==="studio"?"Creator Studio":state.page==="editor"?t("newProject"):state.detail?.name||"Nexauren Discover")+'</div>';
   const profile='<button class="top-profile" data-action="tab" data-tab="4" aria-label="'+t("profile")+'">'+(avatar?'<img src="'+esc(avatar)+'" alt="">':'<span>'+esc(initials)+'</span>')+'</button>';
   const backAction=state.page==="editor"?"studio":"back";
   const backLabel=state.page==="editor"?(document.documentElement.lang==="en"?"Back to Creator Studio":"Voltar ao Creator Studio"):t("backDiscover");
@@ -289,7 +289,6 @@ function renderProfile(){
     '<div class="personal-stats-grid">'+stat(stats.saved,t("savedLabel"),"♡")+stat(stats.following,t("followingLabel"),"♟")+stat(stats.likes,t("likesLabel"),"♥")+stat(stats.comments,t("commentsLabel"),"▤")+stat(stats.reviews,t("reviewsLabel"),"★")+'</div>'+
     '<div class="personal-action-grid"><button class="personal-action-card" data-action="saved"><span>♡</span><strong>'+t("yourCollection")+'</strong><small>'+t("reviewSaved")+'</small><b>'+t("viewCollection")+' ↗</b></button><button class="personal-action-card" data-action="discover-following"><span>♟</span><strong>'+t("creatorsFollowed")+'</strong><small>'+t("discoverPeople")+'</small><b>'+t("viewCreators")+' ↗</b></button></div>'+
     '<div class="section-heading"><span class="section-accent"></span><div><h2>'+t("creatorSpace")+'</h2><p>'+t("creatorSpaceSub")+'</p></div></div>'+creatorCard+
-    (state.isAdmin?'<button class="outline-button account-admin" data-action="admin">⚙ Admin Console</button>':"")+
     '<div class="account-bottom"><button class="outline-button" data-action="info">'+(document.documentElement.lang==="en"?"About and help":"Sobre e ajuda")+'</button><button class="outline-button" data-action="logout">'+t("accountSignOut")+'</button></div></section>';
 }
 function renderDetail(){
@@ -557,7 +556,7 @@ function renderAdmin(){
   else content=panel("Área administrativa","Escolhe uma secção do painel.");
   return '<section class="admin-shell"><div class="admin-hero"><div><span class="eyebrow">NEXAUREN · CONTROLO DA PLATAFORMA</span><h1>Admin Console</h1><p>Modera conteúdo, organiza categorias, destaca publicações e acompanha a atividade do Discover.</p></div><div class="admin-hero-actions"><span class="admin-role-pill">'+esc(state.adminRole||"Admin")+'</span><button class="outline-button" data-action="admin-refresh">↻ Atualizar tudo</button></div></div>'+nav+'<div class="admin-content">'+(state.adminLoading?loading("A carregar o centro de controlo..."):content)+'</div></section>';
 }
-function pageContent(){switch(state.page){case"detail":return renderDetail();case"following":return renderFollowing();case"creator-public":return renderPublicCreator();case"info":return renderInfo();case"creator-setup":return renderCreatorSetup();case"studio":return renderStudio();case"editor":return renderEditor();case"admin":return renderAdmin();case"categories":return renderCategories();case"create":return renderCreate();case"saved":return renderSaved();case"profile":return renderProfile();default:return renderDiscover();}}
+function pageContent(){switch(state.page){case"detail":return renderDetail();case"following":return renderFollowing();case"creator-public":return renderPublicCreator();case"info":return renderInfo();case"creator-setup":return renderCreatorSetup();case"studio":return renderStudio();case"editor":return renderEditor();case"categories":return renderCategories();case"create":return renderCreate();case"saved":return renderSaved();case"profile":return renderProfile();default:return renderDiscover();}}
 function renderAuthModal(){
   const reg=state.authMode==="register";
   const passType=state.showPassword?"text":"password";
@@ -591,7 +590,7 @@ function render(force=false){
   const oldAuthMessage=oldForm?.querySelector("#auth-message")?.innerHTML||"";
   const modal=root.querySelector(".modal"),modalScroll=modal?modal.scrollTop:0;
   document.documentElement.dataset.theme=state.theme;
-  const standalone=["detail","info","creator-setup","studio","editor","admin"].includes(state.page);
+  const standalone=["detail","info","creator-setup","studio","editor"].includes(state.page);
   const wide=innerWidth>=860;
   const body='<main class="main-area"><div class="main-wrap">'+pageContent()+'</div></main>';
   if(standalone){
@@ -624,7 +623,6 @@ function scheduleDeferredRender(){
 function showPage(page){
   state.page=page;
   let target=null;
-  if(page==="admin")target="/admin";
   else if(["studio","editor","creator-setup"].includes(page))target="/creator";
   else if(page!=="detail"&&page!=="creator-public")target="/";
   if(target&&location.pathname!==target)history.pushState({page},"",target);
@@ -632,7 +630,6 @@ function showPage(page){
   if(page==="profile")loadAccount();
   if(page==="following")loadFollowing(true);
   if(page==="studio"){loadDrafts();loadCreatorAnalytics();}
-  if(page==="admin")loadAdmin();
   render();window.scrollTo({top:0,behavior:"smooth"});
 }
 
@@ -774,7 +771,6 @@ async function syncAccount(user){
   if(!user||!configured||!user.emailVerified)return null;
   const data=await apiRequest("/me",{},user);
   state.creator=data.creator_profile||null;
-  try{await apiRequest("/admin/role",{},user);state.isAdmin=true;}catch(_){state.isAdmin=false;}
   return data;
 }
 async function loadAccount(){
@@ -783,11 +779,6 @@ async function loadAccount(){
   try{
     const [data,summary]=await Promise.all([apiRequest("/me"),apiRequest("/me/summary").catch(()=>({summary:null}))]);
     state.creator=data.creator_profile||null;state.userSummary=summary.summary||null;
-    try{
-      const role=await apiRequest("/admin/role");
-      state.adminRole=role.role||null;
-      state.isAdmin=state.adminRole==="owner";
-    }catch(_){state.adminRole=null;state.isAdmin=false;}
   }catch(error){state.creator=null;state.userSummary=null;state.isAdmin=false;state.adminRole=null;toast(error.message||"Could not load account.","error");}
   state.accountLoading=false;render();
 }
@@ -1158,7 +1149,6 @@ function attachAuthListener(){
     if(state.page==="profile"&&user?.emailVerified)loadAccount();
     if(state.page==="following"&&user?.emailVerified)loadFollowing(true);
     if(state.page==="studio"&&user?.emailVerified){await loadAccount();loadDrafts();loadCreatorAnalytics();}
-    if(state.page==="admin"&&user?.emailVerified){await loadAccount();loadAdmin();}
     if(state.page==="creator-public"&&user?.emailVerified)loadAccount();
   });
 }
@@ -1204,13 +1194,9 @@ function directCreatorHandle(){
 function directCreatorApp(){
   return location.pathname.replace(/\/+$/,"")==="/creator";
 }
-function directAdminApp(){
-  return location.pathname.replace(/\/+$/,"")==="/admin";
-}
 window.addEventListener("popstate",()=>{
   const slug=directDiscoverySlug(),categorySlug=directCategorySlug(),creatorHandle=directCreatorHandle();
   if(slug){loadDetail(slug,null,{history:false});}
-  else if(directAdminApp()){state.page="admin";render();if(state.user?.emailVerified)loadAdmin();}
   else if(directCreatorApp()){state.page="studio";render();if(state.user?.emailVerified){loadDrafts();loadCreatorAnalytics();}}
   else if(creatorHandle){loadCreatorProfile(creatorHandle,{history:false});}
   else{
@@ -1223,7 +1209,6 @@ window.addEventListener("popstate",()=>{
 
 function boot(){
   const direct=directDiscoverySlug(),categorySlug=directCategorySlug(),creatorHandle=directCreatorHandle();
-  if(directAdminApp())state.page="admin";
   else if(directCreatorApp())state.page="studio";
 
   // Never keep the user trapped on the splash screen while network services initialize.
@@ -1235,8 +1220,8 @@ function boot(){
       render();
       if(direct){await loadDetail(direct,null,{history:false});}
       else if(creatorHandle){await loadCreatorProfile(creatorHandle,{history:false});}
-      else if(directAdminApp()||directCreatorApp()){
-        if(state.user?.emailVerified){if(directAdminApp())await loadAdmin();else{await loadDrafts();await loadCreatorAnalytics();}}
+      else if(directCreatorApp()){
+        if(state.user?.emailVerified){await loadDrafts();await loadCreatorAnalytics();}
       }else await Promise.all([loadDiscoveries(true),loadPopularDiscoveries()]);
     })
     .catch(error=>{
