@@ -20,21 +20,38 @@ async function cloudflare(path) {
   return payload.result;
 }
 
-// Read the D1 binding already connected to the live Worker. This prevents
-// Wrangler from silently dropping a dashboard-created binding on deployment.
+// Preserve a D1 binding already attached to the Worker. If the Worker has none,
+// attach only when the account contains one unmistakable Discover database.
 const settings = await cloudflare(`/accounts/${accountId}/workers/scripts/${scriptName}/settings`);
 const d1Bindings = (settings.bindings || []).filter(binding => binding.type === "d1" && binding.name && (binding.database_id || binding.id));
-if (!d1Bindings.length) {
-  throw new Error("Não encontrei uma ligação D1 no Worker 'discover'. O deploy foi interrompido para não substituir a configuração existente.");
+let binding;
+let databaseName;
+let databaseId;
+
+if (d1Bindings.length) {
+  const preferred = d1Bindings.find(item => /^(DISCOVER_DB|DB)$/i.test(item.name));
+  if (d1Bindings.length > 1 && !preferred) {
+    throw new Error("O Worker tem mais de uma ligação D1 e não existe uma chamada DB ou DISCOVER_DB. Não vou escolher uma base de dados por adivinhação.");
+  }
+  binding = preferred || d1Bindings[0];
+  databaseId = binding.database_id || binding.id;
+  const database = await cloudflare(`/accounts/${accountId}/d1/database/${databaseId}`);
+  databaseName = database?.name;
+  if (!databaseName) throw new Error("A Cloudflare API não devolveu o nome da base D1 associada.");
+} else {
+  const databases = await cloudflare(`/accounts/${accountId}/d1/database?per_page=100`);
+  const list = Array.isArray(databases) ? databases : [];
+  const discoverMatches = list.filter(item => /discover/i.test(item.name || ""));
+  const candidate = discoverMatches.length === 1 ? discoverMatches[0] : (discoverMatches.length === 0 && list.length === 1 ? list[0] : null);
+  if (!candidate?.uuid || !candidate?.name) {
+    const names = list.map(item => item.name || "(sem nome)").join(", ") || "nenhuma base D1 visível";
+    throw new Error("O Worker não tem binding D1 e não consegui identificar uma única base Discover. Bases encontradas: " + names + ". Não vou escolher nem criar outra base.");
+  }
+  binding = { name: "DISCOVER_DB", database_id: candidate.uuid };
+  databaseId = candidate.uuid;
+  databaseName = candidate.name;
+  console.log("Não existia binding D1 no Worker. Vou associar a única base de dados inequívoca: " + databaseName);
 }
-const preferred = d1Bindings.find(binding => /^(DISCOVER_DB|DB)$/i.test(binding.name));
-if (d1Bindings.length > 1 && !preferred) {
-  throw new Error("O Worker tem mais de uma ligação D1 e não existe uma ligação chamada DB ou DISCOVER_DB. Não vou escolher uma base de dados por adivinhação.");
-}
-const binding = preferred || d1Bindings[0];
-const databaseId = binding.database_id || binding.id;
-const database = await cloudflare(`/accounts/${accountId}/d1/database/${databaseId}`);
-if (!database?.name) throw new Error("A Cloudflare API não devolveu o nome da base D1 associada.");
 
 const config = JSON.parse(await readFile("wrangler.jsonc", "utf8"));
 config.d1_databases = [{
