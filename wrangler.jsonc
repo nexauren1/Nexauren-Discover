@@ -18,5 +18,10 @@
       "IMAGEKIT_PUBLIC_KEY",
       "IMAGEKIT_URL_ENDPOINT"
     ]
+  },
+  "triggers": {
+    "crons": [
+      "0 3 * * *"
+    ]
   }
 }

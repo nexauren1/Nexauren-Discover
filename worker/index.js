@@ -351,6 +351,14 @@ async function health(env) {
 }
 
 export default {
+  async scheduled(controller, env) {
+    if (!env.DB) return;
+    try {
+      await env.DB.prepare("DELETE FROM discover_search_interests WHERE expires_at <= datetime('now')").run();
+    } catch (error) {
+      console.warn("Consent-based search retention cleanup failed", error?.message || "unknown_error");
+    }
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     const sitemapResponse = await sitemap(request, env, url.pathname);
