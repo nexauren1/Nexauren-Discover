@@ -39,7 +39,24 @@ async function apiRequest(path, options = {}, userOverride = null) {
 function colors(x){return palette[x.item_type]||palette.other;}
 function icon(x){return typeIcons[x.item_type]||typeIcons.other;}
 function gradient(x){const c=colors(x);return "linear-gradient(135deg,"+c[0]+","+c[1]+")";}
-function mapCreation(s){const d=s.data?s.data():s;const media=Array.isArray(d.media)?d.media:[];const cats=Array.isArray(d.categories)?d.categories:[];const c=cats[0]||{};return{id:s.id||d.id||"",slug:d.slug||s.id||"",item_type:d.item_type||"other",name:d.title||"Criação sem título",tagline:d.tagline||d.short_description||"",description:d.short_description||"",longDescription:d.description_markdown||"",category:d.primary_category||c.name_pt||c.name_en||"Outros",categoryId:d.category_id||c.id||"",creator:d.creator_name||"Criador",creatorHandle:d.creator_handle?"@"+d.creator_handle:"",creatorAvatar:d.creator_avatar||"",popularityScore:Number(d.popularity_score||0),recentViews:Number(d.recent_views||0),publishedAt:d.published_at||"",coverUrl:d.cover_url||(()=>{const cover=media.find(m=>m&&(m.role==="cover"||m.media_role==="cover"||m.role==="logo"||m.media_role==="logo"));return cover?.url||cover?.asset_url||"";})(),primaryUrl:d.primary_url||(Array.isArray(d.links)&&d.links[0]?d.links[0].url:""),tags:Array.isArray(d.tags)?d.tags.map(t=>typeof t==="string"?t:(t.name_pt||t.name_en||t.slug||"")).filter(Boolean):[],favorites:Number(d.favorites_count||0),likes:Number(d.likes_count||0),comments:Number(d.comments_count||0),is_favorited:d.is_favorited===true,is_liked:d.is_liked===true,featured:d.is_featured===true,raw:d};}
+function mapCreation(s){
+  const d=s.data?s.data():s,media=Array.isArray(d.media)?d.media:[],cats=Array.isArray(d.categories)?d.categories:[],c=cats.find(item=>item.is_primary)||cats[0]||{};
+  const english=document.documentElement.lang==="en";
+  return {
+    id:s.id||d.id||"",slug:d.slug||s.id||"",item_type:d.item_type||"other",
+    name:d.title||"Untitled project",tagline:d.tagline||d.short_description||"",
+    description:d.short_description||"",longDescription:d.description_markdown||"",
+    category:english?(d.primary_category_en||c.name_en||d.primary_category||c.name_pt||"Other"):(d.primary_category_pt||c.name_pt||d.primary_category||c.name_en||"Outros"),
+    categoryId:d.category_id||c.id||"",creator:d.creator_name||"Creator",
+    creatorHandle:d.creator_handle?"@"+d.creator_handle:"",creatorAvatar:d.creator_avatar||"",
+    popularityScore:Number(d.popularity_score||0),recentViews:Number(d.recent_views||0),publishedAt:d.published_at||"",
+    coverUrl:d.cover_url||(()=>{const cover=media.find(item=>item&&(item.role==="cover"||item.media_role==="cover"||item.role==="logo"||item.media_role==="logo"));return cover?.url||cover?.asset_url||"";})(),
+    primaryUrl:d.primary_url||(Array.isArray(d.links)&&d.links[0]?d.links[0].url:""),
+    tags:Array.isArray(d.tags)?d.tags.map(tag=>typeof tag==="string"?tag:(english?(tag.name_en||tag.name_pt||tag.slug||""):(tag.name_pt||tag.name_en||tag.slug||""))).filter(Boolean):[],
+    favorites:Number(d.favorites_count||0),likes:Number(d.likes_count||0),comments:Number(d.comments_count||0),
+    is_favorited:d.is_favorited===true,is_liked:d.is_liked===true,featured:d.is_featured===true,raw:d
+  };
+}
 function renderToast(){
   let host=root.querySelector("#toast-host");
   if(!host){host=document.createElement("div");host.id="toast-host";root.appendChild(host);}
@@ -133,17 +150,17 @@ function discoverySection(title,subtitle,rows,extraClass="",action=""){
 
 function renderCreatorsRail(){
   const spotlight=state.popularItems[0]||state.items[0]||null;
-  const creatorRows=state.creators.length?state.creators.map(c=>{
-    const avatar=c.avatar_url
-      ? '<img src="'+esc(c.avatar_url)+'" alt="" loading="lazy" decoding="async">'
-      : '<span>'+esc((c.public_name||"N").trim().slice(0,1).toUpperCase())+'</span>';
-    return '<article class="creator-mini"><span class="creator-avatar">'+avatar+'</span><span class="creator-mini-copy"><strong>'+esc(c.public_name||"Creator")+'</strong><small>@'+esc(c.handle||"creator")+' · '+Number(c.follower_count||0)+' seguidores</small></span><button class="follow-button '+(c.is_following?"following":"")+'" data-action="follow-creator" data-handle="'+esc(c.handle)+'">'+(c.is_following?t("following"):t("follow"))+'</button></article>';
-  }).join(""):panel("Novos criadores em breve","Os perfis públicos vão aparecer aqui.","✦");
-  const spotlightMarkup=spotlight?'<section class="rail-spotlight"><div class="rail-spotlight-heading"><span>✦</span><strong>Em destaque</strong></div><button class="rail-spotlight-open" data-action="open-item" data-id="'+esc(spotlight.id)+'" data-slug="'+esc(spotlight.slug)+'">'+
+  const creatorRows=state.creators.length?state.creators.map(creator=>{
+    const avatar=creator.avatar_url?'<img src="'+esc(creator.avatar_url)+'" alt="" loading="lazy" decoding="async">':'<span>'+esc((creator.public_name||"N").trim().slice(0,1).toUpperCase())+'</span>';
+    return '<article class="creator-mini"><span class="creator-avatar">'+avatar+'</span><span class="creator-mini-copy"><strong>'+esc(creator.public_name||"Creator")+'</strong><small>@'+esc(creator.handle||"creator")+' · '+Number(creator.follower_count||0).toLocaleString()+' '+t("followers").toLowerCase()+'</small></span><button class="follow-button '+(creator.is_following?"following":"")+'" data-action="follow-creator" data-handle="'+esc(creator.handle)+'">'+(creator.is_following?t("following"):t("follow"))+'</button></article>';
+  }).join(""):panel(t("creators"),t("creatorsSub"),"✦");
+  const spotlightMarkup=spotlight?'<section class="rail-spotlight"><div class="rail-spotlight-heading"><span>✦</span><strong>'+t("featured")+'</strong></div><button class="rail-spotlight-open" data-action="open-item" data-id="'+esc(spotlight.id)+'" data-slug="'+esc(spotlight.slug)+'">'+
     (spotlight.coverUrl&&!state.dataSaver?'<img src="'+esc(spotlight.coverUrl)+'" alt="" loading="lazy">':'<span class="rail-spotlight-fallback" style="--card-gradient:'+gradient(spotlight)+'">'+icon(spotlight)+'</span>')+
-    '<span class="rail-spotlight-copy"><small>'+esc(spotlight.category)+'</small><strong>'+esc(spotlight.name)+'</strong><span>'+esc(spotlight.tagline||spotlight.description||"Descobre este projeto")+'</span></span></button></section>':"";
-  return '<aside class="home-rail"><section class="rail-panel"><div class="rail-heading"><strong>♟ '+t("creators")+'</strong><button class="rail-link" data-action="refresh-creators">Ver mais ↗</button></div>'+creatorRows+'</section>'+spotlightMarkup+
-    '<section class="rail-callout"><span>✦</span><strong>Partilha o teu talento</strong><p>Cria um perfil de criador e apresenta os teus projetos à comunidade.</p><button class="primary-button" data-action="creator-start">'+t("create")+' ↗</button></section></aside>';
+    '<span class="rail-spotlight-copy"><small>'+esc(spotlight.category)+'</small><strong>'+esc(spotlight.name)+'</strong><span>'+esc(spotlight.tagline||spotlight.description||t("featuredSub"))+'</span></span></button></section>':"";
+  const summary=state.publicSummary||{};
+  const stats='<section class="rail-stat"><span class="rail-stat-icon">↗</span><strong>'+Number(summary.page_views||0).toLocaleString()+'</strong><small>'+t("views")+" · "+Number(summary.published_projects||0).toLocaleString()+" "+t("published").toLowerCase()+'</small></section>';
+  return '<aside class="home-rail"><section class="rail-panel"><div class="rail-heading"><strong>♟ '+t("creators")+'</strong><button class="rail-link" data-action="refresh-creators">'+t("viewAll")+' ↗</button></div>'+creatorRows+'</section>'+spotlightMarkup+stats+
+    '<section class="rail-callout"><span>✦</span><strong>'+t("shareTalent")+'</strong><p>'+t("shareTalentSub")+'</p><button class="primary-button" data-action="creator-start">'+t("create")+' ↗</button></section></aside>';
 }
 function renderDiscover(){
   const categoryGlyphs={todos:"▦",software:"▣",website:"⌘",game:"◈",education:"✦",digital:"◇",design:"✧",music:"♫",services:"▤"};
@@ -594,9 +611,14 @@ function showPage(p){
 async function loadCategories(){
   try{
     const payload=await apiRequest("/public/categories");
-    state.categories=(payload.categories||[]).map(c=>({id:c.id,slug:c.slug||c.id,name:c.name_pt||c.name_en||c.id,name_en:c.name_en||c.name_pt||c.id,description:c.description_pt||c.description_en||""}));
+    const english=document.documentElement.lang==="en";
+    state.categories=(payload.categories||[]).map(c=>({id:c.id,slug:c.slug||c.id,name:english?(c.name_en||c.name_pt||c.id):(c.name_pt||c.name_en||c.id),name_en:c.name_en||c.name_pt||c.id,name_pt:c.name_pt||c.name_en||c.id,description:english?(c.description_en||c.description_pt||""):(c.description_pt||c.description_en||"")}));
     if(!state.categories.length)state.categories=fallbackCategories;
   }catch(error){console.warn("D1 categories unavailable",error);state.categories=fallbackCategories;}
+}
+async function loadPublicSummary(){
+  try{const payload=await apiRequest("/public/summary");state.publicSummary=payload.summary||null;}
+  catch(error){state.publicSummary=null;console.warn("Public platform summary unavailable",error);}
 }
 async function loadCreators(){
   try{
