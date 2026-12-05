@@ -35,61 +35,104 @@ async function sitemap(request, env, pathname) {
   }
   if (!pathname.startsWith("/sitemap")) return null;
   if (!env.DB) return new Response("Sitemap database unavailable", { status: 503 });
+
   try {
+    const publicFilter="d.status='published' AND d.visibility='public' AND cp.visibility='public'";
     if (pathname === "/sitemap-static.xml") {
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-        urlEntry(SITE_ORIGIN + "/") + '</urlset>');
+        urlEntry(SITE_ORIGIN + "/") +
+        urlEntry(SITE_ORIGIN + "/category") +
+        '</urlset>');
     }
-    const pageSegment = "/sitemap-discoveries-";
-    const sitemapPage = pathname.startsWith(pageSegment) && pathname.endsWith(".xml")
-      ? Number(pathname.slice(pageSegment.length, -4)) : 0;
-    const countRow = await env.DB.prepare(
-      "SELECT COUNT(*) AS total FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE d.status='published' AND d.visibility='public' AND cp.visibility='public'"
-    ).first();
-    const total = Number(countRow?.total || 0);
-    const pages = Math.max(1, Math.ceil(total / SITEMAP_PAGE_SIZE));
-    if (pathname === "/sitemap.xml") {
-      if (total <= SITEMAP_PAGE_SIZE) {
-        const rows = await env.DB.prepare(
-          "SELECT d.slug, COALESCE(d.updated_at,d.published_at) AS lastmod FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE d.status='published' AND d.visibility='public' AND cp.visibility='public' ORDER BY d.published_at DESC LIMIT ?"
-        ).bind(SITEMAP_PAGE_SIZE).all();
-        const entries = (rows.results || []).map(row =>
-          urlEntry(SITE_ORIGIN + "/discovery/" + encodeURIComponent(row.slug), row.lastmod)
-        ).join("");
-        return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
-          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-          urlEntry(SITE_ORIGIN + "/") + entries + '</urlset>');
-      }
-      const childMaps = Array.from({ length: pages }, (_, index) =>
-        "<sitemap><loc>" + SITE_ORIGIN + "/sitemap-discoveries-" + (index + 1) + ".xml</loc></sitemap>"
+
+    if (pathname === "/sitemap-categories.xml") {
+      const rows=await env.DB.prepare(\`SELECT slug,updated_at FROM discover_categories
+        WHERE is_active=1 ORDER BY sort_order,name_en\`).all();
+      const entries=(rows.results||[]).map(row=>
+        urlEntry(SITE_ORIGIN+"/category/"+encodeURIComponent(row.slug),row.updated_at)
       ).join("");
+      return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>');
+    }
+
+    const globalPageMatch=pathname.match(/^\\/sitemap-discoveries-(\\d+)\\.xml$/);
+    if (globalPageMatch) {
+      const page=Number(globalPageMatch[1]);
+      const countRow=await env.DB.prepare(
+        "SELECT COUNT(*) AS total FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE "+publicFilter
+      ).first();
+      const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE));
+      if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Sitemap page not found",{status:404});
+      const rows=await env.DB.prepare(
+        "SELECT d.slug,COALESCE(d.updated_at,d.published_at) AS lastmod FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE "+publicFilter+" ORDER BY d.published_at DESC LIMIT ? OFFSET ?"
+      ).bind(SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
+      const entries=(rows.results||[]).map(row=>
+        urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod)
+      ).join("");
+      return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>');
+    }
+
+    const categoryPageMatch=pathname.match(/^\\/sitemap-category-([a-z0-9-]+)-(\\d+)\\.xml$/i);
+    if(categoryPageMatch) {
+      const slug=categoryPageMatch[1].toLowerCase();
+      const page=Number(categoryPageMatch[2]);
+      const category=await env.DB.prepare("SELECT id FROM discover_categories WHERE slug=? AND is_active=1 LIMIT 1").bind(slug).first();
+      if(!category)return new Response("Category sitemap not found",{status:404});
+      const countRow=await env.DB.prepare(\`SELECT COUNT(DISTINCT d.id) AS total
+        FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
+        JOIN discovery_categories dc ON dc.discovery_id=d.id
+        WHERE \${publicFilter} AND dc.category_id=?\`).bind(category.id).first();
+      const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE));
+      if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Category sitemap page not found",{status:404});
+      const rows=await env.DB.prepare(\`SELECT DISTINCT d.slug,COALESCE(d.updated_at,d.published_at) AS lastmod
+        FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
+        JOIN discovery_categories dc ON dc.discovery_id=d.id
+        WHERE \${publicFilter} AND dc.category_id=?
+        ORDER BY d.published_at DESC LIMIT ? OFFSET ?\`)
+        .bind(category.id,SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
+      const entries=(rows.results||[]).map(row=>
+        urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod)
+      ).join("");
+      return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>');
+    }
+
+    if (pathname === "/sitemap.xml") {
+      const [countRow,categoryRows]=await Promise.all([
+        env.DB.prepare("SELECT COUNT(*) AS total FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE "+publicFilter).first(),
+        env.DB.prepare(\`SELECT c.id,c.slug,COUNT(DISTINCT d.id) AS total
+          FROM discover_categories c
+          LEFT JOIN discovery_categories dc ON dc.category_id=c.id
+          LEFT JOIN discoveries d ON d.id=dc.discovery_id AND d.status='published' AND d.visibility='public'
+          LEFT JOIN creator_profiles cp ON cp.id=d.creator_id AND cp.visibility='public'
+          WHERE c.is_active=1 GROUP BY c.id,c.slug ORDER BY c.sort_order,c.name_en\`).all()
+      ]);
+      const total=Number(countRow?.total||0);
+      const globalPages=Math.max(1,Math.ceil(total/SITEMAP_PAGE_SIZE));
+      const children=[
+        "<sitemap><loc>"+SITE_ORIGIN+"/sitemap-static.xml</loc></sitemap>",
+        "<sitemap><loc>"+SITE_ORIGIN+"/sitemap-categories.xml</loc></sitemap>"
+      ];
+      for(let page=1;page<=globalPages;page++){
+        children.push("<sitemap><loc>"+SITE_ORIGIN+"/sitemap-discoveries-"+page+".xml</loc></sitemap>");
+      }
+      for(const category of (categoryRows.results||[])){
+        const pages=Math.max(1,Math.ceil(Number(category.total||0)/SITEMAP_PAGE_SIZE));
+        for(let page=1;page<=pages;page++){
+          children.push("<sitemap><loc>"+SITE_ORIGIN+"/sitemap-category-"+encodeURIComponent(category.slug)+"-"+page+".xml</loc></sitemap>");
+        }
+      }
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
         '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-        "<sitemap><loc>" + SITE_ORIGIN + "/sitemap-static.xml</loc></sitemap>" +
-        childMaps + '</sitemapindex>');
-    }
-    if (sitemapPage) {
-      const page = sitemapPage;
-      if (!Number.isSafeInteger(page) || page < 1 || page > pages) {
-        return new Response("Sitemap page not found", { status: 404 });
-      }
-      const rows = await env.DB.prepare(
-        "SELECT d.slug, COALESCE(d.updated_at,d.published_at) AS lastmod FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE d.status='published' AND d.visibility='public' AND cp.visibility='public' ORDER BY d.published_at DESC LIMIT ? OFFSET ?"
-      ).bind(SITEMAP_PAGE_SIZE, (page - 1) * SITEMAP_PAGE_SIZE).all();
-      const entries = (rows.results || []).map(row =>
-        urlEntry(SITE_ORIGIN + "/discovery/" + encodeURIComponent(row.slug), row.lastmod)
-      ).join("");
-      return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-        entries + '</urlset>');
+        children.join("") + '</sitemapindex>');
     }
     return new Response("Sitemap not found", { status: 404 });
   } catch (error) {
     return new Response("Sitemap generation failed", { status: 503, headers: { "cache-control": "no-store" } });
   }
 }
-
 const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
