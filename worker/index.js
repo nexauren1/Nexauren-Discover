@@ -160,7 +160,7 @@ function htmlEscape(value) {
 }
 function setMeta(html, attribute, name, content) {
   const safe=htmlEscape(content);
-  const regex=new RegExp("<meta\\s+[^>]*"+attribute+"=[\\"']"+name+"[\\"'][^>]*>","i");
+  const regex=new RegExp('<meta\\s+[^>]*'+attribute+'="'+name+'"[^>]*>', 'i');
   const tag='<meta '+attribute+'="'+name+'" content="'+safe+'">';
   if(regex.test(html))return html.replace(regex,tag);
   return html.replace("</head>",tag+"\\n</head>");
