@@ -190,13 +190,41 @@ async function completeUpload(request,env) {
   return json({media:{id:mediaId,url:file.url,file_id:fileId,mime_type:mime,byte_size:size,role}},201);
 }
 
+async function deleteDiscoveryMedia(request,env,mediaId) {
+  const user=await requireDiscoverUser(request,env),db=env.DB;
+  const profile=await db.prepare("SELECT id FROM creator_profiles WHERE user_id=? LIMIT 1").bind(user.id).first();
+  if(!profile)fail(409,"creator_profile_required");
+  const media=await db.prepare(`SELECT m.id,m.storage_file_id,m.source_type,m.media_role,m.moderation_status,d.status AS discovery_status
+    FROM discovery_media m JOIN discoveries d ON d.id=m.owner_id
+    WHERE m.id=? AND m.owner_type='discovery' AND d.creator_id=? LIMIT 1`)
+    .bind(mediaId,profile.id).first();
+  if(!media)fail(404,"discovery_media_not_found");
+  if(media.media_role!=="gallery")fail(403,"only_gallery_media_can_be_removed");
+  const editable=media.discovery_status==="draft"||media.discovery_status==="changes_requested";
+  const pendingPublishedEdit=media.discovery_status==="published"&&media.moderation_status==="pending";
+  if(!editable&&!pendingPublishedEdit)fail(409,"published_media_cannot_be_removed");
+  if(media.source_type==="imagekit"&&media.storage_file_id){
+    const privateKey=env.IMAGEKIT_PRIVATE_KEY;
+    if(!privateKey)fail(503,"image_upload_not_configured");
+    const cleanup=await fetch("https://api.imagekit.io/v1/files/"+encodeURIComponent(media.storage_file_id),{
+      method:"DELETE",headers:{authorization:"Basic "+btoa(privateKey+":"),accept:"application/json"}
+    });
+    if(!cleanup.ok&&cleanup.status!==404)fail(502,"imagekit_media_delete_failed");
+  }
+  await db.prepare("DELETE FROM discovery_media WHERE id=? AND owner_type='discovery' AND owner_id IN (SELECT id FROM discoveries WHERE creator_id=?)")
+    .bind(mediaId,profile.id).run();
+  return json({removed:true,id:mediaId});
+}
+
 export async function handleDiscoverUploadRoutes(request,env,path) {
   try {
     if(request.method==="POST"&&path==="/me/uploads/auth")return await authorizeUpload(request,env);
     if(request.method==="POST"&&path==="/me/uploads/complete")return await completeUpload(request,env);
+    const mediaMatch=new RegExp("^/me/uploads/media/([a-f0-9-]{36})$","i").exec(path);
+    if(request.method==="DELETE"&&mediaMatch)return await deleteDiscoveryMedia(request,env,mediaMatch[1]);
     return null;
   } catch(error) {
-    if(error instanceof UploadError)return json({error:error.code},error.status);
+    if(error instanceof UploadError)return json({error:error.code,details:error.details},error.status);
     if(error?.name==="DiscoverAuthError")return json({error:error.code},error.status);
     return json({error:"upload_service_unavailable"},503);
   }
