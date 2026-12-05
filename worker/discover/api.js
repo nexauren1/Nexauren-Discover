@@ -1263,6 +1263,13 @@ async function handlePublicRoutes(request,env,url,db,path) {
       .bind(crypto.randomUUID(),visitorId,query,"2026-12-05-v1").run();
     return response({stored:true,retention_days:90},201);
   }
+  if(request.method==="DELETE"&&path==="/public/search-events") {
+    const body=await readJson(request);
+    const visitorId=String(body.visitor_id||"");
+    if(!/^[A-Za-z0-9_-]{16,80}$/.test(visitorId))fail(422,"invalid_visitor_id");
+    const result=await db.prepare("DELETE FROM discover_search_interests WHERE visitor_id=?").bind(visitorId).run();
+    return response({deleted:Number(result.meta?.changes||0)});
+  }
   if(request.method==="GET"&&path==="/public/summary"){
     const [projects,creators,categories,views]=await Promise.all([
       db.prepare("SELECT COUNT(*) AS total FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE d.status='published' AND d.visibility='public' AND cp.visibility='public'").first(),

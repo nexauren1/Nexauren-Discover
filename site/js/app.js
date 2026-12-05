@@ -83,6 +83,7 @@ function savePrivacyConsent(analytics,ads){
  const value={necessary:true,analytics:analytics===true,ads:ads===true,version:PRIVACY_CONSENT_VERSION,updated_at:new Date().toISOString()};
  localStorage.setItem("nd-privacy-consent",JSON.stringify(value));
  document.cookie="nd_privacy_consent="+encodeURIComponent(JSON.stringify(value))+"; Max-Age=15552000; Path=/; SameSite=Lax; Secure";
+ if(state.privacyConsent?.ads===true&&value.ads!==true){const visitorId=localStorage.getItem("nd-privacy-visitor");if(visitorId)apiRequest("/public/search-events",{method:"DELETE",body:{visitor_id:visitorId}}).catch(error=>console.warn("Search history deletion pending",error));}
  state.privacyConsent=value;state.privacySettingsOpen=false;render();
 }
 async function recordSearchInterest(query){
