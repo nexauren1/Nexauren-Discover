@@ -72,6 +72,11 @@ for (const table of ["discover_users","creator_profiles","discover_categories","
   console.log("D1_COUNT " + table + "=" + Number(rows[0] && rows[0].total || 0));
 }
 
+// Report active Admin role totals only; never print admin emails or user identifiers.
+const adminRoles=await queryD1(databaseId,"SELECT role,COUNT(*) AS total FROM admin_memberships WHERE is_active=1 GROUP BY role ORDER BY role");
+for(const row of adminRoles)console.log("D1_ADMIN_ROLE_COUNT "+String(row.role||"unknown")+"="+Number(row.total||0));
+
+
 // Só adiciona a tabela de gostos se ainda não existir.
 await queryD1(databaseId, "CREATE TABLE IF NOT EXISTS discovery_likes (user_id TEXT NOT NULL REFERENCES discover_users(id) ON DELETE CASCADE, discovery_id TEXT NOT NULL REFERENCES discoveries(id) ON DELETE CASCADE, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (user_id, discovery_id))");
 await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_discovery_likes_discovery ON discovery_likes(discovery_id, created_at DESC)");
