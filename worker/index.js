@@ -20,9 +20,10 @@ function xmlResponse(xml) {
   });
 }
 
-function urlEntry(loc, lastmod = null) {
+function urlEntry(loc, lastmod = null, imageUrl = null) {
   return "<url><loc>" + xmlEscape(loc) + "</loc>" +
     (lastmod ? "<lastmod>" + xmlEscape(String(lastmod).slice(0, 10)) + "</lastmod>" : "") +
+    (imageUrl ? "<image:image><image:loc>" + xmlEscape(imageUrl) + "</image:loc></image:image>" : "") +
     "</url>";
 }
 
@@ -73,10 +74,15 @@ async function sitemap(request, env, pathname) {
       const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE));
       if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Sitemap page not found",{status:404});
       const rows=await env.DB.prepare(
-        "SELECT d.slug,COALESCE(d.updated_at,d.published_at) AS lastmod FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE "+publicFilter+" ORDER BY d.published_at DESC LIMIT ? OFFSET ?"
+        `SELECT d.slug,COALESCE(d.updated_at,d.published_at) AS lastmod,
+        (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
+          AND m.moderation_status='approved' AND m.media_role IN ('cover','logo')
+          ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1) AS image_url
+        FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
+        WHERE ${publicFilter} ORDER BY d.published_at DESC LIMIT ? OFFSET ?`
       ).bind(SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
       const entries=(rows.results||[]).map(row=>
-        urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod)
+        urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod,row.image_url)
       ).join("");
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>');
@@ -94,7 +100,10 @@ async function sitemap(request, env, pathname) {
         WHERE ${publicFilter} AND dc.category_id=?`).bind(category.id).first();
       const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE));
       if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Category sitemap page not found",{status:404});
-      const rows=await env.DB.prepare(`SELECT DISTINCT d.slug,COALESCE(d.updated_at,d.published_at) AS lastmod
+      const rows=await env.DB.prepare(`SELECT DISTINCT d.slug,COALESCE(d.updated_at,d.published_at) AS lastmod,
+        (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
+          AND m.moderation_status='approved' AND m.media_role IN ('cover','logo')
+          ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1) AS image_url
         FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
         JOIN discovery_categories dc ON dc.discovery_id=d.id
         WHERE ${publicFilter} AND dc.category_id=?
@@ -142,6 +151,141 @@ async function sitemap(request, env, pathname) {
     return new Response("Sitemap generation failed", { status: 503, headers: { "cache-control": "no-store" } });
   }
 }
+function htmlEscape(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  })[char]);
+}
+function setMeta(html, attribute, name, content) {
+  const safe=htmlEscape(content);
+  const regex=new RegExp("<meta\\s+[^>]*"+attribute+"=[\\"']"+name+"[\\"'][^>]*>","i");
+  const tag='<meta '+attribute+'="'+name+'" content="'+safe+'">';
+  if(regex.test(html))return html.replace(regex,tag);
+  return html.replace("</head>",tag+"\\n</head>");
+}
+function setCanonical(html,url) {
+  const tag='<link rel="canonical" href="'+htmlEscape(url)+'">';
+  const regex=/<link\\s+rel=["']canonical["'][^>]*>/i;
+  return regex.test(html)?html.replace(regex,tag):html.replace("</head>",tag+"\\n</head>");
+}
+function safeHttps(value) {
+  try {
+    const url=new URL(String(value||""));
+    return url.protocol==="https:"&&!url.username&&!url.password?url.toString():null;
+  } catch { return null; }
+}
+function parseDetails(value) {
+  try {const parsed=JSON.parse(value||"{}");return parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed:{};} catch {return {};}
+}
+function structuredDiscovery(item,details,canonical,image,description,title,tags) {
+  const creator=item.creator_name?{
+    "@type":"Person",
+    name:item.creator_name,
+    url:SITE_ORIGIN+"/creator/"+encodeURIComponent(item.creator_handle||"")
+  }:undefined;
+  const base={
+    "@context":"https://schema.org",
+    "@type":"WebPage",
+    name:title,
+    description,
+    url:canonical,
+    ...(image?{primaryImageOfPage:{"@type":"ImageObject",url:image}}:{}),
+    mainEntity:{
+      "@type":"CreativeWork",
+      name:item.title,
+      description:item.short_description,
+      url:safeHttps(item.primary_url)||canonical,
+      ...(image?{image}:{}),
+      ...(creator?{creator}:{}),
+      ...(tags.length?{keywords:tags.join(", ")}:{})
+    }
+  };
+  const kind=item.item_type;
+  const entity=base.mainEntity;
+  if(kind==="software"){
+    entity["@type"]="SoftwareApplication";
+    if(details.application_category)entity.applicationCategory=String(details.application_category).slice(0,80);
+    if(Array.isArray(details.platforms)&&details.platforms.length)entity.operatingSystem=details.platforms.map(String).slice(0,10).join(", ");
+    if(item.price_amount_minor!=null&&item.price_currency){
+      entity.offers={"@type":"Offer",price:(Number(item.price_amount_minor)/100).toFixed(2),priceCurrency:String(item.price_currency)};
+    }
+  }else if(kind==="book_writing"){
+    entity["@type"]="Book";
+    if(details.author)entity.author={"@type":"Person",name:String(details.author).slice(0,120)};
+    if(details.isbn)entity.isbn=String(details.isbn).slice(0,32);
+    if(details.publisher)entity.publisher={"@type":"Organization",name:String(details.publisher).slice(0,120)};
+  }else if(kind==="video_film"){
+    entity["@type"]="VideoObject";
+    if(details.video_url&&safeHttps(details.video_url))entity.contentUrl=safeHttps(details.video_url);
+    if(details.duration_seconds)entity.duration="PT"+Math.max(1,Math.min(86400,Number(details.duration_seconds)||0))+"S";
+    if(image)entity.thumbnailUrl=[image];
+    if(item.published_at)entity.uploadDate=item.published_at;
+  }else if(kind==="music_audio"){
+    entity["@type"]="MusicRecording";
+    if(details.artist_name)entity.byArtist={"@type":"MusicGroup",name:String(details.artist_name).slice(0,120)};
+    if(Array.isArray(details.genre))entity.genre=details.genre;
+  }else if(kind==="physical_product"||kind==="digital_product"){
+    entity["@type"]="Product";
+    if(details.brand)entity.brand={"@type":"Brand",name:String(details.brand).slice(0,120)};
+  }
+  return base;
+}
+async function discoverySeoPage(request,env,pathname) {
+  const match=pathname.match(/^\\/discovery\\/([a-z0-9-]+)\\/?$/i);
+  if(!match||request.method!=="GET"&&request.method!=="HEAD"||!env.DB||!env.ASSETS)return null;
+  try{
+    const item=await env.DB.prepare(`SELECT d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,
+        d.primary_url,d.details_json,d.seo_title,d.seo_description,d.price_amount_minor,d.price_currency,
+        d.published_at,cp.public_name AS creator_name,cp.handle AS creator_handle,
+        (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
+          AND m.moderation_status='approved' AND m.media_role IN ('cover','logo')
+          ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1) AS cover_url,
+        (SELECT GROUP_CONCAT(t.name_en || ' ' || t.name_pt,', ')
+          FROM discovery_tags dt JOIN discover_tags t ON t.id=dt.tag_id WHERE dt.discovery_id=d.id) AS tag_text
+      FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
+      WHERE d.slug=? AND d.status='published' AND d.visibility='public' AND cp.visibility='public' LIMIT 1`)
+      .bind(match[1]).first();
+    if(!item)return null;
+    const details=parseDetails(item.details_json);
+    const title=String(details.seo_title||item.seo_title||item.title||"Nexauren Discover").slice(0,160);
+    const description=String(details.seo_description||item.seo_description||item.short_description||item.tagline||"").slice(0,300);
+    const image=safeHttps(details.social_image_url)||safeHttps(item.cover_url);
+    const keywords=[...(Array.isArray(details.seo_keywords)?details.seo_keywords:[]),...(item.tag_text?String(item.tag_text).split(" "):[])]
+      .map(value=>String(value||"").trim()).filter(Boolean).slice(0,20);
+    const canonical=SITE_ORIGIN+"/discovery/"+encodeURIComponent(item.slug);
+    const pageUrl=new URL("/",request.url);
+    const page=await env.ASSETS.fetch(new Request(pageUrl.toString(),{method:"GET"}));
+    if(!page.ok)return null;
+    let html=await page.text();
+    html=html.replace(/<title>[\\s\\S]*?<\\/title>/i,"<title>"+htmlEscape(title)+"</title>");
+    html=setMeta(html,"name","description",description);
+    html=setMeta(html,"name","robots","index,follow");
+    html=setMeta(html,"property","og:type","website");
+    html=setMeta(html,"property","og:title",title);
+    html=setMeta(html,"property","og:description",description);
+    html=setMeta(html,"property","og:url",canonical);
+    if(image)html=setMeta(html,"property","og:image",image);
+    html=setMeta(html,"name","twitter:card","summary_large_image");
+    html=setMeta(html,"name","twitter:title",title);
+    html=setMeta(html,"name","twitter:description",description);
+    if(image)html=setMeta(html,"name","twitter:image",image);
+    html=setCanonical(html,canonical);
+    const lang=item.language_code==="en"?"en":item.language_code==="pt"?"pt":"pt";
+    html=html.replace(/<html\\s+lang=["'][^"']*["']/i,'<html lang="'+lang+'"');
+    const jsonLd=JSON.stringify(structuredDiscovery(item,details,canonical,image,description,title,keywords))
+      .replace(/</g,"\\\\u003c").replace(/>/g,"\\\\u003e").replace(/&/g,"\\\\u0026");
+    html=html.replace("</head>",'<script type="application/ld+json">'+jsonLd+'</script>\\n</head>');
+    const headers=new Headers(page.headers);
+    headers.set("content-type","text/html; charset=utf-8");
+    headers.set("cache-control","public, max-age=60, s-maxage=300, stale-while-revalidate=600");
+    const output=request.method==="HEAD"?null:html;
+    return new Response(output,{status:200,headers});
+  }catch(error){
+    console.warn("Discovery SEO rendering unavailable",error?.message||"unknown_error");
+    return null;
+  }
+}
+
 const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
@@ -203,6 +347,8 @@ export default {
     const url = new URL(request.url);
     const sitemapResponse = await sitemap(request, env, url.pathname);
     if (sitemapResponse) return secure(sitemapResponse);
+    const seoPage = await discoverySeoPage(request,env,url.pathname);
+    if (seoPage) return secure(seoPage);
     const isDiscoverApi =
       url.pathname === "/api/v1/discover" ||
       url.pathname.startsWith("/api/v1/discover/");
