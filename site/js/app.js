@@ -600,11 +600,19 @@ function scheduleDeferredRender(){
     if(pendingRender&&!formSubmitting&&!editableFieldFocused())render(true);
   },320);
 }
-function showPage(p){
-  const leavingPublicRoute=(state.page==="detail"||state.page==="creator-public"||Boolean(directCategorySlug()))&&p!=="detail"&&p!=="creator-public";
-  state.page=p;
-  if(leavingPublicRoute)history.pushState({page:p},"","/");
-  if(p==="saved")loadSaved();if(p==="profile")loadAccount();if(p==="following")loadFollowing(true);if(p==="studio"){loadDrafts();loadCreatorAnalytics();}if(p==="admin")loadAdmin();
+function showPage(page){
+  const previous=state.page;
+  state.page=page;
+  let target=null;
+  if(page==="admin")target="/admin";
+  else if(page==="studio")target="/creator";
+  else if(page!=="detail"&&page!=="creator-public")target="/";
+  if(target&&location.pathname!==target)history.pushState({page},"",target);
+  if(page==="saved")loadSaved();
+  if(page==="profile")loadAccount();
+  if(page==="following")loadFollowing(true);
+  if(page==="studio"){loadDrafts();loadCreatorAnalytics();}
+  if(page==="admin")loadAdmin();
   render();window.scrollTo({top:0,behavior:"smooth"});
 }
 
@@ -1091,7 +1099,18 @@ root.addEventListener("change",async e=>{
   if(e.target.matches("select[data-action=admin-creator-verification]")){try{await apiRequest("/admin/creators/"+encodeURIComponent(e.target.dataset.id)+"/verification",{method:"POST",body:{status:e.target.value}});toast("Verificação do criador atualizada.","success");await loadAdmin();}catch(error){toast(friendly(error),"error");}return;}
   if(e.target.id==="draft-cover-file"){try{await uploadEditorFiles(e.target,"cover");}catch(error){toast(friendly(error),"error");}return;}
   if(e.target.id==="draft-gallery-files"){try{await uploadEditorFiles(e.target,"gallery");}catch(error){toast(friendly(error),"error");}return;}
-  if(e.target.matches('select[data-action="language"]')){setLocale(e.target.value);render();}
+  if(e.target.matches('select[data-action="language"]')){
+    const prior=state.categories.find(category=>category.name===state.category);
+    const priorSlug=prior?.slug||directCategorySlug();
+    const form=root.querySelector("form[data-form]");
+    pendingFormKind=form?.dataset.form||null;
+    e.target.blur();
+    setLocale(e.target.value);
+    await loadCategories();
+    if(priorSlug){const selected=state.categories.find(category=>category.slug===priorSlug);state.category=selected?.name||"Todos";}
+    render(true);
+    return;
+  }
   if(e.target.id==="draft-type"){
     state.editorType=e.target.value;
     const form=root.querySelector('form[data-form="draft"]');
@@ -1109,16 +1128,17 @@ window.addEventListener("resize",()=>{
   clearTimeout(render.resizeTimer);
   render.resizeTimer=setTimeout(render,120);
 });
-onAuthStateChanged(auth,async u=>{
-  state.user=u;state.creator=null;state.isAdmin=false;state.saved=[];
-  if(u?.emailVerified){try{await syncAccount(u);}catch(error){console.warn("D1 account sync unavailable",error);}}
+onAuthStateChanged(auth,async user=>{
+  state.user=user;state.creator=null;state.isAdmin=false;state.adminRole=null;state.saved=[];
+  if(user?.emailVerified){try{await syncAccount(user);}catch(error){console.warn("D1 account sync unavailable",error);}}
   await loadCreators();
   render();
-  if(state.page==="saved"&&u?.emailVerified)loadSaved();
-  if(state.page==="profile"&&u?.emailVerified)loadAccount();
-  if(state.page==="following"&&u?.emailVerified)loadFollowing(true);
-  if(state.page==="studio"&&u?.emailVerified){loadDrafts();loadCreatorAnalytics();}
-  if(state.page==="creator-public"&&u?.emailVerified)loadAccount();
+  if(state.page==="saved"&&user?.emailVerified)loadSaved();
+  if(state.page==="profile"&&user?.emailVerified)loadAccount();
+  if(state.page==="following"&&user?.emailVerified)loadFollowing(true);
+  if(state.page==="studio"&&user?.emailVerified){await loadAccount();loadDrafts();loadCreatorAnalytics();}
+  if(state.page==="admin"&&user?.emailVerified){await loadAccount();loadAdmin();}
+  if(state.page==="creator-public"&&user?.emailVerified)loadAccount();
 });
 
 function directDiscoverySlug(){
@@ -1136,25 +1156,37 @@ function directCreatorHandle(){
   const match=location.pathname.match(/^\/creator\/([a-z0-9-]+)\/?$/i);
   return match?match[1].toLowerCase():"";
 }
+function directCreatorApp(){
+  return location.pathname.replace(/\/+$/,"")==="/creator";
+}
+function directAdminApp(){
+  return location.pathname.replace(/\/+$/,"")==="/admin";
+}
 window.addEventListener("popstate",()=>{
   const slug=directDiscoverySlug(),categorySlug=directCategorySlug(),creatorHandle=directCreatorHandle();
   if(slug){loadDetail(slug,null,{history:false});}
+  else if(directAdminApp()){state.page="admin";render();if(state.user?.emailVerified)loadAdmin();}
+  else if(directCreatorApp()){state.page="studio";render();if(state.user?.emailVerified){loadDrafts();loadCreatorAnalytics();}}
   else if(creatorHandle){loadCreatorProfile(creatorHandle,{history:false});}
   else{
-    state.page="discover";state.detail=null;state.publicCreator=null;
+    state.page="discover";state.detail=null;state.publicCreator=null;state.adminRole=null;
     const category=state.categories.find(item=>item.slug===categorySlug);
     state.category=category?category.name:"Todos";state.feedSort="newest";
-    render();Promise.all([loadDiscoveries(true),loadPopularDiscoveries()]);
+    render();Promise.all([loadDiscoveries(true),loadPopularDiscoveries(),loadPublicSummary()]);
   }
 });
 
 async function boot(){
   const direct=directDiscoverySlug(),categorySlug=directCategorySlug(),creatorHandle=directCreatorHandle();
-  await Promise.all([loadCategories(),loadCreators(),loadFormSchemas()]);
+  await Promise.all([loadCategories(),loadCreators(),loadFormSchemas(),loadPublicSummary()]);
   if(categorySlug){const category=state.categories.find(item=>item.slug===categorySlug);state.category=category?category.name:"Todos";}
+  if(directAdminApp())state.page="admin";
+  else if(directCreatorApp())state.page="studio";
   render();
   if(direct){await loadDetail(direct,null,{history:false});}
   else if(creatorHandle){await loadCreatorProfile(creatorHandle,{history:false});}
-  else await Promise.all([loadDiscoveries(true),loadPopularDiscoveries()]);
+  else if(directAdminApp()||directCreatorApp()){
+    if(state.user?.emailVerified){if(directAdminApp())await loadAdmin();else{await loadDrafts();await loadCreatorAnalytics();}}
+  }else await Promise.all([loadDiscoveries(true),loadPopularDiscoveries()]);
 }
 boot();
