@@ -346,8 +346,8 @@ function renderDetail(){
   const mainLink=(item.links||[]).find(link=>link.url===mainUrl)||((item.links||[])[0]||{});
   const mainActionType=item.details?.primary_action_type||mainLink.type||(
     item.item_type==="music_audio"?"stream":item.item_type==="video_film"?"watch":
-    item.item_type==="book_writing"?"read":item.item_type==="software"?"download":
-    item.item_type==="game"?"download":"website");
+    item.item_type==="book_writing"?"read":item.item_type==="software"?"install":
+    item.item_type==="game"?"install":"website");
   const mainActionLabel=item.details?.primary_action_label||mainLink.label||editorDefaultAction(mainActionType,item.item_type);
   const otherLinks=(item.links||[]).filter(link=>link&&link.url&&link.url!==mainUrl);
   const secondaryLinks=otherLinks.map(link=>'<a class="outline-button detail-secondary-link" href="'+esc(link.url)+'" target="_blank" rel="noopener noreferrer">'+esc(link.label||editorDefaultAction(link.type||"other",item.item_type))+' ↗</a>').join("");
@@ -543,7 +543,7 @@ function readEditorLinks(form){
   for(const link of links){
     if(!link.url)throw new Error("Completa o endereço de cada ligação adicionada.");
     if(!/^https:\/\//i.test(link.url))throw new Error("Todas as ligações devem começar por https://.");
-    if(!link.label)link.label=editorDefaultAction(link.type);
+    if(!link.label)link.label=editorDefaultAction(link.type,document.getElementById("draft-type")?.value||"other");
   }
   if(links.length>8)throw new Error("Podes adicionar no máximo 8 ligações.");
   return links;
