@@ -55,8 +55,8 @@ async function sitemap(request, env, pathname) {
     }
 
     if (pathname === "/sitemap-categories.xml") {
-      const rows=await env.DB.prepare(\`SELECT slug,updated_at FROM discover_categories
-        WHERE is_active=1 ORDER BY sort_order,name_en\`).all();
+      const rows=await env.DB.prepare(`SELECT slug,updated_at FROM discover_categories
+        WHERE is_active=1 ORDER BY sort_order,name_en`).all();
       const entries=(rows.results||[]).map(row=>
         urlEntry(SITE_ORIGIN+"/category/"+encodeURIComponent(row.slug),row.updated_at)
       ).join("");
@@ -88,17 +88,17 @@ async function sitemap(request, env, pathname) {
       const page=Number(categoryPageMatch[2]);
       const category=await env.DB.prepare("SELECT id FROM discover_categories WHERE slug=? AND is_active=1 LIMIT 1").bind(slug).first();
       if(!category)return new Response("Category sitemap not found",{status:404});
-      const countRow=await env.DB.prepare(\`SELECT COUNT(DISTINCT d.id) AS total
+      const countRow=await env.DB.prepare(`SELECT COUNT(DISTINCT d.id) AS total
         FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
         JOIN discovery_categories dc ON dc.discovery_id=d.id
-        WHERE \${publicFilter} AND dc.category_id=?\`).bind(category.id).first();
+        WHERE ${publicFilter} AND dc.category_id=?`).bind(category.id).first();
       const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE));
       if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Category sitemap page not found",{status:404});
-      const rows=await env.DB.prepare(\`SELECT DISTINCT d.slug,COALESCE(d.updated_at,d.published_at) AS lastmod
+      const rows=await env.DB.prepare(`SELECT DISTINCT d.slug,COALESCE(d.updated_at,d.published_at) AS lastmod
         FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
         JOIN discovery_categories dc ON dc.discovery_id=d.id
-        WHERE \${publicFilter} AND dc.category_id=?
-        ORDER BY d.published_at DESC LIMIT ? OFFSET ?\`)
+        WHERE ${publicFilter} AND dc.category_id=?
+        ORDER BY d.published_at DESC LIMIT ? OFFSET ?`)
         .bind(category.id,SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
       const entries=(rows.results||[]).map(row=>
         urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod)
@@ -110,12 +110,12 @@ async function sitemap(request, env, pathname) {
     if (pathname === "/sitemap.xml") {
       const [countRow,categoryRows]=await Promise.all([
         env.DB.prepare("SELECT COUNT(*) AS total FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE "+publicFilter).first(),
-        env.DB.prepare(\`SELECT c.id,c.slug,COUNT(DISTINCT CASE WHEN cp.visibility='public' THEN d.id END) AS total
+        env.DB.prepare(`SELECT c.id,c.slug,COUNT(DISTINCT CASE WHEN cp.visibility='public' THEN d.id END) AS total
           FROM discover_categories c
           LEFT JOIN discovery_categories dc ON dc.category_id=c.id
           LEFT JOIN discoveries d ON d.id=dc.discovery_id AND d.status='published' AND d.visibility='public'
           LEFT JOIN creator_profiles cp ON cp.id=d.creator_id AND cp.visibility='public'
-          WHERE c.is_active=1 GROUP BY c.id,c.slug ORDER BY c.sort_order,c.name_en\`).all()
+          WHERE c.is_active=1 GROUP BY c.id,c.slug ORDER BY c.sort_order,c.name_en`).all()
       ]);
       const total=Number(countRow?.total||0);
       const globalPages=Math.max(1,Math.ceil(total/SITEMAP_PAGE_SIZE));
