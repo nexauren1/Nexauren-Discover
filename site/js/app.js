@@ -370,15 +370,13 @@ function schemaOptionLabel(option){
   const labels={
     "New":"Novo","Used":"Usado","Handmade":"Feito à mão","Refurbished":"Recondicionado","Other":"Outro",
     "In stock":"Em stock","Made to order":"Por encomenda","Pre-order":"Pré-encomenda","Out of stock":"Sem stock","Contact seller":"Contactar vendedor",
-    "Mobile":"Telemóvel","Tablet":"Tablet","Desktop":"Computador","No account required":"Sem conta","Account required":"Requer conta","Invitation only":"Só por convite",
-    not_applicable:t("notApplicable"),free:t("free"),freemium:t("freemium"),one_time:t("oneTime"),subscription:t("subscription"),quote:t("quote"),varies:t("varies"),
-    New:document.documentElement.lang==="en"?"New":"Novo"
+    "Mobile":"Telemóvel","Tablet":"Tablet","Desktop":"Computador","No account required":"Sem conta","Account required":"Requer conta","Invitation only":"Só por convite"
   };
-  if(document.documentElement.lang==="en"){
-    const en={not_applicable:t("notApplicable"),one_time:t("oneTime")};
-    return en[option]||option;
-  }
-  return labels[option]||option;
+  const pricing={
+    not_applicable:t("notApplicable"),free:t("free"),freemium:t("freemium"),
+    one_time:t("oneTime"),subscription:t("subscription"),quote:t("quote"),varies:t("varies")
+  };
+  return pricing[option]||labels[option]||option;
 }
 function schemaFieldMeta(key){
   const schemas=state.formSchemas||{};
