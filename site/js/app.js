@@ -725,7 +725,7 @@ async function loadAccount(){
   try{
     const [data,summary]=await Promise.all([apiRequest("/me"),apiRequest("/me/summary").catch(()=>({summary:null}))]);
     state.creator=data.creator_profile||null;state.userSummary=summary.summary||null;
-  }catch(error){state.creator=null;state.userSummary=null;state.isAdmin=false;toast(error.message||"Could not load account.","error");}
+  }catch(error){state.creator=null;state.userSummary=null;toast(error.message||"Could not load account.","error");}
   state.accountLoading=false;render();
 }
 async function loadCreatorProfile(handle,options={}){
@@ -1045,7 +1045,7 @@ window.addEventListener("resize",()=>{
 });
 function attachAuthListener(){
   onAuthStateChanged(auth,async user=>{
-    state.user=user;state.creator=null;state.isAdmin=false;state.adminRole=null;state.saved=[];
+    state.user=user;state.creator=null;state.saved=[];
     if(user?.emailVerified){try{await syncAccount(user);}catch(error){console.warn("D1 account sync unavailable",error);}}
     await loadCreators();
     render();
@@ -1104,7 +1104,7 @@ window.addEventListener("popstate",()=>{
   else if(directCreatorApp()){state.page="studio";render();if(state.user?.emailVerified){loadDrafts();loadCreatorAnalytics();}}
   else if(creatorHandle){loadCreatorProfile(creatorHandle,{history:false});}
   else{
-    state.page="discover";state.detail=null;state.publicCreator=null;state.adminRole=null;
+    state.page="discover";state.detail=null;state.publicCreator=null;
     const category=state.categories.find(item=>item.slug===categorySlug);
     state.category=category?category.name:"Todos";state.feedSort="newest";
     render();Promise.all([loadDiscoveries(true),loadPopularDiscoveries(),loadPublicSummary()]);
