@@ -80,6 +80,32 @@ function localeText(value, fallback="") {
   return value ?? fallback;
 }
 
+
+Object.assign(messages.pt,{
+  projectDetails:"Detalhes do projeto",requiredForSubmission:"Obrigatório para publicar",
+  notApplicable:"Não aplicável",free:"Gratuito",freemium:"Freemium",oneTime:"Pagamento único",subscription:"Assinatura",quote:"Sob consulta",varies:"Variável",multilingual:"Multilingue",other:"Outro",
+  creatorsSub:"Descobre pessoas e equipas que estão a criar coisas interessantes.",
+  shareTalent:"Partilha o teu talento",shareTalentSub:"Cria, inspira e cresce com a nossa comunidade.",
+  loadingDiscoveries:"A descobrir novas criações...",discoverLoadFailed:"Não foi possível carregar o Discover",
+  categoryWaiting:"Esta categoria está à espera das primeiras criações aprovadas. Volta em breve.",
+  popularSub:"Descobre as criações que estão a ganhar atenção.",recentSub:"Projetos reais publicados pela comunidade.",
+  recent:"Descobertas recentes",all:"Todos",discover:"Descobrir",categories:"Categorias",create:"Criar",saved:"Guardados",profile:"Perfil",
+  aboutHelp:"Sobre e ajuda",backDiscover:"Voltar ao Discover",signIn:"Iniciar sessão",
+  created:"Criado",views:"visualizações",published:"Publicados"
+});
+Object.assign(messages.en,{
+  projectDetails:"Project details",requiredForSubmission:"Required for submission",
+  notApplicable:"Not applicable",free:"Free",freemium:"Freemium",oneTime:"One-time payment",subscription:"Subscription",quote:"Quote",varies:"Varies",multilingual:"Multilingual",other:"Other",
+  creatorsSub:"Meet the people and teams building interesting things.",
+  shareTalent:"Share your talent",shareTalentSub:"Create, inspire and grow with our community.",
+  loadingDiscoveries:"Discovering new creations...",discoverLoadFailed:"Could not load Discover",
+  categoryWaiting:"This category is waiting for its first approved creations. Check back soon.",
+  popularSub:"Discover creations gaining attention.",recentSub:"Real projects published by the community.",
+  recent:"Recent discoveries",all:"All",discover:"Discover",categories:"Categories",create:"Create",saved:"Saved",profile:"Profile",
+  aboutHelp:"About and help",backDiscover:"Back to Discover",signIn:"Sign in",
+  created:"Created",views:"views",published:"Published"
+});
+
 let activeLocale = "pt";
 export function getLocale() { return activeLocale; }
 export function setLocale(locale) {
