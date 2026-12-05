@@ -25,11 +25,12 @@ class FirebaseAuthClient(private val apiKey: String) {
                 .put("returnSecureToken", true)
         )
 
-        if (!result.optBoolean("emailVerified", false)) {
+        val idToken = result.getString("idToken")
+        if (!isEmailVerified(idToken)) {
             throw IllegalStateException("Confirma o endereço de email antes de utilizar o Nexauren Admin.")
         }
         return AdminSession(
-            idToken = result.getString("idToken"),
+            idToken = idToken,
             refreshToken = result.getString("refreshToken"),
             email = result.optString("email", email.trim()),
             expiresAtMillis = System.currentTimeMillis() +
@@ -70,6 +71,16 @@ class FirebaseAuthClient(private val apiKey: String) {
         } finally {
             connection.disconnect()
         }
+    }
+
+
+    private fun isEmailVerified(idToken: String): Boolean {
+        val result = postJson(
+            "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=$apiKey",
+            JSONObject().put("idToken", idToken)
+        )
+        val users = result.optJSONArray("users") ?: return false
+        return users.optJSONObject(0)?.optBoolean("emailVerified", false) == true
     }
 
     private fun postJson(endpoint: String, payload: JSONObject): JSONObject {
