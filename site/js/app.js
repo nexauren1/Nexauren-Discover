@@ -633,11 +633,12 @@ function renderEditor(){
   const primaryUrl=d.primary_url||(d.links||[])[0]?.url||"";
   const primaryType=details.primary_action_type||(d.links||[])[0]?.type||(
     selectedType==="music_audio"?"stream":selectedType==="video_film"?"watch":selectedType==="book_writing"?"read":
-    selectedType==="software"?"download":selectedType==="game"?"download":"website");
+    selectedType==="software"?"install":selectedType==="game"?"install":"website");
   const primaryLabel=details.primary_action_label||(d.links||[])[0]?.label||editorDefaultAction(primaryType,selectedType);
   const seoTitle=details.seo_title||d.seo_title||d.title||"";
   const seoDescription=details.seo_description||d.seo_description||d.short_description||"";
   const socialImage=details.social_image_url||"";
+  const socialImageAlt=details.social_image_alt||"";
   const seoKeywords=Array.isArray(details.seo_keywords)?details.seo_keywords.join(", "):(details.seo_keywords||"");
   const uploadControls='<div class="editor-upload-grid">'+
     '<label class="editor-upload-card editor-upload-cover" data-editor-drop="cover"><span class="editor-upload-symbol">▧</span><strong>Imagem de capa</strong><small>Arrasta uma imagem para aqui ou toca para escolher. JPEG, PNG, WebP ou AVIF; alvo de 620 KB após compressão.</small><span class="editor-upload-cta">'+(coverUrl?"Substituir capa":"Carregar capa")+' ↗</span><input id="draft-cover-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label>'+
@@ -679,7 +680,7 @@ function renderEditor(){
         '<div class="editor-form-grid"><div class="field"><label for="draft-tags">Etiquetas do projeto</label><input id="draft-tags" name="tags" value="'+esc(tagText)+'" placeholder="Android, Produtividade, Educação"><small class="field-help">Até 5 etiquetas relevantes para descoberta interna.</small></div><div class="field"><label for="draft-language">Idioma do conteúdo</label><select id="draft-language" name="language_code"><option value="pt" '+(selectedLanguage==="pt"?"selected":"")+'>Português</option><option value="en" '+(selectedLanguage==="en"?"selected":"")+'>English</option><option value="multi" '+(selectedLanguage==="multi"?"selected":"")+'>Multilingue</option><option value="other" '+(selectedLanguage==="other"?"selected":"")+'>Outro</option></select></div></div>'+
       '</section>'+
       '<section class="editor-panel editor-media-panel" id="editor-media"><div class="editor-panel-heading"><span class="editor-panel-number">02</span><div><h2>Imagens e pré-visualizações</h2><p>Uma boa imagem de capa e capturas reais fazem a página parecer completa.</p></div><span class="editor-image-count">'+(coverUrl?1:0)+' + '+mediaCount+'/3</span></div>'+
-        '<div class="editor-media-policy"><span class="editor-policy-icon">✧</span><div><strong>Imagens otimizadas automaticamente</strong><small>WebP · até 900 KB por ficheiro após compressão · até 3 capturas de galeria.</small></div></div>'+
+        '<div class="editor-media-policy"><span class="editor-policy-icon">✧</span><div><strong>Imagens otimizadas automaticamente</strong><small>WebP · alvo 620 KB · limite técnico 900 KB · até 3 capturas.</small></div></div>'+
         '<div class="editor-progress-row"><span>Galeria do projeto</span><strong>'+mediaCount+'/3 capturas</strong></div><div class="editor-progress-track"><span style="width:'+(mediaCount/3*100)+'%"></span></div>'+
         uploadControls+'<div class="editor-upload-status" id="editor-upload-status" aria-live="polite" hidden></div>'+coverBlock+'<div class="field editor-url-field"><label for="draft-cover-url">Ou cola o URL HTTPS da imagem de capa</label><input id="draft-cover-url" name="cover_image_url" type="url" inputmode="url" value="'+esc(coverUrl)+'" placeholder="https://exemplo.com/imagem.webp"><small class="field-help">Usa um link direto e público para a imagem. A capa também será usada por defeito na partilha social e na pré-visualização.</small></div>'+
         '<div class="editor-gallery-heading"><strong>Capturas do projeto</strong><small>Podes carregar mais '+Math.max(0,3-mediaCount)+' imagem(ns).</small></div>'+galleryBlock+
@@ -698,6 +699,7 @@ function renderEditor(){
         '<div class="field"><label for="draft-seo-description">Descrição SEO</label><textarea id="draft-seo-description" name="seo_description" maxlength="200" rows="3" placeholder="Resume o valor do projeto em linguagem natural.">'+esc(seoDescription)+'</textarea><small class="field-help"><span id="editor-seo-description-count">'+seoDescriptionCount+'</span>/200 · O Google pode escolher outro excerto.</small></div>'+
         '<div class="field"><label for="draft-seo-keywords">Tópicos e termos de pesquisa</label><input id="draft-seo-keywords" name="seo_keywords" maxlength="500" value="'+esc(seoKeywords)+'" placeholder="editor de PDF, produtividade, Android"><small class="field-help">Separa por vírgulas, até 10 termos. São guardados como contexto e não como meta keywords do Google.</small></div>'+
         '<div class="field"><label for="draft-social-image">Imagem de partilha social (Open Graph)</label><input id="draft-social-image" name="social_image_url" type="url" inputmode="url" value="'+esc(socialImage)+'" placeholder="https://.../social-preview.webp"><small class="field-help">URL público HTTPS. Recomendação: 1200 × 630 px. Se estiver vazio, a capa será utilizada.</small></div>'+
+        '<div class="field"><label for="draft-social-image-alt">Descrição da imagem de partilha</label><input id="draft-social-image-alt" name="social_image_alt" maxlength="160" value="'+esc(socialImageAlt)+'" placeholder="Descreve o que aparece na imagem"><small class="field-help">Texto alternativo para leitores de ecrã e plataformas de partilha.</small></div>'+
         '<div class="editor-google-preview"><span class="eyebrow">PRÉ-VISUALIZAÇÃO DE PESQUISA</span><div class="editor-google-result"><small>discover.nexaurenstory.com › discovery › '+esc(d.slug||"o-teu-projeto")+'</small><strong id="editor-preview-seo-title">'+esc(seoTitle||d.title||"Título do teu projeto")+'</strong><p id="editor-preview-seo-description">'+esc(seoDescription||d.short_description||"A descrição do teu projeto aparecerá aqui.")+'</p></div></div>'+
         '<div class="editor-social-preview"><span class="eyebrow">PRÉ-VISUALIZAÇÃO DE PARTILHA</span><div class="editor-social-card">'+'<img id="editor-social-image" src="'+esc(seoCardImage)+'" alt="" style="display:'+(seoCardImage?"block":"none")+'"><div id="editor-social-placeholder" style="display:'+(seoCardImage?"none":"grid")+'">Imagem de partilha</div>'+'<div><strong id="editor-preview-social-title">'+esc(seoTitle||d.title||"O teu projeto")+'</strong><small id="editor-preview-social-description">'+esc(seoDescription||d.short_description||"Descrição do projeto")+'</small></div></div></div>'+
       '</section>'+
@@ -1157,6 +1159,7 @@ async function saveDraft(f){
   const seoTitle=(f.seo_title||"").trim();
   const seoDescription=(f.seo_description||"").trim();
   const socialImage=(f.social_image_url||"").trim();
+  const socialImageAlt=(f.social_image_alt||"").trim();
   if(socialImage&&!/^https:\/\//i.test(socialImage))
     throw new Error("A imagem de partilha deve usar um URL HTTPS.");
   const seoKeywords=(f.seo_keywords||"").split(/[,\n]/).map(value=>value.trim()).filter(Boolean).slice(0,10);
@@ -1166,6 +1169,7 @@ async function saveDraft(f){
     seo_description:seoDescription,
     seo_keywords:seoKeywords,
     social_image_url:socialImage,
+    social_image_alt:socialImageAlt,
     primary_action_type:f.primary_action_type||"website",
     primary_action_label:(f.primary_action_label||"").trim()
   };
