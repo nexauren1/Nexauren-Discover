@@ -24,6 +24,23 @@ const messages = {
   ur: {discover:"دریافت کریں",categories:"اقسام",create:"بنائیں",saved:"محفوظ",profile:"پروفائل",search:"پروجیکٹس، تخلیق کار اور اقسام تلاش کریں…",dataSaver:"ڈیٹا کی بچت",theme:"تھیم تبدیل کریں",heroPill:"تخلیقی صلاحیتوں کی دنیا",heroTitleA:"دریافت کریں۔",heroTitleB:"بنائیں۔",heroTitleC:"شیئر کریں۔",heroText:"پروجیکٹس تلاش کریں، تخلیق کاروں سے ملیں اور اپنے خیالات کو نمایاں کریں۔",explore:"پروجیکٹس دیکھیں",all:"سب",recent:"تازہ دریافتیں",recentSub:"کمیونٹی کے شائع کردہ حقیقی پروجیکٹس",creators:"فالو کرنے کے لیے تخلیق کار",follow:"فالو کریں",following:"فالو کر رہے ہیں",popular:"مقبول",likes:"پسند",favorites:"پسندیدہ",open:"پروجیکٹ کھولیں"}
 };
 
+
+const discoveryMessages = {
+  pt: {featured:"Em destaque",featuredSub:"Projetos selecionados para conheceres melhor.",communitySub:"Explora aplicações, ferramentas, jogos, websites e outras criações.",moreInArea:"Mais criações nesta área.",by:"por"},
+  en: {featured:"Featured",featuredSub:"Selected projects worth exploring.",communitySub:"Explore apps, tools, games, websites and other creations.",moreInArea:"More creations in this category.",by:"by"},
+  es: {featured:"Destacados",featuredSub:"Proyectos seleccionados para descubrir.",communitySub:"Explora aplicaciones, herramientas, juegos, sitios web y otras creaciones.",moreInArea:"Más creaciones en esta categoría.",by:"por"},
+  "zh-Hans": {featured:"精选",featuredSub:"值得探索的精选项目。",communitySub:"探索应用、工具、游戏、网站和更多创作。",moreInArea:"此类别中的更多创作。",by:"作者"},
+  hi: {featured:"विशेष",featuredSub:"खोजने के लिए चुने गए प्रोजेक्ट।",communitySub:"ऐप्स, टूल, गेम, वेबसाइट और अन्य रचनाएँ देखें।",moreInArea:"इस श्रेणी में और रचनाएँ।",by:"द्वारा"},
+  ar: {featured:"مختارة",featuredSub:"مشاريع مختارة تستحق الاستكشاف.",communitySub:"استكشف التطبيقات والأدوات والألعاب والمواقع والمزيد.",moreInArea:"المزيد من الإبداعات في هذه الفئة.",by:"بواسطة"},
+  fr: {featured:"À la une",featuredSub:"Des projets sélectionnés à découvrir.",communitySub:"Explorez des applications, outils, jeux, sites web et autres créations.",moreInArea:"Plus de créations dans cette catégorie.",by:"par"},
+  bn: {featured:"নির্বাচিত",featuredSub:"আবিষ্কারের জন্য বাছাই করা প্রকল্প।",communitySub:"অ্যাপ, টুল, গেম, ওয়েবসাইট এবং আরও সৃষ্টি দেখুন।",moreInArea:"এই বিভাগে আরও সৃষ্টি।",by:"নির্মাতা"},
+  id: {featured:"Pilihan",featuredSub:"Proyek pilihan yang layak dijelajahi.",communitySub:"Jelajahi aplikasi, alat, game, situs web, dan kreasi lainnya.",moreInArea:"Kreasi lainnya dalam kategori ini.",by:"oleh"},
+  ur: {featured:"نمایاں",featuredSub:"دریافت کے لیے منتخب منصوبے۔",communitySub:"ایپس، ٹولز، گیمز، ویب سائٹس اور دیگر تخلیقات دریافت کریں۔",moreInArea:"اس زمرے میں مزید تخلیقات۔",by:"کی جانب سے"}
+};
+for (const [locale, values] of Object.entries(discoveryMessages)) {
+  Object.assign(messages[locale], values);
+}
+
 let activeLocale = "pt";
 export function getLocale() { return activeLocale; }
 export function setLocale(locale) {

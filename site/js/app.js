@@ -76,8 +76,8 @@ function discoveryCard(x){
       '<span class="discover-card-body">'+
         '<span class="discover-type">'+icon(x)+' <span>'+esc(x.item_type.replace(/_/g," "))+'</span></span>'+
         '<strong class="discover-title">'+esc(x.name)+'</strong>'+
-        '<span class="discover-description">'+esc(x.tagline||x.description||"Descobre esta criação da comunidade Nexauren.")+'</span>'+
-        '<span class="discover-creator">por '+esc(x.creator)+'</span>'+
+        '<span class="discover-description">'+esc(x.tagline||x.description||t("recentSub"))+'</span>'+
+        '<span class="discover-creator">'+t("by")+' '+esc(x.creator)+'</span>'+
       '</span>'+
     '</button>'+
     '<div class="discover-card-actions">'+
@@ -113,8 +113,8 @@ function renderDiscover(){
   }else{
     if(state.category==="Todos"){
       const featured=state.items.filter(item=>item.featured);
-      content+=discoverySection("Em destaque","Projetos selecionados para conheceres melhor.",featured,"discover-rail-featured");
-      content+=discoverySection("Descobertas da comunidade","Explora aplicações, ferramentas, jogos, websites e outras criações.",state.items.slice(0,12),"");
+      content+=discoverySection(t("featured"),t("featuredSub"),featured,"discover-rail-featured");
+      content+=discoverySection(t("recent"),t("communitySub"),state.items.slice(0,12),"");
       const groups=new Map();
       state.items.forEach(item=>{
         const key=item.category||"Outros";
@@ -124,12 +124,12 @@ function renderDiscover(){
       let shownGroups=0;
       for(const [name,rows] of groups){
         if(rows.length<2||shownGroups>=3)continue;
-        const action='<button class="discover-view-category" data-action="category" data-category="'+esc(name)+'">Explorar ↗</button>';
-        content+=discoverySection(name,"Mais criações nesta área.",rows.slice(0,8),"",action);
+        const action='<button class="discover-view-category" data-action="category" data-category="'+esc(name)+'">'+t("explore")+' ↗</button>';
+        content+=discoverySection(name,t("moreInArea"),rows.slice(0,8),"",action);
         shownGroups++;
       }
     }else{
-      content+=discoverySection(state.category,"Criações disponíveis nesta categoria.",state.items.slice(0,16),"");
+      content+=discoverySection(state.category,t("communitySub"),state.items.slice(0,16),"");
     }
     if(state.hasMore){
       content+='<div class="discover-more-wrap"><button class="outline-button" data-action="more" '+(state.loadingMore?"disabled":"")+'>'+(state.loadingMore?"A carregar...":"Carregar mais descobertas")+'</button></div>';
