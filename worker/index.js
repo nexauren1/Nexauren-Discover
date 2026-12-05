@@ -29,7 +29,7 @@ function urlEntry(loc, lastmod = null) {
 async function sitemap(request, env, pathname) {
   if (pathname === "/robots.txt") {
     return new Response(
-      "User-agent: *\\nAllow: /\\nDisallow: /api/\\nSitemap: " + SITE_ORIGIN + "/sitemap.xml\\n",
+      "User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: " + SITE_ORIGIN + "/sitemap.xml\n",
       { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=300" } }
     );
   }
@@ -41,7 +41,9 @@ async function sitemap(request, env, pathname) {
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
         urlEntry(SITE_ORIGIN + "/") + '</urlset>');
     }
-    const match = pathname.match(/^\\/sitemap-discoveries-(\\d+)\\.xml$/);
+    const pageSegment = "/sitemap-discoveries-";
+    const sitemapPage = pathname.startsWith(pageSegment) && pathname.endsWith(".xml")
+      ? Number(pathname.slice(pageSegment.length, -4)) : 0;
     const countRow = await env.DB.prepare(
       "SELECT COUNT(*) AS total FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE d.status='published' AND d.visibility='public' AND cp.visibility='public'"
     ).first();
@@ -67,8 +69,8 @@ async function sitemap(request, env, pathname) {
         "<sitemap><loc>" + SITE_ORIGIN + "/sitemap-static.xml</loc></sitemap>" +
         childMaps + '</sitemapindex>');
     }
-    if (match) {
-      const page = Number(match[1]);
+    if (sitemapPage) {
+      const page = sitemapPage;
       if (!Number.isSafeInteger(page) || page < 1 || page > pages) {
         return new Response("Sitemap page not found", { status: 404 });
       }

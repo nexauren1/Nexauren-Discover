@@ -403,17 +403,24 @@ onAuthStateChanged(auth,async u=>{
   if(state.page==="studio"&&u?.emailVerified)loadDrafts();
 });
 
+function directDiscoverySlug(){
+  const prefix="/discovery/";
+  if(!location.pathname.startsWith(prefix))return "";
+  const tail=location.pathname.slice(prefix.length);
+  const slug=tail.endsWith("/")?tail.slice(0,-1):tail;
+  return slug&&!slug.includes("/")&&/^[a-z0-9-]+$/i.test(slug)?slug:"";
+}
 window.addEventListener("popstate",()=>{
-  const match=location.pathname.match(/^\\/discovery\\/([a-z0-9-]+)\\/?$/i);
-  if(match){loadDetail(decodeURIComponent(match[1]),null,{history:false});}
+  const slug=directDiscoverySlug();
+  if(slug){loadDetail(slug,null,{history:false});}
   else{state.page="discover";state.detail=null;render();if(!state.items.length)loadDiscoveries(true);}
 });
 
 async function boot(){
-  const direct=location.pathname.match(/^\\/discovery\\/([a-z0-9-]+)\\/?$/i);
+  const direct=directDiscoverySlug();
   await Promise.all([loadCategories(),loadCreators()]);
   render();
-  if(direct){await loadDetail(decodeURIComponent(direct[1]),null,{history:false});}
+  if(direct){await loadDetail(direct,null,{history:false});}
   else await loadDiscoveries(true);
 }
 boot();
