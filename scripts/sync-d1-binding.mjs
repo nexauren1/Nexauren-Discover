@@ -65,6 +65,6 @@ await writeFile("wrangler.jsonc", JSON.stringify(config, null, 2) + "\n");
 const output = process.env.GITHUB_OUTPUT;
 if (output) {
   await appendFile(output, "binding=" + binding.name + "\n");
-  await appendFile(output, "database_name=" + database.name + "\n");
+  await appendFile(output, "database_name=" + databaseName + "\n");
 }
 console.log("Binding D1 confirmado e incluído no Wrangler: " + binding.name + " → " + database.name);
