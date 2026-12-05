@@ -1113,7 +1113,7 @@ window.addEventListener("popstate",()=>{
 
 function boot(){
   const direct=directDiscoverySlug(),categorySlug=directCategorySlug(),creatorHandle=directCreatorHandle();
-  else if(directCreatorApp())state.page="studio";
+  if(directCreatorApp())state.page="studio";
 
   // Never keep the user trapped on the splash screen while network services initialize.
   render();
