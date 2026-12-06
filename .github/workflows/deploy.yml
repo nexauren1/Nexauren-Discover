@@ -76,6 +76,7 @@ jobs:
           app = app.replace('"./firebase.js"', '"./firebase.js?v=' + version + '"');
           app = app.replace('"./i18n.js"', '"./i18n.js?v=' + version + '"');
           app = app.replace('"./legal.js"', '"./legal.js?v=' + version + '"');
+          app = app.replace('"./creator-draft.js"', '"./creator-draft.js?v=' + version + '"');
           fs.writeFileSync(appPath, app);
 
           const firebasePath = "site/js/firebase.js";
@@ -93,6 +94,8 @@ jobs:
           test -s site/firebase-messaging-sw.js
           test -s site/data/discover/form-schemas.json
           node --input-type=module --check < site/js/app.js
+          node --input-type=module --check < site/js/creator-draft.js
+          node --test test/*.test.mjs
           node --input-type=module --check < site/js/firebase.js
           node --check site/firebase-messaging-sw.js
           node --input-type=module --check < site/js/i18n.js
