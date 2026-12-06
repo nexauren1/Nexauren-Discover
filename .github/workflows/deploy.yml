@@ -164,7 +164,7 @@ jobs:
             });
             page.on("response", response => {
               const url = response.url();
-              if (/\/js\/(app|i18n|firebase)(\.js)?/.test(url) || /\/css\/styles\.css/.test(url)) {
+              if (/\/js\/(app|i18n|firebase)(\.js)?/.test(url) || /\/css\/[^/?]+\.css/.test(url)) {
                 assetResponses.push({ url, status: response.status(), contentType: response.headers()["content-type"] || "" });
               }
             });
