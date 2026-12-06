@@ -1725,3 +1725,23 @@ body{background-image:radial-gradient(ellipse at 13% 0%,rgba(20,94,255,.17),tran
 .editor-media-actions button[data-action="editor-promote-media"]{background:rgba(91,61,188,.94)}
 .editor-media-actions button.editor-media-remove{position:static;width:28px;padding:0;font-size:17px}
 @media(max-width:600px){.legal-document-grid{grid-template-columns:1fr}.site-legal-footer{padding-left:16px;padding-right:16px}.legal-page-hero{padding:21px 17px}.legal-section{padding:17px 15px;grid-template-columns:28px 1fr}.editor-gallery-previews .editor-media-preview img{height:112px}.editor-media-actions button{min-height:26px;padding:0 6px;font-size:9px}}
+
+/* Creator Studio: visible per-discovery analytics settings and session restore */
+.creator-session-loading{min-height:310px;display:grid;place-items:center}
+.creator-ga-settings{margin:14px 0 0;padding:12px 13px;border:1px solid var(--outline);border-radius:14px;background:var(--surface-soft)}
+.studio-ga-settings{flex:1 0 100%;min-width:0;margin:4px 0 0;padding:0 12px;border:1px solid var(--outline);border-radius:13px;background:var(--surface-soft)}
+.studio-ga-settings summary{display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer;list-style:none}
+.studio-ga-settings summary::-webkit-details-marker{display:none}
+.studio-ga-settings summary:after{content:"＋";margin-left:auto;color:var(--primary);font-size:18px;font-weight:800}
+.studio-ga-settings[open] summary:after{content:"−"}
+.studio-ga-icon{width:29px;height:29px;display:grid;place-items:center;flex:0 0 29px;border-radius:9px;background:#fff;color:#4285f4;font-weight:900}
+.studio-ga-settings summary span:nth-child(2){display:grid;gap:2px;min-width:0}
+.studio-ga-settings summary strong{font-size:12px;color:var(--ink)}
+.studio-ga-settings summary small{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.studio-ga-form{display:grid;gap:7px;padding:0 0 12px}
+.studio-ga-form label{font-size:11px;font-weight:800;color:var(--body)}
+.studio-ga-form input{width:100%;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--outline-strong,var(--outline));border-radius:11px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;text-transform:uppercase}
+.studio-ga-form small{font-size:10px;color:var(--muted);line-height:1.5}
+.studio-ga-form button{justify-self:start;min-height:36px;padding:0 15px;font-size:11px}
+.creator-gate-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:18px}
+@media(max-width:600px){.studio-ga-settings{flex-basis:100%}.creator-gate-actions>*{width:100%}}
