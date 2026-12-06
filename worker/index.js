@@ -274,9 +274,10 @@ async function discoverySeoPage(request,env,pathname) {
     if(!item)return null;
 
     const details=parseDetails(item.details_json);
-    const titleForSlug=/^(untitled discovery|draft|new discovery)$/i.test(String(item.title||"").trim())
-      ? (details.seo_title_en||item.short_description||item.tagline||"digital-discovery")
-      : item.title;
+    const titleForSlug=details.seo_title_en ||
+      (/^(untitled discovery|draft|new discovery)$/i.test(String(item.title||"").trim())
+        ? (item.short_description||item.tagline||"digital-discovery")
+        : item.title);
     const canonicalSlug=slugify(titleForSlug)+"-"+String(item.id).slice(0,8);
     if(item.slug!==canonicalSlug){
       try{
