@@ -321,10 +321,10 @@ function addHreflang(html,alternates){
   return html.replace("</head>",tags+"\n"+xdefault+"\n</head>");
 }
 async function discoverySeoPage(request,env,pathname) {
-  const route=pathname.match(/^\\/(?:([a-z]{2}(?:-[a-z]+)?)\\/)?discovery\\/([^/]+)\\/?$/i);
+  const route=pathname.match(/^\/(?:([a-z]{2}(?:-[a-z]+)?)\/)?discovery\/([^/]+)\/?$/i);
   if(!route)return null;
   const requestedLocaleRaw=route[1]||null;
-  const requestedSlug=route[2].replace(/\\/+$/,"");
+  const requestedSlug=route[2].replace(/\/+$/,"");
   const requestedLocale=requestedLocaleRaw
     ? DISCOVERY_LOCALES.find(locale=>locale.toLowerCase()===requestedLocaleRaw.toLowerCase())||null
     : null;
@@ -403,7 +403,7 @@ async function discoverySeoPage(request,env,pathname) {
     const page=await env.ASSETS.fetch(new Request(new URL("/",request.url),{method:"GET"}));
     if(!page.ok)return null;
     let html=await page.text();
-    html=html.replace(/<title>[\\s\\S]*?<\\/title>/i,"<title>"+htmlEscape(title)+"</title>");
+    html=html.replace(/<title>[\s\S]*?<\/title>/i,"<title>"+htmlEscape(title)+"</title>");
     html=setMeta(html,"name","description",description);
     html=setMeta(html,"name","robots","index,follow");
     html=setMeta(html,"property","og:type","website");
@@ -417,13 +417,13 @@ async function discoverySeoPage(request,env,pathname) {
     html=setMeta(html,"name","twitter:description",description);
     if(image){html=setMeta(html,"name","twitter:image",image);html=setMeta(html,"name","twitter:image:alt",imageAlt);}
     html=setCanonical(html,canonical);
-    html=html.replace(/<html\\s+lang=["'][^"']*["']/i,'<html lang="'+htmlEscape(requestedLocale||sourceLocale)+'"');
+    html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="'+htmlEscape(requestedLocale||sourceLocale)+'"');
     const alternates=languageAlternates(item.slug,sourceLocale,translations);
     html=addHreflang(html,alternates);
     const localizedItem={...item,title:titleContent,tagline:taglineContent,short_description:shortContent,description_markdown:fullContent};
     const jsonLd=JSON.stringify(structuredDiscovery(localizedItem,details,canonical,image,description,title,keywords))
       .replace(/</g,String.fromCharCode(92)+"u003c");
-    html=html.replace("</head>",'<script type="application/ld+json">'+jsonLd+'</script>\\n</head>');
+    html=html.replace("</head>",'<script type="application/ld+json">'+jsonLd+'</script>\n</head>');
     const imageMarkup=image?'<img src="'+htmlEscape(image)+'" alt="'+htmlEscape(imageAlt)+'" loading="eager" width="1200">':"";
     const creatorMarkup=item.creator_name?'<p>Created by <a href="/creator/'+encodeURIComponent(item.creator_handle||"")+'">'+htmlEscape(item.creator_name)+'</a></p>':"";
     const official=safeHttps(item.primary_url);
