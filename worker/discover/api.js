@@ -1415,14 +1415,49 @@ async function handleCreatorRoutes(request,env,url,db,path) {
   }
   if (request.method === "GET" && path === "/me/discoveries") {
     const creator = await ensureCreator(db,user.id);
-    const result = await db.prepare(`SELECT d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,d.status,
+    const result = await db.prepare(`SELECT d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,d.status,d.details_json,
       d.submitted_at,d.published_at,d.created_at,d.updated_at,
       (SELECT COUNT(*) FROM discovery_favorites f WHERE f.discovery_id=d.id) AS favorites_count,
       (SELECT e.status FROM discovery_edit_submissions e WHERE e.discovery_id=d.id
         AND e.status IN ('draft','pending_review','changes_requested') ORDER BY e.created_at DESC LIMIT 1) AS pending_edit_status
       FROM discoveries d WHERE d.creator_id=? AND d.status<>'removed' ORDER BY d.updated_at DESC LIMIT 100`)
       .bind(creator.id).all();
-    return response({discoveries:resultRows(result)});
+    const discoveries=resultRows(result).map(row=>{
+      const {details_json,...discovery}=row;
+      return {...discovery,details:parseJson(details_json,{})};
+    });
+    return response({discoveries});
+  }
+  const analyticsMatch=path.match(/^\/me\/discoveries\/([a-f0-9-]+)\/analytics$/i);
+  if(request.method==="PATCH"&&analyticsMatch){
+    const creator=await ensureCreator(db,user.id);
+    const id=analyticsMatch[1];
+    const body=await readJson(request);
+    const measurementId=String(body.measurement_id||"").trim().toUpperCase();
+    if(measurementId&&!/^G-[A-Z0-9]{6,20}$/.test(measurementId))fail(422,"invalid_google_analytics_id");
+    const current=await db.prepare("SELECT details_json FROM discoveries WHERE id=? AND creator_id=? AND status<>'removed' LIMIT 1")
+      .bind(id,creator.id).first();
+    if(!current)fail(404,"discovery_not_found");
+    const details=parseJson(current.details_json,{});
+    if(measurementId)details.google_analytics_id=measurementId;
+    else delete details.google_analytics_id;
+    const statements=[
+      db.prepare("UPDATE discoveries SET details_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND creator_id=?")
+        .bind(JSON.stringify(details),id,creator.id)
+    ];
+    const edits=await db.prepare("SELECT id,snapshot_json FROM discovery_edit_submissions WHERE discovery_id=? AND status IN ('draft','pending_review','changes_requested')")
+      .bind(id).all();
+    for(const edit of resultRows(edits)){
+      const snapshot=parseJson(edit.snapshot_json,{});
+      snapshot.fields=snapshot.fields||{};
+      snapshot.fields.details=snapshot.fields.details||{};
+      if(measurementId)snapshot.fields.details.google_analytics_id=measurementId;
+      else delete snapshot.fields.details.google_analytics_id;
+      statements.push(db.prepare("UPDATE discovery_edit_submissions SET snapshot_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        .bind(JSON.stringify(snapshot),edit.id));
+    }
+    await db.batch(statements);
+    return response({updated:true,measurement_id:measurementId});
   }
   if (request.method === "POST" && path === "/me/discoveries") {
     return response({discovery:await createDiscoveryDraft(db,user,await readJson(request))},201);
