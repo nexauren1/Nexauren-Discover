@@ -1181,8 +1181,10 @@ async function handlePublicRoutes(request,env,url,db,path) {
     const event=String(body.event||"");
     if(!["view","outbound_click","share","install","download"].includes(event))fail(422,"invalid_metric_event");
     const slug=metricMatch[1];
-    const item=await db.prepare("SELECT id FROM discoveries WHERE slug=? AND status='published' AND visibility='public' LIMIT 1").bind(slug).first();
+    const item=await db.prepare("SELECT d.id,d.creator_id,cp.user_id AS creator_user_id FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE d.slug=? AND d.status='published' AND d.visibility='public' AND cp.visibility='public' LIMIT 1").bind(slug).first();
     if(!item)fail(404,"discovery_not_found");
+    const viewer=await optionalDiscoverUser(request,env,db);
+    if(viewer&&viewer.id===item.creator_user_id)return response({tracked:false,reason:"creator_self_view"},202);
     if(event==="view") {
       const visitor=String(body.visitor_id||"");
       if(!/^[a-zA-Z0-9-]{16,80}$/.test(visitor))fail(422,"invalid_visitor_id");
@@ -1356,7 +1358,7 @@ async function getCreatorAnalytics(db,creatorId,days) {
       FROM discovery_analytics_daily m JOIN discoveries d ON d.id=m.discovery_id
       WHERE d.creator_id=? AND m.metric_date>=date('now',?)
       GROUP BY event_type`).bind(creatorId,lookback).all(),
-    db.prepare(`SELECT COUNT(*) AS total FROM discovery_analytics_uniques u
+    db.prepare(`SELECT COUNT(DISTINCT u.visitor_hash) AS total FROM discovery_analytics_uniques u
       JOIN discoveries d ON d.id=u.discovery_id
       WHERE d.creator_id=? AND u.metric_date>=date('now',?)`).bind(creatorId,lookback).first(),
     db.prepare(`SELECT d.id,d.slug,d.title,
@@ -1508,6 +1510,9 @@ async function handleCreatorRoutes(request,env,url,db,path) {
     const creator = await ensureCreator(db,user.id);
     const result = await db.prepare(`SELECT d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,d.status,d.details_json,
       d.submitted_at,d.published_at,d.created_at,d.updated_at,
+      (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
+        AND m.media_role IN ('cover','logo') AND m.moderation_status='approved'
+        ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1) AS cover_url,
       (SELECT COUNT(*) FROM discovery_favorites f WHERE f.discovery_id=d.id) AS favorites_count,
       (SELECT e.status FROM discovery_edit_submissions e WHERE e.discovery_id=d.id
         AND e.status IN ('draft','pending_review','changes_requested') ORDER BY e.created_at DESC LIMIT 1) AS pending_edit_status
