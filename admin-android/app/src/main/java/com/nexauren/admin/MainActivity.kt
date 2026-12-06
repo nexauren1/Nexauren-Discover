@@ -207,9 +207,9 @@ class MainActivity : Activity() {
         val visibleTabs = when(adminRole) {
             "owner" -> tabs
             "administrator" -> tabs.filter { it.first != "roles" }
-            "editor" -> tabs.filter { it.first in setOf("overview","review","publications","catalog","categories") }
-            "moderator" -> tabs.filter { it.first in setOf("overview","review","reports","rights") }
-            "analyst" -> tabs.filter { it.first in setOf("overview","analytics") }
+            "editor" -> tabs.filter { it.first in setOf("overview","review","publications","catalog","categories","analytics","audit") }
+            "moderator" -> tabs.filter { it.first in setOf("overview","review","publications","reports","rights","analytics","audit") }
+            "analyst" -> tabs.filter { it.first in setOf("overview","analytics","audit") }
             else -> listOf("overview" to "Visão geral")
         }
         visibleTabs.forEach { (key, title) ->
@@ -396,17 +396,21 @@ class MainActivity : Activity() {
         if (!compact) {
             val actions = row().apply { gravity = Gravity.CENTER_VERTICAL }
             val approve = button("Aprovar", true).apply { textSize = 10f }
-            val changes = button("Pedir ajuste", false).apply { textSize = 10f }
-            val reject = txt("Rejeitar", 9, RED, true).apply {
-                gravity = Gravity.CENTER; background = rounded(SURFACE_2, 11)
-                setPadding(dp(5), 0, dp(5), 0)
-            }
             approve.setOnClickListener { decide(item, "approve") }
-            changes.setOnClickListener { messageDialog(item, "request_changes") }
-            reject.setOnClickListener { messageDialog(item, "reject") }
-            actions.addView(approve, LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(4) })
-            actions.addView(changes, LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(4); rightMargin = dp(4) })
-            actions.addView(reject, LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(4) })
+            if (adminRole == "editor") {
+                actions.addView(approve, LinearLayout.LayoutParams(0, dp(40), 1f))
+            } else {
+                val changes = button("Pedir ajuste", false).apply { textSize = 10f }
+                val reject = txt("Rejeitar", 9, RED, true).apply {
+                    gravity = Gravity.CENTER; background = rounded(SURFACE_2, 11)
+                    setPadding(dp(5), 0, dp(5), 0)
+                }
+                changes.setOnClickListener { messageDialog(item, "request_changes") }
+                reject.setOnClickListener { messageDialog(item, "reject") }
+                actions.addView(approve, LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(4) })
+                actions.addView(changes, LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(4); rightMargin = dp(4) })
+                actions.addView(reject, LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(4) })
+            }
             panel.addView(actions, full().apply { topMargin = dp(8) })
         }
         return panel
