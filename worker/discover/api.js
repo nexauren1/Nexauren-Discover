@@ -505,6 +505,29 @@ function normalizeCreatorDetails(input){
     if(cover===false)fail(422,"invalid_cover_image_url");
     details.cover_image_url=cover;
   }
+  if(details.translations!==undefined){
+    const supportedLocales=new Set(["pt","en","es","zh-Hans","hi","ar","fr","bn","id","ur"]);
+    if(!details.translations||typeof details.translations!=="object"||Array.isArray(details.translations)){
+      fail(422,"invalid_discovery_translations");
+    }
+    const entries=Object.entries(details.translations);
+    if(entries.length>9)fail(422,"too_many_discovery_translations");
+    const normalized={};
+    for(const [locale,entry] of entries){
+      if(!supportedLocales.has(locale)||!entry||typeof entry!=="object"||Array.isArray(entry)){
+        fail(422,"invalid_discovery_translation");
+      }
+      const version={};
+      if(entry.title!==undefined)version.title=cleanText(entry.title,80);
+      if(entry.tagline!==undefined)version.tagline=cleanText(entry.tagline,100);
+      if(entry.short_description!==undefined)version.short_description=cleanText(entry.short_description,280);
+      if(entry.description_markdown!==undefined)version.description_markdown=cleanText(entry.description_markdown,8000);
+      if(entry.seo_title!==undefined)version.seo_title=cleanText(entry.seo_title,90);
+      if(entry.seo_description!==undefined)version.seo_description=cleanText(entry.seo_description,200);
+      normalized[locale]=version;
+    }
+    details.translations=normalized;
+  }
   return details;
 }
 
