@@ -313,10 +313,9 @@ function renderDetail(){
   if(state.detailLoading)return loading(document.documentElement.lang==="en"?"Opening discovery...":"A abrir descoberta...");
   const item=state.detail;
   if(!item)return panel(t("detailUnavailable"),t("detailUnavailableSub"))+'<button class="outline-button" data-action="back">'+t("detailBack")+'</button>';
-  const media=(Array.isArray(item.media)?item.media:[]).filter(entry=>entry&&(entry.url||entry.asset_url)).sort((a,b)=>Number(a.position||0)-Number(b.position||0));
-  const coverMedia=media.find(entry=>["cover","logo"].includes(entry.media_role||entry.role));
+  const media=(Array.isArray(item.media)?item.media:[]).filter(entry=>entry&&(entry.url||entry.asset_url)&&["cover","logo"].includes(entry.media_role||entry.role)).sort((a,b)=>Number(a.position||0)-Number(b.position||0));
+  const coverMedia=media[0]||null;
   const coverUrl=item.coverUrl||coverMedia?.asset_url||coverMedia?.url||"";
-  const gallery=coverUrl?[{url:coverUrl,alt_text:item.name,media_role:"cover"}]:[];
   const tags=(item.tags||[]).map(tag=>'<span class="chip">'+esc(tag)+'</span>').join("");
   const description=esc(item.longDescription||item.description||item.tagline).replace(/\n/g,"<br>");
   const saved=item.is_favorited||state.saved.some(entry=>entry.id===item.id);
@@ -828,7 +827,6 @@ function renderEditor(){
   const primaryLabel=details.primary_action_label||(d.links||[])[0]?.label||editorDefaultAction(primaryType,selectedType);
   const seoTitle=details.seo_title_en||"";
   const seoDescription=details.seo_description_en||"";
-  const socialImage=coverUrl;
   const socialImageAlt=details.social_image_alt_en||"";
   const googleAnalyticsId=details.google_analytics_id||"";
   const seoKeywords=Array.isArray(details.seo_keywords_en)?details.seo_keywords_en.join(", "):(details.seo_keywords_en||"");
@@ -839,7 +837,7 @@ function renderEditor(){
   const linkRows=renderEditorLinkRows();
   const linkCount=(primaryUrl?1:0)+state.editorLinks.length;
   const seoTitleCount=seoTitle.length,seoDescriptionCount=seoDescription.length;
-  const seoCardImage=socialImage||coverUrl;
+  const seoCardImage=coverUrl;
   const typeSuggestions=EDITOR_LINK_TYPES.map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join("");
   const requirements=[
     {ok:String(d.title||"").trim().length>=3,label:"Nome da descoberta"},
