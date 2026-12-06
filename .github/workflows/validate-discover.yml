@@ -32,12 +32,14 @@ jobs:
         run: |
           set -euo pipefail
           node --check site/js/app.js
+          node --check site/js/discovery-languages.js
           node --check worker/index.js
           node --check worker/discover/api.js
           node --check worker/discover/auth.js
           node --check worker/discover/uploads.js
           node --check worker/discover/push.js
           node --check scripts/sync-d1-binding.mjs
+          node --test test/discovery-languages.test.mjs
       - name: Validate JSON configuration
         run: |
           node --input-type=module <<'NODE'
