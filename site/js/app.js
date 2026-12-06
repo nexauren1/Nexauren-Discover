@@ -367,11 +367,11 @@ function renderDetail(){
     item.item_type==="game"?"install":"website");
   const mainActionLabel=item.details?.primary_action_label||mainLink.label||editorDefaultAction(mainActionType,item.item_type);
   const otherLinks=(item.links||[]).filter(link=>link&&link.url&&link.url!==mainUrl);
-  const secondaryLinks=otherLinks.map(link=>'<a class="outline-button detail-secondary-link" href="'+esc(link.url)+'" target="_blank" rel="noopener noreferrer">'+esc(link.label||editorDefaultAction(link.type||"other",item.item_type))+' ↗</a>').join("");
+  const secondaryLinks=otherLinks.map(link=>'<a class="outline-button detail-secondary-link" data-action="track-outbound" data-slug="'+esc(item.slug)+'" href="'+esc(link.url)+'" target="_blank" rel="noopener noreferrer">'+esc(link.label||editorDefaultAction(link.type||"other",item.item_type))+' ↗</a>').join("");
   return '<button class="outline-button detail-back" data-action="back">← '+t("detailBack")+'</button>'+
     '<section class="detail-app-header"><div class="detail-app-icon" style="--card-gradient:'+gradient(item)+'">'+(coverUrl&&!state.dataSaver?'<img src="'+esc(coverUrl)+'" alt="">':'<span>'+icon(item)+'</span>')+'</div><div class="detail-app-copy"><span class="discover-eyebrow">'+esc(item.category||"NEXAUREN DISCOVER")+'</span><h1>'+esc(item.name)+'</h1><p>'+esc(item.creator)+(item.creatorHandle?" · "+esc(item.creatorHandle):"")+'</p><small>'+esc(projectType)+'</small></div></section>'+
     '<div class="detail-stat-strip"><div><strong>'+average+'</strong><span>★</span><small>'+count+' '+t("ratings")+'</small></div><i></i><div><strong>'+Number(item.likes||0)+'</strong><span>♥</span><small>'+t("likesMetric")+'</small></div><i></i><div><strong>'+esc(item.category||"—")+'</strong><span>▦</span><small>'+t("mainCategory")+'</small></div></div>'+
-    '<div class="detail-actions">'+(mainUrl?'<a class="primary-button detail-primary-action" href="'+esc(mainUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(mainActionLabel)+' ↗</a>':'<span class="outline-button" aria-disabled="true">'+t("unavailableLink")+'</span>')+secondaryLinks+'<button class="outline-button" data-action="toggle-save" data-id="'+esc(item.id)+'">'+(saved?"♥ "+t("removeSaved"):"♡ "+t("saveProject"))+'</button><button class="outline-button" data-action="toggle-like" data-id="'+esc(item.id)+'">'+(item.is_liked?"♥ "+t("liked"):"♡ "+t("like"))+'</button></div>'+
+    '<div class="detail-actions">'+(mainUrl?'<a class="primary-button detail-primary-action" data-action="track-outbound" data-slug="'+esc(item.slug)+'" href="'+esc(mainUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(mainActionLabel)+' ↗</a>':'<span class="outline-button" aria-disabled="true">'+t("unavailableLink")+'</span>')+secondaryLinks+'<button class="outline-button" data-action="toggle-save" data-id="'+esc(item.id)+'">'+(saved?"♥ "+t("removeSaved"):"♡ "+t("saveProject"))+'</button><button class="outline-button" data-action="toggle-like" data-id="'+esc(item.id)+'">'+(item.is_liked?"♥ "+t("liked"):"♡ "+t("like"))+'</button><button class="outline-button" data-action="share-discovery" data-slug="'+esc(item.slug)+'">'+(document.documentElement.lang==="en"?"↗ Share":"↗ Partilhar")+'</button></div>'+
     '<section class="detail-gallery-section"><div class="detail-section-heading"><div><span class="discover-eyebrow">'+t("projectGallery")+'</span><h2>'+t("insideProject")+'</h2></div><small>'+gallery.length+' '+(gallery.length===1?t("image"):t("images"))+'</small></div><div class="detail-gallery">'+(state.dataSaver?'<div class="detail-gallery-placeholder">'+t("dataSaverImages")+'</div>':gallery.length?gallery.map((entry,index)=>'<figure class="detail-gallery-item"><img src="'+esc(entry.url||entry.asset_url||"")+'" alt="'+esc(entry.alt_text||item.name+" — "+t("image")+" "+(index+1))+'" loading="lazy" decoding="async"><figcaption>'+esc(entry.alt_text||item.name)+'</figcaption></figure>').join(""):'<div class="detail-gallery-placeholder">'+t("noProjectImages")+'</div>')+'</div></section>'+
     '<section class="detail-info-panel"><div class="detail-section-heading"><div><span class="discover-eyebrow">'+t("aboutCreator").toUpperCase()+'</span><h2>'+t("aboutProject")+'</h2></div></div><p class="detail-description">'+description+'</p><div class="detail-tags">'+tags+'</div></section>'+
     detailInfo+
@@ -412,14 +412,27 @@ function renderStudio(){
   const statusLabel=d=>d.status==="pending_review"?t("statusPending"):d.status==="changes_requested"?t("statusChanges"):d.status==="published"?t("statusPublished"):d.status==="approved"?t("statusApproved"):d.status==="rejected"?t("statusRejected"):t("statusDraft");
   const rows=docs.length?'<div class="studio-project-list">'+docs.map(d=>{
     const editable=["draft","changes_requested","published"].includes(d.status);
-    const measurementId=String(d.details?.google_analytics_id||"");
-    const analyticsId="ga4-"+String(d.id||"").replace(/[^a-z0-9-]/gi,"");
-    const analyticsControl='<details class="studio-ga-settings"><summary><span class="studio-ga-icon">G</span><span><strong>Google Analytics 4</strong><small>'+(measurementId?esc(measurementId):(en?"Not connected":"Não configurado"))+'</small></span></summary><div class="studio-ga-form"><label for="'+analyticsId+'">Measurement ID</label><input id="'+analyticsId+'" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" placeholder="G-XXXXXXXXXX" value="'+esc(measurementId)+'"><small>'+(en?"Paste the Measurement ID from your Google Analytics Web stream.":"Cola o Measurement ID do fluxo Web do teu Google Analytics.")+'</small><button type="button" class="outline-button" data-action="save-discovery-analytics" data-id="'+esc(d.id)+'">'+(en?"Save ID":"Guardar ID")+'</button></div></details>';
-    return '<article class="studio-project"><span class="studio-project-icon" style="--card-gradient:'+gradient(d)+'">'+(typeIcons[d.item_type]||"✦")+'</span><div class="studio-project-copy"><strong>'+esc(d.title||t("projects"))+'</strong><small>'+esc(d.tagline||"")+'</small><span class="status-pill status-'+esc(d.submission_status||d.status||"draft")+'">'+statusLabel(d)+'</span></div>'+(editable?'<button class="outline-button" data-action="edit-draft" data-id="'+esc(d.id)+'">'+(en?"Edit":"Editar")+'</button>':'<span class="studio-project-lock">'+statusLabel(d)+'</span>')+'<button class="studio-delete-button" data-action="delete-discovery" data-id="'+esc(d.id)+'">'+(en?"Delete":"Eliminar")+'</button>'+analyticsControl+'</article>';
+    const cover=d.cover_url?'<img class="studio-project-cover" src="'+esc(d.cover_url)+'" alt="" loading="lazy">':'<span class="studio-project-icon" style="--card-gradient:'+gradient(d)+'">'+(typeIcons[d.item_type]||"✦")+'</span>';
+    const publicLink=d.status==="published"
+      ? '<button class="outline-button studio-copy-link" data-action="copy-discovery-link" data-slug="'+esc(d.slug)+'">↗ '+(en?"Copy public link":"Copiar ligação pública")+'</button>'
+      : '<span class="studio-project-lock">'+(en?"Public link after approval":"Ligação pública após aprovação")+'</span>';
+    return '<article class="studio-project"><div class="studio-project-main">'+cover+'<div class="studio-project-copy"><strong>'+esc(d.title||t("projects"))+'</strong><small>'+esc(d.tagline||"")+'</small><span class="status-pill status-'+esc(d.submission_status||d.status||"draft")+'">'+statusLabel(d)+'</span></div></div><div class="studio-project-actions">'+publicLink+(editable?'<button class="outline-button" data-action="edit-draft" data-id="'+esc(d.id)+'">'+(en?"Edit":"Editar")+'</button>':'')+'<button class="studio-delete-button" data-action="delete-discovery" data-id="'+esc(d.id)+'">'+(en?"Delete":"Eliminar")+'</button></div></article>';
   }).join("")+'</div>':panel(t("noProjects"),t("createFirstDraft"));
+  const analytics=state.creatorAnalytics?.stats||{};
+  const creatorGaId=String(state.creator?.google_analytics_id||"");
+  const analyticsPanel='<section class="creator-analytics-panel"><div class="creator-analytics-head"><div><span class="eyebrow">CREATOR INTELLIGENCE</span><h2>'+(en?"Performance overview":"Desempenho do criador")+'</h2><p>'+(en?"Your projects over the last 30 days. Only you can see this dashboard.":"Os teus projetos nos últimos 30 dias. Só tu podes consultar este painel.")+'</p></div><span class="analytics-period">30 '+(en?"days":"dias")+'</span></div><div class="creator-analytics-grid">'+[
+    [analytics.views,"Views","Visualizações"],
+    [analytics.unique_visitors,"Unique visitors","Visitantes únicos"],
+    [analytics.outbound_clicks,"Outbound clicks","Cliques externos"],
+    [analytics.shares,"Shares","Partilhas"],
+    [analytics.likes,"Likes","Gostos"],
+    [analytics.favorites,"Saves","Guardados"],
+    [analytics.reviews,"Reviews","Avaliações"],
+    [analytics.followers,"Followers","Seguidores"]
+  ].map(([value,enLabel,ptLabel])=>'<div class="creator-analytics-stat"><strong>'+Number(value||0).toLocaleString()+'</strong><small>'+(en?enLabel:ptLabel)+'</small></div>').join("")+'</div><div class="creator-ga-settings"><div><strong>Google Analytics 4</strong><small>'+(en?"Connect your own property to measure visits to your creator profile and every published discovery.":"Liga a tua propriedade para medir visitas ao teu perfil e a todas as tuas descobertas publicadas.")+'</small></div><label class="creator-ga-input"><span>Measurement ID</span><input id="creator-ga4-id" type="text" maxlength="24" autocapitalize="characters" spellcheck="false" placeholder="G-XXXXXXXXXX" value="'+esc(creatorGaId)+'"></label><button class="outline-button" data-action="save-creator-analytics">'+(en?"Save analytics ID":"Guardar ID de análise")+'</button></div></section>';
   return '<section class="studio-page"><div class="studio-hero"><span class="eyebrow">'+t("studioEyebrow")+'</span><h1>'+t("studioTitle")+'</h1><p>'+t("studioSub")+'</p><div class="studio-metrics"><div><strong>'+docs.length+'</strong><small>'+t("projects")+'</small></div><div><strong>'+drafts+'</strong><small>'+t("drafts")+'</small></div><div><strong>'+pending+'</strong><small>'+t("underReview")+'</small></div><div><strong>'+published+'</strong><small>'+t("published")+'</small></div></div></div>'+
     '<section class="creator-avatar-settings"><div class="creator-avatar-large">'+(creatorAvatar?'<img src="'+esc(creatorAvatar)+'" alt="">':'<span>'+esc(creatorInitial)+'</span>')+'</div><div class="creator-avatar-copy"><strong>'+t("profilePhoto")+'</strong><small>'+t("profilePhotoSub")+'</small></div><label class="avatar-upload-button">'+t("changePhoto")+'<input id="creator-avatar-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label></section>'+
-    '<section class="creator-google-analytics-notice"><div class="creator-google-icon">G</div><div><strong>Google Analytics 4</strong><p>'+(en?"Each discovery has its own Measurement ID. Expand the Google Analytics 4 section on a project card below to connect it. Reports stay in your Google Analytics account.":"Cada descoberta tem o seu próprio Measurement ID. Abre a secção Google Analytics 4 no cartão do projeto para o configurar. Os relatórios ficam na tua conta Google Analytics.")+'</p><small>'+(en?"Example: G-XXXXXXXXXX · Never enter your Google password here.":"Exemplo: G-XXXXXXXXXX · Nunca coloques aqui a palavra-passe Google.")+'</small></div></section>'+
+    analyticsPanel+
     '<div class="studio-heading"><div><h2>'+t("yourProjects")+'</h2><p>'+t("projectStatusHelp")+'</p></div><button class="primary-button" data-action="new-draft">＋ '+t("newProject")+'</button></div>'+
     (state.draftsLoading?loading(en?"Loading your discoveries...":"A carregar as tuas descobertas..."):rows)+'<p class="studio-footnote">'+t("publishedOnlyAfterReview")+'</p></section>';
 }
@@ -714,7 +727,7 @@ function renderEditor(){
         '<div class="editor-form-grid"><div class="field"><label for="draft-tags">Etiquetas da descoberta</label><input id="draft-tags" name="tags" value="'+esc(tagText)+'" placeholder="Android, Produtividade, Educação"><small class="field-help">Até 5 etiquetas relevantes para descoberta interna.</small></div><div class="field"><label for="draft-language">Idioma do conteúdo</label><select id="draft-language" name="language_code"><option value="pt" '+(selectedLanguage==="pt"?"selected":"")+'>Português</option><option value="en" '+(selectedLanguage==="en"?"selected":"")+'>English</option><option value="multi" '+(selectedLanguage==="multi"?"selected":"")+'>Multilingue</option><option value="other" '+(selectedLanguage==="other"?"selected":"")+'>Outro</option></select></div></div>'+
       '</section>'+
       '<section class="editor-panel editor-media-panel" id="editor-media"><div class="editor-panel-heading"><span class="editor-panel-number">02</span><div><h2>Imagens e pré-visualizações</h2><p>Uma boa imagem de capa e capturas reais fazem a página parecer completa.</p></div><span class="editor-image-count">'+(coverUrl?1:0)+' + '+mediaCount+'/3</span></div>'+
-        '<div class="editor-media-policy"><span class="editor-policy-icon">✧</span><div><strong>Imagens otimizadas automaticamente</strong><small>WebP · alvo 620 KB · limite técnico 900 KB · até 3 capturas.</small></div></div>'+
+        '<div class="editor-media-policy"><span class="editor-policy-icon">✧</span><div><strong>Imagens otimizadas automaticamente</strong><small>Original até 2 MB · WebP · alvo 420 KB · limite técnico 480 KB · 1 capa + 3 capturas.</small></div></div>'+
         '<div class="editor-progress-row"><span>Galeria da descoberta</span><strong>'+mediaCount+'/3 capturas</strong></div><div class="editor-progress-track"><span style="width:'+(mediaCount/3*100)+'%"></span></div>'+
         uploadControls+'<div class="editor-upload-status" id="editor-upload-status" aria-live="polite" hidden></div>'+coverBlock+'<div class="field editor-url-field"><label for="draft-cover-url">Ou cola o URL HTTPS da imagem de capa</label><input id="draft-cover-url" name="cover_image_url" type="url" inputmode="url" value="'+esc(coverUrl)+'" placeholder="https://exemplo.com/imagem.webp"><small class="field-help">Usa um link direto e público para a imagem. A capa também será usada por defeito na partilha social e na pré-visualização.</small></div>'+
         '<div class="editor-gallery-heading"><strong>Imagens da descoberta</strong><small>Podes carregar mais '+Math.max(0,3-mediaCount)+' imagem(ns).</small></div>'+galleryBlock+
@@ -1077,7 +1090,8 @@ async function uploadCreatorAvatar(input){
 async function compressImageForImageKit(file){
   const allowed=["image/jpeg","image/png","image/webp","image/avif"];
   if(!allowed.includes(String(file.type||"").toLowerCase()))throw new Error(t("imageTypes"));
-  const maxBytes=620*1024;
+  if(file.size>2*1024*1024)throw new Error("A imagem original deve ter no máximo 2 MB.");
+  const maxBytes=420*1024;
   let bitmap=null,objectUrl="";
   try{
     if(typeof createImageBitmap==="function"){
@@ -1133,7 +1147,7 @@ async function compressImageForImageKit(file){
 
 async function uploadDiscoveryMedia(file,role,discoveryId,altText=""){
   const compressed=await compressImageForImageKit(file);
-  if(compressed.size>1024*1024)throw new Error(t("imageUnderLimit"));
+  if(compressed.size>480*1024)throw new Error(t("imageUnderLimit"));
   const auth=await apiRequest("/me/uploads/auth",{method:"POST",body:{
     purpose:"discovery_media",role,discovery_id:discoveryId,
     mime_type:compressed.type,size:compressed.size,file_name:compressed.name
@@ -1171,8 +1185,8 @@ async function uploadEditorFileList(files,role,input=null){
   const allowed=["image/jpeg","image/png","image/webp","image/avif"];
   const invalid=files.find(file=>!allowed.includes(String(file.type||"").toLowerCase()));
   if(invalid)throw new Error("A imagem "+invalid.name+" não é JPEG, PNG, WebP ou AVIF.");
-  const oversized=files.find(file=>file.size>12*1024*1024);
-  if(oversized)throw new Error("Cada imagem original deve ter menos de 12 MB antes da compressão.");
+  const oversized=files.find(file=>file.size>2*1024*1024);
+  if(oversized)throw new Error("Cada imagem original deve ter no máximo 2 MB antes da compressão.");
   let discoveryId=state.editingDraft?.id;
   if(!discoveryId){
     const form=root.querySelector('form[data-form="draft"]');
