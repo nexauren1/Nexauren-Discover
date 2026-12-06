@@ -338,7 +338,7 @@ async function discoverySeoPage(request,env,pathname) {
     html=setCanonical(html,canonical);
     html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="en"');
     const jsonLd=JSON.stringify(structuredDiscovery(item,details,canonical,image,description,title,keywords))
-      .replace(/</g,"\u003c").replace(/>/g,"\u003e").replace(/&/g,"\u0026");
+      .replace(/</g,String.fromCharCode(92)+"u003c");
     html=html.replace("</head>",'<script type="application/ld+json">'+jsonLd+'</script>\n</head>');
     const imageMarkup=image?'<img src="'+htmlEscape(image)+'" alt="'+htmlEscape(imageAlt)+'" loading="eager" width="1200">':"";
     const creatorMarkup=item.creator_name?'<p>Created by <a href="/creator/'+encodeURIComponent(item.creator_handle||"")+'">'+htmlEscape(item.creator_name)+'</a></p>':"";
