@@ -117,6 +117,41 @@ await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS discover_search_interests 
 )`);
 await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_discover_search_interests_recent ON discover_search_interests(created_at DESC, expires_at)");
 
+// Creator-owned analytics: aggregate counters and daily pseudonymous unique visits.
+await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS discovery_analytics_daily (
+  discovery_id TEXT NOT NULL REFERENCES discoveries(id) ON DELETE CASCADE,
+  metric_date TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  event_count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(discovery_id,metric_date,event_type)
+)`);
+await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_discovery_analytics_daily_date ON discovery_analytics_daily(metric_date DESC, discovery_id)");
+await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS discovery_analytics_uniques (
+  discovery_id TEXT NOT NULL REFERENCES discoveries(id) ON DELETE CASCADE,
+  metric_date TEXT NOT NULL,
+  visitor_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY(discovery_id,metric_date,visitor_hash)
+)`);
+await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_discovery_analytics_uniques_date ON discovery_analytics_uniques(metric_date DESC)");
+
+// ImageKit deletion is asynchronous: a failed cleanup must not block removing a discovery.
+await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS discover_imagekit_cleanup_queue (
+  file_id TEXT PRIMARY KEY,
+  asset_url TEXT NOT NULL DEFAULT '',
+  attempt_count INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`);
+await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_imagekit_cleanup_recent ON discover_imagekit_cleanup_queue(created_at)");
+
+// Keep each maker's GA4 Measurement ID on their creator profile, not on individual projects.
+const creatorColumns = await queryD1(databaseId, "PRAGMA table_info(creator_profiles)");
+if (!creatorColumns.some(column => column.name === "google_analytics_id")) {
+  await queryD1(databaseId, "ALTER TABLE creator_profiles ADD COLUMN google_analytics_id TEXT NOT NULL DEFAULT ''");
+}
+
 // Rename the former product catalogue category to a discovery-oriented category.
 // Keep the existing ID/slug so prior discovery links and category associations remain valid.
 await queryD1(databaseId, `UPDATE discover_categories
