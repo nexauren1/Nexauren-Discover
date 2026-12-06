@@ -164,12 +164,12 @@ function setMeta(html, attribute, name, content) {
   const regex=new RegExp('<meta\\s+[^>]*'+attribute+'="'+name+'"[^>]*>', 'i');
   const tag='<meta '+attribute+'="'+name+'" content="'+safe+'">';
   if(regex.test(html))return html.replace(regex,tag);
-  return html.replace("</head>",tag+"\\n</head>");
+  return html.replace("</head>",tag+"\n</head>");
 }
 function setCanonical(html,url) {
   const tag='<link rel="canonical" href="'+htmlEscape(url)+'">';
   const regex=/<link\s+rel=["']canonical["'][^>]*>/i;
-  return regex.test(html)?html.replace(regex,tag):html.replace("</head>",tag+"\\n</head>");
+  return regex.test(html)?html.replace(regex,tag):html.replace("</head>",tag+"\n</head>");
 }
 function safeHttps(value) {
   try {
