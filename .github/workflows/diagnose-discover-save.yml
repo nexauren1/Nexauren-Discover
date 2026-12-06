@@ -1,0 +1,74 @@
+name: Diagnose Discover save failure
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/diagnose-discover-save.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-worker-observability:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query the exact Worker request
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CF_API_TOKEN:-}" ] || [ -z "${CF_ACCOUNT_ID:-}" ]; then
+            echo "Cloudflare credentials are not available to this workflow."
+            exit 1
+          fi
+          node --input-type=module <<'NODE'
+          const token = process.env.CF_API_TOKEN;
+          const accountId = process.env.CF_ACCOUNT_ID;
+          const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/observability/telemetry/query`;
+          const payload = {
+            queryId: "discover-save-0a3bfbe5",
+            timeframe: { from: 1796592840000, to: 1796593500000 },
+            parameters: {
+              datasets: ["cloudflare-workers"],
+              needle: { value: "0a3bfbe5-c336-4686-adea-67946decf09f", isRegex: false, matchCase: true },
+              limit: 50
+            },
+            view: "events",
+            dry: true
+          };
+          const response = await fetch(endpoint, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${token}`,
+              "content-type": "application/json",
+              accept: "application/json"
+            },
+            body: JSON.stringify(payload)
+          });
+          const body = await response.json().catch(() => ({}));
+          if (!response.ok || body.success === false) {
+            console.error("Cloudflare Observability query failed:", response.status, JSON.stringify(body).slice(0, 5000));
+            process.exit(1);
+          }
+          const events = body.result?.events?.events || [];
+          console.log("Matching Worker log events:", events.length);
+          for (const event of events) {
+            console.log(JSON.stringify({
+              timestamp: event.timestamp,
+              metadata: event["$metadata"],
+              worker: event["$workers"],
+              source: event.source
+            }));
+          }
+          if (!events.length) {
+            console.log("No matching event returned. Query metadata:", JSON.stringify({
+              messages: body.messages,
+              errors: body.errors,
+              run: body.result?.run,
+              statistics: body.result?.statistics
+            }));
+          }
+          NODE
