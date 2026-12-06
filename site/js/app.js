@@ -420,7 +420,7 @@ function renderStudio(){
   }).join("")+'</div>':panel(t("noProjects"),t("createFirstDraft"));
   const analytics=state.creatorAnalytics?.stats||{};
   const creatorGaId=String(state.creator?.google_analytics_id||"");
-  const analyticsPanel='<section class="creator-analytics-panel"><div class="creator-analytics-head"><div><span class="eyebrow">CREATOR INTELLIGENCE</span><h2>'+(en?"Performance overview":"Desempenho do criador")+'</h2><p>'+(en?"Your projects over the last 30 days. Only you can see this dashboard.":"Os teus projetos nos últimos 30 dias. Só tu podes consultar este painel.")+'</p></div><span class="analytics-period">30 '+(en?"days":"dias")+'</span></div><div class="creator-analytics-grid">'+[
+  const analyticsPanel='<section class="creator-performance-overview"><div class="creator-analytics-head"><div><span class="eyebrow">CREATOR INTELLIGENCE</span><h2>'+(en?"Performance overview":"Desempenho do criador")+'</h2><p>'+(en?"Your projects over the last 30 days. Only you can see this dashboard.":"Os teus projetos nos últimos 30 dias. Só tu podes consultar este painel.")+'</p></div><span class="analytics-period">30 '+(en?"days":"dias")+'</span></div><div class="creator-analytics-grid">'+[
     [analytics.views,"Views","Visualizações"],
     [analytics.unique_visitors,"Unique visitors","Visitantes únicos"],
     [analytics.outbound_clicks,"Outbound clicks","Cliques externos"],
@@ -434,7 +434,7 @@ function renderStudio(){
     '<section class="creator-avatar-settings"><div class="creator-avatar-large">'+(creatorAvatar?'<img src="'+esc(creatorAvatar)+'" alt="">':'<span>'+esc(creatorInitial)+'</span>')+'</div><div class="creator-avatar-copy"><strong>'+t("profilePhoto")+'</strong><small>'+t("profilePhotoSub")+'</small></div><label class="avatar-upload-button">'+t("changePhoto")+'<input id="creator-avatar-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label></section>'+
     analyticsPanel+
     '<div class="studio-heading"><div><h2>'+t("yourProjects")+'</h2><p>'+t("projectStatusHelp")+'</p></div><button class="primary-button" data-action="new-draft">＋ '+t("newProject")+'</button></div>'+
-    (state.draftsLoading?loading(en?"Loading your discoveries...":"A carregar as tuas descobertas..."):rows)+'<p class="studio-footnote">'+t("publishedOnlyAfterReview")+'</p></section>';
+    analyticsPanel+(state.draftsLoading?loading(en?"Loading your discoveries...":"A carregar as tuas descobertas..."):rows)+'<section class="creator-principles"><span class="eyebrow">NEXAUREN CREATOR PRINCIPLES</span><blockquote>«Não formamos alunos para repetir o conhecimento. Formamos pessoas capazes de expandi-lo.»</blockquote><div class="creator-principles-notes"><p>«Pequenos passos, mas na direção certa.»</p><p>«Não avançar um pé enquanto o outro está avançando porque vais cair.»</p><p>«A pressa pode fazer-nos chegar mais cedo ao lugar errado.»</p></div></section><p class="studio-footnote">'+t("publishedOnlyAfterReview")+'</p></section>';
 }
 function schemaValueText(value){
   if(value===null||value===undefined)return "";
