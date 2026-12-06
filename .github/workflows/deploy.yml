@@ -233,6 +233,69 @@ jobs:
               }
               await legalPage.close();
             }
+
+            // Signed-out Creator Studio must wait for Firebase to finish restoring auth.
+            const creatorPage = await browser.newPage();
+            const creatorErrors = [];
+            creatorPage.on("pageerror", error => creatorErrors.push(error.message));
+            let creatorNavigationError = null;
+            try {
+              await creatorPage.goto(base + "/creator", { waitUntil: "domcontentloaded", timeout: 30000 });
+              await creatorPage.waitForFunction(
+                () => !document.querySelector(".creator-session-loading") &&
+                  !!document.querySelector(".creator-gate [data-action='auth']"),
+                { timeout: 20000 }
+              );
+            } catch (error) {
+              creatorNavigationError = error.message;
+            }
+            const creatorRendered = await creatorPage.evaluate(() => ({
+              shell: !!document.querySelector("#app .standalone-app, #app .app-shell"),
+              sessionLoading: !!document.querySelector(".creator-session-loading"),
+              signInGate: !!document.querySelector(".creator-gate [data-action='auth']"),
+              gateText: document.querySelector(".creator-gate")?.innerText || ""
+            })).catch(error => ({ evaluationError: error.message }));
+            console.log(JSON.stringify({
+              target: label,
+              creatorPath: "/creator",
+              creatorNavigationError,
+              creatorRendered,
+              creatorErrors
+            }, null, 2));
+            if (creatorNavigationError || !creatorRendered?.shell || creatorRendered?.sessionLoading ||
+                !creatorRendered?.signInGate || creatorErrors.length) {
+              failed = true;
+            }
+            await creatorPage.close();
+
+            // Public service should be available; private creator/admin APIs must reject guests.
+            const apiChecks = [
+              ["health", "GET", "/api/v1/discover/health", 200],
+              ["categories", "GET", "/api/v1/discover/public/categories", 200],
+              ["discoveries", "GET", "/api/v1/discover/public/discoveries?limit=8", 200],
+              ["creators", "GET", "/api/v1/discover/public/creators?limit=5", 200],
+              ["creator profile", "GET", "/api/v1/discover/me", 401],
+              ["creator discoveries", "GET", "/api/v1/discover/me/discoveries", 401],
+              ["GA4 settings", "PATCH", "/api/v1/discover/me/discoveries/00000000-0000-4000-8000-000000000000/analytics", 401],
+              ["admin overview", "GET", "/api/v1/discover/admin/overview", 401],
+              ["admin review queue", "GET", "/api/v1/discover/admin/review-queue?limit=5", 401]
+            ];
+            for (const [name, method, path, expectedStatus] of apiChecks) {
+              let actualStatus = 0;
+              let apiError = null;
+              try {
+                const response = await page.request.fetch(base + path, {
+                  method,
+                  data: method === "PATCH" ? { measurement_id: "G-ABCDEF1234" } : undefined,
+                  headers: { "content-type": "application/json" }
+                });
+                actualStatus = response.status();
+              } catch (error) {
+                apiError = error.message;
+              }
+              console.log(JSON.stringify({ target: label, apiCheck: name, expectedStatus, actualStatus, apiError }));
+              if (apiError || actualStatus !== expectedStatus) failed = true;
+            }
           }
 
           await browser.close();
