@@ -1422,7 +1422,7 @@ async function getCreatorAnalytics(db,creatorId,days) {
       likes:Number(community?.likes||0),
       reviews:Number(community?.reviews||0),
       comments:Number(community?.comments||0),
-      followers:Number(community?.followers||0)
+      new_followers:Number(community?.new_followers||0)
     },
     top_discoveries:resultRows(top)
   };
