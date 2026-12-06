@@ -1321,6 +1321,196 @@ async function uploadEditorFileList(files,role,input=null){
     zones.forEach(zone=>zone.classList.remove("is-uploading"));
   }
 }
+let editorAutosaveTimer=null;
+let editorAutosaveBusy=false;
+let editorAutosaveQueued=false;
+function editorRecoveryKey(id=state.editingDraft?.id||"new"){
+  const owner=state.user?.uid||"anonymous";
+  return "nd-editor-recovery:"+owner+":"+String(id||"new");
+}
+function editorSnapshot(form){
+  const fields={};
+  for(const element of form.querySelectorAll("input[name],textarea[name],select[name]")){
+    if(element.type==="file"||element.type==="password")continue;
+    if(element.type==="checkbox")fields[element.name]=Boolean(element.checked);
+    else fields[element.name]=String(element.value||"");
+  }
+  return {fields,translations:readEditorTranslations(form)};
+}
+function saveEditorRecovery(){
+  const form=root.querySelector('form[data-form="draft"]');
+  if(state.page!=="editor"||!form)return null;
+  const savedAt=Date.now();
+  const key=editorRecoveryKey();
+  let previous={};
+  try{previous=JSON.parse(localStorage.getItem(key)||"{}")||{};}catch(_){}
+  const record={
+    version:1,
+    discoveryId:state.editingDraft?.id||null,
+    savedAt,
+    serverSavedAt:Number(previous.serverSavedAt||0),
+    fields:editorSnapshot(form).fields,
+    translations:readEditorTranslations(form)
+  };
+  try{localStorage.setItem(key,JSON.stringify(record));}catch(error){
+    setEditorAutosaveStatus("Não foi possível guardar a cópia neste dispositivo. Verifica o espaço disponível.","error");
+    return null;
+  }
+  return record;
+}
+function setEditorAutosaveStatus(message,kind="notice"){
+  const element=document.getElementById("editor-autosave-status");
+  if(!element)return;
+  element.textContent=message;
+  element.dataset.state=kind;
+}
+function refreshEditorTranslationPicker(){
+  const select=document.getElementById("draft-translation-language");
+  const form=root.querySelector('form[data-form="draft"]');
+  if(!select||!form)return;
+  const base=editorSourceLocale(document.getElementById("draft-language")?.value||state.editingDraft?.language_code||"en");
+  const used=new Set(Array.from(form.querySelectorAll("[data-translation-card]")).map(card=>card.dataset.translationCard));
+  select.innerHTML=DISCOVERY_LOCALES.filter(item=>item.code!==base&&!used.has(item.code))
+    .map(item=>'<option value="'+esc(item.code)+'">'+esc(item.label)+'</option>').join("");
+  const button=root.querySelector('[data-action="translation-add"]');
+  if(button)button.disabled=!select.options.length;
+}
+function addEditorTranslationCard(locale,version={}){
+  const form=root.querySelector('form[data-form="draft"]');
+  const list=document.getElementById("editor-translation-list");
+  if(!form||!list||!DISCOVERY_LOCALES.some(item=>item.code===locale))return;
+  const base=editorSourceLocale(document.getElementById("draft-language")?.value||"en");
+  if(locale===base||form.querySelector('[data-translation-card="'+CSS.escape(locale)+'"]'))return;
+  list.querySelector(".editor-translation-empty")?.remove();
+  list.insertAdjacentHTML("beforeend",renderEditorTranslationCard(locale,version));
+  refreshEditorTranslationPicker();
+}
+function offerEditorRecovery(){
+  const form=root.querySelector('form[data-form="draft"]');
+  const banner=document.getElementById("editor-recovery-banner");
+  if(!form||!banner)return;
+  const key=editorRecoveryKey();
+  let recovery=null;
+  try{recovery=JSON.parse(localStorage.getItem(key)||"null");}catch(_){}
+  if(!recovery||!recovery.fields||Number(recovery.savedAt||0)<=Number(recovery.serverSavedAt||0)){
+    banner.hidden=true;banner.innerHTML="";return;
+  }
+  const date=new Date(Number(recovery.savedAt)).toLocaleString(document.documentElement.lang||"pt");
+  banner.hidden=false;
+  banner.innerHTML='<span>Existe uma cópia de recuperação deste rascunho, guardada em '+esc(date)+'.</span> <button type="button" class="outline-button" data-action="restore-editor-recovery">Recuperar alterações</button>';
+}
+function restoreEditorRecovery(){
+  const form=root.querySelector('form[data-form="draft"]');
+  if(!form)return;
+  let recovery=null;
+  try{recovery=JSON.parse(localStorage.getItem(editorRecoveryKey())||"null");}catch(_){}
+  if(!recovery?.fields)throw new Error("Não foi encontrada uma cópia de recuperação.");
+  for(const [name,value] of Object.entries(recovery.fields)){
+    const field=form.elements.namedItem(name);
+    if(!field)continue;
+    if(field.type==="checkbox")field.checked=Boolean(value);
+    else field.value=String(value??"");
+  }
+  for(const [locale,version] of Object.entries(recovery.translations||{})){
+    addEditorTranslationCard(locale,version);
+    const card=form.querySelector('[data-translation-card="'+CSS.escape(locale)+'"]');
+    if(!card)continue;
+    for(const [key,value] of Object.entries(version||{})){
+      const field=card.querySelector('[data-translation-field="'+CSS.escape(key)+'"]');
+      if(field)field.value=String(value??"");
+    }
+  }
+  updateEditorLivePreview({target:document.getElementById("draft-title")});
+  scheduleEditorAutosave();
+  const banner=document.getElementById("editor-recovery-banner");
+  if(banner){banner.hidden=true;banner.innerHTML="";}
+  setEditorAutosaveStatus("Cópia recuperada neste dispositivo. A sincronizar…");
+}
+function buildEditorAutosavePayload(form){
+  const fields=Object.fromEntries(new FormData(form).entries());
+  const language=fields.language_code==="pt"?"pt":"en";
+  const details=readSchemaDetails(form);
+  details.translations=readEditorTranslations(form);
+  return {
+    title:String(fields.title||"").trim(),
+    tagline:String(fields.tagline||"").trim()||"Draft in progress",
+    short_description:String(fields.short_description||"").trim()||"Draft in progress",
+    description_markdown:String(fields.description_markdown||"").trim(),
+    item_type:fields.item_type||"other",
+    primary_url:String(fields.primary_url||"").trim(),
+    language_code:language,
+    details
+  };
+}
+function scheduleEditorAutosave(){
+  if(state.page!=="editor")return;
+  const form=root.querySelector('form[data-form="draft"]');
+  if(!form)return;
+  saveEditorRecovery();
+  setEditorAutosaveStatus("Cópia local guardada · a preparar sincronização…");
+  clearTimeout(editorAutosaveTimer);
+  editorAutosaveTimer=setTimeout(()=>flushEditorAutosave(),1100);
+}
+async function flushEditorAutosave(){
+  if(state.page!=="editor"||formSubmitting)return;
+  const form=root.querySelector('form[data-form="draft"]');
+  if(!form)return;
+  if(editorAutosaveBusy){editorAutosaveQueued=true;return;}
+  const payload=buildEditorAutosavePayload(form);
+  if(payload.title.length<3){
+    setEditorAutosaveStatus("A cópia local está guardada. O servidor começa a guardar quando o título tiver pelo menos 3 caracteres.");
+    return;
+  }
+  if(!state.user?.emailVerified){
+    setEditorAutosaveStatus("Cópia guardada neste dispositivo. Inicia sessão e confirma o email para sincronizar no servidor.");
+    return;
+  }
+  if(state.editingDraft?.status==="published"){
+    setEditorAutosaveStatus("Cópia local guardada. As alterações de uma publicação são enviadas para revisão quando escolheres Guardar alterações.");
+    return;
+  }
+  editorAutosaveBusy=true;
+  const backup=saveEditorRecovery();
+  try{
+    const editingId=state.editingDraft?.id||"";
+    const endpoint=editingId?"/me/discoveries/"+encodeURIComponent(editingId):"/me/discoveries";
+    const result=await apiRequest(endpoint,{method:editingId?"PATCH":"POST",body:payload});
+    const serverItem=result.discovery||{};
+    state.editingDraft=editingId
+      ? {...(state.editingDraft||{}),...serverItem,details:payload.details,status:state.editingDraft?.status||serverItem.status}
+      : serverItem;
+    if(state.editingDraft?.id)state.editingDraft.category_id=state.editingDraft.categories?.find(item=>item.is_primary)?.id||state.editingDraft.category_id||"";
+    state.editorLinksDraftId=String(state.editingDraft?.id||"new");
+    const newKey=editorRecoveryKey();
+    if(backup){
+      const updated={...backup,discoveryId:state.editingDraft?.id||null,serverSavedAt:backup.savedAt};
+      try{localStorage.setItem(newKey,JSON.stringify(updated));}catch(_){}
+      if(editingId!==""){
+        const oldKey=editorRecoveryKey(editingId);
+        if(oldKey!==newKey)try{localStorage.removeItem(oldKey);}catch(_){}
+      }
+    }
+    setEditorAutosaveStatus("Guardado automaticamente no servidor · "+new Date().toLocaleTimeString(document.documentElement.lang||"pt",{hour:"2-digit",minute:"2-digit"}),"success");
+  }catch(error){
+    setEditorAutosaveStatus("Sem sincronização com o servidor. A cópia local foi preservada e será tentada novamente quando continuares a editar.","error");
+    console.warn("Creator draft autosave failed",error);
+  }finally{
+    editorAutosaveBusy=false;
+    if(editorAutosaveQueued){
+      editorAutosaveQueued=false;
+      clearTimeout(editorAutosaveTimer);
+      editorAutosaveTimer=setTimeout(()=>flushEditorAutosave(),250);
+    }else offerEditorRecovery();
+  }
+}
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="hidden"){
+    saveEditorRecovery();
+    if(state.page==="editor")flushEditorAutosave();
+  }
+});
+window.addEventListener("pagehide",saveEditorRecovery);
+
 async function saveDraft(f){
   const form=root.querySelector('form[data-form="draft"]');
   const data={
