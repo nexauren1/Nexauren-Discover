@@ -179,6 +179,16 @@ function safeHttps(value) {
 function parseDetails(value) {
   try {const parsed=JSON.parse(value||"{}");return parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed:{};} catch {return {};}
 }
+function slugify(value) {
+  const slug=String(value||"discovery")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g,"")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g,"-")
+    .replace(/^-+|-+$/g,"")
+    .slice(0,64);
+  return slug||"discovery";
+}
 function structuredDiscovery(item,details,canonical,image,description,title,tags) {
   const creator=item.creator_name?{
     "@type":"Person",
@@ -194,8 +204,8 @@ function structuredDiscovery(item,details,canonical,image,description,title,tags
     ...(image?{primaryImageOfPage:{"@type":"ImageObject",url:image}}:{}),
     mainEntity:{
       "@type":"CreativeWork",
-      name:item.title,
-      description:item.short_description,
+      name:title,
+      description,
       url:safeHttps(item.primary_url)||canonical,
       ...(image?{image}:{}),
       ...(creator?{creator}:{}),
@@ -237,30 +247,66 @@ function structuredDiscovery(item,details,canonical,image,description,title,tags
 async function discoverySeoPage(request,env,pathname) {
   const prefix="/discovery/";
   if(!pathname.startsWith(prefix))return null;
-  const slug=pathname.slice(prefix.length).replace(/\/+$/,"");
-  if(!slug||! /^[a-z0-9-]+$/i.test(slug))return null;
+  const requestedSlug=pathname.slice(prefix.length).replace(/\/+$/,"");
+  if(!requestedSlug||! /^[a-z0-9-]+$/i.test(requestedSlug))return null;
   if(request.method!=="GET"&&request.method!=="HEAD"||!env.DB||!env.ASSETS)return null;
   try{
-    const item=await env.DB.prepare(`SELECT d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,
+    const select = `SELECT d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,
         d.primary_url,d.language_code,d.details_json,d.seo_title,d.seo_description,d.price_amount_minor,d.price_currency,
         d.published_at,cp.public_name AS creator_name,cp.handle AS creator_handle,
         (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
           AND m.moderation_status='approved' AND m.media_role IN ('cover','logo')
-          ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1) AS cover_url,
-        (SELECT GROUP_CONCAT(t.name_en || ' ' || t.name_pt,', ')
-          FROM discovery_tags dt JOIN discover_tags t ON t.id=dt.tag_id WHERE dt.discovery_id=d.id) AS tag_text
-      FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
-      WHERE d.slug=? AND d.status='published' AND d.visibility='public' AND cp.visibility='public' LIMIT 1`)
-      .bind(slug).first();
+          ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1) AS cover_url
+      FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id`;
+    const visibility=`d.status='published' AND d.visibility='public' AND cp.visibility='public'`;
+    let item=await env.DB.prepare(select+` WHERE d.slug=? AND ${visibility} LIMIT 1`)
+      .bind(requestedSlug).first();
+
+    // Old URLs end in the first eight characters of the immutable discovery ID.
+    // Resolve them after title changes so existing shared links keep working.
+    if(!item){
+      const legacyId=requestedSlug.match(/-([a-f0-9]{8})$/i)?.[1];
+      if(legacyId){
+        item=await env.DB.prepare(select+` WHERE substr(d.id,1,8)=? AND ${visibility} LIMIT 1`)
+          .bind(legacyId).first();
+      }
+    }
     if(!item)return null;
+
     const details=parseDetails(item.details_json);
-    const title=String(details.seo_title||item.seo_title||item.title||"Nexauren Discover").slice(0,160);
-    const description=String(details.seo_description||item.seo_description||item.short_description||item.tagline||"").slice(0,300);
-    const image=safeHttps(details.social_image_url)||safeHttps(details.cover_image_url)||safeHttps(item.cover_url);
-    const imageAlt=String(details.social_image_alt||title+" — Nexauren Discover").trim().slice(0,160);
-    const keywords=[...(Array.isArray(details.seo_keywords)?details.seo_keywords:[]),...(item.tag_text?String(item.tag_text).split(/,\\s*/):[])]
-      .map(value=>String(value||"").trim()).filter(Boolean).slice(0,20);
+    const titleForSlug=/^(untitled discovery|draft|new discovery)$/i.test(String(item.title||"").trim())
+      ? (details.seo_title_en||item.short_description||item.tagline||"digital-discovery")
+      : item.title;
+    const canonicalSlug=slugify(titleForSlug)+"-"+String(item.id).slice(0,8);
+    if(item.slug!==canonicalSlug){
+      try{
+        await env.DB.prepare("UPDATE discoveries SET slug=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND slug=?")
+          .bind(canonicalSlug,item.id,item.slug).run();
+        item.slug=canonicalSlug;
+      }catch(error){
+        console.warn("Could not normalize legacy discovery slug",error?.message||"unknown_error");
+      }
+    }
+
     const canonical=SITE_ORIGIN+"/discovery/"+encodeURIComponent(item.slug);
+    if(requestedSlug!==item.slug){
+      return new Response(null,{
+        status:301,
+        headers:{
+          "location":canonical,
+          "cache-control":"public, max-age=3600"
+        }
+      });
+    }
+
+    const title=String(details.seo_title_en||(`${item.title||"Digital discovery"} | Nexauren Discover`)).slice(0,160);
+    const description=String(details.seo_description_en||
+      `Explore ${item.title||"this digital project"} on Nexauren Discover. Learn about its features, creator and official links.`).slice(0,300);
+    const image=safeHttps(details.social_image_url)||safeHttps(details.cover_image_url)||safeHttps(item.cover_url);
+    const imageAlt=String(details.social_image_alt_en||title).trim().slice(0,160);
+    const keywords=(Array.isArray(details.seo_keywords_en)?details.seo_keywords_en:[])
+      .map(value=>String(value||"").trim()).filter(Boolean).slice(0,10);
+
     const pageUrl=new URL("/",request.url);
     const page=await env.ASSETS.fetch(new Request(pageUrl.toString(),{method:"GET"}));
     if(!page.ok)return null;
@@ -269,6 +315,7 @@ async function discoverySeoPage(request,env,pathname) {
     html=setMeta(html,"name","description",description);
     html=setMeta(html,"name","robots","index,follow");
     html=setMeta(html,"property","og:type","website");
+    html=setMeta(html,"property","og:locale","en_US");
     html=setMeta(html,"property","og:title",title);
     html=setMeta(html,"property","og:description",description);
     html=setMeta(html,"property","og:url",canonical);
@@ -278,10 +325,9 @@ async function discoverySeoPage(request,env,pathname) {
     html=setMeta(html,"name","twitter:description",description);
     if(image){html=setMeta(html,"name","twitter:image",image);html=setMeta(html,"name","twitter:image:alt",imageAlt);}
     html=setCanonical(html,canonical);
-    const lang=item.language_code==="en"?"en":item.language_code==="pt"?"pt":"pt";
-    html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="'+lang+'"');
+    html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="en"');
     const jsonLd=JSON.stringify(structuredDiscovery(item,details,canonical,image,description,title,keywords))
-      .replace(/</g,"\\u003c").replace(/>/g,"\\u003e").replace(/&/g,"\\u0026");
+      .replace(/</g,"\u003c").replace(/>/g,"\u003e").replace(/&/g,"\u0026");
     html=html.replace("</head>",'<script type="application/ld+json">'+jsonLd+'</script>\n</head>');
     const headers=new Headers(page.headers);
     headers.set("content-type","text/html; charset=utf-8");
