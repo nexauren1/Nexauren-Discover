@@ -75,6 +75,7 @@ jobs:
           let app = fs.readFileSync(appPath, "utf8");
           app = app.replace('"./firebase.js"', '"./firebase.js?v=' + version + '"');
           app = app.replace('"./i18n.js"', '"./i18n.js?v=' + version + '"');
+          app = app.replace('"./legal.js"', '"./legal.js?v=' + version + '"');
           fs.writeFileSync(appPath, app);
 
           const firebasePath = "site/js/firebase.js";
