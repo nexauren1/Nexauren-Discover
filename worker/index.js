@@ -26,6 +26,10 @@ function sitemapAlternates(row) {
   return languageAlternates(row.slug,source,details.translations)
     .map(item=>({locale:item.locale,url:SITE_ORIGIN+item.url}));
 }
+function discoveryUrlEntries(row) {
+  const alternates=sitemapAlternates(row);
+  return alternates.map(item=>urlEntry(item.url,row.lastmod,row.image_url,alternates)).join("");
+}
 function urlEntry(loc, lastmod = null, imageUrl = null, alternates = []) {
   const languages=Array.isArray(alternates)&&alternates.length
     ? alternates.map(item=>'<xhtml:link rel="alternate" hreflang="'+xmlEscape(item.locale)+'" href="'+xmlEscape(item.url)+'"/>').join("")+
@@ -99,7 +103,7 @@ async function sitemap(request, env, pathname) {
         WHERE ${publicFilter} AND NOT EXISTS(SELECT 1 FROM discovery_categories dc WHERE dc.discovery_id=d.id)
         ORDER BY d.published_at DESC LIMIT ? OFFSET ?`)
         .bind(SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
-      const entries=(rows.results||[]).map(row=>urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod,row.image_url,sitemapAlternates(row))).join("");
+      const entries=(rows.results||[]).map(discoveryUrlEntries).join("");
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">' + entries + '</urlset>');
     }
@@ -121,9 +125,7 @@ async function sitemap(request, env, pathname) {
         FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
         WHERE ${publicFilter} ORDER BY d.published_at DESC LIMIT ? OFFSET ?`
       ).bind(SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
-      const entries=(rows.results||[]).map(row=>
-        urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod,row.image_url,sitemapAlternates(row))
-      ).join("");
+      const entries=(rows.results||[]).map(discoveryUrlEntries).join("");
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">' + entries + '</urlset>');
     }
@@ -150,9 +152,7 @@ async function sitemap(request, env, pathname) {
         WHERE ${publicFilter} AND dc.category_id=?
         ORDER BY d.published_at DESC LIMIT ? OFFSET ?`)
         .bind(category.id,SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
-      const entries=(rows.results||[]).map(row=>
-        urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod,row.image_url,sitemapAlternates(row))
-      ).join("");
+      const entries=(rows.results||[]).map(discoveryUrlEntries).join("");
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">' + entries + '</urlset>');
     }
