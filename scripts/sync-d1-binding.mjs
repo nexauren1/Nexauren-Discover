@@ -66,6 +66,29 @@ const required = [
 const missing = required.filter(name => !tables.has(name));
 if (missing.length) throw new Error("A base D1 não tem as tabelas necessárias: " + missing.join(", ") + ". Migração interrompida para proteger os dados existentes.");
 
+// Audit the exact columns used by the authenticated creator save/read path.
+// This is read-only and runs before deployment, preserving all existing data.
+const requiredColumns = {
+  discoveries: ["id","creator_id","slug","item_type","title","tagline","short_description","description_markdown","primary_url","language_code","pricing_model","price_amount_minor","price_currency","country_code","details_json","status","visibility","updated_at","submitted_at","published_at"],
+  creator_profiles: ["id","user_id","handle","public_name","google_analytics_id"],
+  discovery_categories: ["discovery_id","category_id","is_primary"],
+  discover_tags: ["id","slug","name_en","name_pt"],
+  discovery_tags: ["discovery_id","tag_id"],
+  discovery_media: ["id","owner_type","owner_id","media_role","source_type","asset_url","storage_file_id","mime_type","byte_size","alt_text","position","moderation_status","created_at"],
+  discovery_links: ["id","discovery_id","link_type","label","url","position"],
+  discovery_edit_submissions: ["id","discovery_id","creator_user_id","snapshot_json","status","creator_message","submitted_at","updated_at","created_at","reviewed_by","reviewed_at","rights_confirmed_at","rights_declaration_version"],
+  moderation_events: ["id","discovery_id","actor_user_id","from_status","to_status","decision","creator_message","internal_note","created_at"]
+};
+const columnErrors=[];
+for(const [table,expected] of Object.entries(requiredColumns)){
+  const columns=await queryD1(databaseId,"PRAGMA table_info("+table+")");
+  const names=new Set(columns.map(column=>column.name));
+  const absent=expected.filter(column=>!names.has(column));
+  console.log("D1_COLUMNS "+table+"="+Array.from(names).sort().join(","));
+  if(absent.length)columnErrors.push(table+": "+absent.join(", "));
+}
+if(columnErrors.length)throw new Error("A base D1 tem colunas em falta para o editor: "+columnErrors.join("; ")+". Deploy interrompido sem alterar dados.");
+
 // Relatórios pequenos e agregados, sem expor emails ou conteúdo privado nos logs.
 for (const table of ["discover_users","creator_profiles","discover_categories","discoveries","discovery_favorites","creator_follows"]) {
   const rows = await queryD1(databaseId, "SELECT COUNT(*) AS total FROM " + table);
