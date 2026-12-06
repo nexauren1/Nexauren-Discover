@@ -1923,11 +1923,12 @@ async function editAdminDiscovery(db,user,id,body) {
   if(primaryUrl===false)fail(422,"invalid_primary_url");
   const seoTitle=body.seo_title===undefined?item.seo_title:cleanText(body.seo_title,90);
   const seoDescription=body.seo_description===undefined?item.seo_description:cleanText(body.seo_description,200);
-  await db.prepare(`UPDATE discoveries SET title=?,tagline=?,short_description=?,description_markdown=?,
+  const slug=slugify(title)+"-"+id.slice(0,8);
+  await db.prepare(`UPDATE discoveries SET slug=?,title=?,tagline=?,short_description=?,description_markdown=?,
     primary_url=?,seo_title=?,seo_description=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
-    .bind(title,tagline,shortDescription,description,primaryUrl,seoTitle,seoDescription,id).run();
+    .bind(slug,title,tagline,shortDescription,description,primaryUrl,seoTitle,seoDescription,id).run();
   await auditAdmin(db,user,"discover.discovery.edit","discovery",id,{fields:Object.keys(body)});
-  return {id,title,tagline,status:item.status};
+  return {id,slug,title,tagline,status:item.status};
 }
 async function setFeatured(db,user,id,body) {
   const featured=body.is_featured===true;
