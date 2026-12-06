@@ -8,6 +8,7 @@ let sendPasswordResetEmail, updateProfile, reload;
 let messagingFactory, messagingRegister, messagingOnRegistered, onForegroundMessage, isMessagingSupported, messagingVapidKey="";
 let foregroundMessageListenerAttached=false;
 import { SUPPORTED_LOCALES, initLocale, setLocale, localeText, t } from "./i18n.js";
+import { DISCOVERY_LOCALES, normalizeDiscoveryLocale, sourceDiscoveryLocale, resolveDiscoveryVersion, localizedDiscoveryPath, parseLocalizedDiscoveryPath } from "./discovery-languages.js";
 import { renderLegalPage } from "./legal.js";
 initLocale();
 
@@ -595,6 +596,67 @@ function readEditorLinks(form){
   if(links.length>8)throw new Error("Podes adicionar no máximo 8 ligações.");
   return links;
 }
+function editorSourceLocale(value){
+  return value==="pt"?"pt":"en";
+}
+function renderEditorTranslationCard(locale,version={}){
+  const fields=[
+    ["title","Título da descoberta",80],
+    ["tagline","Frase de apresentação",100],
+    ["short_description","Descrição curta",280],
+    ["description_markdown","Descrição completa",8000],
+    ["seo_title","SEO title",90],
+    ["seo_description","SEO description",200]
+  ];
+  const inputs=fields.map(([key,label,max])=>{
+    const multi=key==="short_description"||key==="description_markdown"||key==="seo_description";
+    return '<div class="field"><label>'+label+'</label>'+
+      (multi?'<textarea data-translation-field="'+key+'" maxlength="'+max+'" rows="'+(key==="description_markdown"?6:3)+'">'+esc(version[key]||"")+'</textarea>':
+      '<input data-translation-field="'+key+'" maxlength="'+max+'" value="'+esc(version[key]||"")+'">')+
+      '<small class="field-help">'+(key==="description_markdown"?"Mínimo de 80 caracteres para publicar esta versão.":"Conteúdo independente nesta língua.")+'</small></div>';
+  }).join("");
+  const label=DISCOVERY_LOCALES.find(item=>item.code===locale)?.label||locale;
+  return '<article class="editor-translation-card" data-translation-card="'+esc(locale)+'">'+
+    '<div class="editor-translation-card-head"><div><strong>'+esc(label)+'</strong><small>'+esc(locale)+'</small></div>'+
+    '<button type="button" class="editor-translation-remove" data-action="translation-remove" data-locale="'+esc(locale)+'">Remover versão</button></div>'+
+    '<div class="editor-form-grid">'+inputs+'</div></article>';
+}
+function renderEditorTranslations(translations,baseLocale){
+  const entries=Object.entries(translations&&typeof translations==="object"?translations:{})
+    .filter(([locale])=>DISCOVERY_LOCALES.some(item=>item.code===locale)&&locale!==baseLocale);
+  const options=DISCOVERY_LOCALES.filter(item=>item.code!==baseLocale&&!entries.some(([locale])=>locale===item.code))
+    .map(item=>'<option value="'+esc(item.code)+'">'+esc(item.label)+'</option>').join("");
+  return '<section class="editor-panel editor-translations-panel" id="editor-translations">'+
+    '<div class="editor-panel-heading"><span class="editor-panel-number">06</span><div><h2>Versões independentes por idioma</h2><p>Escreve ou adapta cada versão. O conteúdo não é traduzido automaticamente.</p></div></div>'+
+    '<div class="editor-translation-add-row"><div class="field"><label for="draft-translation-language">Adicionar idioma</label><select id="draft-translation-language">'+options+'</select></div>'+
+    '<button type="button" class="outline-button" data-action="translation-add" '+(!options?"disabled":"")+'>Adicionar versão</button></div>'+
+    '<div id="editor-translation-list">'+(entries.length?entries.map(([locale,version])=>renderEditorTranslationCard(locale,version)).join(""):'<p class="editor-translation-empty">Ainda não adicionaste outras línguas. A versão principal usa o idioma selecionado na apresentação.</p>')+'</div>'+
+    '<small class="field-help">Uma versão só aparece aos visitantes e aos motores de pesquisa quando título, frase, descrição curta e descrição completa estiverem preenchidos.</small></section>';
+}
+function readEditorTranslations(form){
+  const translations={};
+  for(const card of form.querySelectorAll("[data-translation-card]")){
+    const locale=card.dataset.translationCard;
+    if(!DISCOVERY_LOCALES.some(item=>item.code===locale))continue;
+    const version={};
+    for(const field of card.querySelectorAll("[data-translation-field]")){
+      version[field.dataset.translationField]=String(field.value||"").trim();
+    }
+    translations[locale]=version;
+  }
+  return translations;
+}
+function validateEditorTranslations(translations){
+  for(const [locale,version] of Object.entries(translations)){
+    if(String(version.title||"").trim().length<3||
+      String(version.tagline||"").trim().length<5||
+      String(version.short_description||"").trim().length<20||
+      String(version.description_markdown||"").trim().length<80){
+      const label=DISCOVERY_LOCALES.find(item=>item.code===locale)?.label||locale;
+      throw new Error("Completa título, frase, descrição curta e descrição completa na versão "+label+" antes de enviar para revisão.");
+    }
+  }
+}
 function applyEditorDescriptionFormat(event){
   const button=event.target.closest("[data-editor-format]");
   if(!button)return;
@@ -676,6 +738,8 @@ function renderEditor(){
   const galleryMedia=oldMedia.filter(item=>(item.role||item.media_role)==="gallery"&&Boolean(item.url||item.asset_url)).slice(0,3);
   const mediaCount=galleryMedia.length;
   const selectedLanguage=d.language_code||"pt";
+  const baseContentLocale=editorSourceLocale(selectedLanguage);
+  const translationMarkup=renderEditorTranslations(details.translations,baseContentLocale);
   const tagText=(d.tags||[]).map(tag=>typeof tag==="string"?tag:(document.documentElement.lang==="en"?(tag.name_en||tag.name_pt||tag.slug||""):(tag.name_pt||tag.name_en||tag.slug||""))).join(", ");
   const typeLabels={software:t("projectTypesoftware"),website:t("projectTypewebsite"),game:t("projectTypegame"),education_project:t("projectTypeeducation_project"),music_audio:t("projectTypemusic_audio"),art_design:t("projectTypeart_design"),business_service:t("projectTypebusiness_service"),book_writing:t("projectTypebook_writing"),video_film:t("projectTypevideo_film"),other:t("projectTypeother")};
   const primaryUrl=d.primary_url||(d.links||[])[0]?.url||"";
@@ -714,7 +778,7 @@ function renderEditor(){
   return '<section class="editor-page">'+
     '<div class="editor-hero editor-hero-premium"><div><span class="eyebrow">NEXAUREN CREATOR STUDIO · EDITOR</span><h1>'+(d.id?"Editar descoberta":"Criar descoberta")+'</h1><p>Cria uma página permanente para outras pessoas descobrirem, compreenderem e visitarem esta descoberta.</p><small>O teu rascunho fica privado até o enviares para revisão.</small></div><div class="editor-hero-orb">✦</div></div>'+
     '<nav class="editor-section-nav" aria-label="Secções do editor"><a href="#editor-basics">01 · Apresentação</a><a href="#editor-media">02 · Imagens</a><a href="#editor-links">03 · Ligações</a><a href="#editor-seo">04 · SEO</a><a href="#editor-details">05 · Detalhes</a></nav>'+
-    '<form class="editor-form editor-workspace" data-form="draft"><main class="editor-main-column">'+
+    '<form class="editor-form editor-workspace" data-form="draft"><main class="editor-main-column"><div class="editor-autosave-status" id="editor-autosave-status" role="status" aria-live="polite">As alterações ficam guardadas automaticamente.</div><div id="editor-recovery-banner" class="editor-recovery-banner" hidden></div>'+
       '<section class="editor-panel" id="editor-basics"><div class="editor-panel-heading"><span class="editor-panel-number">01</span><div><h2>Apresentação da descoberta</h2><p>Primeiro, ajuda as pessoas a perceber o que estás a lançar.</p></div></div>'+
         '<div class="field"><label for="draft-title">Nome da descoberta</label><input id="draft-title" name="title" required minlength="3" maxlength="80" autocomplete="off" value="'+esc(d.title||"")+'" placeholder="Ex.: Image Tools"></div>'+
         '<div class="field"><label for="draft-tagline">Frase de apresentação</label><input id="draft-tagline" name="tagline" required minlength="5" maxlength="100" value="'+esc(d.tagline||"")+'" placeholder="O que faz o tua descoberta, numa frase?"></div>'+
@@ -733,7 +797,7 @@ function renderEditor(){
         '<div class="form-grid"><div class="field"><label for="draft-type">Tipo da descoberta</label><select id="draft-type" name="item_type">'+Object.entries(typeLabels).map(([key,label])=>'<option value="'+key+'" '+(selectedType===key?"selected":"")+'>'+esc(label)+'</option>').join("")+'</select></div><div class="field"><label for="draft-category">Categoria principal</label><select id="draft-category" name="category_id" required><option value="">Escolher categoria</option>'+opts+'</select></div></div>'+
         '<div class="editor-form-grid"><div class="field"><label for="draft-tags">Etiquetas da descoberta</label><input id="draft-tags" name="tags" value="'+esc(tagText)+'" placeholder="Android, Produtividade, Educação"><small class="field-help">Até 5 etiquetas relevantes para descoberta interna.</small></div><div class="field"><label for="draft-language">Idioma do conteúdo</label><select id="draft-language" name="language_code"><option value="pt" '+(selectedLanguage==="pt"?"selected":"")+'>Português</option><option value="en" '+(selectedLanguage==="en"?"selected":"")+'>English</option><option value="multi" '+(selectedLanguage==="multi"?"selected":"")+'>Multilingue</option><option value="other" '+(selectedLanguage==="other"?"selected":"")+'>Outro</option></select></div></div>'+
       '</section>'+
-      '<section class="editor-panel editor-media-panel" id="editor-media"><div class="editor-panel-heading"><span class="editor-panel-number">02</span><div><h2>Imagens e pré-visualizações</h2><p>Uma boa imagem de capa e capturas reais fazem a página parecer completa.</p></div><span class="editor-image-count">'+(coverUrl?1:0)+' + '+mediaCount+'/3</span></div>'+
+      translationMarkup+      '<section class="editor-panel editor-media-panel" id="editor-media"><div class="editor-panel-heading"><span class="editor-panel-number">02</span><div><h2>Imagens e pré-visualizações</h2><p>Uma boa imagem de capa e capturas reais fazem a página parecer completa.</p></div><span class="editor-image-count">'+(coverUrl?1:0)+' + '+mediaCount+'/3</span></div>'+
         '<div class="editor-media-policy"><span class="editor-policy-icon">✧</span><div><strong>Imagens otimizadas automaticamente</strong><small>Original até 2 MB · WebP · alvo 420 KB · limite técnico 480 KB · 1 capa + 3 capturas.</small></div></div>'+
         '<div class="editor-progress-row"><span>Galeria da descoberta</span><strong>'+mediaCount+'/3 capturas</strong></div><div class="editor-progress-track"><span style="width:'+(mediaCount/3*100)+'%"></span></div>'+
         uploadControls+'<div class="editor-upload-status" id="editor-upload-status" aria-live="polite" hidden></div>'+coverBlock+'<div class="field editor-url-field"><label for="draft-cover-url">Ou cola o URL HTTPS da imagem de capa</label><input id="draft-cover-url" name="cover_image_url" type="url" inputmode="url" value="'+esc(coverUrl)+'" placeholder="https://exemplo.com/imagem.webp"><small class="field-help">Usa um link direto e público para a imagem. A capa também será usada por defeito na partilha social e na pré-visualização.</small></div>'+
@@ -1287,6 +1351,7 @@ async function saveDraft(f){
   const seoKeywords=(f.seo_keywords_en||"").split(/[,\n]/).map(value=>value.trim()).filter(Boolean).slice(0,10);
   const details={
     ...data.details,
+    translations:readEditorTranslations(form),
     seo_title_en:seoTitle,
     seo_description_en:seoDescription,
     seo_keywords_en:seoKeywords,
@@ -1389,6 +1454,7 @@ async function submitDraft(id){
     if(!cover&&!hasStoredCover)throw new Error("Carrega uma imagem de capa ou cola um URL HTTPS.");
     const primary=(f.primary_url||"").trim()||readEditorLinks(form)[0]?.url||"";
     if(!/^https:\/\//i.test(primary))throw new Error("Adiciona uma ligação principal HTTPS.");
+    validateEditorTranslations(readEditorTranslations(form));
     await saveDraft(f);
   }
   const discoveryId=state.editingDraft?.id||id;
