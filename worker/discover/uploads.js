@@ -241,7 +241,7 @@ async function deleteDiscoveryMedia(request,env,mediaId) {
   const published=media.discovery_status==="published";
   if(!editable&&!published)fail(409,"published_media_cannot_be_removed");
   if(media.source_type==="imagekit"&&media.storage_file_id){
-    const privateKey=env.IMAGEKIT_PRIVATE_KEY;
+    const privateKey=String(env.IMAGEKIT_PRIVATE_KEY||"").trim();
     if(!privateKey)fail(503,"image_upload_not_configured");
     const cleanup=await fetch("https://api.imagekit.io/v1/files/"+encodeURIComponent(media.storage_file_id),{
       method:"DELETE",headers:{authorization:"Basic "+btoa(privateKey+":"),accept:"application/json"}
