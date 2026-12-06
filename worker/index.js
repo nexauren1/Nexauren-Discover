@@ -20,11 +20,21 @@ function xmlResponse(xml) {
   });
 }
 
-function urlEntry(loc, lastmod = null, imageUrl = null) {
+function sitemapAlternates(row) {
+  const details=parseDetails(row.details_json);
+  const source=sourceLocaleFor(row);
+  return languageAlternates(row.slug,source,details.translations)
+    .map(item=>({locale:item.locale,url:SITE_ORIGIN+item.url}));
+}
+function urlEntry(loc, lastmod = null, imageUrl = null, alternates = []) {
+  const languages=Array.isArray(alternates)&&alternates.length
+    ? alternates.map(item=>'<xhtml:link rel="alternate" hreflang="'+xmlEscape(item.locale)+'" href="'+xmlEscape(item.url)+'"/>').join("")+
+      '<xhtml:link rel="alternate" hreflang="x-default" href="'+xmlEscape(alternates[0].url)+'"/>'
+    : "";
   return "<url><loc>" + xmlEscape(loc) + "</loc>" +
     (lastmod ? "<lastmod>" + xmlEscape(String(lastmod).slice(0, 10)) + "</lastmod>" : "") +
     (imageUrl ? "<image:image><image:loc>" + xmlEscape(imageUrl) + "</image:loc></image:image>" : "") +
-    "</url>";
+    languages + "</url>";
 }
 
 async function sitemap(request, env, pathname) {
@@ -80,7 +90,7 @@ async function sitemap(request, env, pathname) {
         WHERE ${publicFilter} AND NOT EXISTS(SELECT 1 FROM discovery_categories dc WHERE dc.discovery_id=d.id)`).first();
       const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE));
       if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Uncategorized sitemap page not found",{status:404});
-      const rows=await env.DB.prepare(`SELECT d.slug,COALESCE(d.updated_at,d.published_at) AS lastmod,
+      const rows=await env.DB.prepare(`SELECT d.slug,d.language_code,d.details_json,COALESCE(d.updated_at,d.published_at) AS lastmod,
         COALESCE(json_extract(d.details_json,'$.social_image_url'),
           (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
             AND m.moderation_status='approved' AND m.media_role IN ('cover','logo')
@@ -89,9 +99,9 @@ async function sitemap(request, env, pathname) {
         WHERE ${publicFilter} AND NOT EXISTS(SELECT 1 FROM discovery_categories dc WHERE dc.discovery_id=d.id)
         ORDER BY d.published_at DESC LIMIT ? OFFSET ?`)
         .bind(SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
-      const entries=(rows.results||[]).map(row=>urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod,row.image_url)).join("");
+      const entries=(rows.results||[]).map(row=>urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod,row.image_url,sitemapAlternates(row))).join("");
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + entries + '</urlset>');
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">' + entries + '</urlset>');
     }
 
     const globalPageMatch=pathname.match(/^\/sitemap-discoveries-(\d+)\.xml$/);
@@ -103,7 +113,7 @@ async function sitemap(request, env, pathname) {
       const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE));
       if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Sitemap page not found",{status:404});
       const rows=await env.DB.prepare(
-        `SELECT d.slug,COALESCE(d.updated_at,d.published_at) AS lastmod,
+        `SELECT d.slug,d.language_code,d.details_json,COALESCE(d.updated_at,d.published_at) AS lastmod,
         COALESCE(json_extract(d.details_json,'$.social_image_url'),
           (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
             AND m.moderation_status='approved' AND m.media_role IN ('cover','logo')
@@ -112,10 +122,10 @@ async function sitemap(request, env, pathname) {
         WHERE ${publicFilter} ORDER BY d.published_at DESC LIMIT ? OFFSET ?`
       ).bind(SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
       const entries=(rows.results||[]).map(row=>
-        urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod,row.image_url)
+        urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod,row.image_url,sitemapAlternates(row))
       ).join("");
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + entries + '</urlset>');
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">' + entries + '</urlset>');
     }
 
     const categoryPageMatch=pathname.match(/^\/sitemap-category-([a-z0-9-]+)-(\d+)\.xml$/i);
@@ -130,7 +140,7 @@ async function sitemap(request, env, pathname) {
         WHERE ${publicFilter} AND dc.category_id=?`).bind(category.id).first();
       const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE));
       if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Category sitemap page not found",{status:404});
-      const rows=await env.DB.prepare(`SELECT DISTINCT d.slug,COALESCE(d.updated_at,d.published_at) AS lastmod,
+      const rows=await env.DB.prepare(`SELECT DISTINCT d.slug,d.language_code,d.details_json,COALESCE(d.updated_at,d.published_at) AS lastmod,
         COALESCE(json_extract(d.details_json,'$.social_image_url'),
           (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
             AND m.moderation_status='approved' AND m.media_role IN ('cover','logo')
@@ -141,10 +151,10 @@ async function sitemap(request, env, pathname) {
         ORDER BY d.published_at DESC LIMIT ? OFFSET ?`)
         .bind(category.id,SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
       const entries=(rows.results||[]).map(row=>
-        urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod,row.image_url)
+        urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod,row.image_url,sitemapAlternates(row))
       ).join("");
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + entries + '</urlset>');
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">' + entries + '</urlset>');
     }
 
     if (pathname === "/sitemap.xml") {
