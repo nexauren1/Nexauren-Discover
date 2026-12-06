@@ -12,7 +12,7 @@ import { renderLegalPage } from "./legal.js";
 initLocale();
 
 const root=document.getElementById("app");
-const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false,adminRole:null,adminOverview:null,adminNotifications:null,adminLoading:false,adminError:"",pushEnabled:false};
+const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,authReady:false,authError:"",creatorLoading:false,creatorLoadError:"",userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false,adminRole:null,adminOverview:null,adminNotifications:null,adminLoading:false,adminError:"",pushEnabled:false};
 const palette={software:["#20245C","#5742B8"],website:["#0D566B","#147FB2"],game:["#68265E","#B14483"],education_project:["#175F64","#179F9E"],digital_product:["#6B3BA7","#A64BBA"],physical_product:["#6B4B22","#B17B35"],music_audio:["#3F286D","#8952C9"],art_design:["#743B56","#C45A80"],business_service:["#174B65","#248EB0"],book_writing:["#4C4A30","#8E8A45"],video_film:["#3F365E","#7955A9"],other:["#263C69","#5376B8"]};
 const typeIcons={software:"▣",website:"⌘",game:"◈",education_project:"✦",digital_product:"◇",physical_product:"⬡",music_audio:"♫",art_design:"✧",business_service:"▤",book_writing:"▧",video_film:"▶",other:"✦"};
 const fallbackCategories=[{id:"software",slug:"software",name:"Aplicações e software",description:"Aplicações, programas e ferramentas"},{id:"website",slug:"website",name:"Websites",description:"Plataformas e experiências digitais"},{id:"game",slug:"game",name:"Jogos",description:"Jogos e entretenimento"},{id:"education",slug:"education",name:"Educação",description:"Descobertas e conteúdos educativos"},{id:"digital",slug:"digital",name:"Ferramentas e recursos",description:"Ferramentas, recursos e criações digitais"},{id:"design",slug:"design",name:"Arte e design",description:"Criações visuais e artísticas"},{id:"music",slug:"music",name:"Música e áudio",description:"Música, som e áudio"},{id:"services",slug:"services",name:"Serviços",description:"Serviços e negócios"}];
@@ -396,10 +396,15 @@ function renderCreatorSetup(){
 }
 
 function renderStudio(){
+  const en=document.documentElement.lang==="en";
+  if(!state.authReady)return '<section class="creator-gate creator-session-loading">'+loading(en?"Restoring your session...":"A verificar a tua sessão...")+'</section>';
+  if(state.authError)return '<section class="creator-gate"><span class="eyebrow">NEXAUREN CREATOR</span><h1>'+(en?"Session unavailable":"Sessão indisponível")+'</h1><p>'+esc(state.authError)+'</p><button class="primary-button" data-action="auth">'+(en?"Sign in":"Iniciar sessão")+' ↗</button></section>';
   if(!state.user)return '<section class="creator-gate"><span class="eyebrow">NEXAUREN CREATOR</span><h1>'+t("studioTitle")+'</h1><p>'+t("studioSub")+'</p><button class="primary-button" data-action="auth">'+t("signIn")+' ↗</button></section>';
+  if(!state.user.emailVerified)return '<section class="creator-gate"><span class="eyebrow">NEXAUREN CREATOR</span><h1>'+(en?"Verify your email":"Confirma o teu email")+'</h1><p>'+(en?"Confirm the email address on your account to open Creator Studio.":"Confirma o endereço de email da tua conta para aceder ao Creator Studio.")+'</p><div class="creator-gate-actions"><button class="primary-button" data-action="resend-verification">'+(en?"Resend verification email":"Reenviar email de confirmação")+'</button><button class="outline-button" data-action="refresh-verification">'+(en?"I have verified":"Já confirmei")+'</button></div></section>';
+  if(state.creatorLoading)return '<section class="creator-gate creator-session-loading">'+loading(en?"Loading your creator profile...":"A carregar o teu perfil de criador...")+'</section>';
+  if(state.creatorLoadError)return '<section class="creator-gate"><span class="eyebrow">NEXAUREN CREATOR</span><h1>'+(en?"Could not load your profile":"Não foi possível carregar o perfil")+'</h1><p>'+esc(state.creatorLoadError)+'</p><button class="primary-button" data-action="reload-account">'+(en?"Try again":"Tentar novamente")+' ↻</button></section>';
   if(!state.creator)return '<section class="creator-gate"><span class="eyebrow">NEXAUREN CREATOR</span><h1>'+t("presentWork")+'</h1><p>'+t("activateCreatorSub")+'</p><button class="primary-button" data-action="creator-start">'+t("activateCreator")+' ↗</button></section>';
   const docs=state.drafts||[],creatorAvatar=state.creator?.avatar_url||state.user?.photoURL||"";
-  const en=document.documentElement.lang==="en";
   const creatorInitial=(state.creator?.public_name||state.user?.displayName||"N").trim().slice(0,1).toUpperCase();
   const pending=docs.filter(d=>d.status==="pending_review").length;
   const published=docs.filter(d=>d.status==="published").length;
@@ -407,13 +412,16 @@ function renderStudio(){
   const statusLabel=d=>d.status==="pending_review"?t("statusPending"):d.status==="changes_requested"?t("statusChanges"):d.status==="published"?t("statusPublished"):d.status==="approved"?t("statusApproved"):d.status==="rejected"?t("statusRejected"):t("statusDraft");
   const rows=docs.length?'<div class="studio-project-list">'+docs.map(d=>{
     const editable=["draft","changes_requested","published"].includes(d.status);
-    return '<article class="studio-project"><span class="studio-project-icon" style="--card-gradient:'+gradient(d)+'">'+(typeIcons[d.item_type]||"✦")+'</span><div class="studio-project-copy"><strong>'+esc(d.title||t("projects"))+'</strong><small>'+esc(d.tagline||"")+'</small><span class="status-pill status-'+esc(d.submission_status||d.status||"draft")+'">'+statusLabel(d)+'</span></div>'+(editable?'<button class="outline-button" data-action="edit-draft" data-id="'+esc(d.id)+'">'+(document.documentElement.lang==="en"?"Edit":"Editar")+'</button>':'<span class="studio-project-lock">'+statusLabel(d)+'</span>')+'<button class="studio-delete-button" data-action="delete-discovery" data-id="'+esc(d.id)+'">Eliminar</button></article>';
+    const measurementId=String(d.details?.google_analytics_id||"");
+    const analyticsId="ga4-"+String(d.id||"").replace(/[^a-z0-9-]/gi,"");
+    const analyticsControl='<details class="studio-ga-settings"><summary><span class="studio-ga-icon">G</span><span><strong>Google Analytics 4</strong><small>'+(measurementId?esc(measurementId):(en?"Not connected":"Não configurado"))+'</small></span></summary><div class="studio-ga-form"><label for="'+analyticsId+'">Measurement ID</label><input id="'+analyticsId+'" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" placeholder="G-XXXXXXXXXX" value="'+esc(measurementId)+'"><small>'+(en?"Paste the Measurement ID from your Google Analytics Web stream.":"Cola o Measurement ID do fluxo Web do teu Google Analytics.")+'</small><button type="button" class="outline-button" data-action="save-discovery-analytics" data-id="'+esc(d.id)+'">'+(en?"Save ID":"Guardar ID")+'</button></div></details>';
+    return '<article class="studio-project"><span class="studio-project-icon" style="--card-gradient:'+gradient(d)+'">'+(typeIcons[d.item_type]||"✦")+'</span><div class="studio-project-copy"><strong>'+esc(d.title||t("projects"))+'</strong><small>'+esc(d.tagline||"")+'</small><span class="status-pill status-'+esc(d.submission_status||d.status||"draft")+'">'+statusLabel(d)+'</span></div>'+(editable?'<button class="outline-button" data-action="edit-draft" data-id="'+esc(d.id)+'">'+(en?"Edit":"Editar")+'</button>':'<span class="studio-project-lock">'+statusLabel(d)+'</span>')+'<button class="studio-delete-button" data-action="delete-discovery" data-id="'+esc(d.id)+'">'+(en?"Delete":"Eliminar")+'</button>'+analyticsControl+'</article>';
   }).join("")+'</div>':panel(t("noProjects"),t("createFirstDraft"));
   return '<section class="studio-page"><div class="studio-hero"><span class="eyebrow">'+t("studioEyebrow")+'</span><h1>'+t("studioTitle")+'</h1><p>'+t("studioSub")+'</p><div class="studio-metrics"><div><strong>'+docs.length+'</strong><small>'+t("projects")+'</small></div><div><strong>'+drafts+'</strong><small>'+t("drafts")+'</small></div><div><strong>'+pending+'</strong><small>'+t("underReview")+'</small></div><div><strong>'+published+'</strong><small>'+t("published")+'</small></div></div></div>'+
     '<section class="creator-avatar-settings"><div class="creator-avatar-large">'+(creatorAvatar?'<img src="'+esc(creatorAvatar)+'" alt="">':'<span>'+esc(creatorInitial)+'</span>')+'</div><div class="creator-avatar-copy"><strong>'+t("profilePhoto")+'</strong><small>'+t("profilePhotoSub")+'</small></div><label class="avatar-upload-button">'+t("changePhoto")+'<input id="creator-avatar-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label></section>'+
-    '<section class="creator-google-analytics-notice"><div class="creator-google-icon">G</div><div><strong>Google Analytics 4</strong><p>'+(en?"Traffic and visitor statistics are handled by Google, not by Nexauren Discover. Add your GA4 Measurement ID to each discovery in the editor. View its reports directly in your own Google Analytics account.":"O tráfego e as estatísticas de visitantes são tratados pela Google, não pelo Nexauren Discover. Adiciona o teu Measurement ID GA4 a cada descoberta no editor. Consulta os relatórios diretamente na tua conta Google Analytics.")+'</p><small>'+(en?"Example format: G-XXXXXXXXXX · Your Google password is never requested.":"Formato de exemplo: G-XXXXXXXXXX · Nunca pedimos a tua palavra-passe Google.")+'</small></div></section>'+
+    '<section class="creator-google-analytics-notice"><div class="creator-google-icon">G</div><div><strong>Google Analytics 4</strong><p>'+(en?"Each discovery has its own Measurement ID. Expand the Google Analytics 4 section on a project card below to connect it. Reports stay in your Google Analytics account.":"Cada descoberta tem o seu próprio Measurement ID. Abre a secção Google Analytics 4 no cartão do projeto para o configurar. Os relatórios ficam na tua conta Google Analytics.")+'</p><small>'+(en?"Example: G-XXXXXXXXXX · Never enter your Google password here.":"Exemplo: G-XXXXXXXXXX · Nunca coloques aqui a palavra-passe Google.")+'</small></div></section>'+
     '<div class="studio-heading"><div><h2>'+t("yourProjects")+'</h2><p>'+t("projectStatusHelp")+'</p></div><button class="primary-button" data-action="new-draft">＋ '+t("newProject")+'</button></div>'+
-    (state.draftsLoading?loading(document.documentElement.lang==="en"?"Loading your discoveries...":"A carregar as tuas descobertas..."):rows)+'<p class="studio-footnote">'+t("publishedOnlyAfterReview")+'</p></section>';
+    (state.draftsLoading?loading(en?"Loading your discoveries...":"A carregar as tuas descobertas..."):rows)+'<p class="studio-footnote">'+t("publishedOnlyAfterReview")+'</p></section>';
 }
 function schemaValueText(value){
   if(value===null||value===undefined)return "";
@@ -1370,7 +1378,24 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
     toggle.textContent=state.showPassword?"◉":"◎";
     toggle.setAttribute("aria-label",state.showPassword?"Ocultar palavra-passe":"Mostrar palavra-passe");
   }
-}else if(a==="google"){if(!configured)throw new Error("O Firebase ainda não está configurado.");const r=await signInWithPopup(auth,new GoogleAuthProvider());await syncAccount(r.user);state.modal="";await loadAccount();toast("Sessão iniciada com Google.","success");}else if(a==="reset-password"){const email=document.querySelector('form[data-form="auth"] input[name="email"]')?.value||"";if(!email.includes("@"))throw new Error("Escreve primeiro o teu endereço de email.");await sendPasswordResetEmail(auth,email.trim());document.getElementById("auth-message").innerHTML='<div class="success">Enviámos uma ligação para redefinir a palavra-passe.</div>';}else if(a==="logout"){await signOut(auth);state.creator=null;state.saved=[];showPage("discover");toast("Sessão terminada.","success");}else if(a==="creator-profile"){const handle=b.dataset.handle;if(handle)await loadCreatorProfile(handle);}else if(a==="open-item")await loadDetail(b.dataset.slug||b.dataset.id);else if(a==="toggle-save")await toggleSaved(b.dataset.id);else if(a==="toggle-like")await toggleLike(b.dataset.id);else if(a==="follow-creator"){await toggleFollow(b.dataset.handle);if(state.page==="creator-public"&&state.publicCreator)await loadCreatorProfile(state.publicCreator.handle,{history:false});}else if(a==="refresh-creators"){await loadCreators();render();}else if(a==="back")showPage("discover");else if(a==="more")await loadDiscoveries(false);else if(a==="retry")await loadDiscoveries(true);else if(a==="saved")showPage("saved");else if(a==="creator-start"){if(!state.user){state.modal="auth";render();return;}if(!state.user.emailVerified)throw new Error("Confirma o teu email para ativar um perfil de criador.");if(state.creator)showPage("studio");else showPage("creator-setup");}else if(a==="studio")showPage("studio");else if(a==="enable-push")await enablePushNotifications();else if(a==="refresh-account")await loadAccount();else if(a==="discover-following")showPage("following");else if(a==="following-more")await loadFollowing(false);else if(a==="new-draft"){state.editingDraft=null;state.editorType="software";state.editorLinks=[];state.editorLinksDraftId="new";showPage("editor");}else if(a==="delete-discovery"){
+}else if(a==="google"){if(!configured)throw new Error("O Firebase ainda não está configurado.");const r=await signInWithPopup(auth,new GoogleAuthProvider());await syncAccount(r.user);state.modal="";await loadAccount();toast("Sessão iniciada com Google.","success");}else if(a==="reset-password"){const email=document.querySelector('form[data-form="auth"] input[name="email"]')?.value||"";if(!email.includes("@"))throw new Error("Escreve primeiro o teu endereço de email.");await sendPasswordResetEmail(auth,email.trim());document.getElementById("auth-message").innerHTML='<div class="success">Enviámos uma ligação para redefinir a palavra-passe.</div>';}else if(a==="logout"){await signOut(auth);state.creator=null;state.saved=[];showPage("discover");toast("Sessão terminada.","success"); }else if(a==="save-discovery-analytics"){
+  const id=b.dataset.id;
+  const field=document.getElementById("ga4-"+String(id||"").replace(/[^a-z0-9-]/gi,""));
+  if(!id||!field)throw new Error("Não foi possível encontrar o campo Google Analytics desta descoberta.");
+  const measurementId=String(field.value||"").trim().toUpperCase();
+  if(measurementId&&!/^G-[A-Z0-9]{6,20}$/.test(measurementId))throw new Error("O Measurement ID deve ter o formato G-XXXXXXXXXX.");
+  b.disabled=true;
+  const result=await apiRequest("/me/discoveries/"+encodeURIComponent(id)+"/analytics",{method:"PATCH",body:{measurement_id:measurementId}});
+  const row=state.drafts.find(item=>item.id===id);
+  if(row)row.details={...(row.details||{}),google_analytics_id:result.measurement_id||""};
+  render();
+  toast(measurementId?"Measurement ID guardado.":"Medição Google removida desta descoberta.","success");
+ }else if(a==="reload-account"){
+  state.creatorLoading=true;state.creatorLoadError="";render();
+  try{await syncAccount(state.user);if(state.page==="studio"&&state.creator)await loadDrafts();}
+  catch(error){state.creatorLoadError=friendly(error);}
+  finally{state.creatorLoading=false;render();}
+ }else if(a==="creator-profile"){const handle=b.dataset.handle;if(handle)await loadCreatorProfile(handle);}else if(a==="open-item")await loadDetail(b.dataset.slug||b.dataset.id);else if(a==="toggle-save")await toggleSaved(b.dataset.id);else if(a==="toggle-like")await toggleLike(b.dataset.id);else if(a==="follow-creator"){await toggleFollow(b.dataset.handle);if(state.page==="creator-public"&&state.publicCreator)await loadCreatorProfile(state.publicCreator.handle,{history:false});}else if(a==="refresh-creators"){await loadCreators();render();}else if(a==="back")showPage("discover");else if(a==="more")await loadDiscoveries(false);else if(a==="retry")await loadDiscoveries(true);else if(a==="saved")showPage("saved");else if(a==="creator-start"){if(!state.user){state.modal="auth";render();return;}if(!state.user.emailVerified)throw new Error("Confirma o teu email para ativar um perfil de criador.");if(state.creator)showPage("studio");else showPage("creator-setup");}else if(a==="studio")showPage("studio");else if(a==="enable-push")await enablePushNotifications();else if(a==="refresh-account")await loadAccount();else if(a==="discover-following")showPage("following");else if(a==="following-more")await loadFollowing(false);else if(a==="new-draft"){state.editingDraft=null;state.editorType="software";state.editorLinks=[];state.editorLinksDraftId="new";showPage("editor");}else if(a==="delete-discovery"){
   const id=b.dataset.id;
   if(!id)throw new Error("Não foi possível identificar a descoberta.");
   if(!confirm("Eliminar definitivamente esta descoberta e os seus ficheiros? Esta ação não pode ser desfeita."))return;
@@ -1578,17 +1603,41 @@ async function enablePushNotifications(){
   render();
 }
 
+let authListenerRevision=0;
 function attachAuthListener(){
-  onAuthStateChanged(auth,async user=>{
-    state.user=user;state.creator=null;state.saved=[];state.adminRole=null;state.pushEnabled=false;
-    if(user?.emailVerified){try{await syncAccount(user);}catch(error){console.warn("D1 account sync unavailable",error);}}
-    await loadCreators();
+  onAuthStateChanged(auth,user=>{
+    const revision=++authListenerRevision;
+    state.user=user;
+    state.authReady=true;
+    state.authError="";
+    state.creator=null;
+    state.creatorLoading=Boolean(user?.emailVerified);
+    state.creatorLoadError="";
+    state.saved=[];
+    state.adminRole=null;
+    state.pushEnabled=false;
+    if(!user){state.drafts=[];state.draftsLoading=false;}
     render();
-    if(state.page==="saved"&&user?.emailVerified)loadSaved();
-    if(state.page==="profile"&&user?.emailVerified)loadAccount();
-    if(state.page==="following"&&user?.emailVerified)loadFollowing(true);
-    if(state.page==="studio"&&user?.emailVerified){await loadAccount();loadDrafts();}
-    if(state.page==="creator-public"&&user?.emailVerified)loadAccount();
+    (async()=>{
+      if(user?.emailVerified){
+        try{await syncAccount(user);}
+        catch(error){state.creatorLoadError=friendly(error);console.warn("D1 account sync unavailable",error);}
+      }
+      if(revision!==authListenerRevision)return;
+      state.creatorLoading=false;
+      await loadCreators();
+      if(revision!==authListenerRevision)return;
+      if(state.page==="studio"&&user?.emailVerified&&!state.creatorLoadError)await loadDrafts();
+      if(state.page==="saved"&&user?.emailVerified)loadSaved();
+      if(state.page==="profile"&&user?.emailVerified)loadAccount();
+      if(state.page==="following"&&user?.emailVerified)loadFollowing(true);
+      if(state.page==="creator-public"&&user?.emailVerified)loadAccount();
+      render();
+    })().catch(error=>{
+      if(revision!==authListenerRevision)return;
+      state.creatorLoading=false;state.creatorLoadError=friendly(error);
+      console.error("Authentication state restoration failed",error);render();
+    });
   });
 }
 
@@ -1607,6 +1656,18 @@ async function initializeFirebase(){
     sendPasswordResetEmail=firebase.sendPasswordResetEmail;
     updateProfile=firebase.updateProfile;
     reload=firebase.reload;
+    try{
+      await firebase.setPersistence(auth,firebase.browserLocalPersistence);
+    }catch(localError){
+      console.warn("Firebase localStorage persistence unavailable; trying IndexedDB persistence.",localError);
+      await firebase.setPersistence(auth,firebase.indexedDBLocalPersistence);
+    }
+    await auth.authStateReady();
+    state.user=auth.currentUser;
+    state.authReady=true;
+    state.creatorLoading=Boolean(state.user?.emailVerified);
+    state.authError="";
+    render();
     messagingVapidKey=firebase.messagingVapidKey||"";
     messagingFactory=firebase.getMessaging;
     messagingRegister=firebase.register;
@@ -1616,8 +1677,8 @@ async function initializeFirebase(){
     attachAuthListener();
   }catch(error){
     console.warn("Firebase authentication could not initialize; public Discover remains available.",error);
-    state.user=null;
-    render();
+    state.user=null;state.authReady=true;state.authError="Não foi possível inicializar a autenticação neste navegador. Verifica a ligação e tenta novamente.";
+    state.creatorLoading=false;render();
   }
 }
 
