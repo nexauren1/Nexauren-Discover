@@ -170,6 +170,20 @@ if (!creatorColumns.some(column => column.name === "google_analytics_id")) {
   await queryD1(databaseId, "ALTER TABLE creator_profiles ADD COLUMN google_analytics_id TEXT NOT NULL DEFAULT ''");
 }
 
+// Preserve existing creator GA4 setups by carrying the most recently edited valid
+// per-discovery Measurement ID onto the creator profile once.
+await queryD1(databaseId, `UPDATE creator_profiles
+  SET google_analytics_id=(
+    SELECT json_extract(d.details_json,'$.google_analytics_id')
+    FROM discoveries d
+    WHERE d.creator_id=creator_profiles.id
+      AND json_valid(d.details_json)
+      AND json_extract(d.details_json,'$.google_analytics_id') GLOB 'G-[A-Z0-9]*'
+    ORDER BY d.updated_at DESC
+    LIMIT 1
+  )
+  WHERE google_analytics_id=''`);
+
 // Rename the former product catalogue category to a discovery-oriented category.
 // Keep the existing ID/slug so prior discovery links and category associations remain valid.
 await queryD1(databaseId, `UPDATE discover_categories
