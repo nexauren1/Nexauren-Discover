@@ -915,6 +915,7 @@ function showPage(page){
   if(page==="following")loadFollowing(true);
   if(page==="studio"&&state.creator)loadDrafts();
   render();window.scrollTo({top:0,behavior:"smooth"});
+  if(page==="editor")setTimeout(offerEditorRecovery,80);
 }
 async function loadCategories(){
   try{
@@ -1681,6 +1682,21 @@ async function copyTextValue(value){
   if(!copied)throw new Error("Não foi possível copiar a ligação neste navegador.");
 }
 async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)return;const a=b.dataset.action;try{
+ if(a==="translation-add"){
+   const locale=document.getElementById("draft-translation-language")?.value||"";
+   if(!locale)throw new Error("Escolhe primeiro um idioma.");
+   addEditorTranslationCard(locale,{});
+   scheduleEditorAutosave();
+ }else if(a==="translation-remove"){
+   const form=root.querySelector('form[data-form="draft"]');
+   form?.querySelector('[data-translation-card="'+CSS.escape(b.dataset.locale||"")+'"]')?.remove();
+   const list=document.getElementById("editor-translation-list");
+   if(list&&!list.querySelector("[data-translation-card]"))list.innerHTML='<p class="editor-translation-empty">Ainda não adicionaste outras línguas. A versão principal usa o idioma selecionado na apresentação.</p>';
+   refreshEditorTranslationPicker();
+   scheduleEditorAutosave();
+ }else if(a==="restore-editor-recovery"){
+   restoreEditorRecovery();
+ }
  if(a==="legal-page"){e.preventDefault();showPage(b.dataset.doc||"privacy");}
   else if(a==="search-prompt"){const field=document.getElementById("search-input");if(field){field.value=b.dataset.query||"";await searchInput({target:field});}}
  else if(a==="tab")showPage(["discover","categories","create","saved","profile"][Number(b.dataset.tab)]||"discover");else if(a==="category"){state.category=b.dataset.category||"Todos";state.feedSort="newest";state.page="discover";const category=state.categories.find(item=>item.name===state.category);history.pushState({page:"discover",category:category?.slug||""},"",category?"/category/"+encodeURIComponent(category.slug):"/");await Promise.all([loadDiscoveries(true),loadPopularDiscoveries()]);}else if(a==="feed-mode"){state.feedSort=b.dataset.mode==="popular"?"popular":"newest";state.category="Todos";state.page="discover";await loadDiscoveries(true);}else if(a==="theme"){state.theme=state.theme==="dark"?"light":"dark";localStorage.setItem("nd-theme",state.theme);render();}else if(a==="saver"){state.dataSaver=!state.dataSaver;localStorage.setItem("nd-saver",String(state.dataSaver));render();}else if(a==="search"){state.modal="search";state.searchResults=[];render();setTimeout(()=>document.getElementById("search-input")?.focus(),50);}else if(a==="close-modal"){if(e.target===b||b.classList.contains("modal-close")){state.modal="";render();}}else if(a==="auth"){state.modal="auth";state.authMode="login";state.showPassword=false;render();}else if(a==="auth-mode"){state.authMode=b.dataset.mode;state.showPassword=false;render();}else if(a==="toggle-password"){
@@ -1857,6 +1873,7 @@ root.addEventListener("click",async e=>{const b=e.target.closest('[data-action="
 root.addEventListener("input",searchInput);
 root.addEventListener("keydown",e=>{if(e.target.id==="search-input"&&e.key==="Enter")e.preventDefault();});
 root.addEventListener("input",updateEditorLivePreview);
+root.addEventListener("input",e=>{if(e.target.closest('form[data-form="draft"]'))scheduleEditorAutosave();});
 root.addEventListener("change",async e=>{
   if(e.target.id==="creator-avatar-file"){try{await uploadCreatorAvatar(e.target);}catch(error){toast(friendly(error),"error");}return;}
   if(e.target.id==="draft-cover-file"){try{await uploadEditorFiles(e.target,"cover");}catch(error){toast(friendly(error),"error");}return;}
@@ -1897,7 +1914,9 @@ root.addEventListener("change",async e=>{
     const fields=root.querySelector("#type-fields-container");
     if(form&&fields)fields.innerHTML=renderTypeFields(state.editorType,readSchemaDetails(form));
   }
+  if(e.target.closest('form[data-form="draft"]')&&e.target.type!=="file")scheduleEditorAutosave();
 });
+window.addEventListener("online",()=>{if(state.page==="editor")scheduleEditorAutosave();});
 let renderedLayoutSignature="";
 function currentLayoutSignature(){return [innerWidth>760,innerWidth>=860,innerWidth>=1120].join(":");}
 renderedLayoutSignature=currentLayoutSignature();
