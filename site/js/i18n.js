@@ -128,18 +128,7 @@ export function t(key) {
 export function initLocale() {
   let saved = "";
   try {
-    saved = localStorage.getItem("nd-language-choice") || "";
-    // Migrate a language explicitly selected in an earlier version when available.
-    if (!saved) {
-      const legacy = localStorage.getItem("nd-language") || "";
-      const browserLanguages = Array.isArray(navigator.languages) ? navigator.languages : [];
-      const browserSet = browserLanguages.concat(navigator.language || []);
-      const browserHasLocale = browserSet.some(value => {
-        const code = String(value || "").toLowerCase();
-        return SUPPORTED_LOCALES.some(item => code === item.code.toLowerCase() || code.startsWith(item.code.toLowerCase() + "-"));
-      });
-      if (legacy && !browserHasLocale) saved = legacy;
-    }
+    saved = localStorage.getItem("nd-language-choice") || localStorage.getItem("nd-language") || "";
   } catch (_) {}
   if (!saved) {
     const preferred = (Array.isArray(navigator.languages) ? navigator.languages : [])
