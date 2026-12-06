@@ -428,6 +428,7 @@ async function discoverySeoPage(request,env,pathname) {
     if(image){html=setMeta(html,"name","twitter:image",image);html=setMeta(html,"name","twitter:image:alt",imageAlt);}
     html=setCanonical(html,canonical);
     html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="'+htmlEscape(requestedLocale||sourceLocale)+'"');
+    if(["ar","ur"].includes(requestedLocale||sourceLocale))html=html.replace(/dir=["']ltr["']/i,'dir="rtl"');
     const alternates=languageAlternates(item.slug,sourceLocale,translations);
     html=addHreflang(html,alternates);
     const localizedItem={...item,title:titleContent,tagline:taglineContent,short_description:shortContent,description_markdown:fullContent};
