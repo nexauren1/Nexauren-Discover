@@ -1722,6 +1722,7 @@ window.addEventListener("pagehide",saveEditorRecovery);
 
 async function saveDraft(f,{silent=false}={}){
   const previousSubmitting=formSubmitting;
+  let savedToServer=false;
   formSubmitting=true;
   try{
   await waitForEditorAutosave();
@@ -1830,9 +1831,10 @@ async function saveDraft(f,{silent=false}={}){
   }
   setEditorAutosaveStatus("Guardado no servidor · "+new Date().toLocaleTimeString(document.documentElement.lang||"pt",{hour:"2-digit",minute:"2-digit"}),"success");
   if(!silent)toast("Rascunho guardado com sucesso.","success");
+  savedToServer=true;
   }finally{
     formSubmitting=previousSubmitting;
-    if(!previousSubmitting&&state.page==="editor")scheduleEditorAutosave();
+    if(!savedToServer&&state.page==="editor")scheduleEditorAutosave();
   }
 }
 async function submitDraft(id){
