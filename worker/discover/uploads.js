@@ -191,6 +191,49 @@ async function completeUpload(request,env) {
   return json({media:{id:mediaId,url:file.url,file_id:fileId,mime_type:mime,byte_size:size,role}},201);
 }
 
+async function updateDiscoveryMedia(request,env,mediaId) {
+  const user=await requireDiscoverUser(request,env),db=env.DB;
+  const profile=await db.prepare("SELECT id FROM creator_profiles WHERE user_id=? LIMIT 1").bind(user.id).first();
+  if(!profile)fail(409,"creator_profile_required");
+  const body=await bodyJson(request);
+  const selected=await db.prepare(`SELECT m.id,m.owner_id,m.media_role,m.position,d.status AS discovery_status
+    FROM discovery_media m JOIN discoveries d ON d.id=m.owner_id
+    WHERE m.id=? AND m.owner_type='discovery' AND d.creator_id=? LIMIT 1`)
+    .bind(mediaId,profile.id).first();
+  if(!selected)fail(404,"discovery_media_not_found");
+  if(!["draft","changes_requested"].includes(selected.discovery_status))
+    fail(409,"published_media_changes_require_review");
+  const rows=resultRows(await db.prepare(`SELECT id,media_role,position,created_at
+    FROM discovery_media WHERE owner_type='discovery' AND owner_id=?
+    ORDER BY position,created_at`).bind(selected.owner_id).all());
+  let cover=rows.find(row=>["cover","logo"].includes(row.media_role));
+  if(!cover)fail(409,"discovery_cover_missing");
+  let gallery=rows.filter(row=>row.media_role==="gallery");
+  const action=String(body.action||"");
+  if(action==="move"){
+    if(selected.media_role!=="gallery")fail(422,"only_gallery_media_can_move");
+    const direction=body.direction==="up"?-1:body.direction==="down"?1:0;
+    if(!direction)fail(422,"invalid_media_direction");
+    const index=gallery.findIndex(row=>row.id===mediaId);
+    if(index<0)fail(404,"discovery_media_not_found");
+    const next=index+direction;
+    if(next<0||next>=gallery.length)return json({updated:true,unchanged:true});
+    [gallery[index],gallery[next]]=[gallery[next],gallery[index]];
+  }else if(action==="promote"){
+    if(selected.media_role!=="gallery")fail(422,"only_gallery_media_can_be_promoted");
+    gallery=gallery.filter(row=>row.id!==mediaId);
+    gallery.push({...cover,media_role:"gallery"});
+    cover={...selected,media_role:"cover"};
+  }else{
+    fail(422,"invalid_media_action");
+  }
+  const ordered=[{...cover,media_role:"cover"},...gallery.map(row=>({...row,media_role:"gallery"}))];
+  await db.batch(ordered.map((row,index)=>db.prepare(
+    "UPDATE discovery_media SET media_role=?,position=? WHERE id=? AND owner_id=?"
+  ).bind(row.media_role,index,row.id,selected.owner_id)));
+  return json({updated:true,media:ordered.map((row,index)=>({id:row.id,role:row.media_role,position:index}))});
+}
+
 async function deleteDiscoveryMedia(request,env,mediaId) {
   const user=await requireDiscoverUser(request,env),db=env.DB;
   const profile=await db.prepare("SELECT id FROM creator_profiles WHERE user_id=? LIMIT 1").bind(user.id).first();
@@ -223,6 +266,7 @@ export async function handleDiscoverUploadRoutes(request,env,path) {
     if(request.method==="POST"&&path==="/me/uploads/complete")return await completeUpload(request,env);
     const mediaMatch=new RegExp("^/me/uploads/media/([a-f0-9-]{36})$","i").exec(path);
     if(request.method==="DELETE"&&mediaMatch)return await deleteDiscoveryMedia(request,env,mediaMatch[1]);
+    if(request.method==="PATCH"&&mediaMatch)return await updateDiscoveryMedia(request,env,mediaMatch[1]);
     return null;
   } catch(error) {
     if(error instanceof UploadError)return json({error:error.code,details:error.details},error.status);
