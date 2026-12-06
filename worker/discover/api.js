@@ -665,12 +665,11 @@ async function savePublishedDiscoveryEdit(db,user,current,id,body,values) {
     });
     media=[...media,...external];
   }
-  if(media.length>4)fail(422,"too_many_images");
-  if(media.filter(item=>item.role==="gallery").length>3)fail(422,"too_many_gallery_images");
-  if(media.filter(item=>["cover","logo"].includes(item.role)).length>1)fail(422,"one_cover_only");
-  const pendingCover=media.some(item=>item.source_type==="imagekit"&&item.moderation_status==="pending"&&["cover","logo"].includes(item.role));
-  if(pendingCover) media=media.map(item=>item.source_type==="imagekit"&&item.moderation_status==="approved"&&["cover","logo"].includes(item.role)?{...item,role:"gallery"}:item);
-  if(!media.some(item=>["cover","logo"].includes(item.role)))fail(422,"cover_image_required");
+  if(media.length>1)fail(422,"one_cover_only");
+  if(media.some(item=>item.role!=="cover"))fail(422,"invalid_media_role");
+  const pendingCover=media.some(item=>item.source_type==="imagekit"&&item.moderation_status==="pending"&&item.role==="cover");
+  if(pendingCover) media=media.filter(item=>!(item.source_type==="imagekit"&&item.moderation_status==="approved"&&["cover","logo"].includes(item.role)));
+  if(!media.some(item=>item.role==="cover"))fail(422,"cover_image_required");
 
   const snapshot={
     fields:{item_type:values.itemType,title:values.title,tagline:values.tagline,short_description:values.shortDescription,
