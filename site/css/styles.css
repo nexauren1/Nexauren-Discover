@@ -1807,3 +1807,29 @@ body{background-image:radial-gradient(ellipse at 13% 0%,rgba(20,94,255,.17),tran
   .detail-stat-strip{padding:10px 5px}
   .detail-stat-strip strong{font-size:13px}
 }
+
+
+.creator-analytics-top{display:grid;gap:8px;margin-top:15px;padding-top:14px;border-top:1px solid var(--outline)}
+.creator-analytics-top h3{margin:0 0 3px;color:var(--ink);font-size:13px;font-weight:850}
+.creator-analytics-top-row{display:grid;grid-template-columns:28px minmax(0,1fr) auto auto;align-items:center;gap:10px;width:100%;min-width:0;padding:10px;border:1px solid var(--outline);border-radius:13px;background:var(--surface);color:var(--body);text-align:left}
+.creator-analytics-top-row:hover{border-color:rgba(24,200,245,.5)}
+.analytics-rank{width:24px;height:24px;display:grid;place-items:center;border-radius:8px;background:var(--primary-soft);color:var(--primary);font-size:10px;font-weight:900}
+.analytics-project-name{min-width:0;overflow:hidden;color:var(--ink);font-size:11px;font-weight:800;text-overflow:ellipsis;white-space:nowrap}
+.creator-analytics-top-row>span:nth-child(n+3){display:grid;gap:2px;text-align:right}
+.creator-analytics-top-row strong{color:var(--ink);font-size:11px}
+.creator-analytics-top-row small,.creator-analytics-empty{color:var(--muted);font-size:9px}
+.creator-analytics-empty{margin:10px 0 0;line-height:1.5}
+.creator-principles{margin:18px 0;padding:18px 20px;border:1px solid rgba(24,200,245,.18);border-radius:20px;background:linear-gradient(130deg,var(--surface),rgba(89,54,169,.10))}
+.creator-principles blockquote{margin:9px 0 14px;color:var(--ink);font-size:16px;font-weight:850;line-height:1.5;letter-spacing:-.2px}
+.creator-principles-notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.creator-principles-notes p{margin:0;padding:10px;border-radius:12px;background:var(--surface-soft);color:var(--muted);font-size:10px;line-height:1.55}
+.review-score{flex:0 0 auto;color:var(--muted);font-size:10px;font-weight:800}
+@media(max-width:600px){
+  .creator-analytics-top-row{grid-template-columns:24px minmax(0,1fr) auto;gap:7px;padding:9px}
+  .creator-analytics-top-row>span:last-child{display:none}
+  .creator-principles{padding:15px}
+  .creator-principles blockquote{font-size:14px}
+  .creator-principles-notes{grid-template-columns:1fr;gap:7px}
+  .creator-principles-notes p{font-size:11px}
+  .detail-review-head .review-score{font-size:9px}
+}
