@@ -112,7 +112,7 @@ class MainActivity : Activity() {
         val panel = column(SURFACE).apply {
             background = rounded(SURFACE, 22); setPadding(dp(19), dp(20), dp(19), dp(19))
         }
-        panel.addView(txt("Acesso do proprietário", 17, WHITE, true), match())
+        panel.addView(txt("Acesso administrativo", 17, WHITE, true), match())
         panel.addView(txt(
             "Inicia sessão com a conta autorizada. Este aplicativo não permite criar contas nem atribuir privilégios.",
             11, MUTED, false
@@ -205,7 +205,8 @@ class MainActivity : Activity() {
         }
         val nav = row().apply { gravity = Gravity.CENTER_VERTICAL }
         val visibleTabs = when(adminRole) {
-            "owner","administrator" -> tabs
+            "owner" -> tabs
+            "administrator" -> tabs.filter { it.first != "roles" }
             "editor" -> tabs.filter { it.first in setOf("overview","review","publications","catalog","categories") }
             "moderator" -> tabs.filter { it.first in setOf("overview","review","reports","rights") }
             "analyst" -> tabs.filter { it.first in setOf("overview","analytics") }
@@ -497,24 +498,48 @@ class MainActivity : Activity() {
     }
 
     private fun renderUsers(items: JSONArray) {
-        contentHost.addView(section("Utilizadores ativos", "${items.length()} contas nesta página."), full())
-        if (items.length() == 0) contentHost.addView(empty("Sem utilizadores", "Não existem contas nesta listagem."), full())
+        contentHost.addView(section("Utilizadores e estado das contas", "${items.length()} contas nesta listagem. Podes suspender ou reativar contas."), full())
+        if (items.length() == 0) contentHost.addView(empty("Sem utilizadores", "Ainda não existem contas para apresentar."), full())
         for (i in 0 until items.length()) {
             val item = items.getJSONObject(i)
             val id = item.optString("id")
-            val panel = itemCard(item.optString("display_name").ifBlank { item.optString("email") }, item.optString("email"))
-            panel.addView(button("Suspender conta", false).apply {
-                setOnClickListener {
-                    AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Suspender utilizador?")
-                        .setMessage("A conta deixa de poder utilizar as funcionalidades protegidas.")
-                        .setNegativeButton("Cancelar", null)
-                        .setPositiveButton("Suspender") { _, _ ->
-                            perform("A suspender conta…") { fresh -> api.updateUserStatus(fresh, id, "suspended") }
-                        }
-                        .show()
-                }
-            }, full().apply { topMargin = dp(10) })
+            val status = item.optString("account_status", "active")
+            val statusLabel = when(status) {
+                "suspended" -> "Suspensa"
+                "deleted" -> "Eliminada"
+                else -> "Ativa"
+            }
+            val panel = itemCard(
+                item.optString("display_name").ifBlank { item.optString("email") },
+                item.optString("email") + "  •  " + statusLabel
+            )
+            if (status == "active") {
+                panel.addView(button("Suspender conta", false).apply {
+                    setOnClickListener {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Suspender utilizador?")
+                            .setMessage("A conta deixa de poder utilizar as funcionalidades protegidas.")
+                            .setNegativeButton("Cancelar", null)
+                            .setPositiveButton("Suspender") { _, _ ->
+                                perform("A suspender conta…") { fresh -> api.updateUserStatus(fresh, id, "suspended") }
+                            }
+                            .show()
+                    }
+                }, full().apply { topMargin = dp(10) })
+            } else if (status == "suspended") {
+                panel.addView(button("Reativar conta", true).apply {
+                    setOnClickListener {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Reativar utilizador?")
+                            .setMessage("A conta volta a poder iniciar sessão e utilizar as funcionalidades protegidas.")
+                            .setNegativeButton("Cancelar", null)
+                            .setPositiveButton("Reativar") { _, _ ->
+                                perform("A reativar conta…") { fresh -> api.updateUserStatus(fresh, id, "active") }
+                            }
+                            .show()
+                    }
+                }, full().apply { topMargin = dp(10) })
+            }
             contentHost.addView(panel, full())
             contentHost.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
         }
