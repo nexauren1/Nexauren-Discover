@@ -1176,6 +1176,30 @@ async function listFollowedCreators(db,user,url) {
 }
 
 async function handlePublicRoutes(request,env,url,db,path) {
+  const creatorMetricMatch=path.match(/^\/public\/creators\/([a-z0-9-]+)\/track$/);
+  if(request.method==="POST"&&creatorMetricMatch) {
+    await enforceRateLimit(db,request,"creator-metric",120,3600);
+    const body=await readJson(request);
+    const event=String(body.event||"");
+    if(!["view","share"].includes(event))fail(422,"invalid_creator_metric_event");
+    const creator=await db.prepare("SELECT id,user_id FROM creator_profiles WHERE handle=? AND visibility='public' LIMIT 1")
+      .bind(creatorMetricMatch[1]).first();
+    if(!creator)fail(404,"creator_not_found");
+    const viewer=await optionalDiscoverUser(request,env,db);
+    if(viewer&&viewer.id===creator.user_id)return response({tracked:false,reason:"creator_self_view"},202);
+    if(event==="view") {
+      const visitor=String(body.visitor_id||"");
+      if(!/^[a-zA-Z0-9-]{16,80}$/.test(visitor))fail(422,"invalid_visitor_id");
+      const visitorHash=await sha256Hex(visitor);
+      await db.prepare("INSERT OR IGNORE INTO creator_analytics_uniques(creator_id,metric_date,visitor_hash) VALUES (?,date('now'),?)")
+        .bind(creator.id,visitorHash).run();
+    }
+    await db.prepare(`INSERT INTO creator_analytics_daily(creator_id,metric_date,event_type,event_count)
+      VALUES (?,date('now'),?,1)
+      ON CONFLICT(creator_id,metric_date,event_type) DO UPDATE SET event_count=event_count+1`)
+      .bind(creator.id,event).run();
+    return response({tracked:true},202);
+  }
   const metricMatch=path.match(/^\/public\/discoveries\/([a-z0-9-]+)\/track$/);
   if(request.method==="POST"&&metricMatch) {
     await enforceRateLimit(db,request,"discovery-metric",240,3600);
@@ -1355,7 +1379,7 @@ async function handlePublicRoutes(request,env,url,db,path) {
 
 async function getCreatorAnalytics(db,creatorId,days) {
   const lookback="-"+days+" days";
-  const [metrics,uniques,top,community] = await Promise.all([
+  const [metrics,uniques,profileMetrics,profileUniques,top,community] = await Promise.all([
     db.prepare(`SELECT event_type,SUM(event_count) AS total
       FROM discovery_analytics_daily m JOIN discoveries d ON d.id=m.discovery_id
       WHERE d.creator_id=? AND m.metric_date>=date('now',?)
@@ -1363,6 +1387,10 @@ async function getCreatorAnalytics(db,creatorId,days) {
     db.prepare(`SELECT COUNT(DISTINCT u.visitor_hash) AS total FROM discovery_analytics_uniques u
       JOIN discoveries d ON d.id=u.discovery_id
       WHERE d.creator_id=? AND u.metric_date>=date('now',?)`).bind(creatorId,lookback).first(),
+    db.prepare("SELECT event_type,SUM(event_count) AS total FROM creator_analytics_daily WHERE creator_id=? AND metric_date>=date('now',?) GROUP BY event_type")
+      .bind(creatorId,lookback).all(),
+    db.prepare("SELECT COUNT(DISTINCT visitor_hash) AS total FROM creator_analytics_uniques WHERE creator_id=? AND metric_date>=date('now',?)")
+      .bind(creatorId,lookback).first(),
     db.prepare(`SELECT d.id,d.slug,d.title,
       COALESCE(SUM(CASE WHEN m.event_type='view' THEN m.event_count ELSE 0 END),0) AS views,
       COALESCE(SUM(CASE WHEN m.event_type='outbound_click' THEN m.event_count ELSE 0 END),0) AS outbound_clicks
@@ -1378,9 +1406,12 @@ async function getCreatorAnalytics(db,creatorId,days) {
       .bind(creatorId,creatorId,creatorId,creatorId,creatorId).first()
   ]);
   const totals=Object.fromEntries(resultRows(metrics).map(row=>[row.event_type,Number(row.total||0)]));
+  const profileTotals=Object.fromEntries(resultRows(profileMetrics).map(row=>[row.event_type,Number(row.total||0)]));
   return {
     days,
     stats:{
+      profile_views:profileTotals.view||0,
+      profile_unique_visitors:Number(profileUniques?.total||0),
       views:totals.view||0,
       unique_visitors:Number(uniques?.total||0),
       outbound_clicks:totals.outbound_click||0,
