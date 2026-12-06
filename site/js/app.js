@@ -420,9 +420,22 @@ function renderStudio(){
     return '<article class="studio-project"><div class="studio-project-main">'+cover+'<div class="studio-project-copy"><strong>'+esc(d.title||t("projects"))+'</strong><small>'+esc(d.tagline||"")+'</small><span class="status-pill status-'+esc(d.submission_status||d.status||"draft")+'">'+statusLabel(d)+'</span></div></div><div class="studio-project-actions">'+publicLink+(editable?'<button class="outline-button" data-action="edit-draft" data-id="'+esc(d.id)+'">'+(en?"Edit":"Editar")+'</button>':'')+'<button class="studio-delete-button" data-action="delete-discovery" data-id="'+esc(d.id)+'">'+(en?"Delete":"Eliminar")+'</button></div></article>';
   }).join("")+'</div>':panel(t("noProjects"),t("createFirstDraft"));
   const analytics=state.creatorAnalytics?.stats||{};
+  const topDiscoveries=Array.isArray(state.creatorAnalytics?.top_discoveries)?state.creatorAnalytics.top_discoveries:[];
+  const topDiscoveriesMarkup=topDiscoveries.length
+    ? '<div class="creator-analytics-top"><h3>'+(en?"Top discoveries":"Descobertas em destaque")+'</h3>'+topDiscoveries.slice(0,5).map((item,index)=>'<button class="creator-analytics-top-row" data-action="open-item" data-slug="'+esc(item.slug)+'"><span class="analytics-rank">'+(index+1)+'</span><span class="analytics-project-name">'+esc(item.title)+'</span><span><strong>'+Number(item.views||0).toLocaleString()+'</strong><small>'+(en?"views":"visitas")+'</small></span><span><strong>'+Number(item.outbound_clicks||0).toLocaleString()+'</strong><small>'+(en?"clicks":"cliques")+'</small></span></button>').join("")+'</div>'
+    : '<p class="creator-analytics-empty">'+(en?"Your published discoveries will appear here as they receive activity.":"As tuas descobertas publicadas aparecerão aqui à medida que receberem visitas.")+'</p>';
   const creatorGaId=String(state.creator?.google_analytics_id||"");
   const analyticsPanel='<section class="creator-performance-overview"><div class="creator-analytics-head"><div><span class="eyebrow">CREATOR INTELLIGENCE</span><h2>'+(en?"Performance overview":"Desempenho do criador")+'</h2><p>'+(en?"Your projects over the last 30 days. Only you can see this dashboard.":"Os teus projetos nos últimos 30 dias. Só tu podes consultar este painel.")+'</p></div><span class="analytics-period">30 '+(en?"days":"dias")+'</span></div><div class="creator-analytics-grid">'+[
-    [analytics.views,"Views","Visualizações"],
+    [analytics.profile_views,"Profile views","Visitas ao perfil"],
+    [analytics.profile_unique_visitors,"Unique profile visitors","Visitantes únicos do perfil"],
+    [analytics.views,"Discovery views","Visitas às descobertas"],
+    [analytics.unique_visitors,"Unique discovery visitors","Visitantes únicos das descobertas"],
+    [analytics.outbound_clicks,"Outbound clicks","Cliques externos"],
+    [analytics.shares,"Shares","Partilhas"],
+    [analytics.likes,"Likes","Gostos"],
+    [analytics.favorites,"Saves","Guardados"],
+    [analytics.reviews,"Reviews","Avaliações"],
+[analytics.followers,"Followers","Seguidores"]
     [analytics.unique_visitors,"Unique visitors","Visitantes únicos"],
     [analytics.outbound_clicks,"Outbound clicks","Cliques externos"],
     [analytics.shares,"Shares","Partilhas"],
@@ -430,7 +443,7 @@ function renderStudio(){
     [analytics.favorites,"Saves","Guardados"],
     [analytics.reviews,"Reviews","Avaliações"],
     [analytics.followers,"Followers","Seguidores"]
-  ].map(([value,enLabel,ptLabel])=>'<div class="creator-analytics-stat"><strong>'+Number(value||0).toLocaleString()+'</strong><small>'+(en?enLabel:ptLabel)+'</small></div>').join("")+'</div><div class="creator-ga-settings"><div><strong>Google Analytics 4</strong><small>'+(en?"Connect your own property to measure visits to your creator profile and every published discovery.":"Liga a tua propriedade para medir visitas ao teu perfil e a todas as tuas descobertas publicadas.")+'</small></div><label class="creator-ga-input"><span>Measurement ID</span><input id="creator-ga4-id" type="text" maxlength="24" autocapitalize="characters" spellcheck="false" placeholder="G-XXXXXXXXXX" value="'+esc(creatorGaId)+'"></label><button class="outline-button" data-action="save-creator-analytics">'+(en?"Save analytics ID":"Guardar ID de análise")+'</button></div></section>';
+  ].map(([value,enLabel,ptLabel])=>'<div class="creator-analytics-stat"><strong>'+Number(value||0).toLocaleString()+'</strong><small>'+(en?enLabel:ptLabel)+'</small></div>').join("")+'</div>'+topDiscoveriesMarkup+'<div class="creator-ga-settings"><div><strong>Google Analytics 4</strong><small>'+(en?"Connect your own property to measure visits to your creator profile and every published discovery.":"Liga a tua propriedade para medir visitas ao teu perfil e a todas as tuas descobertas publicadas.")+'</small></div><label class="creator-ga-input"><span>Measurement ID</span><input id="creator-ga4-id" type="text" maxlength="24" autocapitalize="characters" spellcheck="false" placeholder="G-XXXXXXXXXX" value="'+esc(creatorGaId)+'"></label><button class="outline-button" data-action="save-creator-analytics">'+(en?"Save analytics ID":"Guardar ID de análise")+'</button></div></section>';
   return '<section class="studio-page"><div class="studio-hero"><span class="eyebrow">'+t("studioEyebrow")+'</span><h1>'+t("studioTitle")+'</h1><p>'+t("studioSub")+'</p><div class="studio-metrics"><div><strong>'+docs.length+'</strong><small>'+t("projects")+'</small></div><div><strong>'+drafts+'</strong><small>'+t("drafts")+'</small></div><div><strong>'+pending+'</strong><small>'+t("underReview")+'</small></div><div><strong>'+published+'</strong><small>'+t("published")+'</small></div></div></div>'+
     '<section class="creator-avatar-settings"><div class="creator-avatar-large">'+(creatorAvatar?'<img src="'+esc(creatorAvatar)+'" alt="">':'<span>'+esc(creatorInitial)+'</span>')+'</div><div class="creator-avatar-copy"><strong>'+t("profilePhoto")+'</strong><small>'+t("profilePhotoSub")+'</small></div><label class="avatar-upload-button">'+t("changePhoto")+'<input id="creator-avatar-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label></section>'+
     analyticsPanel+
@@ -940,6 +953,12 @@ function trackDiscoveryMetric(slug,event){
   apiRequest("/public/discoveries/"+encodeURIComponent(slug)+"/track",{method:"POST",body:{event,visitor_id:visitor}})
     .catch(()=>{});
 }
+function trackCreatorMetric(handle,event="view"){
+  if(!handle)return;
+  const visitor=event==="view"?discoveryVisitorId():"";
+  apiRequest("/public/creators/"+encodeURIComponent(handle)+"/track",{method:"POST",body:{event,visitor_id:visitor}})
+    .catch(()=>{});
+}
 async function loadDetail(id,seed=null,options={}){
   const from=seed||state.items.concat(state.saved).find(x=>x.id===id||x.slug===id);
   const slug=from?.slug||id;
@@ -1036,7 +1055,10 @@ async function loadCreatorProfile(handle,options={}){
   try{
     const result=await apiRequest("/public/creators/"+encodeURIComponent(clean));
     state.publicCreator=result.creator||null;
-    if(state.publicCreator)loadDiscoveryGoogleAnalytics(state.publicCreator.google_analytics_id,state.publicCreator.public_name);
+    if(state.publicCreator){
+      loadDiscoveryGoogleAnalytics(state.publicCreator.google_analytics_id,state.publicCreator.public_name);
+      trackCreatorMetric(state.publicCreator.handle,"view");
+    }
     if(!state.publicCreator)throw new Error("Perfil de criador não encontrado.");
   }catch(error){state.publicCreator=null;toast(error.message||"Não foi possível abrir o perfil do criador.","error");}
   state.publicCreatorLoading=false;render();window.scrollTo({top:0,behavior:"smooth"});
