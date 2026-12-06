@@ -797,7 +797,7 @@ async function replaceMedia(db, discoveryId, input, replaceCover = false) {
     WHERE owner_type='discovery' AND owner_id=? AND source_type='imagekit'
       AND media_role IN ('cover','logo') AND (?=0 OR media_role NOT IN ('cover','logo'))`)
     .bind(discoveryId,replaceCover?1:0).first();
-  if (media.length + Number(stored?.cover_total||0) > 1) fail(422, "one_cover_only");
+  if (media.length && media.length + Number(stored?.cover_total||0) > 1) fail(422, "one_cover_only");
   const deleteSql = replaceCover
     ? "DELETE FROM discovery_media WHERE owner_type='discovery' AND owner_id=? AND (source_type='external_url' OR media_role IN ('cover','logo'))"
     : "DELETE FROM discovery_media WHERE owner_type='discovery' AND owner_id=? AND source_type='external_url'";
