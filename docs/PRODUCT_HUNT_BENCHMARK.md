@@ -1,7 +1,7 @@
 # Nexauren Discover — Product Hunt benchmark and product direction
 
-**Research date:** 6 December 2026  
-**Reference:** Product Hunt public platform and official maker guidance.  
+**Research date:** 6 December 2026
+**Reference:** Product Hunt public platform and official maker guidance.
 **Purpose:** learn from proven discovery and launch patterns, then design a distinct experience for Nexauren Discover.
 
 ## What Product Hunt demonstrates
