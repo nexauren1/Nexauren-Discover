@@ -78,9 +78,9 @@ async function authorizeUpload(request,env) {
     if(!item)fail(404,"editable_discovery_not_found");
   }
 
-  const privateKey=env.IMAGEKIT_PRIVATE_KEY;
-  const publicKey=env.IMAGEKIT_PUBLIC_KEY;
-  const urlEndpoint=env.IMAGEKIT_URL_ENDPOINT;
+  const privateKey=String(env.IMAGEKIT_PRIVATE_KEY||"").trim();
+  const publicKey=String(env.IMAGEKIT_PUBLIC_KEY||"").trim();
+  const urlEndpoint=String(env.IMAGEKIT_URL_ENDPOINT||"").trim();
   if(!privateKey||!publicKey||!urlEndpoint)fail(503,"image_upload_not_configured");
   let endpoint;
   try {endpoint=new URL(urlEndpoint);} catch {fail(503,"imagekit_endpoint_invalid");}
@@ -110,8 +110,8 @@ async function completeUpload(request,env) {
   if(!/^[a-zA-Z0-9_-]{8,160}$/.test(fileId))fail(422,"invalid_imagekit_file_id");
   if(!["avatar","discovery_media"].includes(purpose))fail(422,"invalid_upload_purpose");
 
-  const privateKey=env.IMAGEKIT_PRIVATE_KEY;
-  const urlEndpoint=env.IMAGEKIT_URL_ENDPOINT;
+  const privateKey=String(env.IMAGEKIT_PRIVATE_KEY||"").trim();
+  const urlEndpoint=String(env.IMAGEKIT_URL_ENDPOINT||"").trim();
   if(!privateKey||!urlEndpoint)fail(503,"image_upload_not_configured");
   const basic=btoa(privateKey+":");
   const fileResponse=await fetch("https://api.imagekit.io/v1/files/"+encodeURIComponent(fileId)+"/details",{
