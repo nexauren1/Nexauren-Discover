@@ -312,10 +312,10 @@ async function getPublicDiscovery(db, slug) {
     primary_url: details?.primary_url || null,
     details: creatorDetails,
     seo: {
-      title: creatorDetails.seo_title || details?.seo_title || item.title,
-      description: creatorDetails.seo_description || details?.seo_description || item.short_description,
+      title: creatorDetails.seo_title_en || `${item.title} | Nexauren Discover`,
+      description: creatorDetails.seo_description_en || `Explore ${item.title} on Nexauren Discover. Learn about its features, creator and official links.`,
       image: creatorDetails.social_image_url || null,
-      keywords: Array.isArray(creatorDetails.seo_keywords) ? creatorDetails.seo_keywords : []
+      keywords: Array.isArray(creatorDetails.seo_keywords_en) ? creatorDetails.seo_keywords_en : []
     },
     categories: resultRows(categoriesResult),
     tags: resultRows(tagsResult),
@@ -497,20 +497,20 @@ function normalizeCreatorDetails(input){
     if(!LINK_TYPES.has(action))fail(422,"invalid_primary_action_type");
     details.primary_action_type=action;
   }
-  if(details.seo_title!==undefined)details.seo_title=cleanText(details.seo_title,90);
-  if(details.seo_description!==undefined)details.seo_description=cleanText(details.seo_description,200);
-  if(details.social_image_alt!==undefined)details.social_image_alt=cleanText(details.social_image_alt,160);
+  if(details.seo_title_en!==undefined)details.seo_title_en=cleanText(details.seo_title_en,90);
+  if(details.seo_description_en!==undefined)details.seo_description_en=cleanText(details.seo_description_en,200);
+  if(details.social_image_alt_en!==undefined)details.social_image_alt_en=cleanText(details.social_image_alt_en,160);
   if(details.social_image_url!==undefined){
     const image=isHttpsUrl(details.social_image_url,{optional:true,maxLength:2048});
     if(image===false)fail(422,"invalid_social_image_url");
     details.social_image_url=image;
   }
-  if(details.seo_keywords!==undefined){
-    const source=Array.isArray(details.seo_keywords)
-      ? details.seo_keywords
-      : String(details.seo_keywords||"").split(/[,\r\n]+/);
+  if(details.seo_keywords_en!==undefined){
+    const source=Array.isArray(details.seo_keywords_en)
+      ? details.seo_keywords_en
+      : String(details.seo_keywords_en||"").split(/[,\r\n]+/);
     if(source.length>10)fail(422,"too_many_seo_topics");
-    details.seo_keywords=[...new Set(source.map(value=>cleanText(String(value||""),40)).filter(Boolean))].slice(0,10);
+    details.seo_keywords_en=[...new Set(source.map(value=>cleanText(String(value||""),40)).filter(Boolean))].slice(0,10);
   }
   if(details.cover_image_url!==undefined){
     const cover=isHttpsUrl(details.cover_image_url,{optional:true,maxLength:2048});
@@ -541,7 +541,7 @@ async function createDiscoveryDraft(db, user, body) {
   if (currency && !/^[A-Z]{3}$/.test(currency)) fail(422, "invalid_currency");
   const details = normalizeCreatorDetails(body.details||{});
   const id = crypto.randomUUID();
-  const slug = slugify(title) + "-" + id.slice(0,8);
+  const slug = slugify(details.seo_title_en || title) + "-" + id.slice(0,8);
   await db.prepare(`INSERT INTO discoveries
     (id,creator_id,slug,item_type,title,tagline,short_description,description_markdown,
      primary_url,language_code,pricing_model,price_amount_minor,price_currency,details_json,status,visibility)
@@ -680,7 +680,9 @@ async function submitPublishedEdit(db,env,request,user,id,body) {
   const snapshot=parseJson(edit.snapshot_json,{});
   const fields=snapshot.fields||{};
   const errors=[];
-  if(String(fields.title||"").trim().length<3)errors.push({field:"title",issue:"too_short"});
+  if(String(fields.title||"").trim().length<3 || /^(untitled discovery|draft|new discovery)$/i.test(String(fields.title||"").trim())) {
+    errors.push({field:"title",issue:"meaningful_title_required"});
+  }
   if(String(fields.tagline||"").trim().length<5)errors.push({field:"tagline",issue:"too_short"});
   if(String(fields.short_description||"").trim().length<20)errors.push({field:"short_description",issue:"too_short"});
   if(String(fields.description_markdown||"").trim().length<80)errors.push({field:"description_markdown",issue:"too_short"});
@@ -708,12 +710,13 @@ async function submitPublishedEdit(db,env,request,user,id,body) {
 
   if(current.status==="published") return savePublishedDiscoveryEdit(db,user,current,id,body,{itemType,title,tagline,shortDescription,description,primaryUrl,language,pricingModel,price,currency,countryCode,details});
 
+  const nextSlug=slugify(details.seo_title_en || title) + "-" + id.slice(0,8);
   await db.prepare(`UPDATE discoveries SET
-    item_type=?, title=?, tagline=?, short_description=?, description_markdown=?,
+    slug=?, item_type=?, title=?, tagline=?, short_description=?, description_markdown=?,
     primary_url=?, language_code=?, pricing_model=?, price_amount_minor=?, price_currency=?,
     country_code=?, details_json=?, updated_at=CURRENT_TIMESTAMP
     WHERE id=? AND creator_id=?`)
-    .bind(itemType,title,tagline,shortDescription,description,primaryUrl,language,
+    .bind(nextSlug,itemType,title,tagline,shortDescription,description,primaryUrl,language,
       pricingModel,price,currency,countryCode,JSON.stringify(details),id,creator.id).run();
 
   if (Array.isArray(body.categories)) await replaceCategories(db,id,body.categories);
@@ -861,7 +864,9 @@ async function submitDiscovery(db, env, request, user, id, body) {
   if (!item) fail(404,"discovery_not_found");
   if (!["draft","changes_requested"].includes(item.status)) fail(409,"discovery_not_submittable");
   const errors = [];
-  if (item.title.length < 3) errors.push({field:"title",issue:"too_short"});
+  if (item.title.length < 3 || /^(untitled discovery|draft|new discovery)$/i.test(String(item.title||"").trim())) {
+    errors.push({field:"title",issue:"meaningful_title_required"});
+  }
   if (item.tagline.length < 5) errors.push({field:"tagline",issue:"too_short"});
   if (item.short_description.length < 20) errors.push({field:"short_description",issue:"too_short"});
   if (item.description_markdown.length < 80) errors.push({field:"description_markdown",issue:"too_short"});
@@ -1001,9 +1006,10 @@ async function decideDiscoveryEdit(db,user,membership,id,body) {
     const statements=[
       db.prepare(`INSERT INTO discovery_revisions(id,discovery_id,revision_number,snapshot_json,created_by)
         VALUES (?,?,?,?,?)`).bind(crypto.randomUUID(),id,Number(revisionRow?.next_number||1),JSON.stringify(before),user.id),
-      db.prepare(`UPDATE discoveries SET item_type=?,title=?,tagline=?,short_description=?,description_markdown=?,
+      db.prepare(`UPDATE discoveries SET slug=?,item_type=?,title=?,tagline=?,short_description=?,description_markdown=?,
         primary_url=?,language_code=?,pricing_model=?,price_amount_minor=?,price_currency=?,country_code=?,details_json=?,updated_at=CURRENT_TIMESTAMP
-        WHERE id=?`).bind(fields.item_type,fields.title,fields.tagline,fields.short_description,fields.description_markdown,
+        WHERE id=?`).bind(slugify((fields.details||{}).seo_title_en || fields.title) + "-" + id.slice(0,8),
+          fields.item_type,fields.title,fields.tagline,fields.short_description,fields.description_markdown,
           fields.primary_url,fields.language_code,fields.pricing_model,fields.price_amount_minor,fields.price_currency,
           fields.country_code,JSON.stringify(fields.details||{}),id),
       db.prepare("DELETE FROM discovery_categories WHERE discovery_id=?").bind(id),
