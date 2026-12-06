@@ -1398,12 +1398,12 @@ async function getCreatorAnalytics(db,creatorId,days) {
       WHERE d.creator_id=? AND d.status='published'
       GROUP BY d.id ORDER BY views DESC,d.published_at DESC LIMIT 8`).bind(lookback,creatorId).all(),
     db.prepare(`SELECT
-      (SELECT COUNT(*) FROM discovery_favorites f JOIN discoveries d ON d.id=f.discovery_id WHERE d.creator_id=?) AS favorites,
-      (SELECT COUNT(*) FROM discovery_likes l JOIN discoveries d ON d.id=l.discovery_id WHERE d.creator_id=?) AS likes,
-      (SELECT COUNT(*) FROM discovery_reviews r JOIN discoveries d ON d.id=r.discovery_id WHERE d.creator_id=? AND r.status='published') AS reviews,
-      (SELECT COUNT(*) FROM discovery_comments c JOIN discoveries d ON d.id=c.discovery_id WHERE d.creator_id=? AND c.status='published') AS comments,
-      (SELECT COUNT(*) FROM creator_follows f WHERE f.creator_profile_id=?) AS followers`)
-      .bind(creatorId,creatorId,creatorId,creatorId,creatorId).first()
+      (SELECT COUNT(*) FROM discovery_favorites f JOIN discoveries d ON d.id=f.discovery_id WHERE d.creator_id=? AND f.created_at>=datetime('now',?)) AS favorites,
+      (SELECT COUNT(*) FROM discovery_likes l JOIN discoveries d ON d.id=l.discovery_id WHERE d.creator_id=? AND l.created_at>=datetime('now',?)) AS likes,
+      (SELECT COUNT(*) FROM discovery_reviews r JOIN discoveries d ON d.id=r.discovery_id WHERE d.creator_id=? AND r.status='published' AND r.created_at>=datetime('now',?)) AS reviews,
+      (SELECT COUNT(*) FROM discovery_comments c JOIN discoveries d ON d.id=c.discovery_id WHERE d.creator_id=? AND c.status='published' AND c.created_at>=datetime('now',?)) AS comments,
+      (SELECT COUNT(*) FROM creator_follows f WHERE f.creator_profile_id=? AND f.created_at>=datetime('now',?)) AS new_followers`)
+      .bind(creatorId,lookback,creatorId,lookback,creatorId,lookback,creatorId,lookback,creatorId,lookback).first()
   ]);
   const totals=Object.fromEntries(resultRows(metrics).map(row=>[row.event_type,Number(row.total||0)]));
   const profileTotals=Object.fromEntries(resultRows(profileMetrics).map(row=>[row.event_type,Number(row.total||0)]));
