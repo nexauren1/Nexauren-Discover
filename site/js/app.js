@@ -1881,7 +1881,17 @@ function friendly(e){
   const raw=String(e?.message||"");
   const fieldLabels={title:"nome da descoberta",tagline:"frase de apresentação",short_description:"descrição curta",description_markdown:"descrição completa",primary_url:"ligação principal",categories:"categoria",tags:"etiquetas",cover:"imagem de capa",creator_rights_confirmation:"confirmação de direitos"};
   if(code==="submission_incomplete"&&Array.isArray(e.details?.errors)){
-    const missing=[...new Set(e.details.errors.map(item=>fieldLabels[item.field]||item.field).filter(Boolean))];
+    const missing=[...new Set(e.details.errors.map(item=>{
+      const field=String(item.field||"");
+      if(field.startsWith("translation:")){
+        const locale=field.slice("translation:".length);
+        const localeLabel=DISCOVERY_LOCALES.find(entry=>entry.code===locale)?.label||locale;
+        const labels={title:"título",tagline:"frase",short_description:"descrição curta",description_markdown:"descrição completa"};
+        const parts=(item.missing||[]).map(key=>labels[key]||key);
+        return "versão "+localeLabel+(parts.length?" ("+parts.join(", ")+")":"");
+      }
+      return fieldLabels[field]||field;
+    }).filter(Boolean))];
     if(missing.length)return "Ainda faltam estes requisitos para revisão: "+missing.join(", ")+".";
   }
   if(code==="discover_api_unavailable")return "O serviço do Discover encontrou uma falha temporária. A tua cópia local continua protegida."+(e.requestId?" Referência técnica: "+e.requestId+".":"");
