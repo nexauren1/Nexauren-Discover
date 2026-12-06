@@ -63,6 +63,27 @@ function isHttpsUrl(value, { optional = false, maxLength = 2048 } = {}) {
   }
 }
 
+function discoveryPrimaryUrl(itemType,details={}){
+  const fields={
+    software:["store_links"],
+    music_audio:["listening_links"],
+    book_writing:["reading_url","sample_url"],
+    video_film:["video_url"],
+    business_service:["contact_url"],
+    education_project:["resource_url"],
+    game:["play_url"],
+    art_design:["portfolio_url"]
+  }[itemType]||[];
+  for(const key of fields){
+    const value=details?.[key];
+    for(const entry of Array.isArray(value)?value:[value]){
+      const candidate=typeof entry==="string"?entry:String(entry?.url||"");
+      if(isHttpsUrl(candidate))return candidate.trim();
+    }
+  }
+  return "";
+}
+
 function slugify(value) {
   const slug = String(value || "discovery")
     .normalize("NFKD")
@@ -702,7 +723,7 @@ async function savePublishedDiscoveryEdit(db,user,current,id,body,values) {
 
 async function submitPublishedEdit(db,env,request,user,id,body) {
   const creator=await ensureCreator(db,user.id);
-  await enforceRateLimit(db,request,"creator-submit-edit",10,86400,user.id);
+  await enforceRateLimit(db,request,"creator-submit-edit",10,3600,user.id);
   const settings=await getDiscoverSetting(db,"site.submissions",{accepting_submissions:true,max_discoveries_per_creator_per_day:10});
   if(settings.accepting_submissions===false)fail(403,"submissions_closed");
   const item=await db.prepare("SELECT id,status FROM discoveries WHERE id=? AND creator_id=? LIMIT 1").bind(id,creator.id).first();
@@ -884,18 +905,18 @@ function validateSchemaField(field,value) {
 
 async function submitDiscovery(db, env, request, user, id, body) {
   const creator = await ensureCreator(db,user.id);
-  await enforceRateLimit(db,request,"creator-submit",10,86400,user.id);
-  const submissionSettings=await getDiscoverSetting(db,"site.submissions",{accepting_submissions:true,max_discoveries_per_creator_per_day:10});
-  if(submissionSettings.accepting_submissions===false)fail(403,"submissions_closed");
-  const dailyLimit=Math.max(1,Math.min(50,Number(submissionSettings.max_discoveries_per_creator_per_day)||10));
-  const [dailyCount,dailyEdits]=await Promise.all([
-    db.prepare("SELECT COUNT(*) AS total FROM discoveries WHERE creator_id=? AND submitted_at>=datetime('now','-1 day')").bind(creator.id).first(),
-    db.prepare("SELECT COUNT(*) AS total FROM discovery_edit_submissions WHERE creator_user_id=? AND submitted_at>=datetime('now','-1 day')").bind(user.id).first()
-  ]);
-  if(Number(dailyCount?.total||0)+Number(dailyEdits?.total||0)>=dailyLimit)fail(429,"creator_daily_submission_limit",{maxPerDay:dailyLimit});
   const item = await db.prepare("SELECT * FROM discoveries WHERE id=? AND creator_id=? LIMIT 1").bind(id,creator.id).first();
   if (!item) fail(404,"discovery_not_found");
+
+  // A repeated click or a lost HTTP response after a successful submit must
+  // return the existing review state, not create another rate-limit hit.
+  if (item.status === "pending_review") {
+    return {id,slug:item.slug,status:"pending_review",already_submitted:true};
+  }
   if (!["draft","changes_requested"].includes(item.status)) fail(409,"discovery_not_submittable");
+
+  const submissionSettings=await getDiscoverSetting(db,"site.submissions",{accepting_submissions:true,max_discoveries_per_creator_per_day:10});
+  if(submissionSettings.accepting_submissions===false)fail(403,"submissions_closed");
   const errors = [];
   const details=parseJson(item.details_json,{})||{};
   const translations=details.translations&&typeof details.translations==="object"&&!Array.isArray(details.translations)
@@ -914,7 +935,10 @@ async function submitDiscovery(db, env, request, user, id, body) {
   if (item.tagline.length < 5) errors.push({field:"tagline",issue:"too_short"});
   if (item.short_description.length < 20) errors.push({field:"short_description",issue:"too_short"});
   if (item.description_markdown.length < 80) errors.push({field:"description_markdown",issue:"too_short"});
-  if (!isHttpsUrl(item.primary_url)) errors.push({field:"primary_url",issue:"valid_https_url_required"});
+
+  const destinationUrl=item.primary_url||discoveryPrimaryUrl(item.item_type,details);
+  if (!isHttpsUrl(destinationUrl)) errors.push({field:"primary_url",issue:"valid_https_url_required"});
+
   const categoryCount = await db.prepare("SELECT COUNT(*) AS total FROM discovery_categories WHERE discovery_id=?").bind(id).first();
   const tagCount = await db.prepare("SELECT COUNT(*) AS total FROM discovery_tags WHERE discovery_id=?").bind(id).first();
   const coverCount = await db.prepare("SELECT COUNT(*) AS total FROM discovery_media WHERE owner_type='discovery' AND owner_id=? AND media_role IN ('cover','logo')").bind(id).first();
@@ -936,10 +960,27 @@ async function submitDiscovery(db, env, request, user, id, body) {
   }
   if (errors.length) fail(422,"submission_incomplete",{errors});
 
-  await db.prepare(`UPDATE discoveries SET status='pending_review', visibility='private',
+  // Failed validation no longer consumes a rate-limit attempt.
+  const dailyLimit=Math.max(1,Math.min(50,Number(submissionSettings.max_discoveries_per_creator_per_day)||10));
+  const [dailyCount,dailyEdits]=await Promise.all([
+    db.prepare("SELECT COUNT(*) AS total FROM discoveries WHERE creator_id=? AND submitted_at>=datetime('now','-1 day')").bind(creator.id).first(),
+    db.prepare("SELECT COUNT(*) AS total FROM discovery_edit_submissions WHERE creator_user_id=? AND submitted_at>=datetime('now','-1 day')").bind(user.id).first()
+  ]);
+  if(Number(dailyCount?.total||0)+Number(dailyEdits?.total||0)>=dailyLimit) {
+    fail(429,"creator_daily_submission_limit",{maxPerDay:dailyLimit});
+  }
+  await enforceRateLimit(db,request,"creator-submit",10,3600,user.id);
+
+  const update=await db.prepare(`UPDATE discoveries SET status='pending_review', visibility='private',
     submitted_at=CURRENT_TIMESTAMP, rights_confirmed_at=CURRENT_TIMESTAMP,
     rights_declaration_version='2026-12-02-v1', updated_at=CURRENT_TIMESTAMP
-    WHERE id=?`).bind(id).run();
+    WHERE id=? AND creator_id=? AND status IN ('draft','changes_requested')`).bind(id,creator.id).run();
+  if(Number(update?.meta?.changes??1)===0) {
+    const latest=await db.prepare("SELECT status FROM discoveries WHERE id=? AND creator_id=? LIMIT 1").bind(id,creator.id).first();
+    if(latest?.status==="pending_review")return {id,slug:item.slug,status:"pending_review",already_submitted:true};
+    fail(409,"discovery_not_submittable");
+  }
+
   await db.prepare(`INSERT INTO moderation_events
     (id,discovery_id,actor_user_id,from_status,to_status,decision,creator_message)
     VALUES (?,?,? ,?,'pending_review','submit','')`)

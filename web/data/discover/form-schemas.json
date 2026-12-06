@@ -230,19 +230,15 @@
           "fields": [
             {
               "key": "store_links",
-              "type": "link-list",
+              "type": "url-list",
               "required": false,
-              "options": [
-                "Google Play",
-                "App Store",
-                "APKPure",
-                "GitHub",
-                "Official website",
-                "Other"
-              ],
               "label": {
-                "en": "Download or source links",
-                "pt": "Links de download ou origem"
+                "en": "Official store or source URLs",
+                "pt": "URLs oficiais da loja ou origem"
+              },
+              "help": {
+                "en": "Add direct HTTPS URLs for APKPure, Google Play, GitHub or the official website. Separate multiple URLs with commas or new lines.",
+                "pt": "Adiciona URLs HTTPS diretos do APKPure, Google Play, GitHub ou website oficial. Separa vários URLs por vírgulas ou linhas novas."
               }
             }
           ]
@@ -375,18 +371,15 @@
             },
             {
               "key": "listening_links",
-              "type": "link-list",
+              "type": "url-list",
               "required": true,
-              "options": [
-                "SoundCloud",
-                "YouTube",
-                "Spotify",
-                "Apple Music",
-                "Other"
-              ],
               "label": {
-                "en": "Listening links",
-                "pt": "Links para ouvir"
+                "en": "Listening URLs",
+                "pt": "URLs para ouvir"
+              },
+              "help": {
+                "en": "Add direct HTTPS links where people can listen. Separate multiple URLs with commas or new lines.",
+                "pt": "Adiciona ligações HTTPS diretas onde as pessoas podem ouvir. Separa vários URLs por vírgulas ou linhas novas."
               }
             }
           ]

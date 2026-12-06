@@ -538,7 +538,7 @@ function renderSchemaField(field,details){
   }
   if(["text-list","url-list","link-list","key-value-list"].includes(field.type)){
     const textValue=schemaValueText(value);
-    const placeholder=field.type==="link-list"?"Google Play, GitHub, Website oficial":field.type==="key-value-list"?"Formato: valor\nCompatibilidade: valor":"Separa os valores por vírgulas";
+    const placeholder=field.type==="url-list"?"https://... (separa vários por vírgulas ou linhas novas)":field.type==="link-list"?"Spotify, YouTube, SoundCloud":field.type==="key-value-list"?"Formato: valor\nCompatibilidade: valor":"Separa os valores por vírgulas";
     return '<div class="field"><label for="'+id+'">'+esc(label)+'</label><textarea id="'+id+'" rows="2"'+attr+' placeholder="'+esc(placeholder)+'">'+esc(textValue)+'</textarea>'+requiredNote+(help?'<small class="field-help">'+esc(help)+'</small>':"")+'</div>';
   }
   const isArea=field.type==="textarea";
@@ -1720,6 +1720,27 @@ document.addEventListener("visibilitychange",()=>{
 });
 window.addEventListener("pagehide",saveEditorRecovery);
 
+function editorSchemaPrimaryUrl(details={},itemType="other"){
+  const fields={
+    software:["store_links"],
+    music_audio:["listening_links"],
+    book_writing:["reading_url","sample_url"],
+    video_film:["video_url"],
+    business_service:["contact_url"],
+    education_project:["resource_url"],
+    game:["play_url"],
+    art_design:["portfolio_url"]
+  }[itemType]||[];
+  for(const key of fields){
+    const value=details?.[key];
+    const entries=Array.isArray(value)?value:[value];
+    for(const entry of entries){
+      const candidate=typeof entry==="string"?entry:String(entry?.url||"");
+      if(/^https:\/\//i.test(candidate.trim()))return candidate.trim();
+    }
+  }
+  return "";
+}
 async function saveDraft(f,{silent=false}={}){
   const previousSubmitting=formSubmitting;
   let savedToServer=false;
@@ -1777,11 +1798,12 @@ async function saveDraft(f,{silent=false}={}){
 
   const extraLinks=form?readEditorLinks(form):(Array.isArray(state.editorLinks)?state.editorLinks:[]);
   const firstExtra=!data.primary_url?extraLinks[0]:null;
-  const primaryUrl=data.primary_url||(firstExtra?.url||"");
-  const primaryType=data.primary_url?(f.primary_action_type||"website"):(firstExtra?.type||"website");
+  const schemaPrimary=editorSchemaPrimaryUrl(data.details,data.item_type);
+  const primaryUrl=data.primary_url||(firstExtra?.url||schemaPrimary||"");
+  const primaryType=data.primary_url?(f.primary_action_type||"website"):(firstExtra?.type||(schemaPrimary?(f.primary_action_type||"website"):"website"));
   const primaryLabel=data.primary_url
     ? (String(f.primary_action_label||"").trim()||editorDefaultAction(primaryType,data.item_type))
-    : (firstExtra?.label||editorDefaultAction(primaryType,data.item_type));
+    : (firstExtra?.label||(schemaPrimary?(String(f.primary_action_label||"").trim()||editorDefaultAction(primaryType,data.item_type)):editorDefaultAction(primaryType,data.item_type)));
   const links=[];
   if(primaryUrl)links.push({type:primaryType,label:primaryLabel,url:primaryUrl});
   for(const link of extraLinks){
@@ -1861,7 +1883,8 @@ async function submitDraft(id){
       const hasStoredCover=(state.editingDraft?.media||[]).some(media=>
         ["cover","logo"].includes(media.role||media.media_role)&&Boolean(media.url||media.asset_url));
       if(!cover&&!hasStoredCover)throw new Error("Carrega uma imagem de capa ou cola um URL HTTPS.");
-      const primary=(f.primary_url||"").trim()||readEditorLinks(form)[0]?.url||"";
+      const schemaDetails=readSchemaDetails(form);
+      const primary=(f.primary_url||"").trim()||readEditorLinks(form)[0]?.url||editorSchemaPrimaryUrl(schemaDetails,f.item_type);
       if(!/^https:\/\//i.test(primary))throw new Error("Adiciona uma ligação principal HTTPS.");
       validateEditorTranslations(readEditorTranslations(form));
       await saveDraft(f,{silent:true});
@@ -1881,7 +1904,7 @@ async function submitDraft(id){
 function friendly(e){
   const code=e?.code||"";
   const raw=String(e?.message||"");
-  const fieldLabels={title:"nome da descoberta",tagline:"frase de apresentação",short_description:"descrição curta",description_markdown:"descrição completa",primary_url:"ligação principal",categories:"categoria",tags:"etiquetas",cover:"imagem de capa",creator_rights_confirmation:"confirmação de direitos"};
+  const fieldLabels={title:"nome da descoberta",tagline:"frase de apresentação",short_description:"descrição curta",description_markdown:"descrição completa",primary_url:"ligação principal",store_links:"URLs oficiais da loja ou origem",listening_links:"URLs para ouvir",categories:"categoria",tags:"etiquetas",cover:"imagem de capa",creator_rights_confirmation:"confirmação de direitos"};
   if(code==="submission_incomplete"&&Array.isArray(e.details?.errors)){
     const missing=[...new Set(e.details.errors.map(item=>{
       const field=String(item.field||"");
@@ -1896,6 +1919,10 @@ function friendly(e){
     }).filter(Boolean))];
     if(missing.length)return "Ainda faltam estes requisitos para revisão: "+missing.join(", ")+".";
   }
+  if(code==="rate_limit_exceeded")return "Recebeste demasiados pedidos em pouco tempo. A submissão não foi duplicada; aguarda alguns minutos antes de tentar novamente.";
+  if(code==="creator_daily_submission_limit")return "Atingiste o limite diário de submissões. Os rascunhos continuam guardados e podes enviá-los quando o limite for renovado.";
+  if(code==="rate_limit_exceeded")return "Recebeste demasiados pedidos em pouco tempo. A submissão não foi duplicada; aguarda alguns minutos antes de tentar novamente.";
+  if(code==="creator_daily_submission_limit")return "Atingiste o limite diário de submissões. Os rascunhos continuam guardados e podes enviá-los quando o limite for renovado.";
   if(code==="discover_api_unavailable")return "O serviço do Discover encontrou uma falha temporária. A tua cópia local continua protegida."+(e.requestId?" Referência técnica: "+e.requestId+".":"");
   if(code==="network_error"||code==="request_timeout")return raw;
   const messages={
@@ -2069,7 +2096,7 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
   render(true);
   toast(newUrls.length+" ligação(ões) adicionada(s).","success");
 
-}else if(a==="submit-draft")await submitDraft(b.dataset.id);else if(a==="info")showPage("info");else if(a==="resend-verification"){await sendEmailVerification(state.user);toast("Enviámos outra ligação de confirmação.","success");}else if(a==="refresh-verification"){await reload(state.user);state.user=auth.currentUser;if(state.user.emailVerified)await syncAccount(state.user);await loadAccount();toast(state.user.emailVerified?"Email confirmado.":"O email ainda não aparece como confirmado.","notice");}}catch(err){toast(friendly(err),"error");}}
+}else if(a==="submit-draft"){if(formSubmitting)return;b.disabled=true;try{await submitDraft(b.dataset.id);}finally{if(document.body.contains(b))b.disabled=false;}}else if(a==="info")showPage("info");else if(a==="resend-verification"){await sendEmailVerification(state.user);toast("Enviámos outra ligação de confirmação.","success");}else if(a==="refresh-verification"){await reload(state.user);state.user=auth.currentUser;if(state.user.emailVerified)await syncAccount(state.user);await loadAccount();toast(state.user.emailVerified?"Email confirmado.":"O email ainda não aparece como confirmado.","notice");}}catch(err){toast(friendly(err),"error");}}
 async function searchInput(e){if(e.target.id!=="search-input")return;const term=e.target.value.trim(),serial=++state.searchSerial;clearTimeout(state.searchTimer);const box=document.getElementById("search-results");if(term.length<2){if(box)box.innerHTML='<p class="page-subtitle">Escreve pelo menos duas letras para pesquisar.</p>';return;}if(box)box.innerHTML=loading("A pesquisar...");state.searchTimer=setTimeout(async()=>{try{const result=await searchDiscoveries(term);if(serial!==state.searchSerial)return;state.searchResults=result;const target=document.getElementById("search-results");if(target)target.innerHTML=(result.length?result.map(x=>'<button class="search-result" data-action="search-open" data-id="'+esc(x.id)+'" style="--card-gradient:'+gradient(x)+'"><span class="list-icon">'+icon(x)+'</span><span><strong>'+esc(x.name)+'</strong><small>'+esc(x.category)+' · '+esc(x.creator)+'</small></span></button>').join(""):panel("Não encontrámos resultados","Experimenta outras palavras."))+searchFollowup(term,result);}catch(err){const target=document.getElementById("search-results");if(target)target.innerHTML=panel("Pesquisa indisponível","Tenta novamente dentro de alguns instantes.");}},350);}
 root.addEventListener("focusin",()=>clearTimeout(renderResumeTimer));
 root.addEventListener("focusout",e=>{
