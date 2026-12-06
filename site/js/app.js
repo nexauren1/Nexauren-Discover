@@ -9,11 +9,12 @@ let messagingFactory, messagingRegister, messagingOnRegistered, onForegroundMess
 let foregroundMessageListenerAttached=false;
 import { SUPPORTED_LOCALES, initLocale, setLocale, localeText, t } from "./i18n.js";
 import { DISCOVERY_LOCALES, normalizeDiscoveryLocale, sourceDiscoveryLocale, resolveDiscoveryVersion, localizedDiscoveryPath, parseLocalizedDiscoveryPath, availableDiscoveryLocales } from "./discovery-languages.js";
+import { getMissingPrimaryDraftFields, getIncompleteTranslationVersions, isRetryableDraftSaveFailure, getDraftAutosaveRetryDelay, isValidClientDraftId } from "./creator-draft.js";
 import { renderLegalPage } from "./legal.js";
 initLocale();
 
 const root=document.getElementById("app");
-const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,authReady:false,authError:"",creatorLoading:false,creatorLoadError:"",userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false,adminRole:null,adminOverview:null,adminNotifications:null,adminLoading:false,adminError:"",pushEnabled:false,creatorAnalytics:null,editorStep:0};
+const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,authReady:false,authError:"",creatorLoading:false,creatorLoadError:"",userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false,adminRole:null,adminOverview:null,adminNotifications:null,adminLoading:false,adminError:"",pushEnabled:false,creatorAnalytics:null,editorStep:0,editorClientDraftId:null};
 const palette={software:["#20245C","#5742B8"],website:["#0D566B","#147FB2"],game:["#68265E","#B14483"],education_project:["#175F64","#179F9E"],digital_product:["#6B3BA7","#A64BBA"],physical_product:["#6B4B22","#B17B35"],music_audio:["#3F286D","#8952C9"],art_design:["#743B56","#C45A80"],business_service:["#174B65","#248EB0"],book_writing:["#4C4A30","#8E8A45"],video_film:["#3F365E","#7955A9"],other:["#263C69","#5376B8"]};
 const typeIcons={software:"▣",website:"⌘",game:"◈",education_project:"✦",digital_product:"◇",physical_product:"⬡",music_audio:"♫",art_design:"✧",business_service:"▤",book_writing:"▧",video_film:"▶",other:"✦"};
 const fallbackCategories=[{id:"software",slug:"software",name:"Aplicações e software",description:"Aplicações, programas e ferramentas"},{id:"website",slug:"website",name:"Websites",description:"Plataformas e experiências digitais"},{id:"game",slug:"game",name:"Jogos",description:"Jogos e entretenimento"},{id:"education",slug:"education",name:"Educação",description:"Descobertas e conteúdos educativos"},{id:"digital",slug:"digital",name:"Ferramentas e recursos",description:"Ferramentas, recursos e criações digitais"},{id:"design",slug:"design",name:"Arte e design",description:"Criações visuais e artísticas"},{id:"music",slug:"music",name:"Música e áudio",description:"Música, som e áudio"},{id:"services",slug:"services",name:"Serviços",description:"Serviços e negócios"}];
@@ -23,6 +24,7 @@ function norm(v){return String(v??"").toLowerCase().normalize("NFD").replace(/[\
 function tokens(v){return [...new Set(norm(v).split(" ").filter(x=>x.length>1))].slice(0,8);}
 async function apiRequest(path, options = {}, userOverride = null) {
   const identity = userOverride || state.user || auth?.currentUser;
+  const method = String(options.method || "GET").toUpperCase();
   const headers = new Headers(options.headers || {});
   if (options.body !== undefined) headers.set("content-type", "application/json");
   if (identity) {
@@ -30,24 +32,37 @@ async function apiRequest(path, options = {}, userOverride = null) {
     if (token) headers.set("authorization", "Bearer " + token);
   }
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 12000);
+  const timeoutMs = Number(options.timeoutMs) || (["POST", "PATCH", "DELETE"].includes(method) ? 30000 : 18000);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   let response;
   try {
     response = await fetch("/api/v1/discover" + path, {
-      method: options.method || "GET", headers,
+      method, headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       cache: "no-store", signal: controller.signal
     });
   } catch (error) {
-    if (error.name === "AbortError") throw new Error("O servidor demorou demasiado a responder. Verifica a ligação e tenta novamente.");
-    throw error;
+    const failure = new Error(error?.name === "AbortError"
+      ? "O servidor demorou demasiado a responder. A cópia local continua guardada."
+      : "Não foi possível contactar o servidor. Verifica a ligação à internet. A cópia local continua guardada.");
+    failure.status = 0;
+    failure.code = error?.name === "AbortError" ? "request_timeout" : "network_error";
+    throw failure;
   } finally {
     clearTimeout(timeoutId);
   }
-  const payload = await response.json().catch(() => ({}));
+  const raw = await response.text();
+  let payload = {};
+  if (raw) {
+    try { payload = JSON.parse(raw); }
+    catch { payload = { message: raw.slice(0, 300) }; }
+  }
   if (!response.ok) {
-    const error = new Error(payload.message || payload.error || "Não foi possível concluir o pedido.");
-    error.status = response.status; error.code = payload.error || "api_error";
+    const error = new Error(payload.message || payload.error || ("O servidor respondeu com o estado " + response.status + "."));
+    error.status = response.status;
+    error.code = payload.error || ("http_" + response.status);
+    error.details = payload.details || null;
+    error.requestId = payload.request_id || response.headers.get("x-request-id") || null;
     throw error;
   }
   return payload;
@@ -673,15 +688,13 @@ function readEditorTranslations(form){
   return translations;
 }
 function validateEditorTranslations(translations){
-  for(const [locale,version] of Object.entries(translations)){
-    if(String(version.title||"").trim().length<3||
-      String(version.tagline||"").trim().length<5||
-      String(version.short_description||"").trim().length<20||
-      String(version.description_markdown||"").trim().length<80){
-      const label=DISCOVERY_LOCALES.find(item=>item.code===locale)?.label||locale;
-      throw new Error("Completa título, frase, descrição curta e descrição completa na versão "+label+" antes de enviar para revisão.");
-    }
-  }
+  const incomplete=getIncompleteTranslationVersions(translations);
+  if(!incomplete.length)return;
+  const first=incomplete[0];
+  const label=DISCOVERY_LOCALES.find(item=>item.code===first.locale)?.label||first.locale;
+  const labels={title:"título",tagline:"frase de apresentação",short_description:"descrição curta",description_markdown:"descrição completa (mínimo de 80 caracteres)"};
+  const missing=first.missing.map(key=>labels[key]||key);
+  throw new Error("A versão "+label+" está incompleta. Preenche: "+missing.join(", ")+".");
 }
 function applyEditorDescriptionFormat(event){
   const button=event.target.closest("[data-editor-format]");
@@ -1424,9 +1437,36 @@ async function uploadEditorFileList(files,role,input=null){
 let editorAutosaveTimer=null;
 let editorAutosaveBusy=false;
 let editorAutosaveQueued=false;
+let editorAutosaveRetryAttempt=0;
 function editorRecoveryKey(id=state.editingDraft?.id||"new"){
   const owner=state.user?.uid||"anonymous";
   return "nd-editor-recovery:"+owner+":"+String(id||"new");
+}
+function createEditorClientDraftId(){
+  if(window.crypto?.randomUUID)return window.crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,character=>{
+    const value=Math.random()*16|0;
+    return (character==="x"?value:(value&3|8)).toString(16);
+  });
+}
+function ensureEditorClientDraftId(previous={}){
+  if(state.editingDraft?.id)return null;
+  if(isValidClientDraftId(state.editorClientDraftId))return state.editorClientDraftId;
+  const recovered=previous.clientDraftId;
+  state.editorClientDraftId=isValidClientDraftId(recovered)?recovered:createEditorClientDraftId();
+  return state.editorClientDraftId;
+}
+async function waitForEditorAutosave(){
+  clearTimeout(editorAutosaveTimer);
+  editorAutosaveTimer=null;
+  editorAutosaveQueued=false;
+  const deadline=Date.now()+30000;
+  while(editorAutosaveBusy&&Date.now()<deadline){
+    await new Promise(resolve=>setTimeout(resolve,50));
+  }
+  clearTimeout(editorAutosaveTimer);
+  editorAutosaveTimer=null;
+  if(editorAutosaveBusy)throw new Error("A sincronização anterior ainda está em curso. A tua cópia local foi preservada; tenta novamente.");
 }
 function editorSnapshot(form){
   const fields={};
@@ -1444,9 +1484,11 @@ function saveEditorRecovery(){
   const key=editorRecoveryKey();
   let previous={};
   try{previous=JSON.parse(localStorage.getItem(key)||"{}")||{};}catch(_){}
+  const clientDraftId=state.editingDraft?.id?null:ensureEditorClientDraftId(previous);
   const record={
     version:1,
     discoveryId:state.editingDraft?.id||null,
+    clientDraftId,
     savedAt,
     serverSavedAt:Number(previous.serverSavedAt||0),
     fields:editorSnapshot(form).fields,
@@ -1516,6 +1558,7 @@ function restoreEditorRecovery(){
   let recovery=null;
   try{recovery=JSON.parse(localStorage.getItem(editorRecoveryKey())||"null");}catch(_){}
   if(!recovery?.fields)throw new Error("Não foi encontrada uma cópia de recuperação.");
+  state.editorClientDraftId=recovery.discoveryId?null:(isValidClientDraftId(recovery.clientDraftId)?recovery.clientDraftId:null);
   for(const [name,value] of Object.entries(recovery.fields)){
     const field=form.elements.namedItem(name);
     if(!field)continue;
@@ -1574,6 +1617,7 @@ function buildEditorAutosavePayload(form){
   }
   const tags=String(fields.tags||"").split(",").map(value=>value.trim()).filter(Boolean).slice(0,5);
   const payload={
+    ...(state.editingDraft?.id?{}:{draft_id:ensureEditorClientDraftId()}),
     title:String(fields.title||"").trim(),
     tagline:String(fields.tagline||"").trim()||"Draft in progress",
     short_description:String(fields.short_description||"").trim()||"Draft in progress",
@@ -1593,6 +1637,7 @@ function scheduleEditorAutosave(){
   const form=root.querySelector('form[data-form="draft"]');
   if(!form)return;
   saveEditorRecovery();
+  editorAutosaveRetryAttempt=0;
   setEditorAutosaveStatus("Cópia local guardada · a preparar sincronização…");
   clearTimeout(editorAutosaveTimer);
   editorAutosaveTimer=setTimeout(()=>flushEditorAutosave(),1100);
@@ -1625,6 +1670,8 @@ async function flushEditorAutosave(){
     state.editingDraft=editingId
       ? {...(state.editingDraft||{}),...serverItem,details:payload.details,status:state.editingDraft?.status||serverItem.status}
       : serverItem;
+    if(state.editingDraft?.id)state.editorClientDraftId=null;
+    editorAutosaveRetryAttempt=0;
     if(state.editingDraft?.id)state.editingDraft.category_id=state.editingDraft.categories?.find(item=>item.is_primary)?.id||state.editingDraft.category_id||"";
     state.editorLinksDraftId=String(state.editingDraft?.id||"new");
     const newKey=editorRecoveryKey();
@@ -1644,8 +1691,18 @@ async function flushEditorAutosave(){
     }
     setEditorAutosaveStatus("Guardado automaticamente no servidor · "+new Date().toLocaleTimeString(document.documentElement.lang||"pt",{hour:"2-digit",minute:"2-digit"}),"success");
   }catch(error){
-    setEditorAutosaveStatus("Sem sincronização com o servidor. A cópia local foi preservada e será tentada novamente quando continuares a editar.","error");
-    console.warn("Creator draft autosave failed",error);
+    const retryable=isRetryableDraftSaveFailure(error);
+    const message="Sem sincronização com o servidor. "+friendly(error)+" A cópia local foi preservada.";
+    if(retryable){
+      editorAutosaveRetryAttempt+=1;
+      const delay=getDraftAutosaveRetryDelay(editorAutosaveRetryAttempt);
+      setEditorAutosaveStatus(message+" Nova tentativa automática em "+Math.round(delay/1000)+" s.","error");
+      clearTimeout(editorAutosaveTimer);
+      editorAutosaveTimer=setTimeout(()=>{editorAutosaveTimer=null;flushEditorAutosave();},delay);
+    }else{
+      setEditorAutosaveStatus(message+" Corrige o problema indicado e continua a editar para tentar novamente.","error");
+    }
+    console.warn("Creator draft autosave failed",{code:error?.code||"unknown",status:error?.status||0,requestId:error?.requestId||null});
   }finally{
     editorAutosaveBusy=false;
     if(editorAutosaveQueued){
@@ -1663,7 +1720,11 @@ document.addEventListener("visibilitychange",()=>{
 });
 window.addEventListener("pagehide",saveEditorRecovery);
 
-async function saveDraft(f){
+async function saveDraft(f,{silent=false}={}){
+  const previousSubmitting=formSubmitting;
+  formSubmitting=true;
+  try{
+  await waitForEditorAutosave();
   const form=root.querySelector('form[data-form="draft"]');
   const data={
     title:(f.title||"").trim(),
@@ -1730,6 +1791,7 @@ async function saveDraft(f){
   if(primaryUrl&&!/^https:\/\//i.test(primaryUrl))throw new Error("A ligação principal deve começar por https://.");
 
   const body={
+    ...(state.editingDraft?.id?{}:{draft_id:ensureEditorClientDraftId()}),
     title:data.title,
     tagline:data.tagline,
     short_description:data.short_description,
@@ -1748,6 +1810,7 @@ async function saveDraft(f){
   const endpoint=editing?"/me/discoveries/"+encodeURIComponent(state.editingDraft.id):"/me/discoveries";
   const saved=await apiRequest(endpoint,{method:editing?"PATCH":"POST",body});
   state.editingDraft=saved.discovery||state.editingDraft;
+  if(state.editingDraft?.id)state.editorClientDraftId=null;
   if(!state.editingDraft?.id)throw new Error("O rascunho foi guardado, mas não foi possível abrir o editor.");
   state.editingDraft.category_id=state.editingDraft.categories?.find(item=>item.is_primary)?.id||data.category_id||"";
   state.editorType=state.editingDraft.item_type||data.item_type;
@@ -1766,41 +1829,70 @@ async function saveDraft(f){
     try{localStorage.removeItem(editorRecoveryKey("new"));}catch(_){}
   }
   setEditorAutosaveStatus("Guardado no servidor · "+new Date().toLocaleTimeString(document.documentElement.lang||"pt",{hour:"2-digit",minute:"2-digit"}),"success");
-  toast("Rascunho guardado com sucesso.","success");
+  if(!silent)toast("Rascunho guardado com sucesso.","success");
 }
+  }finally{
+    formSubmitting=previousSubmitting;
+    if(!previousSubmitting&&state.page==="editor")scheduleEditorAutosave();
+  }
 async function submitDraft(id){
-  const form=root.querySelector('form[data-form="draft"]');
   const rights=document.getElementById("draft-rights");
   if(!rights?.checked)throw new Error("Confirma os direitos de publicação antes de enviar.");
-  if(form){
-    const f=Object.fromEntries(new FormData(form).entries());
-    const title=(f.title||"").trim();
-    const tagline=(f.tagline||"").trim();
-    const shortDescription=(f.short_description||"").trim();
-    const description=(f.description_markdown||"").trim();
-    if(title.length<3||tagline.length<5||shortDescription.length<20||description.length<80)
-      throw new Error("Completa o nome, a frase, a descrição curta e a descrição completa (mínimo 80 caracteres).");
-    if(!(f.category_id||"").trim())throw new Error("Escolhe pelo menos uma categoria.");
-    const tags=(f.tags||"").split(",").map(value=>value.trim()).filter(Boolean);
-    if(!tags.length)throw new Error("Adiciona pelo menos uma etiqueta.");
-    const cover=(f.cover_image_url||"").trim();
-    const hasStoredCover=(state.editingDraft?.media||[]).some(media=>
-      ["cover","logo"].includes(media.role||media.media_role)&&Boolean(media.url||media.asset_url));
-    if(!cover&&!hasStoredCover)throw new Error("Carrega uma imagem de capa ou cola um URL HTTPS.");
-    const primary=(f.primary_url||"").trim()||readEditorLinks(form)[0]?.url||"";
-    if(!/^https:\/\//i.test(primary))throw new Error("Adiciona uma ligação principal HTTPS.");
-    validateEditorTranslations(readEditorTranslations(form));
-    await saveDraft(f);
+  const previousSubmitting=formSubmitting;
+  formSubmitting=true;
+  try{
+    await waitForEditorAutosave();
+    const form=root.querySelector('form[data-form="draft"]');
+    if(form){
+      const f=Object.fromEntries(new FormData(form).entries());
+      const missing=getMissingPrimaryDraftFields(f);
+      if(missing.length){
+        const language=editorSourceLocale(f.language_code||"en");
+        const languageLabel=DISCOVERY_LOCALES.find(item=>item.code===language)?.label||language;
+        throw new Error("A versão principal ("+languageLabel+") ainda está incompleta. Preenche: "+
+          missing.map(item=>item.label+(item.key==="description_markdown"?" (mínimo de 80 caracteres)":"")).join(", ")+".");
+      }
+      if(!(f.category_id||"").trim())throw new Error("Escolhe pelo menos uma categoria.");
+      const tags=(f.tags||"").split(",").map(value=>value.trim()).filter(Boolean);
+      if(!tags.length)throw new Error("Adiciona pelo menos uma etiqueta.");
+      const cover=(f.cover_image_url||"").trim();
+      const hasStoredCover=(state.editingDraft?.media||[]).some(media=>
+        ["cover","logo"].includes(media.role||media.media_role)&&Boolean(media.url||media.asset_url));
+      if(!cover&&!hasStoredCover)throw new Error("Carrega uma imagem de capa ou cola um URL HTTPS.");
+      const primary=(f.primary_url||"").trim()||readEditorLinks(form)[0]?.url||"";
+      if(!/^https:\/\//i.test(primary))throw new Error("Adiciona uma ligação principal HTTPS.");
+      validateEditorTranslations(readEditorTranslations(form));
+      await saveDraft(f,{silent:true});
+    }
+    const discoveryId=state.editingDraft?.id||id;
+    if(!discoveryId)throw new Error("Guarda primeiro o rascunho.");
+    const publishedEdit=state.editingDraft?.status==="published";
+    await apiRequest("/me/discoveries/"+encodeURIComponent(discoveryId)+(publishedEdit?"/submit-edit":"/submit"),{method:"POST",body:{rights_confirmed:true}});
+    await loadDrafts();
+    showPage("studio");
+    toast(document.documentElement.lang==="en"?"Project submitted for review. Its public link will appear in Creator Studio after approval.":"Projeto enviado para revisão. A ligação pública aparecerá no Creator Studio após a aprovação.","success");
+  }finally{
+    formSubmitting=previousSubmitting;
+    if(state.page==="editor"&&!previousSubmitting)scheduleEditorAutosave();
   }
-  const discoveryId=state.editingDraft?.id||id;
-  if(!discoveryId)throw new Error("Guarda primeiro o rascunho.");
-  const publishedEdit=state.editingDraft?.status==="published";
-  await apiRequest("/me/discoveries/"+encodeURIComponent(discoveryId)+(publishedEdit?"/submit-edit":"/submit"),{method:"POST",body:{rights_confirmed:true}});
-  await loadDrafts();
-  showPage("studio");
-  toast(document.documentElement.lang==="en"?"Project submitted for review. Its public link will appear in Creator Studio after approval.":"Projeto enviado para revisão. A ligação pública aparecerá no Creator Studio após a aprovação.","success");
 }
-function friendly(e){const c=e.code||"",raw=String(e.message||""),m={"auth/invalid-email":"O endereço de email não é válido.","auth/user-not-found":"Email ou palavra-passe incorretos.","auth/wrong-password":"Email ou palavra-passe incorretos.","auth/invalid-credential":"Email ou palavra-passe incorretos.","auth/email-already-in-use":"Este email já tem uma conta. Experimenta iniciar sessão.","auth/weak-password":"Escolhe uma palavra-passe mais forte.","auth/too-many-requests":"Muitas tentativas. Aguarda um pouco e tenta novamente.","auth/network-request-failed":"Sem ligação à internet. Verifica os dados móveis ou Wi-Fi.","auth/popup-closed-by-user":"O início de sessão Google foi cancelado.","image_upload_not_configured":"O serviço de imagens não está configurado no Worker.","imagekit_endpoint_invalid":"O endereço do armazenamento de imagens está mal configurado.","imagekit_verification_failed":"A imagem chegou ao ImageKit, mas não foi possível confirmá-la. Atualiza o editor antes de repetir.","unsupported_image_type":"Este formato de imagem não é aceite.","unsupported_uploaded_image_type":"Formato de imagem não aceite pelo armazenamento.","uploaded_file_is_not_an_image":"O ficheiro enviado não foi reconhecido como imagem.","uploaded_image_exceeds_limit":"A imagem ultrapassa o limite permitido depois do envio.","image_too_large":"A imagem ultrapassa o limite permitido pelo servidor.","too_many_gallery_images":"A galeria já atingiu o limite de imagens.","push_sender_not_configured":"O envio push ainda não está configurado no Worker Cloudflare.","no_push_subscribers":"Ainda não há utilizadores que tenham autorizado notificações."};if(/invalid signature parameter/i.test(raw)||c==="imagekit_invalid_signature_parameter")return "O ImageKit rejeitou a assinatura. Confirma no Cloudflare Worker se IMAGEKIT_PRIVATE_KEY e IMAGEKIT_PUBLIC_KEY pertencem à mesma conta ImageKit e não incluem espaços ou aspas extras.";return m[c]||e.message||"Não foi possível concluir a operação. Tenta novamente.";}
+function friendly(e){
+  const code=e?.code||"";
+  const raw=String(e?.message||"");
+  const fieldLabels={title:"nome da descoberta",tagline:"frase de apresentação",short_description:"descrição curta",description_markdown:"descrição completa",primary_url:"ligação principal",categories:"categoria",tags:"etiquetas",cover:"imagem de capa",creator_rights_confirmation:"confirmação de direitos"};
+  if(code==="submission_incomplete"&&Array.isArray(e.details?.errors)){
+    const missing=[...new Set(e.details.errors.map(item=>fieldLabels[item.field]||item.field).filter(Boolean))];
+    if(missing.length)return "Ainda faltam estes requisitos para revisão: "+missing.join(", ")+".";
+  }
+  if(code==="discover_api_unavailable")return "O serviço do Discover encontrou uma falha temporária. A tua cópia local continua protegida."+(e.requestId?" Referência técnica: "+e.requestId+".":"");
+  if(code==="network_error"||code==="request_timeout")return raw;
+  const messages={
+    "auth/invalid-email":"O endereço de email não é válido.","auth/user-not-found":"Email ou palavra-passe incorretos.","auth/wrong-password":"Email ou palavra-passe incorretos.","auth/invalid-credential":"Email ou palavra-passe incorretos.","auth/email-already-in-use":"Este email já tem uma conta. Experimenta iniciar sessão.","auth/weak-password":"Escolhe uma palavra-passe mais forte.","auth/too-many-requests":"Muitas tentativas. Aguarda um pouco e tenta novamente.","auth/network-request-failed":"Sem ligação à internet. Verifica os dados móveis ou Wi-Fi.","auth/popup-closed-by-user":"O início de sessão Google foi cancelado.",
+    "image_upload_not_configured":"O serviço de imagens não está configurado no Worker.","imagekit_endpoint_invalid":"O endereço do armazenamento de imagens está mal configurado.","imagekit_verification_failed":"A imagem chegou ao ImageKit, mas não foi possível confirmá-la. Atualiza o editor antes de repetir.","unsupported_image_type":"Este formato de imagem não é aceite.","unsupported_uploaded_image_type":"Formato de imagem não aceite pelo armazenamento.","uploaded_file_is_not_an_image":"O ficheiro enviado não foi reconhecido como imagem.","uploaded_image_exceeds_limit":"A imagem ultrapassa o limite permitido depois do envio.","image_too_large":"A imagem ultrapassa o limite permitido pelo servidor.","one_cover_only":"Cada descoberta aceita apenas uma imagem de capa.","too_many_gallery_images":"A galeria já atingiu o limite de imagens.","push_sender_not_configured":"O envio push ainda não está configurado no Worker Cloudflare.","no_push_subscribers":"Ainda não há utilizadores que tenham autorizado notificações.","creator_profile_required":"Cria primeiro o teu perfil de criador.","verified_email_required":"Confirma o teu endereço de email para guardar e publicar descobertas.","database_unavailable":"A base de dados do Discover está temporariamente indisponível.","submissions_closed":"O envio de descobertas está temporariamente fechado."
+  };
+  if(/invalid signature parameter/i.test(raw)||code==="imagekit_invalid_signature_parameter")return "O ImageKit rejeitou a assinatura. Confirma no Cloudflare Worker se IMAGEKIT_PRIVATE_KEY e IMAGEKIT_PUBLIC_KEY pertencem à mesma conta ImageKit e não incluem espaços ou aspas extras.";
+  return messages[code]||raw||"Não foi possível concluir a operação. Tenta novamente.";
+}
 
 async function submitReview(data){
   const item=state.detail;
