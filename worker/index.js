@@ -177,6 +177,15 @@ function safeHttps(value) {
     return url.protocol==="https:"&&!url.username&&!url.password?url.toString():null;
   } catch { return null; }
 }
+function injectPrerender(html,markup) {
+  return html.replace(/<div id="app">[\\s\\S]*?(?=<script type="module")/i,'<div id="app">'+markup+'</div>\\n  ');
+}
+function seoNotFound(title="Page not found") {
+  const safe=htmlEscape(title);
+  return new Response("<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='robots' content='noindex,follow'><title>"+safe+"</title></head><body><main><h1>"+safe+"</h1><p>This public page could not be found.</p><a href='/'>Return to Nexauren Discover</a></main></body></html>",{
+    status:404,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}
+  });
+}
 function parseDetails(value) {
   try {const parsed=JSON.parse(value||"{}");return parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed:{};} catch {return {};}
 }
@@ -252,7 +261,7 @@ async function discoverySeoPage(request,env,pathname) {
   if(!requestedSlug||! /^[a-z0-9-]+$/i.test(requestedSlug))return null;
   if(request.method!=="GET"&&request.method!=="HEAD"||!env.DB||!env.ASSETS)return null;
   try{
-    const select = `SELECT d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,
+    const select = `SELECT d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,d.description_markdown,
         d.primary_url,d.language_code,d.details_json,d.seo_title,d.seo_description,d.price_amount_minor,d.price_currency,
         d.published_at,cp.public_name AS creator_name,cp.handle AS creator_handle,
         (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
@@ -272,7 +281,7 @@ async function discoverySeoPage(request,env,pathname) {
           .bind(legacyId).first();
       }
     }
-    if(!item)return null;
+    if(!item)return seoNotFound("Discovery not found");
 
     const details=parseDetails(item.details_json);
     const titleForSlug=details.seo_title_en ||
@@ -331,6 +340,11 @@ async function discoverySeoPage(request,env,pathname) {
     const jsonLd=JSON.stringify(structuredDiscovery(item,details,canonical,image,description,title,keywords))
       .replace(/</g,"\u003c").replace(/>/g,"\u003e").replace(/&/g,"\u0026");
     html=html.replace("</head>",'<script type="application/ld+json">'+jsonLd+'</script>\n</head>');
+    const imageMarkup=image?'<img src="'+htmlEscape(image)+'" alt="'+htmlEscape(imageAlt)+'" loading="eager" width="1200">':"";
+    const creatorMarkup=item.creator_name?'<p>Created by <a href="/creator/'+encodeURIComponent(item.creator_handle||"")+'">'+htmlEscape(item.creator_name)+'</a></p>':"";
+    const official=safeHttps(item.primary_url);
+    const seoMarkup='<main class="seo-prerender"><article><p>NEXAUREN DISCOVER · DIGITAL PROJECT</p><h1>'+htmlEscape(item.title)+'</h1><p>'+htmlEscape(item.tagline||"")+'</p>'+imageMarkup+'<p>'+htmlEscape(item.description_markdown||item.short_description||description).slice(0,12000)+'</p>'+creatorMarkup+(official?'<p><a href="'+htmlEscape(official)+'" rel="nofollow">Visit the official project</a></p>':"")+'</article></main>';
+    html=injectPrerender(html,seoMarkup);
     const headers=new Headers(page.headers);
     headers.set("content-type","text/html; charset=utf-8");
     headers.set("cache-control","public, max-age=60, s-maxage=300, stale-while-revalidate=600");
