@@ -2020,8 +2020,10 @@ root.addEventListener("click",async e=>{const b=e.target.closest('[data-action="
 root.addEventListener("input",searchInput);
 root.addEventListener("keydown",e=>{if(e.target.id==="search-input"&&e.key==="Enter")e.preventDefault();});
 root.addEventListener("input",updateEditorLivePreview);
-root.addEventListener("input",e=>{if(e.target.closest('form[data-form="draft"]'))scheduleEditorAutosave();});
+root.addEventListener("input",e=>{if(e.target.closest('form[data-form="draft"]')){updateEditorLocalePreview();scheduleEditorAutosave();}});
 root.addEventListener("change",async e=>{
+  if(e.target.id==="draft-preview-language"){updateEditorLocalePreview();return;}
+  if(e.target.id==="draft-language"){refreshEditorTranslationPicker();updateEditorLocalePreview();}
   if(e.target.id==="creator-avatar-file"){try{await uploadCreatorAvatar(e.target);}catch(error){toast(friendly(error),"error");}return;}
   if(e.target.id==="draft-cover-file"){try{await uploadEditorFiles(e.target,"cover");}catch(error){toast(friendly(error),"error");}return;}
   if(e.target.id==="draft-gallery-files"){try{await uploadEditorFiles(e.target,"gallery");}catch(error){toast(friendly(error),"error");}return;}
