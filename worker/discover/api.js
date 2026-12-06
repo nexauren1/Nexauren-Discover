@@ -10,6 +10,7 @@ const ITEM_TYPES = new Set([
 const PRICING_MODELS = new Set(["not_applicable","free","freemium","one_time","subscription","quote","varies"]);
 const LINK_TYPES = new Set(["website","demo","install","download","purchase","stream","watch","read","documentation","source_code","support","contact","social","other"]);
 const MEDIA_ROLES = new Set(["logo","cover","gallery"]);
+const DISCOVERY_LANGUAGE_CODES = new Set(["pt","en","es","zh-Hans","hi","ar","fr","bn","id","ur"]);
 const HANDLE_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/;
 const MAX_JSON_BYTES = 65536;
 
@@ -209,7 +210,7 @@ async function listPublicDiscoveries(db,url,user=null) {
   const page=Math.max(1,Math.min(10000,Number(url.searchParams.get("page")||1)));
   const limit=Math.max(1,Math.min(40,Number(url.searchParams.get("limit")||20)));
   if(itemType&&!ITEM_TYPES.has(itemType))fail(400,"invalid_item_type");
-  if(language&&!["en","pt","multi","other"].includes(language))fail(400,"invalid_language");
+  if(language&&!DISCOVERY_LANGUAGE_CODES.has(language)&&!["multi","other"].includes(language))fail(400,"invalid_language");
   if(!["newest","featured","popular"].includes(sort))fail(400,"invalid_sort");
 
   let sql=publicDiscoverySelect();
@@ -235,7 +236,7 @@ async function listPublicDiscoveries(db,url,user=null) {
   ])})).filter(row=>row._score>0).sort((a,b)=>b._score-a._score);
   const total=matched.length;
   const start=query?(page-1)*limit:0;
-  const items=matched.slice(start,start+limit).map(({_score,...row})=>({
+  const items=matched.slice(start,start+limit).map(({_score,details_json,...row})=>({
     ...row,popularity_score:3*Number(row.favorites_count||0)+2*Number(row.likes_count||0)+4*Number(row.comments_count||0)
   }));
   if(user&&items.length){
@@ -505,6 +506,35 @@ function normalizeCreatorDetails(input){
     if(cover===false)fail(422,"invalid_cover_image_url");
     details.cover_image_url=cover;
   }
+  if(details.translations!==undefined){
+    const supportedLocales=DISCOVERY_LANGUAGE_CODES;
+    if(!details.translations||typeof details.translations!=="object"||Array.isArray(details.translations)){
+      fail(422,"invalid_discovery_translations");
+    }
+    const entries=Object.entries(details.translations);
+    if(entries.length>9)fail(422,"too_many_discovery_translations");
+    const normalized={};
+    for(const [locale,entry] of entries){
+      if(!supportedLocales.has(locale)||!entry||typeof entry!=="object"||Array.isArray(entry)){
+        fail(422,"invalid_discovery_translation");
+      }
+      const version={};
+      if(entry.title!==undefined)version.title=cleanText(entry.title,80);
+      if(entry.tagline!==undefined)version.tagline=cleanText(entry.tagline,100);
+      if(entry.short_description!==undefined)version.short_description=cleanText(entry.short_description,280);
+      if(entry.description_markdown!==undefined)version.description_markdown=cleanText(entry.description_markdown,8000);
+      if(entry.seo_title!==undefined)version.seo_title=cleanText(entry.seo_title,90);
+      if(entry.seo_description!==undefined)version.seo_description=cleanText(entry.seo_description,200);
+      if(entry.social_image_alt!==undefined)version.social_image_alt=cleanText(entry.social_image_alt,160);
+      if(entry.seo_keywords!==undefined){
+        const source=Array.isArray(entry.seo_keywords)?entry.seo_keywords:String(entry.seo_keywords||"").split(/[,\r\n]+/);
+        if(source.length>10)fail(422,"too_many_translation_seo_topics");
+        version.seo_keywords=[...new Set(source.map(value=>cleanText(String(value||""),40)).filter(Boolean))].slice(0,10);
+      }
+      normalized[locale]=version;
+    }
+    details.translations=normalized;
+  }
   return details;
 }
 
@@ -519,7 +549,7 @@ async function createDiscoveryDraft(db, user, body) {
   const primaryUrl = isHttpsUrl(body.primary_url, { optional: true });
   if (primaryUrl === false) fail(422, "invalid_primary_url");
   const language = body.language_code || "en";
-  if (!["en","pt","multi","other"].includes(language)) fail(422, "invalid_language");
+  if (!DISCOVERY_LANGUAGE_CODES.has(language) && !["multi","other"].includes(language)) fail(422, "invalid_language");
   const pricingModel = body.pricing_model || "not_applicable";
   if (!PRICING_MODELS.has(pricingModel)) fail(422, "invalid_pricing_model");
   const price = body.price_amount_minor === undefined || body.price_amount_minor === null || body.price_amount_minor === ""

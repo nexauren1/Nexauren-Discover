@@ -1833,3 +1833,22 @@ body{background-image:radial-gradient(ellipse at 13% 0%,rgba(20,94,255,.17),tran
   .creator-principles-notes p{font-size:11px}
   .detail-review-head .review-score{font-size:9px}
 }
+
+/* Independent discovery language versions and resilient autosave */
+.editor-autosave-status{position:sticky;top:8px;z-index:4;padding:11px 13px;border:1px solid rgba(66,190,245,.22);border-radius:12px;background:rgba(13,40,76,.96);color:#BBD9F6;font-size:11px;font-weight:700;box-shadow:0 8px 22px rgba(0,0,0,.18);backdrop-filter:blur(12px)}
+.editor-autosave-status[data-state="success"]{border-color:rgba(46,204,146,.3);color:#8CE2BD}
+.editor-autosave-status[data-state="error"]{border-color:rgba(255,161,100,.34);color:#FFC18F}
+.editor-recovery-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid rgba(255,193,106,.28);border-radius:13px;background:rgba(112,74,20,.17);color:#F5D7A1;font-size:11px;line-height:1.5}
+.editor-recovery-banner[hidden]{display:none}
+.editor-translation-add-row{display:flex;align-items:end;gap:12px;margin-bottom:14px}
+.editor-translation-add-row .field{flex:1;margin:0}
+.editor-translation-add-row .outline-button{min-height:43px;white-space:nowrap}
+.editor-translation-card{margin:12px 0;padding:14px;border:1px solid rgba(104,157,255,.2);border-radius:15px;background:rgba(6,18,44,.54)}
+.editor-translation-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.editor-translation-card-head>div{display:grid;gap:3px}
+.editor-translation-card-head strong{color:#E6EEFF;font-size:12px}
+.editor-translation-card-head small{color:#8297C2;font-size:9px}
+.editor-translation-remove{border:1px solid rgba(255,116,133,.22);border-radius:9px;padding:7px 10px;background:rgba(174,51,72,.1);color:#F1A7B2;font-size:10px;font-weight:700}
+.editor-translation-empty{padding:14px;border:1px dashed rgba(131,155,214,.25);border-radius:12px;color:#90A5CD;font-size:11px;line-height:1.6}
+.discovery-language-notice{margin:14px 0;padding:12px 15px;border:1px solid rgba(89,166,235,.24);border-radius:13px;background:rgba(26,91,145,.13);color:var(--muted);font-size:12px;line-height:1.6}
+@media(max-width:580px){.editor-translation-add-row{align-items:stretch;flex-direction:column}.editor-translation-add-row .outline-button{width:100%}.editor-translation-card{padding:11px}.editor-translation-card .editor-form-grid{grid-template-columns:1fr}.editor-autosave-status{top:4px}}

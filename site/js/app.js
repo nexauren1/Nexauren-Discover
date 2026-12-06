@@ -8,6 +8,7 @@ let sendPasswordResetEmail, updateProfile, reload;
 let messagingFactory, messagingRegister, messagingOnRegistered, onForegroundMessage, isMessagingSupported, messagingVapidKey="";
 let foregroundMessageListenerAttached=false;
 import { SUPPORTED_LOCALES, initLocale, setLocale, localeText, t } from "./i18n.js";
+import { DISCOVERY_LOCALES, normalizeDiscoveryLocale, sourceDiscoveryLocale, resolveDiscoveryVersion, localizedDiscoveryPath, parseLocalizedDiscoveryPath } from "./discovery-languages.js";
 import { renderLegalPage } from "./legal.js";
 initLocale();
 
@@ -331,13 +332,14 @@ function renderDetail(){
   };
   syncMeta('meta[property="og:title"]',seoTitle);
   syncMeta('meta[property="og:description"]',seoDescription);
-  syncMeta('meta[property="og:url"]',location.origin+"/discovery/"+encodeURIComponent(item.slug||""));
+  syncMeta('meta[property="og:url"]',location.origin+location.pathname);
+  syncMeta('meta[property="og:locale"]',(document.documentElement.lang||"en").replace("-","_"));
   syncMeta('meta[property="og:image"]',seoImage);
   syncMeta('meta[name="twitter:title"]',seoTitle);
   syncMeta('meta[name="twitter:description"]',seoDescription);
   syncMeta('meta[name="twitter:image"]',seoImage);
   const canonical=document.querySelector('link[rel="canonical"]');
-  if(canonical)canonical.href=location.origin+"/discovery/"+encodeURIComponent(item.slug||"");
+  if(canonical)canonical.href=location.origin+location.pathname;
   const ratings=item.ratings||{count:0,average:null,distribution:[]};
   const average=ratings.average==null?"—":Number(ratings.average).toFixed(1).replace(".",",");
   const count=Number(ratings.count||0),distribution=Array.isArray(ratings.distribution)?ratings.distribution:[];
@@ -359,6 +361,25 @@ function renderDetail(){
     return '<div><small>'+esc(label)+'</small><strong>'+esc(schemaValueLabel(key,value))+'</strong></div>';
   }).join("")+'</div></section>':"";
   const ratingPanel='<section class="detail-info-panel detail-ratings"><div class="detail-section-heading"><div><span class="discover-eyebrow">'+t("community")+'</span><h2>'+t("ratingsReviews")+'</h2></div></div><div class="rating-layout"><div class="rating-total"><strong>'+average+'</strong><span class="review-stars">★★★★★</span><small>'+count+' '+(count===1?t("rating"):t("ratings"))+'</small></div><div class="rating-bars">'+[5,4,3,2,1].map(star=>{const entry=distribution.find(row=>Number(row.rating)===star);const value=Number(entry?.count||0);const width=count?Math.round(value/count*100):0;return '<div class="rating-bar-row"><span>'+star+'</span><span class="rating-bar-track"><span style="width:'+width+'%"></span></span><small>'+value+'</small></div>';}).join("")+'</div></div><div class="detail-review-list">'+reviewCards+'</div><div class="detail-review-compose"><h3>'+t("yourRating")+'</h3>'+reviewForm+'</div></section>';
+  const requestedLabel=DISCOVERY_LOCALES.find(locale=>locale.code===document.documentElement.lang)?.label||document.documentElement.lang||"English";
+  const sourceLabel=DISCOVERY_LOCALES.find(locale=>locale.code===item.sourceLocale)?.label||item.sourceLocale||"English";
+  const localeNoticeMessages={
+    pt:"Esta descoberta está disponível em {source}. O criador ainda não adicionou uma versão completa em {requested}.",
+    en:"This discovery is currently available in {source}. The creator has not added a complete {requested} version yet.",
+    es:"Esta publicación está disponible en {source}. El creador todavía no ha añadido una versión completa en {requested}.",
+    fr:"Cette découverte est actuellement disponible en {source}. Le créateur n’a pas encore ajouté de version complète en {requested}.",
+    "zh-Hans":"此发现目前提供 {source} 版本。创作者尚未添加完整的 {requested} 版本。",
+    hi:"यह खोज अभी {source} में उपलब्ध है। निर्माता ने अभी तक {requested} का पूरा संस्करण नहीं जोड़ा है।",
+    ar:"هذا الاكتشاف متاح حاليًا باللغة {source}. لم يضف المنشئ بعد نسخة كاملة باللغة {requested}.",
+    bn:"এই আবিষ্কারটি বর্তমানে {source} ভাষায় উপলব্ধ। নির্মাতা এখনও {requested} ভাষায় সম্পূর্ণ সংস্করণ যোগ করেননি。",
+    id:"Temuan ini saat ini tersedia dalam {source}. Kreator belum menambahkan versi lengkap dalam {requested}.",
+    ur:"یہ دریافت فی الحال {source} میں دستیاب ہے۔ تخلیق کار نے ابھی تک {requested} کا مکمل ورژن شامل نہیں کیا۔"
+  };
+  const localeNoticeText=(localeNoticeMessages[document.documentElement.lang]||localeNoticeMessages.en)
+    .replace("{source}",sourceLabel).replace("{requested}",requestedLabel);
+  const localeNotice=item.translationAvailable===false
+    ? '<div class="discovery-language-notice" role="status">'+esc(localeNoticeText)+'</div>'
+    : "";
   const projectType=t("projectType"+item.item_type)||item.item_type.replace(/_/g," ");
   const mainUrl=item.primaryUrl||(item.links||[])[0]?.url||"";
   const mainLink=(item.links||[]).find(link=>link.url===mainUrl)||((item.links||[])[0]||{});
@@ -369,7 +390,7 @@ function renderDetail(){
   const mainActionLabel=item.details?.primary_action_label||mainLink.label||editorDefaultAction(mainActionType,item.item_type);
   const otherLinks=(item.links||[]).filter(link=>link&&link.url&&link.url!==mainUrl);
   const secondaryLinks=otherLinks.map(link=>'<a class="outline-button detail-secondary-link" data-action="track-outbound" data-slug="'+esc(item.slug)+'" href="'+esc(link.url)+'" target="_blank" rel="noopener noreferrer">'+esc(link.label||editorDefaultAction(link.type||"other",item.item_type))+' ↗</a>').join("");
-  return '<button class="outline-button detail-back" data-action="back">← '+t("detailBack")+'</button>'+
+  return '<button class="outline-button detail-back" data-action="back">← '+t("detailBack")+'</button>'+localeNotice+
     '<section class="detail-app-header"><div class="detail-app-icon" style="--card-gradient:'+gradient(item)+'">'+(coverUrl&&!state.dataSaver?'<img src="'+esc(coverUrl)+'" alt="">':'<span>'+icon(item)+'</span>')+'</div><div class="detail-app-copy"><span class="discover-eyebrow">'+esc(item.category||"NEXAUREN DISCOVER")+'</span><h1>'+esc(item.name)+'</h1><p>'+esc(item.creator)+(item.creatorHandle?" · "+esc(item.creatorHandle):"")+'</p><small>'+esc(projectType)+'</small></div></section>'+
     '<div class="detail-stat-strip"><div><strong>'+average+'</strong><span>★</span><small>'+count+' '+t("ratings")+'</small></div><i></i><div><strong>'+Number(item.likes||0)+'</strong><span>♥</span><small>'+t("likesMetric")+'</small></div><i></i><div><strong>'+esc(item.category||"—")+'</strong><span>▦</span><small>'+t("mainCategory")+'</small></div></div>'+
     '<div class="detail-actions">'+(mainUrl?'<a class="primary-button detail-primary-action" data-action="track-outbound" data-slug="'+esc(item.slug)+'" data-event="'+(mainActionType==="install"?"install":mainActionType==="download"?"download":"outbound_click")+'" href="'+esc(mainUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(mainActionLabel)+' ↗</a>':'<span class="outline-button" aria-disabled="true">'+t("unavailableLink")+'</span>')+secondaryLinks+'<button class="outline-button" data-action="toggle-save" data-id="'+esc(item.id)+'">'+(saved?"♥ "+t("removeSaved"):"♡ "+t("saveProject"))+'</button><button class="outline-button" data-action="toggle-like" data-id="'+esc(item.id)+'">'+(item.is_liked?"♥ "+t("liked"):"♡ "+t("like"))+'</button><button class="outline-button" data-action="share-discovery" data-slug="'+esc(item.slug)+'">'+(document.documentElement.lang==="en"?"↗ Share":"↗ Partilhar")+'</button></div>'+
@@ -595,6 +616,74 @@ function readEditorLinks(form){
   if(links.length>8)throw new Error("Podes adicionar no máximo 8 ligações.");
   return links;
 }
+function editorSourceLocale(value){
+  return normalizeDiscoveryLocale(value,"en");
+}
+function renderEditorTranslationCard(locale,version={}){
+  const fields=[
+    ["title","Título da descoberta",80],
+    ["tagline","Frase de apresentação",100],
+    ["short_description","Descrição curta",280],
+    ["description_markdown","Descrição completa",8000],
+    ["seo_title","SEO title",90],
+    ["seo_description","SEO description",200],
+    ["seo_keywords","SEO keywords",500],
+    ["social_image_alt","Image description",160]
+  ];
+  const inputs=fields.map(([key,label,max])=>{
+    const multi=key==="short_description"||key==="description_markdown"||key==="seo_description";
+    return '<div class="field"><label>'+label+'</label>'+
+      (multi?'<textarea data-translation-field="'+key+'" maxlength="'+max+'" rows="'+(key==="description_markdown"?6:3)+'">'+esc(Array.isArray(version[key])?version[key].join(", "):(version[key]||""))+'</textarea>':
+      '<input data-translation-field="'+key+'" maxlength="'+max+'" value="'+esc(Array.isArray(version[key])?version[key].join(", "):(version[key]||""))+'">')+
+      '<small class="field-help">'+(key==="description_markdown"?"Mínimo de 80 caracteres para publicar esta versão.":"Conteúdo independente nesta língua.")+'</small></div>';
+  }).join("");
+  const label=DISCOVERY_LOCALES.find(item=>item.code===locale)?.label||locale;
+  return '<article class="editor-translation-card" data-translation-card="'+esc(locale)+'">'+
+    '<div class="editor-translation-card-head"><div><strong>'+esc(label)+'</strong><small>'+esc(locale)+'</small></div>'+
+    '<button type="button" class="editor-translation-remove" data-action="translation-remove" data-locale="'+esc(locale)+'">Remover versão</button></div>'+
+    '<div class="editor-form-grid">'+inputs+'</div></article>';
+}
+function renderEditorTranslations(translations,baseLocale){
+  const entries=Object.entries(translations&&typeof translations==="object"?translations:{})
+    .filter(([locale])=>DISCOVERY_LOCALES.some(item=>item.code===locale)&&locale!==baseLocale);
+  const options=DISCOVERY_LOCALES.filter(item=>item.code!==baseLocale&&!entries.some(([locale])=>locale===item.code))
+    .map(item=>'<option value="'+esc(item.code)+'">'+esc(item.label)+'</option>').join("");
+  const baseLabel=DISCOVERY_LOCALES.find(item=>item.code===baseLocale)?.label||baseLocale;
+  const previewOptions='<option value="source">Versão principal · '+esc(baseLabel)+'</option>'+
+    entries.map(([locale])=>'<option value="'+esc(locale)+'">'+esc(DISCOVERY_LOCALES.find(item=>item.code===locale)?.label||locale)+'</option>').join("");
+  return '<section class="editor-panel editor-translations-panel" id="editor-translations">'+
+    '<div class="editor-panel-heading"><span class="editor-panel-number">06</span><div><h2>Versões independentes por idioma</h2><p>Escreve ou adapta cada versão. O conteúdo não é traduzido automaticamente.</p></div></div>'+
+    '<div class="editor-translation-add-row"><div class="field"><label for="draft-translation-language">Adicionar idioma</label><select id="draft-translation-language">'+options+'</select></div>'+
+    '<button type="button" class="outline-button" data-action="translation-add" '+(!options?"disabled":"")+'>Adicionar versão</button></div>'+
+    '<div class="field editor-translation-preview-select"><label for="draft-preview-language">Pré-visualizar a versão no cartão lateral</label><select id="draft-preview-language">'+previewOptions+'</select></div>'+
+    '<div id="editor-translation-list">'+(entries.length?entries.map(([locale,version])=>renderEditorTranslationCard(locale,version)).join(""):'<p class="editor-translation-empty">Ainda não adicionaste outras línguas. A versão principal usa o idioma selecionado na apresentação.</p>')+'</div>'+
+    '<small class="field-help">Uma versão só aparece aos visitantes e aos motores de pesquisa quando título, frase, descrição curta e descrição completa estiverem preenchidos.</small></section>';
+}
+function readEditorTranslations(form){
+  const translations={};
+  const baseLocale=editorSourceLocale(form.querySelector('[name="language_code"]')?.value||state.editingDraft?.language_code||"en");
+  for(const card of form.querySelectorAll("[data-translation-card]")){
+    const locale=card.dataset.translationCard;
+    if(locale===baseLocale||!DISCOVERY_LOCALES.some(item=>item.code===locale))continue;
+    const version={};
+    for(const field of card.querySelectorAll("[data-translation-field]")){
+      version[field.dataset.translationField]=String(field.value||"").trim();
+    }
+    translations[locale]=version;
+  }
+  return translations;
+}
+function validateEditorTranslations(translations){
+  for(const [locale,version] of Object.entries(translations)){
+    if(String(version.title||"").trim().length<3||
+      String(version.tagline||"").trim().length<5||
+      String(version.short_description||"").trim().length<20||
+      String(version.description_markdown||"").trim().length<80){
+      const label=DISCOVERY_LOCALES.find(item=>item.code===locale)?.label||locale;
+      throw new Error("Completa título, frase, descrição curta e descrição completa na versão "+label+" antes de enviar para revisão.");
+    }
+  }
+}
 function applyEditorDescriptionFormat(event){
   const button=event.target.closest("[data-editor-format]");
   if(!button)return;
@@ -614,6 +703,37 @@ function applyEditorDescriptionFormat(event){
   field.focus({preventScroll:true});
   field.setRangeText(insertion,start,end,"end");
   field.dispatchEvent(new Event("input",{bubbles:true}));
+}
+function updateEditorLocalePreview(){
+  const form=root.querySelector('form[data-form="draft"]');
+  if(!form)return;
+  const locale=document.getElementById("draft-preview-language")?.value||"source";
+  let content={
+    title:form.elements.namedItem("title")?.value||"",
+    tagline:form.elements.namedItem("tagline")?.value||"",
+    short_description:form.elements.namedItem("short_description")?.value||"",
+    seo_title:form.elements.namedItem("seo_title_en")?.value||"",
+    seo_description:form.elements.namedItem("seo_description_en")?.value||""
+  };
+  if(locale!=="source"){
+    const card=form.querySelector('[data-translation-card="'+CSS.escape(locale)+'"]');
+    if(card){
+      for(const field of card.querySelectorAll("[data-translation-field]")){
+        content[field.dataset.translationField]=field.value||"";
+      }
+    }
+  }
+  const setText=(id,value)=>{const element=document.getElementById(id);if(element)element.textContent=value;};
+  const title=content.title||"Nome da tua descoberta";
+  const tagline=content.tagline||"A tua frase de apresentação";
+  const seoTitle=content.seo_title||title||"Título da tua descoberta";
+  const seoDescription=content.seo_description||content.short_description||"A descrição da tua descoberta aparecerá aqui.";
+  setText("editor-preview-name",title);
+  setText("editor-preview-tagline",tagline);
+  setText("editor-preview-seo-title",seoTitle);
+  setText("editor-preview-social-title",seoTitle);
+  setText("editor-preview-seo-description",seoDescription);
+  setText("editor-preview-social-description",seoDescription);
 }
 function updateEditorLivePreview(event){
   if(state.page!=="editor")return;
@@ -676,6 +796,10 @@ function renderEditor(){
   const galleryMedia=oldMedia.filter(item=>(item.role||item.media_role)==="gallery"&&Boolean(item.url||item.asset_url)).slice(0,3);
   const mediaCount=galleryMedia.length;
   const selectedLanguage=d.language_code||"pt";
+  const primaryLanguageOptions=DISCOVERY_LOCALES.map(item=>'<option value="'+esc(item.code)+'" '+(selectedLanguage===item.code?"selected":"")+'>'+esc(item.label)+'</option>').join("")+
+    ['multi','other'].map(code=>'<option value="'+code+'" '+(selectedLanguage===code?"selected":"")+ '>'+ (code==="multi"?"Multilingue (legado)":"Outro (legado)")+'</option>').join("");
+  const baseContentLocale=editorSourceLocale(selectedLanguage);
+  const translationMarkup=renderEditorTranslations(details.translations,baseContentLocale);
   const tagText=(d.tags||[]).map(tag=>typeof tag==="string"?tag:(document.documentElement.lang==="en"?(tag.name_en||tag.name_pt||tag.slug||""):(tag.name_pt||tag.name_en||tag.slug||""))).join(", ");
   const typeLabels={software:t("projectTypesoftware"),website:t("projectTypewebsite"),game:t("projectTypegame"),education_project:t("projectTypeeducation_project"),music_audio:t("projectTypemusic_audio"),art_design:t("projectTypeart_design"),business_service:t("projectTypebusiness_service"),book_writing:t("projectTypebook_writing"),video_film:t("projectTypevideo_film"),other:t("projectTypeother")};
   const primaryUrl=d.primary_url||(d.links||[])[0]?.url||"";
@@ -713,8 +837,8 @@ function renderEditor(){
   ];
   return '<section class="editor-page">'+
     '<div class="editor-hero editor-hero-premium"><div><span class="eyebrow">NEXAUREN CREATOR STUDIO · EDITOR</span><h1>'+(d.id?"Editar descoberta":"Criar descoberta")+'</h1><p>Cria uma página permanente para outras pessoas descobrirem, compreenderem e visitarem esta descoberta.</p><small>O teu rascunho fica privado até o enviares para revisão.</small></div><div class="editor-hero-orb">✦</div></div>'+
-    '<nav class="editor-section-nav" aria-label="Secções do editor"><a href="#editor-basics">01 · Apresentação</a><a href="#editor-media">02 · Imagens</a><a href="#editor-links">03 · Ligações</a><a href="#editor-seo">04 · SEO</a><a href="#editor-details">05 · Detalhes</a></nav>'+
-    '<form class="editor-form editor-workspace" data-form="draft"><main class="editor-main-column">'+
+    '<nav class="editor-section-nav" aria-label="Secções do editor"><a href="#editor-basics">01 · Apresentação</a><a href="#editor-media">02 · Imagens</a><a href="#editor-links">03 · Ligações</a><a href="#editor-seo">04 · SEO</a><a href="#editor-details">05 · Detalhes</a><a href="#editor-translations">06 · Idiomas</a></nav>'+
+    '<form class="editor-form editor-workspace" data-form="draft"><main class="editor-main-column"><div class="editor-autosave-status" id="editor-autosave-status" role="status" aria-live="polite">As alterações ficam guardadas automaticamente.</div><div id="editor-recovery-banner" class="editor-recovery-banner" hidden></div>'+
       '<section class="editor-panel" id="editor-basics"><div class="editor-panel-heading"><span class="editor-panel-number">01</span><div><h2>Apresentação da descoberta</h2><p>Primeiro, ajuda as pessoas a perceber o que estás a lançar.</p></div></div>'+
         '<div class="field"><label for="draft-title">Nome da descoberta</label><input id="draft-title" name="title" required minlength="3" maxlength="80" autocomplete="off" value="'+esc(d.title||"")+'" placeholder="Ex.: Image Tools"></div>'+
         '<div class="field"><label for="draft-tagline">Frase de apresentação</label><input id="draft-tagline" name="tagline" required minlength="5" maxlength="100" value="'+esc(d.tagline||"")+'" placeholder="O que faz o tua descoberta, numa frase?"></div>'+
@@ -731,7 +855,7 @@ function renderEditor(){
           '<textarea id="draft-description" name="description_markdown" required minlength="80" maxlength="8000" rows="7" placeholder="Explica o que é, para quem serve, como funciona e o que o torna útil.">'+esc(d.description_markdown||"")+'</textarea>'+
           '<small class="field-help"><span id="editor-description-count">'+String(d.description_markdown||"").length+'</span>/8000 · '+t("fullHint")+'</small></div></div>'+
         '<div class="form-grid"><div class="field"><label for="draft-type">Tipo da descoberta</label><select id="draft-type" name="item_type">'+Object.entries(typeLabels).map(([key,label])=>'<option value="'+key+'" '+(selectedType===key?"selected":"")+'>'+esc(label)+'</option>').join("")+'</select></div><div class="field"><label for="draft-category">Categoria principal</label><select id="draft-category" name="category_id" required><option value="">Escolher categoria</option>'+opts+'</select></div></div>'+
-        '<div class="editor-form-grid"><div class="field"><label for="draft-tags">Etiquetas da descoberta</label><input id="draft-tags" name="tags" value="'+esc(tagText)+'" placeholder="Android, Produtividade, Educação"><small class="field-help">Até 5 etiquetas relevantes para descoberta interna.</small></div><div class="field"><label for="draft-language">Idioma do conteúdo</label><select id="draft-language" name="language_code"><option value="pt" '+(selectedLanguage==="pt"?"selected":"")+'>Português</option><option value="en" '+(selectedLanguage==="en"?"selected":"")+'>English</option><option value="multi" '+(selectedLanguage==="multi"?"selected":"")+'>Multilingue</option><option value="other" '+(selectedLanguage==="other"?"selected":"")+'>Outro</option></select></div></div>'+
+        '<div class="editor-form-grid"><div class="field"><label for="draft-tags">Etiquetas da descoberta</label><input id="draft-tags" name="tags" value="'+esc(tagText)+'" placeholder="Android, Produtividade, Educação"><small class="field-help">Até 5 etiquetas relevantes para descoberta interna.</small></div><div class="field"><label for="draft-language">Idioma do conteúdo</label><select id="draft-language" name="language_code" data-previous-value="'+esc(selectedLanguage)+'">'+primaryLanguageOptions+'</select></div></div>'+
       '</section>'+
       '<section class="editor-panel editor-media-panel" id="editor-media"><div class="editor-panel-heading"><span class="editor-panel-number">02</span><div><h2>Imagens e pré-visualizações</h2><p>Uma boa imagem de capa e capturas reais fazem a página parecer completa.</p></div><span class="editor-image-count">'+(coverUrl?1:0)+' + '+mediaCount+'/3</span></div>'+
         '<div class="editor-media-policy"><span class="editor-policy-icon">✧</span><div><strong>Imagens otimizadas automaticamente</strong><small>Original até 2 MB · WebP · alvo 420 KB · limite técnico 480 KB · 1 capa + 3 capturas.</small></div></div>'+
@@ -761,6 +885,7 @@ function renderEditor(){
         '<div class="editor-social-preview"><span class="eyebrow">PRÉ-VISUALIZAÇÃO DE PARTILHA</span><div class="editor-social-card">'+'<img id="editor-social-image" src="'+esc(seoCardImage)+'" alt="" style="display:'+(seoCardImage?"block":"none")+'"><div id="editor-social-placeholder" style="display:'+(seoCardImage?"none":"grid")+'">Imagem de partilha</div>'+'<div><strong id="editor-preview-social-title">'+esc(seoTitle||d.title||"O tua descoberta")+'</strong><small id="editor-preview-social-description">'+esc(seoDescription||d.short_description||"Descrição da descoberta")+'</small></div></div></div>'+
       '</section>'+
       '<section class="editor-panel" id="editor-details"><div class="editor-panel-heading"><span class="editor-panel-number">05</span><div><h2>Detalhes específicos</h2><p>Campos adicionais consoante o tipo da descoberta selecionado.</p></div></div><div id="type-fields-container">'+renderTypeFields(selectedType,details)+'</div></section>'+
+      translationMarkup+
       '<section class="editor-panel editor-rights-panel"><label for="draft-rights"><input id="draft-rights" type="checkbox" name="rights_confirmed"> '+t("rightsConfirmation")+'</label><small>'+t("rightsRequired")+'</small></section>'+
     '</main><aside class="editor-side-column"><section class="editor-preview-card"><span class="eyebrow">PRÉ-VISUALIZAÇÃO NO DISCOVER</span><div class="editor-preview-art">'+(coverUrl?'<img src="'+esc(coverUrl)+'" alt="">':'<span>✦</span>')+'</div><h3 id="editor-preview-name">'+esc(d.title||"Nome da tua descoberta")+'</h3><p id="editor-preview-tagline">'+esc(d.tagline||"A tua frase de apresentação")+'</p><div class="editor-preview-meta"><span>'+esc(state.categories.find(category=>category.id===selectedCategory)?.name||"Categoria")+'</span><span>'+linkCount+'/8 links</span></div><div class="editor-preview-action" id="editor-preview-action">'+esc(primaryLabel||"Abrir descoberta")+' ↗</div></section>'+
       '<section class="editor-checklist-card"><span class="eyebrow">ANTES DE PUBLICAR</span>'+requirements.map(item=>'<div class="editor-checklist-item '+(item.ok?"is-done":"")+'"><span>'+(item.ok?"✓":"○")+'</span>'+item.label+'</div>').join("")+'</section>'+
@@ -851,6 +976,7 @@ function showPage(page){
   if(page==="following")loadFollowing(true);
   if(page==="studio"&&state.creator)loadDrafts();
   render();window.scrollTo({top:0,behavior:"smooth"});
+  if(page==="editor")setTimeout(offerEditorRecovery,80);
 }
 async function loadCategories(){
   try{
@@ -956,12 +1082,44 @@ async function loadDetail(id,seed=null,options={}){
   const from=seed||state.items.concat(state.saved).find(x=>x.id===id||x.slug===id);
   const slug=from?.slug||id;
   state.detail=from||null;state.detailLoading=true;state.page="detail";render();
-  if(options.history!==false&&location.pathname!=="/discovery/"+encodeURIComponent(slug)){location.href="/discovery/"+encodeURIComponent(slug);return;}
+  if(options.history!==false){
+    const route=parseLocalizedDiscoveryPath(location.pathname);
+    if(!route||route.slug!==slug){
+      const source=sourceDiscoveryLocale(from?.raw||from||{});
+      const resolved=resolveDiscoveryVersion(from?.raw||from||{},document.documentElement.lang||source);
+      location.href=localizedDiscoveryPath(slug,resolved.locale,source);
+      return;
+    }
+  }
   try{
     const result=await apiRequest("/public/discoveries/"+encodeURIComponent(slug));
     const d=result.discovery;if(!d)throw new Error("Esta descoberta não existe ou ainda não está publicada.");
-    state.detail=mapCreation({id:d.id,data:()=>d});
-    state.detail.longDescription=d.description_markdown||d.short_description||"";
+    const route=parseLocalizedDiscoveryPath(location.pathname);
+    const sourceLocale=sourceDiscoveryLocale(d);
+    const requestedLocale=route?.prefixed?route.locale:(document.documentElement.lang||sourceLocale);
+    const resolved=resolveDiscoveryVersion(d,requestedLocale);
+    if(route?.prefixed&&(!resolved.available||resolved.locale!==route.locale)){
+      location.replace(localizedDiscoveryPath(slug,sourceLocale,sourceLocale));
+      return;
+    }
+    if(!route?.prefixed&&resolved.available&&resolved.locale!==sourceLocale){
+      location.replace(localizedDiscoveryPath(slug,resolved.locale,sourceLocale));
+      return;
+    }
+    const version=resolved.content||d;
+    const displayItem={
+      ...d,
+      title:version.title||d.title,
+      tagline:version.tagline||d.tagline,
+      short_description:version.short_description||d.short_description,
+      description_markdown:version.description_markdown||d.description_markdown
+    };
+    state.detail=mapCreation({id:d.id,data:()=>displayItem});
+    state.detail.originalContent=d;
+    state.detail.sourceLocale=sourceLocale;
+    state.detail.contentLocale=resolved.locale;
+    state.detail.translationAvailable=resolved.available;
+    state.detail.longDescription=displayItem.description_markdown||displayItem.short_description||"";
     state.detail.tags=Array.isArray(d.tags)?d.tags.map(tag=>typeof tag==="string"?tag:(document.documentElement.lang==="en"?(tag.name_en||tag.name_pt||tag.slug||""):(tag.name_pt||tag.name_en||tag.slug||""))):[];
     state.detail.coverUrl=d.cover_url||(d.media||[]).find(m=>m&&((m.media_role||m.role)==="cover"))?.asset_url||state.detail.coverUrl;
     state.detail.primaryUrl=d.primary_url||((d.links||[])[0]||{}).url||"";
@@ -969,7 +1127,11 @@ async function loadDetail(id,seed=null,options={}){
     state.detail.ratings=d.ratings||{count:0,average:null,distribution:[]};
     state.detail.reviews=Array.isArray(d.reviews)?d.reviews:[];
     state.detail.details=d.details||{};
-    state.detail.seo=d.seo||{};
+    state.detail.seo={
+      ...(d.seo||{}),
+      title:version.seo_title||((resolved.translated)?(version.title||d.title)+" | Nexauren Discover":(d.seo?.title||"")),
+      description:version.seo_description||((resolved.translated)?(version.short_description||d.short_description):(d.seo?.description||""))
+    };
     state.detail.creatorAnalyticsId=d.creator_google_analytics_id||"";
     loadDiscoveryGoogleAnalytics(state.detail.creatorAnalyticsId,state.detail.name);
     trackDiscoveryMetric(slug,"view");
@@ -1257,6 +1419,248 @@ async function uploadEditorFileList(files,role,input=null){
     zones.forEach(zone=>zone.classList.remove("is-uploading"));
   }
 }
+let editorAutosaveTimer=null;
+let editorAutosaveBusy=false;
+let editorAutosaveQueued=false;
+function editorRecoveryKey(id=state.editingDraft?.id||"new"){
+  const owner=state.user?.uid||"anonymous";
+  return "nd-editor-recovery:"+owner+":"+String(id||"new");
+}
+function editorSnapshot(form){
+  const fields={};
+  for(const element of form.querySelectorAll("input[name],textarea[name],select[name]")){
+    if(element.type==="file"||element.type==="password")continue;
+    if(element.type==="checkbox")fields[element.name]=Boolean(element.checked);
+    else fields[element.name]=String(element.value||"");
+  }
+  return {fields,translations:readEditorTranslations(form)};
+}
+function saveEditorRecovery(){
+  const form=root.querySelector('form[data-form="draft"]');
+  if(state.page!=="editor"||!form)return null;
+  const savedAt=Date.now();
+  const key=editorRecoveryKey();
+  let previous={};
+  try{previous=JSON.parse(localStorage.getItem(key)||"{}")||{};}catch(_){}
+  const record={
+    version:1,
+    discoveryId:state.editingDraft?.id||null,
+    savedAt,
+    serverSavedAt:Number(previous.serverSavedAt||0),
+    fields:editorSnapshot(form).fields,
+    translations:readEditorTranslations(form)
+  };
+  try{localStorage.setItem(key,JSON.stringify(record));}catch(error){
+    setEditorAutosaveStatus("Não foi possível guardar a cópia neste dispositivo. Verifica o espaço disponível.","error");
+    return null;
+  }
+  return record;
+}
+function setEditorAutosaveStatus(message,kind="notice"){
+  const element=document.getElementById("editor-autosave-status");
+  if(!element)return;
+  element.textContent=message;
+  element.dataset.state=kind;
+}
+function refreshEditorTranslationPicker(){
+  const select=document.getElementById("draft-translation-language");
+  const preview=document.getElementById("draft-preview-language");
+  const form=root.querySelector('form[data-form="draft"]');
+  if(!form)return;
+  const base=editorSourceLocale(document.getElementById("draft-language")?.value||state.editingDraft?.language_code||"en");
+  const baseLabel=DISCOVERY_LOCALES.find(item=>item.code===base)?.label||base;
+  const used=new Set(Array.from(form.querySelectorAll("[data-translation-card]")).map(card=>card.dataset.translationCard));
+  if(select){
+    select.innerHTML=DISCOVERY_LOCALES.filter(item=>item.code!==base&&!used.has(item.code))
+      .map(item=>'<option value="'+esc(item.code)+'">'+esc(item.label)+'</option>').join("");
+  }
+  if(preview){
+    const previous=preview.value||"source";
+    preview.innerHTML='<option value="source">Versão principal · '+esc(baseLabel)+'</option>'+
+      [...used].map(locale=>'<option value="'+esc(locale)+'">'+esc(DISCOVERY_LOCALES.find(item=>item.code===locale)?.label||locale)+'</option>').join("");
+    preview.value=used.has(previous)?previous:"source";
+  }
+  const button=root.querySelector('[data-action="translation-add"]');
+  if(button)button.disabled=!select?.options.length;
+  updateEditorLocalePreview();
+}
+function addEditorTranslationCard(locale,version={}){
+  const form=root.querySelector('form[data-form="draft"]');
+  const list=document.getElementById("editor-translation-list");
+  if(!form||!list||!DISCOVERY_LOCALES.some(item=>item.code===locale))return;
+  const base=editorSourceLocale(document.getElementById("draft-language")?.value||"en");
+  if(locale===base||form.querySelector('[data-translation-card="'+CSS.escape(locale)+'"]'))return;
+  list.querySelector(".editor-translation-empty")?.remove();
+  list.insertAdjacentHTML("beforeend",renderEditorTranslationCard(locale,version));
+  refreshEditorTranslationPicker();
+}
+function offerEditorRecovery(){
+  const form=root.querySelector('form[data-form="draft"]');
+  const banner=document.getElementById("editor-recovery-banner");
+  if(!form||!banner)return;
+  const key=editorRecoveryKey();
+  let recovery=null;
+  try{recovery=JSON.parse(localStorage.getItem(key)||"null");}catch(_){}
+  if(!recovery||!recovery.fields||Number(recovery.savedAt||0)<=Number(recovery.serverSavedAt||0)){
+    banner.hidden=true;banner.innerHTML="";return;
+  }
+  const date=new Date(Number(recovery.savedAt)).toLocaleString(document.documentElement.lang||"pt");
+  banner.hidden=false;
+  banner.innerHTML='<span>Existe uma cópia de recuperação deste rascunho, guardada em '+esc(date)+'.</span> <button type="button" class="outline-button" data-action="restore-editor-recovery">Recuperar alterações</button>';
+}
+function restoreEditorRecovery(){
+  const form=root.querySelector('form[data-form="draft"]');
+  if(!form)return;
+  let recovery=null;
+  try{recovery=JSON.parse(localStorage.getItem(editorRecoveryKey())||"null");}catch(_){}
+  if(!recovery?.fields)throw new Error("Não foi encontrada uma cópia de recuperação.");
+  for(const [name,value] of Object.entries(recovery.fields)){
+    const field=form.elements.namedItem(name);
+    if(!field)continue;
+    if(field.type==="checkbox")field.checked=Boolean(value);
+    else field.value=String(value??"");
+  }
+  for(const [locale,version] of Object.entries(recovery.translations||{})){
+    addEditorTranslationCard(locale,version);
+    const card=form.querySelector('[data-translation-card="'+CSS.escape(locale)+'"]');
+    if(!card)continue;
+    for(const [key,value] of Object.entries(version||{})){
+      const field=card.querySelector('[data-translation-field="'+CSS.escape(key)+'"]');
+      if(field)field.value=String(value??"");
+    }
+  }
+  updateEditorLivePreview({target:document.getElementById("draft-title")});
+  scheduleEditorAutosave();
+  const banner=document.getElementById("editor-recovery-banner");
+  if(banner){banner.hidden=true;banner.innerHTML="";}
+  setEditorAutosaveStatus("Cópia recuperada neste dispositivo. A sincronizar…");
+}
+function buildEditorAutosavePayload(form){
+  const fields=Object.fromEntries(new FormData(form).entries());
+  const language=DISCOVERY_LOCALES.some(item=>item.code===fields.language_code)?fields.language_code:(["multi","other"].includes(fields.language_code)?fields.language_code:"en");
+  const details={
+    ...(state.editingDraft?.details||{}),
+    ...readSchemaDetails(form),
+    translations:readEditorTranslations(form),
+    seo_title_en:String(fields.seo_title_en||"").trim(),
+    seo_description_en:String(fields.seo_description_en||"").trim(),
+    seo_keywords_en:String(fields.seo_keywords_en||"").split(/[,\n]/).map(value=>value.trim()).filter(Boolean).slice(0,10),
+    google_analytics_id:String(fields.google_analytics_id||"").trim().toUpperCase(),
+    social_image_url:String(fields.social_image_url||"").trim(),
+    social_image_alt_en:String(fields.social_image_alt_en||"").trim(),
+    primary_action_type:fields.primary_action_type||"website",
+    primary_action_label:String(fields.primary_action_label||"").trim()
+  };
+  const coverUrl=String(fields.cover_image_url||"").trim();
+  if(coverUrl)details.cover_image_url=coverUrl;
+  else delete details.cover_image_url;
+  let extraLinks=[];
+  let linksComplete=true;
+  try{extraLinks=readEditorLinks(form);}catch(_){linksComplete=false;}
+  const typedPrimary=String(fields.primary_url||"").trim();
+  const firstExtra=!typedPrimary?extraLinks[0]:null;
+  const primaryUrl=typedPrimary||(firstExtra?.url||"");
+  const primaryType=typedPrimary?(fields.primary_action_type||"website"):(firstExtra?.type||"website");
+  const primaryLabel=typedPrimary
+    ? (String(fields.primary_action_label||"").trim()||editorDefaultAction(primaryType,fields.item_type||"other"))
+    : (firstExtra?.label||editorDefaultAction(primaryType,fields.item_type||"other"));
+  const links=[];
+  if(primaryUrl&&/^https:\/\//i.test(primaryUrl))links.push({type:primaryType,label:primaryLabel,url:primaryUrl});
+  for(const link of extraLinks){
+    if(firstExtra===link||links.some(existing=>existing.url===link.url))continue;
+    links.push({type:link.type||"other",label:link.label||editorDefaultAction(link.type,fields.item_type||"other"),url:link.url});
+  }
+  const tags=String(fields.tags||"").split(",").map(value=>value.trim()).filter(Boolean).slice(0,5);
+  const payload={
+    title:String(fields.title||"").trim(),
+    tagline:String(fields.tagline||"").trim()||"Draft in progress",
+    short_description:String(fields.short_description||"").trim()||"Draft in progress",
+    description_markdown:String(fields.description_markdown||"").trim(),
+    item_type:fields.item_type||"other",
+    primary_url:primaryUrl,
+    language_code:language,
+    details,
+    ...(fields.category_id?{categories:[{id:fields.category_id,is_primary:true}]}:{}),
+    tags,
+    ...(linksComplete?{links}:{})
+  };
+  return payload;
+}
+function scheduleEditorAutosave(){
+  if(state.page!=="editor")return;
+  const form=root.querySelector('form[data-form="draft"]');
+  if(!form)return;
+  saveEditorRecovery();
+  setEditorAutosaveStatus("Cópia local guardada · a preparar sincronização…");
+  clearTimeout(editorAutosaveTimer);
+  editorAutosaveTimer=setTimeout(()=>flushEditorAutosave(),1100);
+}
+async function flushEditorAutosave(){
+  if(state.page!=="editor"||formSubmitting)return;
+  const form=root.querySelector('form[data-form="draft"]');
+  if(!form)return;
+  if(editorAutosaveBusy){editorAutosaveQueued=true;return;}
+  const payload=buildEditorAutosavePayload(form);
+  if(payload.title.length<3){
+    setEditorAutosaveStatus("A cópia local está guardada. O servidor começa a guardar quando o título tiver pelo menos 3 caracteres.");
+    return;
+  }
+  if(!state.user?.emailVerified){
+    setEditorAutosaveStatus("Cópia guardada neste dispositivo. Inicia sessão e confirma o email para sincronizar no servidor.");
+    return;
+  }
+  if(state.editingDraft?.status==="published"){
+    setEditorAutosaveStatus("Cópia local guardada. As alterações de uma publicação são enviadas para revisão quando escolheres Guardar alterações.");
+    return;
+  }
+  editorAutosaveBusy=true;
+  const backup=saveEditorRecovery();
+  try{
+    const editingId=state.editingDraft?.id||"";
+    const endpoint=editingId?"/me/discoveries/"+encodeURIComponent(editingId):"/me/discoveries";
+    const result=await apiRequest(endpoint,{method:editingId?"PATCH":"POST",body:payload});
+    const serverItem=result.discovery||{};
+    state.editingDraft=editingId
+      ? {...(state.editingDraft||{}),...serverItem,details:payload.details,status:state.editingDraft?.status||serverItem.status}
+      : serverItem;
+    if(state.editingDraft?.id)state.editingDraft.category_id=state.editingDraft.categories?.find(item=>item.is_primary)?.id||state.editingDraft.category_id||"";
+    state.editorLinksDraftId=String(state.editingDraft?.id||"new");
+    const newKey=editorRecoveryKey();
+    if(backup){
+      try{
+        const latest=JSON.parse(localStorage.getItem(newKey)||"null")||backup;
+        latest.serverSavedAt=Math.max(Number(latest.serverSavedAt||0),Number(backup.savedAt||0));
+        latest.discoveryId=state.editingDraft?.id||null;
+        localStorage.setItem(newKey,JSON.stringify(latest));
+      }catch(_){}
+      if(editingId!==""){
+        const oldKey=editorRecoveryKey(editingId);
+        if(oldKey!==newKey)try{localStorage.removeItem(oldKey);}catch(_){}
+      }else if(state.editingDraft?.id){
+        try{localStorage.removeItem(editorRecoveryKey("new"));}catch(_){}
+      }
+    }
+    setEditorAutosaveStatus("Guardado automaticamente no servidor · "+new Date().toLocaleTimeString(document.documentElement.lang||"pt",{hour:"2-digit",minute:"2-digit"}),"success");
+  }catch(error){
+    setEditorAutosaveStatus("Sem sincronização com o servidor. A cópia local foi preservada e será tentada novamente quando continuares a editar.","error");
+    console.warn("Creator draft autosave failed",error);
+  }finally{
+    editorAutosaveBusy=false;
+    if(editorAutosaveQueued){
+      editorAutosaveQueued=false;
+      clearTimeout(editorAutosaveTimer);
+      editorAutosaveTimer=setTimeout(()=>flushEditorAutosave(),250);
+    }else offerEditorRecovery();
+  }
+}
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="hidden"){
+    saveEditorRecovery();
+    if(state.page==="editor")flushEditorAutosave();
+  }
+});
+window.addEventListener("pagehide",saveEditorRecovery);
+
 async function saveDraft(f){
   const form=root.querySelector('form[data-form="draft"]');
   const data={
@@ -1287,6 +1691,7 @@ async function saveDraft(f){
   const seoKeywords=(f.seo_keywords_en||"").split(/[,\n]/).map(value=>value.trim()).filter(Boolean).slice(0,10);
   const details={
     ...data.details,
+    translations:readEditorTranslations(form),
     seo_title_en:seoTitle,
     seo_description_en:seoDescription,
     seo_keywords_en:seoKeywords,
@@ -1366,6 +1771,14 @@ async function saveDraft(f){
     state.editingDraft.links=links;
     state.editingDraft.primary_url=primaryUrl;
   }
+  const recovered=saveEditorRecovery();
+  if(recovered){
+    recovered.discoveryId=state.editingDraft.id;
+    recovered.serverSavedAt=recovered.savedAt;
+    try{localStorage.setItem(editorRecoveryKey(),JSON.stringify(recovered));}catch(_){}
+    try{localStorage.removeItem(editorRecoveryKey("new"));}catch(_){}
+  }
+  setEditorAutosaveStatus("Guardado no servidor · "+new Date().toLocaleTimeString(document.documentElement.lang||"pt",{hour:"2-digit",minute:"2-digit"}),"success");
   toast("Rascunho guardado com sucesso.","success");
 }
 async function submitDraft(id){
@@ -1389,6 +1802,7 @@ async function submitDraft(id){
     if(!cover&&!hasStoredCover)throw new Error("Carrega uma imagem de capa ou cola um URL HTTPS.");
     const primary=(f.primary_url||"").trim()||readEditorLinks(form)[0]?.url||"";
     if(!/^https:\/\//i.test(primary))throw new Error("Adiciona uma ligação principal HTTPS.");
+    validateEditorTranslations(readEditorTranslations(form));
     await saveDraft(f);
   }
   const discoveryId=state.editingDraft?.id||id;
@@ -1425,6 +1839,21 @@ async function copyTextValue(value){
   if(!copied)throw new Error("Não foi possível copiar a ligação neste navegador.");
 }
 async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)return;const a=b.dataset.action;try{
+ if(a==="translation-add"){
+   const locale=document.getElementById("draft-translation-language")?.value||"";
+   if(!locale)throw new Error("Escolhe primeiro um idioma.");
+   addEditorTranslationCard(locale,{});
+   scheduleEditorAutosave();
+ }else if(a==="translation-remove"){
+   const form=root.querySelector('form[data-form="draft"]');
+   form?.querySelector('[data-translation-card="'+CSS.escape(b.dataset.locale||"")+'"]')?.remove();
+   const list=document.getElementById("editor-translation-list");
+   if(list&&!list.querySelector("[data-translation-card]"))list.innerHTML='<p class="editor-translation-empty">Ainda não adicionaste outras línguas. A versão principal usa o idioma selecionado na apresentação.</p>';
+   refreshEditorTranslationPicker();
+   scheduleEditorAutosave();
+ }else if(a==="restore-editor-recovery"){
+   restoreEditorRecovery();
+ }
  if(a==="legal-page"){e.preventDefault();showPage(b.dataset.doc||"privacy");}
   else if(a==="search-prompt"){const field=document.getElementById("search-input");if(field){field.value=b.dataset.query||"";await searchInput({target:field});}}
  else if(a==="tab")showPage(["discover","categories","create","saved","profile"][Number(b.dataset.tab)]||"discover");else if(a==="category"){state.category=b.dataset.category||"Todos";state.feedSort="newest";state.page="discover";const category=state.categories.find(item=>item.name===state.category);history.pushState({page:"discover",category:category?.slug||""},"",category?"/category/"+encodeURIComponent(category.slug):"/");await Promise.all([loadDiscoveries(true),loadPopularDiscoveries()]);}else if(a==="feed-mode"){state.feedSort=b.dataset.mode==="popular"?"popular":"newest";state.category="Todos";state.page="discover";await loadDiscoveries(true);}else if(a==="theme"){state.theme=state.theme==="dark"?"light":"dark";localStorage.setItem("nd-theme",state.theme);render();}else if(a==="saver"){state.dataSaver=!state.dataSaver;localStorage.setItem("nd-saver",String(state.dataSaver));render();}else if(a==="search"){state.modal="search";state.searchResults=[];render();setTimeout(()=>document.getElementById("search-input")?.focus(),50);}else if(a==="close-modal"){if(e.target===b||b.classList.contains("modal-close")){state.modal="";render();}}else if(a==="auth"){state.modal="auth";state.authMode="login";state.showPassword=false;render();}else if(a==="auth-mode"){state.authMode=b.dataset.mode;state.showPassword=false;render();}else if(a==="toggle-password"){
@@ -1444,7 +1873,7 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
 }else if(a==="google"){if(!configured)throw new Error("O Firebase ainda não está configurado.");const r=await signInWithPopup(auth,new GoogleAuthProvider());await syncAccount(r.user);state.modal="";await loadAccount();toast("Sessão iniciada com Google.","success");}else if(a==="reset-password"){const email=document.querySelector('form[data-form="auth"] input[name="email"]')?.value||"";if(!email.includes("@"))throw new Error("Escreve primeiro o teu endereço de email.");await sendPasswordResetEmail(auth,email.trim());document.getElementById("auth-message").innerHTML='<div class="success">Enviámos uma ligação para redefinir a palavra-passe.</div>';}else if(a==="logout"){await signOut(auth);state.creator=null;state.saved=[];showPage("discover");toast("Sessão terminada.","success"); }else if(a==="copy-discovery-link"){
    const slug=String(b.dataset.slug||"").trim();
    if(!slug)throw new Error("Esta descoberta ainda não tem uma ligação pública.");
-   await copyTextValue(location.origin+"/discovery/"+encodeURIComponent(slug));
+   await copyTextValue(location.origin+location.pathname);
    toast(document.documentElement.lang==="en"?"Public discovery link copied.":"Ligação pública copiada.","success");
   }else if(a==="save-creator-analytics"){
    const field=document.getElementById("creator-ga4-id");
@@ -1458,7 +1887,7 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
   }else if(a==="share-discovery"){
    const slug=String(b.dataset.slug||"").trim();
    if(!slug)throw new Error("Esta descoberta não tem uma ligação pública.");
-   const url=location.origin+"/discovery/"+encodeURIComponent(slug);
+   const url=location.origin+location.pathname;
    if(navigator.share){
      try{
        await navigator.share({title:state.detail?.name||"Nexauren Discover",text:state.detail?.description||"",url});
@@ -1601,11 +2030,33 @@ root.addEventListener("click",async e=>{const b=e.target.closest('[data-action="
 root.addEventListener("input",searchInput);
 root.addEventListener("keydown",e=>{if(e.target.id==="search-input"&&e.key==="Enter")e.preventDefault();});
 root.addEventListener("input",updateEditorLivePreview);
+root.addEventListener("input",e=>{if(e.target.closest('form[data-form="draft"]')){updateEditorLocalePreview();scheduleEditorAutosave();}});
 root.addEventListener("change",async e=>{
+  if(e.target.id==="draft-preview-language"){updateEditorLocalePreview();return;}
+  if(e.target.id==="draft-language"){
+    const previous=editorSourceLocale(e.target.dataset.previousValue||"en");
+    const next=editorSourceLocale(e.target.value);
+    const occupied=root.querySelector('[data-translation-card="'+CSS.escape(next)+'"]');
+    if(next!==previous&&occupied){
+      e.target.value=e.target.dataset.previousValue||"en";
+      toast("Já existe uma versão em "+(DISCOVERY_LOCALES.find(item=>item.code===next)?.label||next)+". Copia o conteúdo dessa versão para o idioma principal ou remove-a antes de mudar o idioma principal.","error");
+      return;
+    }
+    e.target.dataset.previousValue=e.target.value;
+    refreshEditorTranslationPicker();updateEditorLocalePreview();
+  }
   if(e.target.id==="creator-avatar-file"){try{await uploadCreatorAvatar(e.target);}catch(error){toast(friendly(error),"error");}return;}
   if(e.target.id==="draft-cover-file"){try{await uploadEditorFiles(e.target,"cover");}catch(error){toast(friendly(error),"error");}return;}
   if(e.target.id==="draft-gallery-files"){try{await uploadEditorFiles(e.target,"gallery");}catch(error){toast(friendly(error),"error");}return;}
   if(e.target.matches('select[data-action="language"]')){
+    if(state.page==="detail"&&state.detail?.originalContent){
+      setLocale(e.target.value,{userChoice:true});
+      const item=state.detail.originalContent;
+      const source=sourceDiscoveryLocale(item);
+      const resolved=resolveDiscoveryVersion(item,e.target.value);
+      location.href=localizedDiscoveryPath(item.slug,resolved.locale,source);
+      return;
+    }
     const prior=state.categories.find(category=>category.name===state.category);
     const priorSlug=prior?.slug||directCategorySlug();
     const form=root.querySelector("form[data-form]");
@@ -1641,7 +2092,9 @@ root.addEventListener("change",async e=>{
     const fields=root.querySelector("#type-fields-container");
     if(form&&fields)fields.innerHTML=renderTypeFields(state.editorType,readSchemaDetails(form));
   }
+  if(e.target.closest('form[data-form="draft"]')&&e.target.type!=="file")scheduleEditorAutosave();
 });
+window.addEventListener("online",()=>{if(state.page==="editor")scheduleEditorAutosave();});
 let renderedLayoutSignature="";
 function currentLayoutSignature(){return [innerWidth>760,innerWidth>=860,innerWidth>=1120].join(":");}
 renderedLayoutSignature=currentLayoutSignature();
@@ -1776,11 +2229,8 @@ async function initializeFirebase(){
 }
 
 function directDiscoverySlug(){
-  const prefix="/discovery/";
-  if(!location.pathname.startsWith(prefix))return "";
-  const tail=location.pathname.slice(prefix.length);
-  const slug=tail.endsWith("/")?tail.slice(0,-1):tail;
-  return slug&&!slug.includes("/")&&/^[a-z0-9-]+$/i.test(slug)?slug:"";
+  const route=parseLocalizedDiscoveryPath(location.pathname);
+  return route?.slug||"";
 }
 function directCategorySlug(){
   const match=location.pathname.match(/^\/category\/([a-z0-9-]+)\/?$/i);
@@ -1812,6 +2262,8 @@ window.addEventListener("popstate",()=>{
 });
 
 function boot(){
+  const localizedRoute=parseLocalizedDiscoveryPath(location.pathname);
+  if(localizedRoute?.prefixed)setLocale(localizedRoute.locale,{userChoice:false});
   const direct=directDiscoverySlug(),categorySlug=directCategorySlug(),creatorHandle=directCreatorHandle(),legalPage=directLegalPage();
   if(location.pathname.replace(/\/+$/,"")==="/admin")history.replaceState({page:"discover"},"","/");
   if(directCreatorApp())state.page="studio";

@@ -20,11 +20,25 @@ function xmlResponse(xml) {
   });
 }
 
-function urlEntry(loc, lastmod = null, imageUrl = null) {
+function sitemapAlternates(row) {
+  const details=parseDetails(row.details_json);
+  const source=sourceLocaleFor(row);
+  return languageAlternates(row.slug,source,details.translations)
+    .map(item=>({locale:item.locale,url:SITE_ORIGIN+item.url}));
+}
+function discoveryUrlEntries(row) {
+  const alternates=sitemapAlternates(row);
+  return alternates.map(item=>urlEntry(item.url,row.lastmod,row.image_url,alternates)).join("");
+}
+function urlEntry(loc, lastmod = null, imageUrl = null, alternates = []) {
+  const languages=Array.isArray(alternates)&&alternates.length
+    ? alternates.map(item=>'<xhtml:link rel="alternate" hreflang="'+xmlEscape(item.locale)+'" href="'+xmlEscape(item.url)+'"/>').join("")+
+      '<xhtml:link rel="alternate" hreflang="x-default" href="'+xmlEscape(alternates[0].url)+'"/>'
+    : "";
   return "<url><loc>" + xmlEscape(loc) + "</loc>" +
     (lastmod ? "<lastmod>" + xmlEscape(String(lastmod).slice(0, 10)) + "</lastmod>" : "") +
     (imageUrl ? "<image:image><image:loc>" + xmlEscape(imageUrl) + "</image:loc></image:image>" : "") +
-    "</url>";
+    languages + "</url>";
 }
 
 async function sitemap(request, env, pathname) {
@@ -80,7 +94,7 @@ async function sitemap(request, env, pathname) {
         WHERE ${publicFilter} AND NOT EXISTS(SELECT 1 FROM discovery_categories dc WHERE dc.discovery_id=d.id)`).first();
       const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE));
       if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Uncategorized sitemap page not found",{status:404});
-      const rows=await env.DB.prepare(`SELECT d.slug,COALESCE(d.updated_at,d.published_at) AS lastmod,
+      const rows=await env.DB.prepare(`SELECT d.slug,d.language_code,d.details_json,COALESCE(d.updated_at,d.published_at) AS lastmod,
         COALESCE(json_extract(d.details_json,'$.social_image_url'),
           (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
             AND m.moderation_status='approved' AND m.media_role IN ('cover','logo')
@@ -89,9 +103,9 @@ async function sitemap(request, env, pathname) {
         WHERE ${publicFilter} AND NOT EXISTS(SELECT 1 FROM discovery_categories dc WHERE dc.discovery_id=d.id)
         ORDER BY d.published_at DESC LIMIT ? OFFSET ?`)
         .bind(SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
-      const entries=(rows.results||[]).map(row=>urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod,row.image_url)).join("");
+      const entries=(rows.results||[]).map(discoveryUrlEntries).join("");
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + entries + '</urlset>');
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">' + entries + '</urlset>');
     }
 
     const globalPageMatch=pathname.match(/^\/sitemap-discoveries-(\d+)\.xml$/);
@@ -103,7 +117,7 @@ async function sitemap(request, env, pathname) {
       const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE));
       if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Sitemap page not found",{status:404});
       const rows=await env.DB.prepare(
-        `SELECT d.slug,COALESCE(d.updated_at,d.published_at) AS lastmod,
+        `SELECT d.slug,d.language_code,d.details_json,COALESCE(d.updated_at,d.published_at) AS lastmod,
         COALESCE(json_extract(d.details_json,'$.social_image_url'),
           (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
             AND m.moderation_status='approved' AND m.media_role IN ('cover','logo')
@@ -111,11 +125,9 @@ async function sitemap(request, env, pathname) {
         FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
         WHERE ${publicFilter} ORDER BY d.published_at DESC LIMIT ? OFFSET ?`
       ).bind(SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
-      const entries=(rows.results||[]).map(row=>
-        urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod,row.image_url)
-      ).join("");
+      const entries=(rows.results||[]).map(discoveryUrlEntries).join("");
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + entries + '</urlset>');
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">' + entries + '</urlset>');
     }
 
     const categoryPageMatch=pathname.match(/^\/sitemap-category-([a-z0-9-]+)-(\d+)\.xml$/i);
@@ -130,7 +142,7 @@ async function sitemap(request, env, pathname) {
         WHERE ${publicFilter} AND dc.category_id=?`).bind(category.id).first();
       const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE));
       if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Category sitemap page not found",{status:404});
-      const rows=await env.DB.prepare(`SELECT DISTINCT d.slug,COALESCE(d.updated_at,d.published_at) AS lastmod,
+      const rows=await env.DB.prepare(`SELECT DISTINCT d.slug,d.language_code,d.details_json,COALESCE(d.updated_at,d.published_at) AS lastmod,
         COALESCE(json_extract(d.details_json,'$.social_image_url'),
           (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
             AND m.moderation_status='approved' AND m.media_role IN ('cover','logo')
@@ -140,11 +152,9 @@ async function sitemap(request, env, pathname) {
         WHERE ${publicFilter} AND dc.category_id=?
         ORDER BY d.published_at DESC LIMIT ? OFFSET ?`)
         .bind(category.id,SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
-      const entries=(rows.results||[]).map(row=>
-        urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod,row.image_url)
-      ).join("");
+      const entries=(rows.results||[]).map(discoveryUrlEntries).join("");
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + entries + '</urlset>');
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">' + entries + '</urlset>');
     }
 
     if (pathname === "/sitemap.xml") {
@@ -233,7 +243,7 @@ function slugify(value) {
     .slice(0,64);
   return slug||"discovery";
 }
-function structuredDiscovery(item,details,canonical,image,description,title,tags) {
+function structuredDiscovery(item,details,canonical,image,description,title,tags,contentLocale="en",imageAltOverride="") {
   const creator=item.creator_name?{
     "@type":"Person",
     name:item.creator_name,
@@ -245,18 +255,20 @@ function structuredDiscovery(item,details,canonical,image,description,title,tags
     name:title,
     description,
     url:canonical,
+    inLanguage:contentLocale,
     ...(image?{primaryImageOfPage:{"@type":"ImageObject",url:image}}:{}),
     mainEntity:{
       "@type":"CreativeWork",
       name:title,
       description,
       url:safeHttps(item.primary_url)||canonical,
+      inLanguage:contentLocale,
       ...(image?{image}:{}),
       ...(creator?{creator}:{}),
       ...(tags.length?{keywords:tags.join(", ")}:{})
     }
   };
-  const imageAlt=String(details.social_image_alt_en||title).trim().slice(0,160);
+  const imageAlt=String(imageAltOverride||(!details.translations?details.social_image_alt_en:"")||title).trim().slice(0,160);
   if(base.primaryImageOfPage)base.primaryImageOfPage.caption=imageAlt;
   const kind=item.item_type;
   const entity=base.mainEntity;
@@ -288,10 +300,47 @@ function structuredDiscovery(item,details,canonical,image,description,title,tags
   }
   return base;
 }
+const DISCOVERY_LOCALES = ["pt","en","es","zh-Hans","hi","ar","fr","bn","id","ur"];
+function sourceLocaleFor(item){
+  const value=String(item?.language_code||"en");
+  return DISCOVERY_LOCALES.find(locale=>locale.toLowerCase()===value.toLowerCase())||"en";
+}
+function completeTranslation(version){
+  return Boolean(version&&typeof version==="object"&&
+    String(version.title||"").trim().length>=3&&
+    String(version.tagline||"").trim().length>=5&&
+    String(version.short_description||"").trim().length>=20&&
+    String(version.description_markdown||"").trim().length>=80);
+}
+function discoveryLanguagePath(slug,locale,sourceLocale){
+  const path="/discovery/"+encodeURIComponent(slug);
+  return locale===sourceLocale?path:"/"+encodeURIComponent(locale)+path;
+}
+function languageAlternates(slug,sourceLocale,translations){
+  const entries=[{locale:sourceLocale,url:discoveryLanguagePath(slug,sourceLocale,sourceLocale)}];
+  for(const locale of DISCOVERY_LOCALES){
+    if(locale===sourceLocale)continue;
+    if(completeTranslation(translations?.[locale])){
+      entries.push({locale,url:discoveryLanguagePath(slug,locale,sourceLocale)});
+    }
+  }
+  return entries;
+}
+function addHreflang(html,alternates){
+  const defaultUrl=alternates.find(item=>item.locale===alternates[0]?.locale)?.url||alternates[0]?.url||"";
+  const tags=alternates.map(item=>'<link rel="alternate" hreflang="'+htmlEscape(item.locale)+'" href="'+htmlEscape(SITE_ORIGIN+item.url)+'">').join("\n");
+  const xdefault=defaultUrl?'<link rel="alternate" hreflang="x-default" href="'+htmlEscape(SITE_ORIGIN+defaultUrl)+'">':"";
+  return html.replace("</head>",tags+"\n"+xdefault+"\n</head>");
+}
 async function discoverySeoPage(request,env,pathname) {
-  const prefix="/discovery/";
-  if(!pathname.startsWith(prefix))return null;
-  const requestedSlug=pathname.slice(prefix.length).replace(/\/+$/,"");
+  const route=pathname.match(/^\/(?:([a-z]{2}(?:-[a-z]+)?)\/)?discovery\/([^/]+)\/?$/i);
+  if(!route)return null;
+  const requestedLocaleRaw=route[1]||null;
+  const requestedSlug=route[2].replace(/\/+$/,"");
+  const requestedLocale=requestedLocaleRaw
+    ? DISCOVERY_LOCALES.find(locale=>locale.toLowerCase()===requestedLocaleRaw.toLowerCase())||null
+    : null;
+  if(requestedLocaleRaw&&!requestedLocale)return seoNotFound("Discovery language not supported");
   if(!requestedSlug||! /^[a-z0-9-]+$/i.test(requestedSlug))return null;
   if(request.method!=="GET"&&request.method!=="HEAD"||!env.DB||!env.ASSETS)return null;
   try{
@@ -305,9 +354,6 @@ async function discoverySeoPage(request,env,pathname) {
     const visibility=`d.status='published' AND d.visibility='public' AND cp.visibility='public'`;
     let item=await env.DB.prepare(select+` WHERE d.slug=? AND ${visibility} LIMIT 1`)
       .bind(requestedSlug).first();
-
-    // Old URLs end in the first eight characters of the immutable discovery ID.
-    // Resolve them after title changes so existing shared links keep working.
     if(!item){
       const legacyId=requestedSlug.match(/-([a-f0-9]{8})$/i)?.[1];
       if(legacyId){
@@ -318,6 +364,9 @@ async function discoverySeoPage(request,env,pathname) {
     if(!item)return seoNotFound("Discovery not found");
 
     const details=parseDetails(item.details_json);
+    const sourceLocale=sourceLocaleFor(item);
+    const translations=details.translations&&typeof details.translations==="object"&&!Array.isArray(details.translations)
+      ? details.translations : {};
     const titleForSlug=details.seo_title_en ||
       (/^(untitled discovery|draft|new discovery)$/i.test(String(item.title||"").trim())
         ? (item.short_description||item.tagline||"digital-discovery")
@@ -332,35 +381,45 @@ async function discoverySeoPage(request,env,pathname) {
         console.warn("Could not normalize legacy discovery slug",error?.message||"unknown_error");
       }
     }
-
-    const canonical=SITE_ORIGIN+"/discovery/"+encodeURIComponent(item.slug);
+    const canonicalPath=discoveryLanguagePath(item.slug,requestedLocale||sourceLocale,sourceLocale);
+    const canonical=SITE_ORIGIN+canonicalPath;
+    if(requestedLocale&&requestedLocale===sourceLocale){
+      return new Response(null,{status:301,headers:{"location":SITE_ORIGIN+"/discovery/"+encodeURIComponent(item.slug),"cache-control":"public, max-age=3600"}});
+    }
+    if(requestedLocale&&!completeTranslation(translations[requestedLocale])){
+      return seoNotFound("This discovery language version is not available");
+    }
     if(requestedSlug!==item.slug){
-      return new Response(null,{
-        status:301,
-        headers:{
-          "location":canonical,
-          "cache-control":"public, max-age=3600"
-        }
-      });
+      return new Response(null,{status:301,headers:{
+        "location":canonical,
+        "cache-control":"public, max-age=3600"
+      }});
     }
 
-    const title=String(details.seo_title_en||(`${item.title||"Digital discovery"} | Nexauren Discover`)).slice(0,160);
-    const description=String(details.seo_description_en||
-      `Explore ${item.title||"this digital project"} on Nexauren Discover. Learn about its features, creator and official links.`).slice(0,300);
+    const version=requestedLocale?translations[requestedLocale]:item;
+    const titleContent=String(version.title||item.title||"Digital discovery");
+    const taglineContent=String(version.tagline||item.tagline||"");
+    const shortContent=String(version.short_description||item.short_description||"");
+    const fullContent=String(version.description_markdown||item.description_markdown||shortContent);
+    const title=String(version.seo_title||
+      (!requestedLocale&&sourceLocale==="en"&&details.seo_title_en?details.seo_title_en:titleContent+" | Nexauren Discover")).slice(0,160);
+    const description=String(version.seo_description||
+      (!requestedLocale&&sourceLocale==="en"&&details.seo_description_en?details.seo_description_en:
+        (shortContent||("Explore "+titleContent+" on Nexauren Discover.")))).slice(0,300);
     const image=safeHttps(details.social_image_url)||safeHttps(details.cover_image_url)||safeHttps(item.cover_url);
-    const imageAlt=String(details.social_image_alt_en||title).trim().slice(0,160);
-    const keywords=(Array.isArray(details.seo_keywords_en)?details.seo_keywords_en:[])
+    const imageAlt=String(version.social_image_alt||(!requestedLocale?details.social_image_alt_en:"")||title).trim().slice(0,160);
+    const keywords=(Array.isArray(version.seo_keywords)?version.seo_keywords:
+      (!requestedLocale&&Array.isArray(details.seo_keywords_en)?details.seo_keywords_en:[]))
       .map(value=>String(value||"").trim()).filter(Boolean).slice(0,10);
 
-    const pageUrl=new URL("/",request.url);
-    const page=await env.ASSETS.fetch(new Request(pageUrl.toString(),{method:"GET"}));
+    const page=await env.ASSETS.fetch(new Request(new URL("/",request.url),{method:"GET"}));
     if(!page.ok)return null;
     let html=await page.text();
     html=html.replace(/<title>[\s\S]*?<\/title>/i,"<title>"+htmlEscape(title)+"</title>");
     html=setMeta(html,"name","description",description);
     html=setMeta(html,"name","robots","index,follow");
     html=setMeta(html,"property","og:type","website");
-    html=setMeta(html,"property","og:locale","en_US");
+    html=setMeta(html,"property","og:locale",requestedLocale||sourceLocale);
     html=setMeta(html,"property","og:title",title);
     html=setMeta(html,"property","og:description",description);
     html=setMeta(html,"property","og:url",canonical);
@@ -370,26 +429,29 @@ async function discoverySeoPage(request,env,pathname) {
     html=setMeta(html,"name","twitter:description",description);
     if(image){html=setMeta(html,"name","twitter:image",image);html=setMeta(html,"name","twitter:image:alt",imageAlt);}
     html=setCanonical(html,canonical);
-    html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="en"');
-    const jsonLd=JSON.stringify(structuredDiscovery(item,details,canonical,image,description,title,keywords))
+    html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="'+htmlEscape(requestedLocale||sourceLocale)+'"');
+    if(["ar","ur"].includes(requestedLocale||sourceLocale))html=html.replace(/dir=["']ltr["']/i,'dir="rtl"');
+    const alternates=languageAlternates(item.slug,sourceLocale,translations);
+    html=addHreflang(html,alternates);
+    const localizedItem={...item,title:titleContent,tagline:taglineContent,short_description:shortContent,description_markdown:fullContent};
+    const jsonLd=JSON.stringify(structuredDiscovery(localizedItem,details,canonical,image,description,title,keywords,requestedLocale||sourceLocale,imageAlt))
       .replace(/</g,String.fromCharCode(92)+"u003c");
     html=html.replace("</head>",'<script type="application/ld+json">'+jsonLd+'</script>\n</head>');
     const imageMarkup=image?'<img src="'+htmlEscape(image)+'" alt="'+htmlEscape(imageAlt)+'" loading="eager" width="1200">':"";
     const creatorMarkup=item.creator_name?'<p>Created by <a href="/creator/'+encodeURIComponent(item.creator_handle||"")+'">'+htmlEscape(item.creator_name)+'</a></p>':"";
     const official=safeHttps(item.primary_url);
-    const seoMarkup='<main class="seo-prerender"><article><p>NEXAUREN DISCOVER · DIGITAL PROJECT</p><h1>'+htmlEscape(item.title)+'</h1><p>'+htmlEscape(item.tagline||"")+'</p>'+imageMarkup+'<p>'+htmlEscape(item.description_markdown||item.short_description||description).slice(0,12000)+'</p>'+creatorMarkup+(official?'<p><a href="'+htmlEscape(official)+'" rel="nofollow">Visit the official project</a></p>':"")+'</article></main>';
+    const languageLabel=requestedLocale||sourceLocale;
+    const seoMarkup='<main class="seo-prerender"><article><p>NEXAUREN DISCOVER · DIGITAL PROJECT · '+htmlEscape(languageLabel)+'</p><h1>'+htmlEscape(titleContent)+'</h1><p>'+htmlEscape(taglineContent)+'</p>'+imageMarkup+'<p>'+htmlEscape(fullContent).slice(0,12000)+'</p>'+creatorMarkup+(official?'<p><a href="'+htmlEscape(official)+'" rel="nofollow">Visit the official project</a></p>':"")+'</article></main>';
     html=injectPrerender(html,seoMarkup);
     const headers=new Headers(page.headers);
     headers.set("content-type","text/html; charset=utf-8");
     headers.set("cache-control","public, max-age=60, s-maxage=300, stale-while-revalidate=600");
-    const output=request.method==="HEAD"?null:html;
-    return new Response(output,{status:200,headers});
+    return new Response(request.method==="HEAD"?null:html,{status:200,headers});
   }catch(error){
     console.warn("Discovery SEO rendering unavailable",error?.message||"unknown_error");
     return null;
   }
 }
-
 
 async function seoLandingResponse(request,env,{title,description,canonical,image=null,imageAlt="",ogType="website",jsonLd,markup}) {
   const page=await env.ASSETS.fetch(new Request(new URL("/",request.url)));
