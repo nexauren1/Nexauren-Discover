@@ -295,6 +295,8 @@ async function getPublicDiscovery(db, slug) {
     count: resultRows(ratingRows).find(row=>Number(row.rating)===rating)?.total || 0
   }));
   const creatorDetails=parseJson(details?.details_json,{});
+  // GA4 is creator-owned: never expose a discovery's historical per-item ID.
+  delete creatorDetails.google_analytics_id;
   return {
     ...item,
     description_markdown: details?.description_markdown || "",
@@ -1188,7 +1190,7 @@ async function handlePublicRoutes(request,env,url,db,path) {
     if(event==="view") {
       const visitor=String(body.visitor_id||"");
       if(!/^[a-zA-Z0-9-]{16,80}$/.test(visitor))fail(422,"invalid_visitor_id");
-      const visitorHash=await sha256Hex(visitor+"|"+new Date().toISOString().slice(0,10));
+      const visitorHash=await sha256Hex(visitor);
       await db.prepare("INSERT OR IGNORE INTO discovery_analytics_uniques(discovery_id,metric_date,visitor_hash) VALUES (?,date('now'),?)")
         .bind(item.id,visitorHash).run();
     }
