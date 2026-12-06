@@ -210,7 +210,7 @@ async function listPublicDiscoveries(db,url,user=null) {
   const page=Math.max(1,Math.min(10000,Number(url.searchParams.get("page")||1)));
   const limit=Math.max(1,Math.min(40,Number(url.searchParams.get("limit")||20)));
   if(itemType&&!ITEM_TYPES.has(itemType))fail(400,"invalid_item_type");
-  if(language&&!["en","pt","multi","other"].includes(language))fail(400,"invalid_language");
+  if(language&&!DISCOVERY_LANGUAGE_CODES.has(language)&&!["multi","other"].includes(language))fail(400,"invalid_language");
   if(!["newest","featured","popular"].includes(sort))fail(400,"invalid_sort");
 
   let sql=publicDiscoverySelect();
@@ -236,7 +236,7 @@ async function listPublicDiscoveries(db,url,user=null) {
   ])})).filter(row=>row._score>0).sort((a,b)=>b._score-a._score);
   const total=matched.length;
   const start=query?(page-1)*limit:0;
-  const items=matched.slice(start,start+limit).map(({_score,...row})=>({
+  const items=matched.slice(start,start+limit).map(({_score,details_json,...row})=>({
     ...row,popularity_score:3*Number(row.favorites_count||0)+2*Number(row.likes_count||0)+4*Number(row.comments_count||0)
   }));
   if(user&&items.length){
