@@ -770,7 +770,7 @@ async function loadCategories(){
     if(!state.categories.length)state.categories=fallbackCategories;
   }catch(error){console.warn("D1 categories unavailable",error);state.categories=fallbackCategories;}
 }
-function loadCreators(){
+async function loadCreators(){
   try{
     const payload=await apiRequest("/public/creators?limit=5");
     state.creators=payload.creators||[];
