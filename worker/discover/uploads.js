@@ -45,7 +45,6 @@ async function getMediaPolicy(db) {
   return {
     avatarMaxBytes:safeLimit(settings.avatar_max_bytes,2*1024*1024,2*1024*1024),
     listingImageMaxBytes:safeLimit(settings.image_max_bytes,480*1024,480*1024),
-    maxGalleryImages:safeLimit(settings.max_gallery_images,3,3)
   };
 }
 
@@ -57,7 +56,7 @@ async function authorizeUpload(request,env) {
   if(!profile)fail(409,"creator_profile_required");
   const body=await bodyJson(request);
   const purpose=body.purpose;
-  const role=body.role || (purpose==="avatar"?"avatar":"gallery");
+  const role=body.role || (purpose==="avatar"?"avatar":"cover");
   const mime=String(body.mime_type||"").toLowerCase();
   const size=Number(body.size);
   const allowedMime=["image/jpeg","image/png","image/webp","image/avif"];
@@ -70,19 +69,13 @@ async function authorizeUpload(request,env) {
   if(purpose==="avatar") {
     if(role!=="avatar")fail(422,"invalid_media_role");
   } else {
-    if(!["cover","logo","gallery"].includes(role))fail(422,"invalid_media_role");
+    if(role!=="cover")fail(422,"invalid_media_role");
     ownerId=String(body.discovery_id||"");
     const item=await db.prepare(`SELECT d.id,d.status FROM discoveries d WHERE d.id=? AND d.creator_id=?
       AND (d.status IN ('draft','changes_requested') OR (d.status='published' AND NOT EXISTS
         (SELECT 1 FROM discovery_edit_submissions e WHERE e.discovery_id=d.id AND e.status='pending_review'))) LIMIT 1`)
       .bind(ownerId,profile.id).first();
     if(!item)fail(404,"editable_discovery_not_found");
-    if(role==="gallery"){
-      const gallery=await db.prepare(`SELECT COUNT(*) AS total FROM discovery_media
-        WHERE owner_type='discovery' AND owner_id=? AND media_role='gallery'`)
-        .bind(ownerId).first();
-      if(Number(gallery?.total||0)>=mediaPolicy.maxGalleryImages)fail(422,"too_many_gallery_images",{maxItems:mediaPolicy.maxGalleryImages});
-    }
   }
 
   const privateKey=env.IMAGEKIT_PRIVATE_KEY;
@@ -113,7 +106,7 @@ async function completeUpload(request,env) {
   const body=await bodyJson(request);
   const fileId=String(body.file_id||"");
   const purpose=body.purpose;
-  const role=body.role || (purpose==="avatar"?"avatar":"gallery");
+  const role=body.role || (purpose==="avatar"?"avatar":"cover");
   if(!/^[a-zA-Z0-9_-]{8,160}$/.test(fileId))fail(422,"invalid_imagekit_file_id");
   if(!["avatar","discovery_media"].includes(purpose))fail(422,"invalid_upload_purpose");
 
@@ -150,19 +143,13 @@ async function completeUpload(request,env) {
     return json({media:{url:file.url,file_id:fileId,mime_type:mime,byte_size:size,role:"avatar"}},201);
   }
 
-  if(!["cover","logo","gallery"].includes(role))fail(422,"invalid_media_role");
+  if(role!=="cover")fail(422,"invalid_media_role");
   const discoveryId=String(body.discovery_id||"");
   const item=await db.prepare(`SELECT d.id,d.status FROM discoveries d WHERE d.id=? AND d.creator_id=?
     AND (d.status IN ('draft','changes_requested') OR (d.status='published' AND NOT EXISTS
       (SELECT 1 FROM discovery_edit_submissions e WHERE e.discovery_id=d.id AND e.status='pending_review'))) LIMIT 1`)
     .bind(discoveryId,profile.id).first();
   if(!item)fail(404,"editable_discovery_not_found");
-  if(role==="gallery"){
-    const gallery=await db.prepare(`SELECT COUNT(*) AS total FROM discovery_media
-      WHERE owner_type='discovery' AND owner_id=? AND media_role='gallery'`)
-      .bind(discoveryId).first();
-    if(Number(gallery?.total||0)>=mediaPolicy.maxGalleryImages)fail(422,"too_many_gallery_images",{maxItems:mediaPolicy.maxGalleryImages});
-  }
   if(role==="cover"||role==="logo") {
     const cleanupFilter=item.status==="published"
       ? " AND moderation_status='pending'"

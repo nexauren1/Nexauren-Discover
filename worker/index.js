@@ -406,7 +406,7 @@ async function discoverySeoPage(request,env,pathname) {
     const description=String(version.seo_description||
       (!requestedLocale&&sourceLocale==="en"&&details.seo_description_en?details.seo_description_en:
         (shortContent||("Explore "+titleContent+" on Nexauren Discover.")))).slice(0,300);
-    const image=safeHttps(details.social_image_url)||safeHttps(details.cover_image_url)||safeHttps(item.cover_url);
+    const image=safeHttps(details.cover_image_url)||safeHttps(item.cover_url);
     const imageAlt=String(version.social_image_alt||(!requestedLocale?details.social_image_alt_en:"")||title).trim().slice(0,160);
     const keywords=(Array.isArray(version.seo_keywords)?version.seo_keywords:
       (!requestedLocale&&Array.isArray(details.seo_keywords_en)?details.seo_keywords_en:[]))

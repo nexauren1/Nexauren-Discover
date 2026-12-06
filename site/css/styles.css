@@ -1874,3 +1874,5 @@ body{background-image:radial-gradient(ellipse at 13% 0%,rgba(20,94,255,.17),tran
 .editor-step-navigation button[hidden]{display:none}
 @media(max-width:700px){.editor-stepper{padding:12px}.editor-stepper-items{gap:5px}.editor-stepper-item{flex-direction:column;gap:3px;padding:5px 2px}.editor-stepper-item small{font-size:8px}.editor-step-navigation>span{display:none}.editor-step-navigation button{flex:1}}
 @media(max-width:420px){.editor-stepper-item small{font-size:7px}.editor-stepper-item>span{width:21px;height:21px;flex-basis:21px}.editor-step-navigation button{min-width:0}}
+
+.editor-upload-grid.editor-upload-single{grid-template-columns:minmax(0,420px)}

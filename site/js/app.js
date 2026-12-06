@@ -313,16 +313,15 @@ function renderDetail(){
   if(state.detailLoading)return loading(document.documentElement.lang==="en"?"Opening discovery...":"A abrir descoberta...");
   const item=state.detail;
   if(!item)return panel(t("detailUnavailable"),t("detailUnavailableSub"))+'<button class="outline-button" data-action="back">'+t("detailBack")+'</button>';
-  const media=(Array.isArray(item.media)?item.media:[]).filter(entry=>entry&&(entry.url||entry.asset_url)).sort((a,b)=>Number(a.position||0)-Number(b.position||0));
-  const coverMedia=media.find(entry=>["cover","logo"].includes(entry.media_role||entry.role));
+  const media=(Array.isArray(item.media)?item.media:[]).filter(entry=>entry&&(entry.url||entry.asset_url)&&["cover","logo"].includes(entry.media_role||entry.role)).sort((a,b)=>Number(a.position||0)-Number(b.position||0));
+  const coverMedia=media[0]||null;
   const coverUrl=item.coverUrl||coverMedia?.asset_url||coverMedia?.url||"";
-  const gallery=media.length?media:(coverUrl?[{url:coverUrl,alt_text:item.name,media_role:"cover"}]:[]);
   const tags=(item.tags||[]).map(tag=>'<span class="chip">'+esc(tag)+'</span>').join("");
   const description=esc(item.longDescription||item.description||item.tagline).replace(/\n/g,"<br>");
   const saved=item.is_favorited||state.saved.some(entry=>entry.id===item.id);
   const seoTitle=item.seo?.title||item.details?.seo_title||item.name;
   const seoDescription=item.seo?.description||item.details?.seo_description||item.description||"";
-  const seoImage=item.seo?.image||item.details?.social_image_url||coverUrl;
+  const seoImage=coverUrl;
   document.title=seoTitle+" | Nexauren Discover";
   const metaDescription=document.querySelector('meta[name="description"]');
   if(metaDescription)metaDescription.content=seoDescription;
@@ -394,7 +393,7 @@ function renderDetail(){
     '<section class="detail-app-header"><div class="detail-app-icon" style="--card-gradient:'+gradient(item)+'">'+(coverUrl&&!state.dataSaver?'<img src="'+esc(coverUrl)+'" alt="">':'<span>'+icon(item)+'</span>')+'</div><div class="detail-app-copy"><span class="discover-eyebrow">'+esc(item.category||"NEXAUREN DISCOVER")+'</span><h1>'+esc(item.name)+'</h1><p>'+esc(item.creator)+(item.creatorHandle?" · "+esc(item.creatorHandle):"")+'</p><small>'+esc(projectType)+'</small></div></section>'+
     '<div class="detail-stat-strip"><div><strong>'+average+'</strong><span>★</span><small>'+count+' '+t("ratings")+'</small></div><i></i><div><strong>'+Number(item.likes||0)+'</strong><span>♥</span><small>'+t("likesMetric")+'</small></div><i></i><div><strong>'+esc(item.category||"—")+'</strong><span>▦</span><small>'+t("mainCategory")+'</small></div></div>'+
     '<div class="detail-actions">'+(mainUrl?'<a class="primary-button detail-primary-action" data-action="track-outbound" data-slug="'+esc(item.slug)+'" data-event="'+(mainActionType==="install"?"install":mainActionType==="download"?"download":"outbound_click")+'" href="'+esc(mainUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(mainActionLabel)+' ↗</a>':'<span class="outline-button" aria-disabled="true">'+t("unavailableLink")+'</span>')+secondaryLinks+'<button class="outline-button" data-action="toggle-save" data-id="'+esc(item.id)+'">'+(saved?"♥ "+t("removeSaved"):"♡ "+t("saveProject"))+'</button><button class="outline-button" data-action="toggle-like" data-id="'+esc(item.id)+'">'+(item.is_liked?"♥ "+t("liked"):"♡ "+t("like"))+'</button><button class="outline-button" data-action="share-discovery" data-slug="'+esc(item.slug)+'">'+(document.documentElement.lang==="en"?"↗ Share":"↗ Partilhar")+'</button></div>'+
-    '<section class="detail-gallery-section"><div class="detail-section-heading"><div><span class="discover-eyebrow">'+t("projectGallery")+'</span><h2>'+t("insideProject")+'</h2></div><small>'+gallery.length+' '+(gallery.length===1?t("image"):t("images"))+'</small></div><div class="detail-gallery">'+(state.dataSaver?'<div class="detail-gallery-placeholder">'+t("dataSaverImages")+'</div>':gallery.length?gallery.map((entry,index)=>'<figure class="detail-gallery-item"><img src="'+esc(entry.url||entry.asset_url||"")+'" alt="'+esc(entry.alt_text||item.name+" — "+t("image")+" "+(index+1))+'" loading="lazy" decoding="async"><figcaption>'+esc(entry.alt_text||item.name)+'</figcaption></figure>').join(""):'<div class="detail-gallery-placeholder">'+t("noProjectImages")+'</div>')+'</div></section>'+
+    (coverUrl?'<section class="detail-gallery-section"><div class="detail-section-heading"><div><span class="discover-eyebrow">NEXAUREN DISCOVER</span><h2>'+(document.documentElement.lang==="en"?"Cover image":"Imagem de capa")+'</h2></div></div><div class="detail-gallery">'+(state.dataSaver?'<div class="detail-gallery-placeholder">'+t("dataSaverImages")+'</div>':'<figure class="detail-gallery-item"><img src="'+esc(coverUrl)+'" alt="'+esc(item.name)+'" loading="lazy" decoding="async"></figure>')+'</div></section>':"")+
     '<section class="detail-info-panel"><div class="detail-section-heading"><div><span class="discover-eyebrow">'+t("aboutCreator").toUpperCase()+'</span><h2>'+t("aboutProject")+'</h2></div></div><p class="detail-description">'+description+'</p><div class="detail-tags">'+tags+'</div></section>'+
     detailInfo+
     '<section class="detail-creator-panel"><div class="detail-creator-mark">N</div><div><small>'+t("createdBy")+'</small><strong>'+esc(item.creator)+'</strong><span>'+esc(item.creatorHandle||t("communityName"))+'</span></div></section>'+
@@ -768,19 +767,14 @@ function updateEditorLivePreview(event){
     setText("editor-preview-seo-description",value||document.getElementById("draft-short")?.value||"A descrição do tua descoberta aparecerá aqui.");
     setText("editor-preview-social-description",value||document.getElementById("draft-short")?.value||"Descrição da descoberta");
   }
-  if(target?.id==="draft-cover-url"||target?.id==="draft-social-image"){
+  if(target?.id==="draft-cover-url"){
     const cover=document.getElementById("draft-cover-url")?.value.trim()||"";
-    const social=document.getElementById("draft-social-image")?.value.trim()||"";
-    const coverElement=document.getElementById("editor-preview-cover");
     const previewArt=document.querySelector(".editor-preview-art");
-    if(previewArt&&target.id==="draft-cover-url"){
-      previewArt.innerHTML=cover?'<img id="editor-preview-cover" src="'+esc(cover)+'" alt="">':'<span>✦</span>';
-    }
+    if(previewArt)previewArt.innerHTML=cover?'<img id="editor-preview-cover" src="'+esc(cover)+'" alt="">':'<span>✦</span>';
     const socialElement=document.getElementById("editor-social-image");
     const placeholder=document.getElementById("editor-social-placeholder");
-    const image=social||cover;
-    if(socialElement){socialElement.src=image;socialElement.style.display=image?"block":"none";}
-    if(placeholder)placeholder.style.display=image?"none":"grid";
+    if(socialElement){socialElement.src=cover;socialElement.style.display=cover?"block":"none";}
+    if(placeholder)placeholder.style.display=cover?"none":"grid";
   }
 }
 function setEditorStep(step){
@@ -817,10 +811,8 @@ function renderEditor(){
   const selectedCategory=d.category_id||d.categories?.find(item=>item.is_primary)?.id||"";
   const opts=state.categories.map(category=>'<option value="'+esc(category.id)+'" '+(selectedCategory===category.id?"selected":"")+'>'+esc(category.name)+'</option>').join("");
   const oldMedia=Array.isArray(d.media)?d.media:[];
-  const oldCover=oldMedia.find(item=>["cover","logo"].includes(item.role||item.media_role))||null;
+  const oldCover=oldMedia.find(item=>["cover","logo"].includes(item.role||item.media_role)&&item.moderation_status==="pending")||oldMedia.find(item=>["cover","logo"].includes(item.role||item.media_role))||null;
   const coverUrl=oldCover?.url||oldCover?.asset_url||details.cover_image_url||d.cover_url||"";
-  const galleryMedia=oldMedia.filter(item=>(item.role||item.media_role)==="gallery"&&Boolean(item.url||item.asset_url)).slice(0,3);
-  const mediaCount=galleryMedia.length;
   const selectedLanguage=d.language_code||"pt";
   const primaryLanguageOptions=DISCOVERY_LOCALES.map(item=>'<option value="'+esc(item.code)+'" '+(selectedLanguage===item.code?"selected":"")+'>'+esc(item.label)+'</option>').join("")+
     ['multi','other'].map(code=>'<option value="'+code+'" '+(selectedLanguage===code?"selected":"")+ '>'+ (code==="multi"?"Multilingue (legado)":"Outro (legado)")+'</option>').join("");
@@ -835,24 +827,17 @@ function renderEditor(){
   const primaryLabel=details.primary_action_label||(d.links||[])[0]?.label||editorDefaultAction(primaryType,selectedType);
   const seoTitle=details.seo_title_en||"";
   const seoDescription=details.seo_description_en||"";
-  const socialImage=details.social_image_url||"";
   const socialImageAlt=details.social_image_alt_en||"";
   const googleAnalyticsId=details.google_analytics_id||"";
   const seoKeywords=Array.isArray(details.seo_keywords_en)?details.seo_keywords_en.join(", "):(details.seo_keywords_en||"");
-  const uploadControls='<div class="editor-upload-grid">'+
-    '<label class="editor-upload-card editor-upload-cover" data-editor-drop="cover"><span class="editor-upload-symbol">▧</span><strong>Imagem de capa</strong><small>Arrasta uma imagem para aqui ou toca para escolher. JPEG, PNG, WebP ou AVIF; alvo de 620 KB após compressão.</small><span class="editor-upload-cta">'+(coverUrl?"Substituir capa":"Carregar capa")+' ↗</span><input id="draft-cover-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label>'+
-    '<label class="editor-upload-card '+(mediaCount>=3?"is-full":"")+'" data-editor-drop="gallery"><span class="editor-upload-symbol">▤</span><strong>Capturas e galeria</strong><small>Até 3 imagens adicionais. Arrasta ficheiros ou seleciona vários de uma vez.</small><span class="editor-upload-cta">Adicionar imagens · '+mediaCount+'/3 ↗</span><input id="draft-gallery-files" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple '+(mediaCount>=3?"disabled":"")+'></label></div>';
+  const uploadControls='<div class="editor-upload-grid editor-upload-single">'+
+    '<label class="editor-upload-card editor-upload-cover" data-editor-drop="cover"><span class="editor-upload-symbol">▧</span><strong>Imagem de capa</strong><small>Uma única imagem por descoberta. JPEG, PNG, WebP ou AVIF; original até 2 MB, otimizada para WebP com alvo de 420 KB.</small><span class="editor-upload-cta">'+(coverUrl?"Substituir capa":"Carregar capa")+' ↗</span><input id="draft-cover-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label></div>';
   const coverBlock=coverUrl?'<figure class="editor-media-preview editor-cover-preview"><img src="'+esc(coverUrl)+'" alt="'+esc(d.title||"Capa da descoberta")+'"><figcaption>Capa atual · pré-visualização da descoberta</figcaption></figure>':'<div class="editor-media-empty editor-cover-empty"><span>▧</span><strong>A tua capa aparece aqui</strong><small>Carrega uma imagem ou cola um URL abaixo.</small></div>';
-  const galleryBlock=galleryMedia.length?'<div class="editor-gallery-previews">'+galleryMedia.map((item,index)=>{
-    const canManageMedia=["draft","changes_requested"].includes(d.status)||(d.status==="published"&&item.moderation_status!=="pending");
-    const canRemove=canManageMedia||d.status==="published";
-    const controls=item.id&&(canManageMedia||canRemove)?'<div class="editor-media-actions">'+(canManageMedia?'<button type="button" data-action="editor-move-media" data-direction="up" data-id="'+esc(item.id)+'" '+(index===0?"disabled":"")+' aria-label="Mover imagem para cima" title="Mover para cima">↑</button><button type="button" data-action="editor-move-media" data-direction="down" data-id="'+esc(item.id)+'" '+(index===galleryMedia.length-1?"disabled":"")+' aria-label="Mover imagem para baixo" title="Mover para baixo">↓</button><button type="button" data-action="editor-promote-media" data-id="'+esc(item.id)+'" title="Definir como capa">Usar como capa</button>':'')+(canRemove?'<button type="button" class="editor-media-remove" data-action="editor-remove-media" data-id="'+esc(item.id)+'" aria-label="Remover captura '+(index+1)+'" title="Remover imagem">×</button>':'')+'</div>':"";
-    return '<figure class="editor-media-preview"><img src="'+esc(item.url||item.asset_url||"")+'" alt="'+esc(item.alt_text||"Captura "+(index+1))+'"><figcaption>Captura '+(index+1)+' · '+Math.max(1,Math.round(Number(item.byte_size||0)/1024))+' KB</figcaption>'+controls+'</figure>';
-  }).join("")+'</div>':'<div class="editor-media-empty editor-gallery-empty"><span>▤</span><strong>A galeria ainda está vazia</strong><small>As capturas ajudam as pessoas a perceber o que a descoberta oferece.</small></div>'
+
   const linkRows=renderEditorLinkRows();
   const linkCount=(primaryUrl?1:0)+state.editorLinks.length;
   const seoTitleCount=seoTitle.length,seoDescriptionCount=seoDescription.length;
-  const seoCardImage=socialImage||coverUrl;
+  const seoCardImage=coverUrl;
   const typeSuggestions=EDITOR_LINK_TYPES.map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join("");
   const requirements=[
     {ok:String(d.title||"").trim().length>=3,label:"Nome da descoberta"},
@@ -884,11 +869,9 @@ function renderEditor(){
         '<div class="editor-form-grid"><div class="field"><label for="draft-tags">Etiquetas da descoberta</label><input id="draft-tags" name="tags" value="'+esc(tagText)+'" placeholder="Android, Produtividade, Educação"><small class="field-help">Até 5 etiquetas relevantes para descoberta interna.</small></div><div class="field"><label for="draft-language">Idioma principal do conteúdo</label><select id="draft-language" name="language_code" data-previous-value="'+esc(selectedLanguage)+'">'+primaryLanguageOptions+'</select><small class="field-help">É independente do idioma dos menus. Se estiveres a usar o Creator Studio em inglês, podes manter português como principal e adicionar inglês na etapa seguinte.</small></div></div>'+
       '</section>'+
       translationMarkup+
-            '<section class="editor-panel editor-media-panel" id="editor-media" data-editor-step="2" style="'+(activeStep===2?'':'display:none')+'"><div class="editor-panel-heading"><span class="editor-panel-number">03</span><div><h2>Imagens e pré-visualizações</h2><p>Uma boa imagem de capa e capturas reais fazem a página parecer completa.</p></div><span class="editor-image-count">'+(coverUrl?1:0)+' + '+mediaCount+'/3</span></div>'+
-        '<div class="editor-media-policy"><span class="editor-policy-icon">✧</span><div><strong>Imagens otimizadas automaticamente</strong><small>Original até 2 MB · WebP · alvo 420 KB · limite técnico 480 KB · 1 capa + 3 capturas.</small></div></div>'+
-        '<div class="editor-progress-row"><span>Galeria da descoberta</span><strong>'+mediaCount+'/3 capturas</strong></div><div class="editor-progress-track"><span style="width:'+(mediaCount/3*100)+'%"></span></div>'+
-        uploadControls+'<div class="editor-upload-status" id="editor-upload-status" aria-live="polite" hidden></div>'+coverBlock+'<div class="field editor-url-field"><label for="draft-cover-url">Ou cola o URL HTTPS da imagem de capa</label><input id="draft-cover-url" name="cover_image_url" type="url" inputmode="url" value="'+esc(coverUrl)+'" placeholder="https://exemplo.com/imagem.webp"><small class="field-help">Usa um link direto e público para a imagem. A capa também será usada por defeito na partilha social e na pré-visualização.</small></div>'+
-        '<div class="editor-gallery-heading"><strong>Imagens da descoberta</strong><small>Podes carregar mais '+Math.max(0,3-mediaCount)+' imagem(ns).</small></div>'+galleryBlock+
+            '<section class="editor-panel editor-media-panel" id="editor-media" data-editor-step="2" style="'+(activeStep===2?'':'display:none')+'"><div class="editor-panel-heading"><span class="editor-panel-number">03</span><div><h2>Imagem da descoberta</h2><p>Uma única capa será usada na página, nos cartões e nas partilhas.</p></div></div>'+
+        '<div class="editor-media-policy"><span class="editor-policy-icon">✧</span><div><strong>Uma capa otimizada</strong><small>Original até 2 MB · WebP · alvo 420 KB. Não são carregadas galerias nem capturas adicionais.</small></div></div>'+
+        uploadControls+'<div class="editor-upload-status" id="editor-upload-status" aria-live="polite" hidden></div>'+coverBlock+'<div class="field editor-url-field"><label for="draft-cover-url">Ou cola o URL HTTPS da imagem de capa</label><input id="draft-cover-url" name="cover_image_url" type="url" inputmode="url" value="'+esc(coverUrl)+'" placeholder="https://exemplo.com/imagem.webp"><small class="field-help">Usa um link direto e público. Esta mesma imagem será usada na pré-visualização e na partilha social.</small></div>'+
       '</section>'+
       '<section class="editor-panel" id="editor-links" data-editor-step="3" style="'+(activeStep===3?'':'display:none')+'"><div class="editor-panel-heading"><span class="editor-panel-number">04</span><div><h2>Ligações e botões</h2><p>Personaliza o que acontece quando alguém carrega no botão principal.</p></div><span class="editor-image-count">'+linkCount+'/8</span></div>'+
         '<div class="editor-primary-link-card"><div class="editor-primary-link-heading"><span>✦</span><div><strong>Destino principal</strong><small>A ligação mais importante do tua descoberta.</small></div></div>'+
@@ -906,8 +889,7 @@ function renderEditor(){
         '<div class="field"><label for="draft-seo-title">SEO title (English)</label><input id="draft-seo-title" name="seo_title_en" maxlength="90" value="'+esc(seoTitle)+'" placeholder="Product name | Main benefit"><small class="field-help"><span id="editor-seo-title-count">'+seoTitleCount+'</span>/90 · Use a clear, unique title.</small></div>'+
         '<div class="field"><label for="draft-seo-description">SEO description (English)</label><textarea id="draft-seo-description" name="seo_description_en" maxlength="200" rows="3" placeholder="Explain the value of this discovery in clear English.">'+esc(seoDescription)+'</textarea><small class="field-help"><span id="editor-seo-description-count">'+seoDescriptionCount+'</span>/200 · Keep it specific and natural.</small></div>'+
         '<div class="field"><label for="draft-seo-keywords">Search topics (English)</label><input id="draft-seo-keywords" name="seo_keywords_en" maxlength="500" value="'+esc(seoKeywords)+'" placeholder="PDF editor, productivity, Android"><small class="field-help">Up to 10 relevant English topics. These are structured context, not Google meta keywords.</small></div>'+
-        '<div class="field"><label for="draft-social-image">Social sharing image (Open Graph)</label><input id="draft-social-image" name="social_image_url" type="url" inputmode="url" value="'+esc(socialImage)+'" placeholder="https://.../social-preview.webp"><small class="field-help">Public HTTPS image URL. Recommended size: 1200 × 630 px. The cover is used when this is empty.</small></div>'+
-        '<div class="field"><label for="draft-social-image-alt">Social image description (English)</label><input id="draft-social-image-alt" name="social_image_alt_en" maxlength="160" value="'+esc(socialImageAlt)+'" placeholder="Describe the image in English"><small class="field-help">English alternative text for accessibility and sharing platforms.</small></div>'+
+        '<div class="field"><label for="draft-social-image-alt">Cover image description (English)</label><input id="draft-social-image-alt" name="social_image_alt_en" maxlength="160" value="'+esc(socialImageAlt)+'" placeholder="Describe the image in English"><small class="field-help">English alternative text for accessibility and sharing platforms.</small></div>'+
         '<div class="editor-google-preview"><span class="eyebrow">PRÉ-VISUALIZAÇÃO DE PESQUISA</span><div class="editor-google-result"><small>discover.nexaurenstory.com › discovery › '+esc(d.slug||"a-tua-descoberta")+'</small><strong id="editor-preview-seo-title">'+esc(seoTitle||d.title||"Título da tua descoberta")+'</strong><p id="editor-preview-seo-description">'+esc(seoDescription||d.short_description||"A descrição do tua descoberta aparecerá aqui.")+'</p></div></div>'+
         '<div class="editor-social-preview"><span class="eyebrow">PRÉ-VISUALIZAÇÃO DE PARTILHA</span><div class="editor-social-card">'+'<img id="editor-social-image" src="'+esc(seoCardImage)+'" alt="" style="display:'+(seoCardImage?"block":"none")+'"><div id="editor-social-placeholder" style="display:'+(seoCardImage?"none":"grid")+'">Imagem de partilha</div>'+'<div><strong id="editor-preview-social-title">'+esc(seoTitle||d.title||"O tua descoberta")+'</strong><small id="editor-preview-social-description">'+esc(seoDescription||d.short_description||"Descrição da descoberta")+'</small></div></div></div>'+
       '</section>'+
@@ -1403,11 +1385,7 @@ async function uploadEditorFileList(files,role,input=null){
     discoveryId=state.editingDraft?.id;
   }
   if(!discoveryId)throw new Error("Não foi possível preparar o rascunho para receber imagens.");
-  if(role==="cover"&&files.length!==1)throw new Error("Seleciona apenas uma imagem para a capa.");
-  const existing=Array.isArray(state.editingDraft.media)?state.editingDraft.media:[];
-  const galleryCount=existing.filter(item=>(item.role||item.media_role)==="gallery").length;
-  const remainingGallery=Math.max(0,3-galleryCount);
-  if(role==="gallery"&&files.length>remainingGallery)throw new Error("A galeria permite no máximo 3 capturas. Ainda tens espaço para "+remainingGallery+".");
+  if(role!=="cover"||files.length!==1)throw new Error("Cada descoberta aceita apenas uma imagem de capa.");
   if(input)input.disabled=true;
   const zones=Array.from(root.querySelectorAll('[data-editor-drop="'+role+'"]'));
   zones.forEach(zone=>zone.classList.add("is-uploading"));
@@ -1415,34 +1393,29 @@ async function uploadEditorFileList(files,role,input=null){
     for(let i=0;i<files.length;i++){
       setEditorUploadStatus("A otimizar e enviar imagem "+(i+1)+"/"+files.length+"…","working");
       toast("A otimizar imagem "+(i+1)+"/"+files.length+"…","notice");
-      const mediaDescription=role==="cover"?"Imagem de capa de "+(state.editingDraft.title||"projeto"):"Captura "+(i+1)+" de "+(state.editingDraft.title||"projeto");
+      const mediaDescription="Imagem de capa de "+(state.editingDraft.title||"projeto");
       const uploaded=await uploadDiscoveryMedia(files[i],role,discoveryId,mediaDescription);
       const savedKb=Math.max(1,Math.round(uploaded.stored_bytes/1024));
-      setEditorUploadStatus("Imagem "+(i+1)+"/"+files.length+" carregada · "+savedKb+" KB após compressão.","success");
-      toast("Imagem otimizada · "+savedKb+" KB · "+(i+1)+"/"+files.length,"notice");
+      setEditorUploadStatus("Capa carregada · "+savedKb+" KB após compressão.","success");
+      toast("Capa otimizada · "+savedKb+" KB","notice");
     }
     const refreshed=await apiRequest("/me/discoveries/"+encodeURIComponent(discoveryId));
     state.editingDraft=refreshed.discovery||state.editingDraft;
     state.editingDraft.category_id=state.editingDraft.categories?.find(item=>item.is_primary)?.id||state.editingDraft.category_id||"";
     state.editorType=state.editingDraft.item_type||"software";
     state.editorLinksDraftId=null;
-    if(role==="cover"){
-      const currentSocial=String(document.getElementById("draft-social-image")?.value||state.editingDraft.details?.social_image_url||"").trim();
-      const cover=state.editingDraft.media?.find(item=>["cover","logo"].includes(item.role||item.media_role));
-      const coverUrl=cover?.url||cover?.asset_url||"";
-      if(!currentSocial&&coverUrl){
-        const socialField=document.getElementById("draft-social-image");
-        const altField=document.getElementById("draft-social-image-alt");
-        if(socialField)socialField.value=coverUrl;
-        if(altField&&!altField.value.trim())altField.value="Imagem de capa da descoberta";
-        const form=root.querySelector('form[data-form="draft"]');
-        if(form)await saveDraft(Object.fromEntries(new FormData(form).entries()));
-        updateEditorLivePreview({target:socialField||document.getElementById("draft-cover-url")});
-      }
-    }
-    setEditorUploadStatus("Imagens guardadas. A capa também foi definida como imagem de partilha social.","success");
+    const cover=state.editingDraft.media?.find(item=>["cover","logo"].includes(item.role||item.media_role)&&item.moderation_status==="pending")||state.editingDraft.media?.find(item=>["cover","logo"].includes(item.role||item.media_role));
+    const coverUrl=cover?.url||cover?.asset_url||"";
+    const coverField=document.getElementById("draft-cover-url");
+    if(coverField&&coverUrl)coverField.value=coverUrl;
+    const altField=document.getElementById("draft-social-image-alt");
+    if(altField&&!altField.value.trim())altField.value="Imagem de capa da descoberta";
+    const form=root.querySelector('form[data-form="draft"]');
+    if(form)await saveDraft(Object.fromEntries(new FormData(form).entries()));
+    updateEditorLivePreview({target:coverField});
+    setEditorUploadStatus("Capa guardada e definida para a página e para as partilhas.","success");
     render(true);
-    toast(files.length===1?"Imagem carregada e otimizada.":files.length+" imagens carregadas e otimizadas.","success");
+    toast("Capa carregada e otimizada.","success");
   }finally{
     if(input&&document.body.contains(input))input.disabled=false;
     zones.forEach(zone=>zone.classList.remove("is-uploading"));
@@ -1713,10 +1686,7 @@ async function saveDraft(f){
     throw new Error("O URL da capa deve começar por https://.");
   const seoTitle=(f.seo_title_en||"").trim();
   const seoDescription=(f.seo_description_en||"").trim();
-  const socialImage=(f.social_image_url||"").trim();
   const socialImageAlt=(f.social_image_alt_en||"").trim();
-  if(socialImage&&!/^https:\/\//i.test(socialImage))
-    throw new Error("The social sharing image must use an HTTPS URL.");
   const seoKeywords=(f.seo_keywords_en||"").split(/[,\n]/).map(value=>value.trim()).filter(Boolean).slice(0,10);
   const details={
     ...data.details,
@@ -1725,35 +1695,23 @@ async function saveDraft(f){
     seo_description_en:seoDescription,
     seo_keywords_en:seoKeywords,
     google_analytics_id:String(f.google_analytics_id||"").trim().toUpperCase(),
-    social_image_url:socialImage,
     social_image_alt_en:socialImageAlt,
     primary_action_type:f.primary_action_type||"website",
     primary_action_label:(f.primary_action_label||"").trim()
   };
+  delete details.social_image_url;
   if(data.cover_image_url)details.cover_image_url=data.cover_image_url;
   else delete details.cover_image_url;
 
   const existingMedia=Array.isArray(state.editingDraft?.media)?state.editingDraft.media:[];
-  const currentCover=existingMedia.find(media=>["cover","logo"].includes(media.role||media.media_role))||null;
+  const currentCover=existingMedia.find(media=>["cover","logo"].includes(media.role||media.media_role)&&media.moderation_status==="pending")||existingMedia.find(media=>["cover","logo"].includes(media.role||media.media_role))||null;
   const sameImageKitCover=currentCover?.source_type==="imagekit"&&
     data.cover_image_url===String(currentCover.url||currentCover.asset_url||"");
-  const externalMedia=existingMedia.filter(media=>media&&media.source_type!=="imagekit");
-  const externalGallery=externalMedia
-    .filter(media=>(media.role||media.media_role)==="gallery")
-    .map(media=>({role:"gallery",url:media.url||media.asset_url,alt_text:media.alt_text||data.title}))
-    .filter(media=>media.url);
-  let media=externalGallery;
-  let replaceCover=false;
-  if(data.cover_image_url&&!sameImageKitCover){
-    media=[{role:"cover",url:data.cover_image_url,alt_text:data.title},...externalGallery];
-    replaceCover=true;
-  }else{
-    const existingExternalCover=externalMedia.find(media=>["cover","logo"].includes(media.role||media.media_role));
-    if(existingExternalCover){
-      media=[{role:"cover",url:existingExternalCover.url||existingExternalCover.asset_url,alt_text:existingExternalCover.alt_text||data.title},...externalGallery]
-        .filter(item=>item.url);
-    }
-  }
+  const externalCover=existingMedia.find(media=>media&&media.source_type!=="imagekit"&&["cover","logo"].includes(media.role||media.media_role));
+  const media=data.cover_image_url&&!sameImageKitCover
+    ? [{role:"cover",url:data.cover_image_url,alt_text:data.title}]
+    : (externalCover?[{role:"cover",url:externalCover.url||externalCover.asset_url,alt_text:externalCover.alt_text||data.title}].filter(item=>item.url):[]);
+  const replaceCover=Boolean(data.cover_image_url&&!sameImageKitCover);
 
   const extraLinks=form?readEditorLinks(form):(Array.isArray(state.editorLinks)?state.editorLinks:[]);
   const firstExtra=!data.primary_url?extraLinks[0]:null;
@@ -2006,29 +1964,7 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
   pendingFormKind="draft";
   render(true);
   toast(newUrls.length+" ligação(ões) adicionada(s).","success");
- }else if(a==="editor-move-media"||a==="editor-promote-media"){
-  const mediaId=b.dataset.id,discoveryId=state.editingDraft?.id;
-  if(!mediaId||!discoveryId)throw new Error("Não foi possível identificar a imagem.");
-  b.disabled=true;
-  const body=a==="editor-move-media"?{action:"move",direction:b.dataset.direction}:{action:"promote"};
-  await apiRequest("/me/uploads/media/"+encodeURIComponent(mediaId),{method:"PATCH",body});
-  const refreshed=await apiRequest("/me/discoveries/"+encodeURIComponent(discoveryId));
-  state.editingDraft=refreshed.discovery||state.editingDraft;
-  state.editingDraft.category_id=state.editingDraft.categories?.find(x=>x.is_primary)?.id||state.editingDraft.category_id||"";
-  state.editorLinksDraftId=String(discoveryId);
-  render(true);
-  toast(a==="editor-promote-media"?"Imagem definida como nova capa.":"Ordem das imagens atualizada.","success");
-}else if(a==="editor-remove-media"){
-  const mediaId=b.dataset.id,discoveryId=state.editingDraft?.id;
-  if(!mediaId||!discoveryId)throw new Error("Não foi possível identificar a imagem.");
-  b.disabled=true;
-  await apiRequest("/me/uploads/media/"+encodeURIComponent(mediaId),{method:"DELETE"});
-  const refreshed=await apiRequest("/me/discoveries/"+encodeURIComponent(discoveryId));
-  state.editingDraft=refreshed.discovery||state.editingDraft;
-  state.editingDraft.category_id=state.editingDraft.categories?.find(x=>x.is_primary)?.id||state.editingDraft.category_id||"";
-  state.editorLinksDraftId=String(discoveryId);
-  render(true);
-  toast("Imagem removida da galeria.","success");
+
 }else if(a==="submit-draft")await submitDraft(b.dataset.id);else if(a==="info")showPage("info");else if(a==="resend-verification"){await sendEmailVerification(state.user);toast("Enviámos outra ligação de confirmação.","success");}else if(a==="refresh-verification"){await reload(state.user);state.user=auth.currentUser;if(state.user.emailVerified)await syncAccount(state.user);await loadAccount();toast(state.user.emailVerified?"Email confirmado.":"O email ainda não aparece como confirmado.","notice");}}catch(err){toast(friendly(err),"error");}}
 async function searchInput(e){if(e.target.id!=="search-input")return;const term=e.target.value.trim(),serial=++state.searchSerial;clearTimeout(state.searchTimer);const box=document.getElementById("search-results");if(term.length<2){if(box)box.innerHTML='<p class="page-subtitle">Escreve pelo menos duas letras para pesquisar.</p>';return;}if(box)box.innerHTML=loading("A pesquisar...");state.searchTimer=setTimeout(async()=>{try{const result=await searchDiscoveries(term);if(serial!==state.searchSerial)return;state.searchResults=result;const target=document.getElementById("search-results");if(target)target.innerHTML=(result.length?result.map(x=>'<button class="search-result" data-action="search-open" data-id="'+esc(x.id)+'" style="--card-gradient:'+gradient(x)+'"><span class="list-icon">'+icon(x)+'</span><span><strong>'+esc(x.name)+'</strong><small>'+esc(x.category)+' · '+esc(x.creator)+'</small></span></button>').join(""):panel("Não encontrámos resultados","Experimenta outras palavras."))+searchFollowup(term,result);}catch(err){const target=document.getElementById("search-results");if(target)target.innerHTML=panel("Pesquisa indisponível","Tenta novamente dentro de alguns instantes.");}},350);}
 root.addEventListener("focusin",()=>clearTimeout(renderResumeTimer));
@@ -2079,7 +2015,6 @@ root.addEventListener("change",async e=>{
   }
   if(e.target.id==="creator-avatar-file"){try{await uploadCreatorAvatar(e.target);}catch(error){toast(friendly(error),"error");}return;}
   if(e.target.id==="draft-cover-file"){try{await uploadEditorFiles(e.target,"cover");}catch(error){toast(friendly(error),"error");}return;}
-  if(e.target.id==="draft-gallery-files"){try{await uploadEditorFiles(e.target,"gallery");}catch(error){toast(friendly(error),"error");}return;}
   if(e.target.matches('select[data-action="language"]')){
     if(state.page==="detail"&&state.detail?.originalContent){
       setLocale(e.target.value,{userChoice:true});

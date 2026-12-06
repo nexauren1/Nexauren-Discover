@@ -26,5 +26,6 @@ jobs:
           node --input-type=module --check < site/js/discovery-languages.js
           node --check worker/index.js
           node --check worker/discover/api.js
+          node --check worker/discover/uploads.js
       - name: Run language and editor tests
         run: node --test test/*.test.mjs

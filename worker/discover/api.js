@@ -9,7 +9,7 @@ const ITEM_TYPES = new Set([
 ]);
 const PRICING_MODELS = new Set(["not_applicable","free","freemium","one_time","subscription","quote","varies"]);
 const LINK_TYPES = new Set(["website","demo","install","download","purchase","stream","watch","read","documentation","source_code","support","contact","social","other"]);
-const MEDIA_ROLES = new Set(["logo","cover","gallery"]);
+const MEDIA_ROLES = new Set(["cover"]);
 const DISCOVERY_LANGUAGE_CODES = new Set(["pt","en","es","zh-Hans","hi","ar","fr","bn","id","ur"]);
 const HANDLE_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/;
 const MAX_JSON_BYTES = 65536;
@@ -275,7 +275,8 @@ async function getPublicDiscovery(db, slug) {
     db.prepare("SELECT link_type, label, url, position FROM discovery_links WHERE discovery_id = ? ORDER BY position").bind(item.id).all(),
     db.prepare(`SELECT media_role, asset_url, alt_text, position FROM discovery_media
       WHERE owner_type = 'discovery' AND owner_id = ? AND moderation_status = 'approved'
-      ORDER BY position`).bind(item.id).all()
+        AND media_role IN ('cover','logo')
+      ORDER BY position LIMIT 1`).bind(item.id).all()
   ]);
 
   const [details, ratingSummary, ratingRows, reviewRows] = await Promise.all([
@@ -306,7 +307,7 @@ async function getPublicDiscovery(db, slug) {
     seo: {
       title: creatorDetails.seo_title_en || `${item.title} | Nexauren Discover`,
       description: creatorDetails.seo_description_en || `Explore ${item.title} on Nexauren Discover. Learn about its features, creator and official links.`,
-      image: creatorDetails.social_image_url || null,
+      image: item.cover_url || creatorDetails.cover_image_url || null,
       keywords: Array.isArray(creatorDetails.seo_keywords_en) ? creatorDetails.seo_keywords_en : []
     },
     categories: resultRows(categoriesResult),
@@ -584,7 +585,7 @@ async function getOwnedDiscovery(db,user,id) {
   const [categories,tags,media,links,history,editResult]=await Promise.all([
     db.prepare("SELECT category_id AS id,is_primary FROM discovery_categories WHERE discovery_id=? ORDER BY is_primary DESC").bind(id).all(),
     db.prepare("SELECT t.slug,t.name_en,t.name_pt FROM discovery_tags dt JOIN discover_tags t ON t.id=dt.tag_id WHERE dt.discovery_id=?").bind(id).all(),
-    db.prepare("SELECT id,media_role AS role,source_type,asset_url AS url,storage_file_id AS file_id,mime_type,byte_size,alt_text,position,moderation_status FROM discovery_media WHERE owner_type='discovery' AND owner_id=? ORDER BY position,created_at").bind(id).all(),
+    db.prepare("SELECT id,media_role AS role,source_type,asset_url AS url,storage_file_id AS file_id,mime_type,byte_size,alt_text,position,moderation_status FROM discovery_media WHERE owner_type='discovery' AND owner_id=? AND media_role IN ('cover','logo') ORDER BY position,created_at").bind(id).all(),
     db.prepare("SELECT link_type AS type,label,url,position FROM discovery_links WHERE discovery_id=? ORDER BY position").bind(id).all(),
     db.prepare("SELECT decision,from_status,to_status,creator_message,created_at FROM moderation_events WHERE discovery_id=? AND creator_message<>'' ORDER BY created_at DESC LIMIT 10").bind(id).all(),
     db.prepare("SELECT id,status,snapshot_json,creator_message,submitted_at,updated_at FROM discovery_edit_submissions WHERE discovery_id=? AND status IN ('draft','pending_review','changes_requested') ORDER BY created_at DESC LIMIT 1").bind(id).all()
@@ -664,12 +665,11 @@ async function savePublishedDiscoveryEdit(db,user,current,id,body,values) {
     });
     media=[...media,...external];
   }
-  if(media.length>4)fail(422,"too_many_images");
-  if(media.filter(item=>item.role==="gallery").length>3)fail(422,"too_many_gallery_images");
-  if(media.filter(item=>["cover","logo"].includes(item.role)).length>1)fail(422,"one_cover_only");
-  const pendingCover=media.some(item=>item.source_type==="imagekit"&&item.moderation_status==="pending"&&["cover","logo"].includes(item.role));
-  if(pendingCover) media=media.map(item=>item.source_type==="imagekit"&&item.moderation_status==="approved"&&["cover","logo"].includes(item.role)?{...item,role:"gallery"}:item);
-  if(!media.some(item=>["cover","logo"].includes(item.role)))fail(422,"cover_image_required");
+  if(media.length>1)fail(422,"one_cover_only");
+  if(media.some(item=>item.role!=="cover"))fail(422,"invalid_media_role");
+  const pendingCover=media.some(item=>item.source_type==="imagekit"&&item.moderation_status==="pending"&&item.role==="cover");
+  if(pendingCover) media=media.filter(item=>!(item.source_type==="imagekit"&&item.moderation_status==="approved"&&["cover","logo"].includes(item.role)));
+  if(!media.some(item=>item.role==="cover"))fail(422,"cover_image_required");
 
   const snapshot={
     fields:{item_type:values.itemType,title:values.title,tagline:values.tagline,short_description:values.shortDescription,
@@ -782,28 +782,22 @@ async function replaceTags(db, discoveryId, input) {
 }
 
 async function replaceMedia(db, discoveryId, input, replaceCover = false) {
-  if (input.length > 4) fail(422, "too_many_images");
-  const media = input.map((item,index)=>{
-    const role = item.role || (index===0?"cover":"gallery");
-    if (!MEDIA_ROLES.has(role)) fail(422, "invalid_media_role");
+  if (input.length > 1) fail(422, "one_cover_only");
+  const media = input.map(item=>{
+    const role = item.role || "cover";
+    if (role !== "cover" || !MEDIA_ROLES.has(role)) fail(422, "invalid_media_role");
     const url = isHttpsUrl(item.url);
     if (!url) fail(422, "invalid_media_url");
     const altText = cleanText(item.alt_text || "", 240);
-    return { id:crypto.randomUUID(), role, url, altText, position:index };
+    return { id:crypto.randomUUID(), role, url, altText, position:0 };
   });
-  if (replaceCover && !media.some(item=>item.role==="cover"||item.role==="logo")) fail(422, "cover_image_required");
-  const stored = await db.prepare(`SELECT COUNT(*) AS total,
-    SUM(CASE WHEN media_role='gallery' THEN 1 ELSE 0 END) AS gallery_total,
-    SUM(CASE WHEN media_role IN ('cover','logo') THEN 1 ELSE 0 END) AS cover_total
+  if (replaceCover && !media.some(item=>item.role==="cover")) fail(422, "cover_image_required");
+  const stored = await db.prepare(`SELECT COUNT(*) AS cover_total
     FROM discovery_media
     WHERE owner_type='discovery' AND owner_id=? AND source_type='imagekit'
-      AND (?=0 OR media_role NOT IN ('cover','logo'))`)
+      AND media_role IN ('cover','logo') AND (?=0 OR media_role NOT IN ('cover','logo'))`)
     .bind(discoveryId,replaceCover?1:0).first();
-  const incomingGallery=media.filter(item=>item.role==="gallery").length;
-  const incomingCover=media.filter(item=>item.role==="cover"||item.role==="logo").length;
-  if (media.length + Number(stored?.total||0) > 4) fail(422, "too_many_images");
-  if (incomingGallery + Number(stored?.gallery_total||0) > 3) fail(422, "too_many_gallery_images");
-  if (incomingCover + Number(stored?.cover_total||0) > 1) fail(422, "one_cover_only");
+  if (media.length && media.length + Number(stored?.cover_total||0) > 1) fail(422, "one_cover_only");
   const deleteSql = replaceCover
     ? "DELETE FROM discovery_media WHERE owner_type='discovery' AND owner_id=? AND (source_type='external_url' OR media_role IN ('cover','logo'))"
     : "DELETE FROM discovery_media WHERE owner_type='discovery' AND owner_id=? AND source_type='external_url'";
@@ -811,8 +805,8 @@ async function replaceMedia(db, discoveryId, input, replaceCover = false) {
     db.prepare(deleteSql).bind(discoveryId),
     ...media.map(item=>db.prepare(`INSERT INTO discovery_media
       (id,owner_type,owner_id,media_role,source_type,asset_url,alt_text,position,moderation_status)
-      VALUES (?,'discovery',? ,?,'external_url',?,?,?,'pending')`)
-      .bind(item.id,discoveryId,item.role,item.url,item.altText,item.position))
+      VALUES (?,'discovery',? ,'cover','external_url',?,?,0,'pending')`)
+      .bind(item.id,discoveryId,item.url,item.altText))
   ];
   await db.batch(statements);
 }
