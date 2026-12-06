@@ -40,9 +40,10 @@ async function sitemap(request, env, pathname) {
   try {
     const publicFilter="d.status='published' AND d.visibility='public' AND cp.visibility='public'";
     if (pathname === "/sitemap-static.xml") {
+      const staticPaths=["/","/categories","/info","/privacy","/terms","/community-guidelines","/copyright"];
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-        urlEntry(SITE_ORIGIN + "/") +
+        staticPaths.map(path=>urlEntry(SITE_ORIGIN+path)).join("") +
         '</urlset>');
     }
 
@@ -402,8 +403,37 @@ export default {
     if (!env.DB) return;
     try {
       await env.DB.prepare("DELETE FROM discover_search_interests WHERE expires_at <= datetime('now')").run();
+      await env.DB.prepare("DELETE FROM discovery_analytics_uniques WHERE metric_date < date('now','-90 days')").run();
     } catch (error) {
-      console.warn("Consent-based search retention cleanup failed", error?.message || "unknown_error");
+      console.warn("Discover retention cleanup failed", error?.message || "unknown_error");
+    }
+    if (!env.IMAGEKIT_PRIVATE_KEY) return;
+    try {
+      const pending=await env.DB.prepare("SELECT file_id,asset_url FROM discover_imagekit_cleanup_queue ORDER BY created_at LIMIT 5").all();
+      const rows=Array.isArray(pending?.results)?pending.results:[];
+      const authorization="Basic "+btoa(String(env.IMAGEKIT_PRIVATE_KEY)+":");
+      for(const item of rows) {
+        try {
+          const removed=await fetch("https://api.imagekit.io/v1/files/"+encodeURIComponent(item.file_id),{
+            method:"DELETE",headers:{authorization,accept:"application/json"}
+          });
+          if(!removed.ok&&removed.status!==404)throw new Error("ImageKit file delete returned "+removed.status);
+          if(item.asset_url) {
+            const purge=await fetch("https://api.imagekit.io/v1/files/purge",{
+              method:"POST",
+              headers:{authorization,"content-type":"application/json",accept:"application/json"},
+              body:JSON.stringify({url:item.asset_url})
+            });
+            if(!purge.ok)throw new Error("ImageKit cache purge returned "+purge.status);
+          }
+          await env.DB.prepare("DELETE FROM discover_imagekit_cleanup_queue WHERE file_id=?").bind(item.file_id).run();
+        } catch(error) {
+          await env.DB.prepare("UPDATE discover_imagekit_cleanup_queue SET attempt_count=attempt_count+1,last_error=?,updated_at=CURRENT_TIMESTAMP WHERE file_id=?")
+            .bind(String(error?.message||"cleanup_failed").slice(0,240),item.file_id).run();
+        }
+      }
+    } catch(error) {
+      console.warn("ImageKit cleanup queue could not be processed",error?.message||"unknown_error");
     }
   },
   async fetch(request, env) {
