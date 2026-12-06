@@ -178,7 +178,7 @@ function safeHttps(value) {
   } catch { return null; }
 }
 function injectPrerender(html,markup) {
-  return html.replace(/<div id="app">[\\s\\S]*?(?=<script type="module")/i,'<div id="app">'+markup+'</div>\\n  ');
+  return html.replace(/<div id="app">[\s\S]*?(?=<script type="module")/i,'<div id="app">'+markup+'</div>\n  ');
 }
 function seoNotFound(title="Page not found") {
   const safe=htmlEscape(title);
