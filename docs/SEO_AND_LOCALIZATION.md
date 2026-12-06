@@ -103,7 +103,7 @@ Do not let creators add hidden keyword lists, repeated city names or unsupported
    Language-prefixed paths such as `/pt/` and `/en/` are a later release, not current routes.
 3. **Language alternates:** add reciprocal `hreflang` only when separate, reviewed language URLs actually exist. The current interface language selector does not create a separate indexable URL, so do not fabricate language alternates.
 4. **Canonical URLs:** every public detail, creator and category route returns its own canonical URL. The home, information and policy routes also use self-referencing canonicals.
-5. **Sitemaps:** submit the sitemap index at `/sitemap.xml`. It references the static, category-index, creator and paginated discovery sitemaps plus paginated category-discovery sitemaps. Only public, published discoveries and public creator/category routes should be included.
+5. **Sitemaps:** submit only `/sitemap.xml` in Search Console. The index dynamically includes `/sitemap-static.xml`, `/sitemap-categories.xml`, paginated `/sitemap-creators-{page}.xml` files, and paginated `/sitemap-category-{slug}-{page}.xml` files only for active categories that contain public discoveries. Public discoveries without a category are placed in `/sitemap-uncategorized-{page}.xml`. Creator pages are split at 45,000 URLs per file; category and uncategorized discovery files use the same limit. The older `/sitemap-creators.xml` and `/sitemap-discoveries-{page}.xml` routes remain available for compatibility, but the new index avoids a redundant all-discoveries copy.
 6. **Robots:** `/robots.txt` references the sitemap index and blocks API endpoints. The Creator Studio and admin shell routes return `noindex`; do not use robots.txt as a substitute for access control.
 7. **Metadata:** page-specific English titles/descriptions and social metadata are generated for discovery, creator, category and public information pages. Do not reuse the home description across all pages.
 8. **Structured data:** discovery pages use a type that matches the item where possible; creator pages use `ProfilePage`/Person; category pages use `CollectionPage`/ItemList. Never fabricate aggregate ratings, reviews, prices or availability.
@@ -115,7 +115,7 @@ Do not let creators add hidden keyword lists, repeated city names or unsupported
 
 - The interactive UI still hydrates from a shared application shell; legal pages currently pre-render an English introduction while their full legal content is supplied by the client.
 - Language-prefixed public URLs and reciprocal `hreflang` have not been implemented yet. Keep the current self-canonical URLs until a real translation route exists.
-- The sitemap index and child sitemap contents are generated dynamically from the live D1 database. The exact number of discovery and category child files can change as public content grows.
+- The sitemap index and child sitemap contents are generated dynamically from the live D1 database. New active categories automatically receive category sitemap entries once they have public discoveries; empty categories do not create empty sitemap files. Creator and discovery child files are paginated below the protocol's 50,000-URL limit. The exact number of child files changes as public content grows.
 - A sitemap is a discovery hint, not a guarantee of indexing. Search Console should be used to inspect actual crawls and indexing outcomes.
 
 ## Internationalization implementation
