@@ -30,7 +30,7 @@ class DiscoverAdminApi(private val baseUrl: String) {
         request("/admin/reports?status=open", session).optJSONArray("reports") ?: JSONArray()
 
     fun getUsers(session: AdminSession): JSONArray =
-        request("/admin/users?status=active", session).optJSONArray("users") ?: JSONArray()
+        request("/admin/users", session).optJSONArray("users") ?: JSONArray()
 
     fun decideSubmission(session: AdminSession, id: String, type: String, action: String, message: String = "") {
         val decision = if (type == "edit") {
