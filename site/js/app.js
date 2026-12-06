@@ -648,10 +648,14 @@ function renderEditorTranslations(translations,baseLocale){
     .filter(([locale])=>DISCOVERY_LOCALES.some(item=>item.code===locale)&&locale!==baseLocale);
   const options=DISCOVERY_LOCALES.filter(item=>item.code!==baseLocale&&!entries.some(([locale])=>locale===item.code))
     .map(item=>'<option value="'+esc(item.code)+'">'+esc(item.label)+'</option>').join("");
+  const baseLabel=DISCOVERY_LOCALES.find(item=>item.code===baseLocale)?.label||baseLocale;
+  const previewOptions='<option value="source">Versão principal · '+esc(baseLabel)+'</option>'+
+    entries.map(([locale])=>'<option value="'+esc(locale)+'">'+esc(DISCOVERY_LOCALES.find(item=>item.code===locale)?.label||locale)+'</option>').join("");
   return '<section class="editor-panel editor-translations-panel" id="editor-translations">'+
     '<div class="editor-panel-heading"><span class="editor-panel-number">06</span><div><h2>Versões independentes por idioma</h2><p>Escreve ou adapta cada versão. O conteúdo não é traduzido automaticamente.</p></div></div>'+
     '<div class="editor-translation-add-row"><div class="field"><label for="draft-translation-language">Adicionar idioma</label><select id="draft-translation-language">'+options+'</select></div>'+
     '<button type="button" class="outline-button" data-action="translation-add" '+(!options?"disabled":"")+'>Adicionar versão</button></div>'+
+    '<div class="field editor-translation-preview-select"><label for="draft-preview-language">Pré-visualizar a versão no cartão lateral</label><select id="draft-preview-language">'+previewOptions+'</select></div>'+
     '<div id="editor-translation-list">'+(entries.length?entries.map(([locale,version])=>renderEditorTranslationCard(locale,version)).join(""):'<p class="editor-translation-empty">Ainda não adicionaste outras línguas. A versão principal usa o idioma selecionado na apresentação.</p>')+'</div>'+
     '<small class="field-help">Uma versão só aparece aos visitantes e aos motores de pesquisa quando título, frase, descrição curta e descrição completa estiverem preenchidos.</small></section>';
 }
@@ -699,6 +703,37 @@ function applyEditorDescriptionFormat(event){
   field.focus({preventScroll:true});
   field.setRangeText(insertion,start,end,"end");
   field.dispatchEvent(new Event("input",{bubbles:true}));
+}
+function updateEditorLocalePreview(){
+  const form=root.querySelector('form[data-form="draft"]');
+  if(!form)return;
+  const locale=document.getElementById("draft-preview-language")?.value||"source";
+  let content={
+    title:form.elements.namedItem("title")?.value||"",
+    tagline:form.elements.namedItem("tagline")?.value||"",
+    short_description:form.elements.namedItem("short_description")?.value||"",
+    seo_title:form.elements.namedItem("seo_title_en")?.value||"",
+    seo_description:form.elements.namedItem("seo_description_en")?.value||""
+  };
+  if(locale!=="source"){
+    const card=form.querySelector('[data-translation-card="'+CSS.escape(locale)+'"]');
+    if(card){
+      for(const field of card.querySelectorAll("[data-translation-field]")){
+        content[field.dataset.translationField]=field.value||"";
+      }
+    }
+  }
+  const setText=(id,value)=>{const element=document.getElementById(id);if(element)element.textContent=value;};
+  const title=content.title||"Nome da tua descoberta";
+  const tagline=content.tagline||"A tua frase de apresentação";
+  const seoTitle=content.seo_title||title||"Título da tua descoberta";
+  const seoDescription=content.seo_description||content.short_description||"A descrição da tua descoberta aparecerá aqui.";
+  setText("editor-preview-name",title);
+  setText("editor-preview-tagline",tagline);
+  setText("editor-preview-seo-title",seoTitle);
+  setText("editor-preview-social-title",seoTitle);
+  setText("editor-preview-seo-description",seoDescription);
+  setText("editor-preview-social-description",seoDescription);
 }
 function updateEditorLivePreview(event){
   if(state.page!=="editor")return;
@@ -1427,14 +1462,25 @@ function setEditorAutosaveStatus(message,kind="notice"){
 }
 function refreshEditorTranslationPicker(){
   const select=document.getElementById("draft-translation-language");
+  const preview=document.getElementById("draft-preview-language");
   const form=root.querySelector('form[data-form="draft"]');
-  if(!select||!form)return;
+  if(!form)return;
   const base=editorSourceLocale(document.getElementById("draft-language")?.value||state.editingDraft?.language_code||"en");
+  const baseLabel=DISCOVERY_LOCALES.find(item=>item.code===base)?.label||base;
   const used=new Set(Array.from(form.querySelectorAll("[data-translation-card]")).map(card=>card.dataset.translationCard));
-  select.innerHTML=DISCOVERY_LOCALES.filter(item=>item.code!==base&&!used.has(item.code))
-    .map(item=>'<option value="'+esc(item.code)+'">'+esc(item.label)+'</option>').join("");
+  if(select){
+    select.innerHTML=DISCOVERY_LOCALES.filter(item=>item.code!==base&&!used.has(item.code))
+      .map(item=>'<option value="'+esc(item.code)+'">'+esc(item.label)+'</option>').join("");
+  }
+  if(preview){
+    const previous=preview.value||"source";
+    preview.innerHTML='<option value="source">Versão principal · '+esc(baseLabel)+'</option>'+
+      [...used].map(locale=>'<option value="'+esc(locale)+'">'+esc(DISCOVERY_LOCALES.find(item=>item.code===locale)?.label||locale)+'</option>').join("");
+    preview.value=used.has(previous)?previous:"source";
+  }
   const button=root.querySelector('[data-action="translation-add"]');
-  if(button)button.disabled=!select.options.length;
+  if(button)button.disabled=!select?.options.length;
+  updateEditorLocalePreview();
 }
 function addEditorTranslationCard(locale,version={}){
   const form=root.querySelector('form[data-form="draft"]');
