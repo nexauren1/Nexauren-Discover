@@ -526,8 +526,7 @@ function normalizeCreatorDetails(input){
       if(entry.seo_description!==undefined)version.seo_description=cleanText(entry.seo_description,200);
       if(entry.social_image_alt!==undefined)version.social_image_alt=cleanText(entry.social_image_alt,160);
       if(entry.seo_keywords!==undefined){
-        const source=Array.isArray(entry.seo_keywords)?entry.seo_keywords:String(entry.seo_keywords||"").split(/[,
-]+/);
+        const source=Array.isArray(entry.seo_keywords)?entry.seo_keywords:String(entry.seo_keywords||"").split(/[,\r\n]+/);
         if(source.length>10)fail(422,"too_many_translation_seo_topics");
         version.seo_keywords=[...new Set(source.map(value=>cleanText(String(value||""),40)).filter(Boolean))].slice(0,10);
       }
