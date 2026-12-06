@@ -182,6 +182,7 @@ function publicDiscoverySelect() {
     (SELECT c.name_pt FROM discovery_categories dc JOIN discover_categories c ON c.id=dc.category_id WHERE dc.discovery_id=d.id AND dc.is_primary=1 AND c.is_active=1 LIMIT 1) AS primary_category,
     (SELECT c.name_en FROM discovery_categories dc JOIN discover_categories c ON c.id=dc.category_id WHERE dc.discovery_id=d.id AND dc.is_primary=1 AND c.is_active=1 LIMIT 1) AS primary_category_en,
     cp.handle AS creator_handle,cp.public_name AS creator_name,cp.avatar_url AS creator_avatar,
+    cp.google_analytics_id AS creator_google_analytics_id,
     (SELECT m.asset_url FROM discovery_media m
       WHERE m.owner_type='discovery' AND m.owner_id=d.id
         AND m.media_role IN ('cover','logo') AND m.moderation_status='approved'
@@ -294,6 +295,8 @@ async function getPublicDiscovery(db, slug) {
     count: resultRows(ratingRows).find(row=>Number(row.rating)===rating)?.total || 0
   }));
   const creatorDetails=parseJson(details?.details_json,{});
+  // GA4 is creator-owned: never expose a discovery's historical per-item ID.
+  delete creatorDetails.google_analytics_id;
   return {
     ...item,
     description_markdown: details?.description_markdown || "",
@@ -353,7 +356,7 @@ async function listPublicCreators(db,url,user=null) {
 async function getPublicCreator(db,handle,user=null) {
   const creator=await db.prepare(`SELECT cp.id,cp.handle,cp.public_name,cp.account_kind,cp.headline,cp.biography,
       cp.avatar_url,cp.website_url,cp.country_code,cp.region,cp.social_links_json,cp.expertise_json,
-      cp.profile_language,cp.verification_status,cp.created_at,
+      cp.profile_language,cp.verification_status,cp.google_analytics_id,cp.created_at,
       (SELECT COUNT(*) FROM creator_follows f WHERE f.creator_profile_id=cp.id) AS follower_count,
       (SELECT COUNT(*) FROM discoveries d WHERE d.creator_id=cp.id AND d.status='published' AND d.visibility='public') AS published_count,
       ${user?"EXISTS(SELECT 1 FROM creator_follows f WHERE f.creator_profile_id=cp.id AND f.follower_user_id=?)":"0"} AS is_following
@@ -631,7 +634,9 @@ async function savePublishedDiscoveryEdit(db,user,current,id,body,values) {
     });
     media=[...media,...external];
   }
-  if(media.length>8)fail(422,"too_many_images");
+  if(media.length>4)fail(422,"too_many_images");
+  if(media.filter(item=>item.role==="gallery").length>3)fail(422,"too_many_gallery_images");
+  if(media.filter(item=>["cover","logo"].includes(item.role)).length>1)fail(422,"one_cover_only");
   const pendingCover=media.some(item=>item.source_type==="imagekit"&&item.moderation_status==="pending"&&["cover","logo"].includes(item.role));
   if(pendingCover) media=media.map(item=>item.source_type==="imagekit"&&item.moderation_status==="approved"&&["cover","logo"].includes(item.role)?{...item,role:"gallery"}:item);
   if(!media.some(item=>["cover","logo"].includes(item.role)))fail(422,"cover_image_required");
@@ -747,7 +752,7 @@ async function replaceTags(db, discoveryId, input) {
 }
 
 async function replaceMedia(db, discoveryId, input, replaceCover = false) {
-  if (input.length > 8) fail(422, "too_many_images");
+  if (input.length > 4) fail(422, "too_many_images");
   const media = input.map((item,index)=>{
     const role = item.role || (index===0?"cover":"gallery");
     if (!MEDIA_ROLES.has(role)) fail(422, "invalid_media_role");
@@ -757,11 +762,18 @@ async function replaceMedia(db, discoveryId, input, replaceCover = false) {
     return { id:crypto.randomUUID(), role, url, altText, position:index };
   });
   if (replaceCover && !media.some(item=>item.role==="cover"||item.role==="logo")) fail(422, "cover_image_required");
-  const stored = await db.prepare(`SELECT COUNT(*) AS total FROM discovery_media
+  const stored = await db.prepare(`SELECT COUNT(*) AS total,
+    SUM(CASE WHEN media_role='gallery' THEN 1 ELSE 0 END) AS gallery_total,
+    SUM(CASE WHEN media_role IN ('cover','logo') THEN 1 ELSE 0 END) AS cover_total
+    FROM discovery_media
     WHERE owner_type='discovery' AND owner_id=? AND source_type='imagekit'
       AND (?=0 OR media_role NOT IN ('cover','logo'))`)
     .bind(discoveryId,replaceCover?1:0).first();
-  if (media.length + Number(stored?.total||0) > 8) fail(422, "too_many_images");
+  const incomingGallery=media.filter(item=>item.role==="gallery").length;
+  const incomingCover=media.filter(item=>item.role==="cover"||item.role==="logo").length;
+  if (media.length + Number(stored?.total||0) > 4) fail(422, "too_many_images");
+  if (incomingGallery + Number(stored?.gallery_total||0) > 3) fail(422, "too_many_gallery_images");
+  if (incomingCover + Number(stored?.cover_total||0) > 1) fail(422, "one_cover_only");
   const deleteSql = replaceCover
     ? "DELETE FROM discovery_media WHERE owner_type='discovery' AND owner_id=? AND (source_type='external_url' OR media_role IN ('cover','logo'))"
     : "DELETE FROM discovery_media WHERE owner_type='discovery' AND owner_id=? AND source_type='external_url'";
@@ -1164,6 +1176,55 @@ async function listFollowedCreators(db,user,url) {
 }
 
 async function handlePublicRoutes(request,env,url,db,path) {
+  const creatorMetricMatch=path.match(/^\/public\/creators\/([a-z0-9-]+)\/track$/);
+  if(request.method==="POST"&&creatorMetricMatch) {
+    await enforceRateLimit(db,request,"creator-metric",120,3600);
+    const body=await readJson(request);
+    const event=String(body.event||"");
+    if(!["view","share"].includes(event))fail(422,"invalid_creator_metric_event");
+    const creator=await db.prepare("SELECT id,user_id FROM creator_profiles WHERE handle=? AND visibility='public' LIMIT 1")
+      .bind(creatorMetricMatch[1]).first();
+    if(!creator)fail(404,"creator_not_found");
+    const viewer=await optionalDiscoverUser(request,env,db);
+    if(viewer&&viewer.id===creator.user_id)return response({tracked:false,reason:"creator_self_view"},202);
+    if(event==="view") {
+      const visitor=String(body.visitor_id||"");
+      if(!/^[a-zA-Z0-9-]{16,80}$/.test(visitor))fail(422,"invalid_visitor_id");
+      const visitorHash=await sha256Hex(visitor);
+      await db.prepare("INSERT OR IGNORE INTO creator_analytics_uniques(creator_id,metric_date,visitor_hash) VALUES (?,date('now'),?)")
+        .bind(creator.id,visitorHash).run();
+    }
+    await db.prepare(`INSERT INTO creator_analytics_daily(creator_id,metric_date,event_type,event_count)
+      VALUES (?,date('now'),?,1)
+      ON CONFLICT(creator_id,metric_date,event_type) DO UPDATE SET event_count=event_count+1`)
+      .bind(creator.id,event).run();
+    return response({tracked:true},202);
+  }
+  const metricMatch=path.match(/^\/public\/discoveries\/([a-z0-9-]+)\/track$/);
+  if(request.method==="POST"&&metricMatch) {
+    await enforceRateLimit(db,request,"discovery-metric",240,3600);
+    const body=await readJson(request);
+    const event=String(body.event||"");
+    if(!["view","outbound_click","share","install","download"].includes(event))fail(422,"invalid_metric_event");
+    const slug=metricMatch[1];
+    const item=await db.prepare("SELECT d.id,d.creator_id,cp.user_id AS creator_user_id FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE d.slug=? AND d.status='published' AND d.visibility='public' AND cp.visibility='public' LIMIT 1").bind(slug).first();
+    if(!item)fail(404,"discovery_not_found");
+    const viewer=await optionalDiscoverUser(request,env,db);
+    if(viewer&&viewer.id===item.creator_user_id)return response({tracked:false,reason:"creator_self_view"},202);
+    if(event==="view") {
+      const visitor=String(body.visitor_id||"");
+      if(!/^[a-zA-Z0-9-]{16,80}$/.test(visitor))fail(422,"invalid_visitor_id");
+      const visitorHash=await sha256Hex(visitor);
+      await db.prepare("INSERT OR IGNORE INTO discovery_analytics_uniques(discovery_id,metric_date,visitor_hash) VALUES (?,date('now'),?)")
+        .bind(item.id,visitorHash).run();
+    }
+    await db.prepare(`INSERT INTO discovery_analytics_daily(discovery_id,metric_date,event_type,event_count)
+      VALUES (?,date('now'),?,1)
+      ON CONFLICT(discovery_id,metric_date,event_type) DO UPDATE SET event_count=event_count+1`)
+      .bind(item.id,event).run();
+    return response({tracked:true},202);
+  }
+
   if (request.method === "POST" && path === "/public/rights-requests") {
     await enforceRateLimit(db,request,"rights-request",2,86400);
     const body=await readJson(request);
@@ -1316,6 +1377,57 @@ async function handlePublicRoutes(request,env,url,db,path) {
   return null;
 }
 
+async function getCreatorAnalytics(db,creatorId,days) {
+  const lookback="-"+days+" days";
+  const [metrics,uniques,profileMetrics,profileUniques,top,community] = await Promise.all([
+    db.prepare(`SELECT event_type,SUM(event_count) AS total
+      FROM discovery_analytics_daily m JOIN discoveries d ON d.id=m.discovery_id
+      WHERE d.creator_id=? AND m.metric_date>=date('now',?)
+      GROUP BY event_type`).bind(creatorId,lookback).all(),
+    db.prepare(`SELECT COUNT(DISTINCT u.visitor_hash) AS total FROM discovery_analytics_uniques u
+      JOIN discoveries d ON d.id=u.discovery_id
+      WHERE d.creator_id=? AND u.metric_date>=date('now',?)`).bind(creatorId,lookback).first(),
+    db.prepare("SELECT event_type,SUM(event_count) AS total FROM creator_analytics_daily WHERE creator_id=? AND metric_date>=date('now',?) GROUP BY event_type")
+      .bind(creatorId,lookback).all(),
+    db.prepare("SELECT COUNT(DISTINCT visitor_hash) AS total FROM creator_analytics_uniques WHERE creator_id=? AND metric_date>=date('now',?)")
+      .bind(creatorId,lookback).first(),
+    db.prepare(`SELECT d.id,d.slug,d.title,
+      COALESCE(SUM(CASE WHEN m.event_type='view' THEN m.event_count ELSE 0 END),0) AS views,
+      COALESCE(SUM(CASE WHEN m.event_type='outbound_click' THEN m.event_count ELSE 0 END),0) AS outbound_clicks
+      FROM discoveries d LEFT JOIN discovery_analytics_daily m ON m.discovery_id=d.id AND m.metric_date>=date('now',?)
+      WHERE d.creator_id=? AND d.status='published'
+      GROUP BY d.id ORDER BY views DESC,d.published_at DESC LIMIT 8`).bind(lookback,creatorId).all(),
+    db.prepare(`SELECT
+      (SELECT COUNT(*) FROM discovery_favorites f JOIN discoveries d ON d.id=f.discovery_id WHERE d.creator_id=? AND f.created_at>=datetime('now',?)) AS favorites,
+      (SELECT COUNT(*) FROM discovery_likes l JOIN discoveries d ON d.id=l.discovery_id WHERE d.creator_id=? AND l.created_at>=datetime('now',?)) AS likes,
+      (SELECT COUNT(*) FROM discovery_reviews r JOIN discoveries d ON d.id=r.discovery_id WHERE d.creator_id=? AND r.status='published' AND r.created_at>=datetime('now',?)) AS reviews,
+      (SELECT COUNT(*) FROM discovery_comments c JOIN discoveries d ON d.id=c.discovery_id WHERE d.creator_id=? AND c.status='published' AND c.created_at>=datetime('now',?)) AS comments,
+      (SELECT COUNT(*) FROM creator_follows f WHERE f.creator_profile_id=? AND f.created_at>=datetime('now',?)) AS new_followers`)
+      .bind(creatorId,lookback,creatorId,lookback,creatorId,lookback,creatorId,lookback,creatorId,lookback).first()
+  ]);
+  const totals=Object.fromEntries(resultRows(metrics).map(row=>[row.event_type,Number(row.total||0)]));
+  const profileTotals=Object.fromEntries(resultRows(profileMetrics).map(row=>[row.event_type,Number(row.total||0)]));
+  return {
+    days,
+    stats:{
+      profile_views:profileTotals.view||0,
+      profile_unique_visitors:Number(profileUniques?.total||0),
+      views:totals.view||0,
+      unique_visitors:Number(uniques?.total||0),
+      outbound_clicks:totals.outbound_click||0,
+      shares:totals.share||0,
+      installs:totals.install||0,
+      downloads:totals.download||0,
+      favorites:Number(community?.favorites||0),
+      likes:Number(community?.likes||0),
+      reviews:Number(community?.reviews||0),
+      comments:Number(community?.comments||0),
+      new_followers:Number(community?.new_followers||0)
+    },
+    top_discoveries:resultRows(top)
+  };
+}
+
 async function handleCreatorRoutes(request,env,url,db,path) {
   const user = await requireDiscoverUser(request,env);
   if (request.method === "GET" && path === "/me") {
@@ -1413,10 +1525,27 @@ async function handleCreatorRoutes(request,env,url,db,path) {
   if (request.method === "PATCH" && path === "/me/creator-profile") {
     return response({creator_profile:await updateCreatorProfile(db,user,await readJson(request))});
   }
+  if(request.method==="PATCH"&&path==="/me/creator-profile/analytics") {
+    const creator=await ensureCreator(db,user.id);
+    const body=await readJson(request);
+    const measurementId=String(body.measurement_id||"").trim().toUpperCase();
+    if(measurementId&&!/^G-[A-Z0-9]{6,20}$/.test(measurementId))fail(422,"invalid_google_analytics_id");
+    await db.prepare("UPDATE creator_profiles SET google_analytics_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?")
+      .bind(measurementId,creator.id,user.id).run();
+    return response({updated:true,measurement_id:measurementId});
+  }
+  if(request.method==="GET"&&path==="/me/creator-analytics") {
+    const creator=await ensureCreator(db,user.id);
+    const days=Math.max(7,Math.min(90,Number(url.searchParams.get("days")||30)));
+    return response({analytics:await getCreatorAnalytics(db,creator.id,days)});
+  }
   if (request.method === "GET" && path === "/me/discoveries") {
     const creator = await ensureCreator(db,user.id);
     const result = await db.prepare(`SELECT d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,d.status,d.details_json,
       d.submitted_at,d.published_at,d.created_at,d.updated_at,
+      (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
+        AND m.media_role IN ('cover','logo') AND m.moderation_status='approved'
+        ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1) AS cover_url,
       (SELECT COUNT(*) FROM discovery_favorites f WHERE f.discovery_id=d.id) AS favorites_count,
       (SELECT e.status FROM discovery_edit_submissions e WHERE e.discovery_id=d.id
         AND e.status IN ('draft','pending_review','changes_requested') ORDER BY e.created_at DESC LIMIT 1) AS pending_edit_status
@@ -1701,121 +1830,28 @@ async function deleteDiscoveryPermanently(db,env,user,id) {
     db.prepare("SELECT snapshot_json FROM discovery_revisions WHERE discovery_id=?").bind(id).all(),
     db.prepare("SELECT snapshot_json FROM discovery_edit_submissions WHERE discovery_id=?").bind(id).all()
   ]);
-  const fileIds=new Set();
-  const assetUrls=new Set();
+  const assets=new Map();
   for(const media of resultRows(mediaResult)) {
-    if(media.source_type==="imagekit"&&media.storage_file_id)fileIds.add(String(media.storage_file_id));
-    if(media.source_type==="imagekit"&&media.asset_url)assetUrls.add(String(media.asset_url));
+    if(media.source_type==="imagekit"&&media.storage_file_id)assets.set(String(media.storage_file_id),String(media.asset_url||""));
   }
   const collectSnapshot=value=>{
     const snapshot=parseJson(value,{});
     for(const media of Array.isArray(snapshot.media)?snapshot.media:[]) {
       const fileId=media.file_id||media.storage_file_id;
-      if((media.source_type==="imagekit"||fileId)&&fileId)fileIds.add(String(fileId));
-      if(media.source_type==="imagekit"&&media.url)assetUrls.add(String(media.url));
+      if(fileId)assets.set(String(fileId),String(media.url||media.asset_url||""));
     }
   };
   for(const row of resultRows(revisionResult))collectSnapshot(row.snapshot_json);
   for(const row of resultRows(editResult))collectSnapshot(row.snapshot_json);
 
-  const privateKey=env.IMAGEKIT_PRIVATE_KEY;
-  const hasImageKitRecords=resultRows(mediaResult).some(media=>media.source_type==="imagekit");
-  if(!privateKey&&(hasImageKitRecords||fileIds.size))fail(503,"imagekit_delete_not_configured");
-  const authorization=privateKey?"Basic "+btoa(String(privateKey)+":"):"";
-  let purgeRequests=0;
-  if(privateKey){
-  const folderPath="/nexauren-discover/"+item.creator_id+"/discoveries/"+item.id;
-  const folderAssets=[];
-  let skip=0;
-  for(let page=0;page<20;page++) {
-    const listUrl=new URL("https://api.imagekit.io/v1/files");
-    listUrl.searchParams.set("path",folderPath);
-    listUrl.searchParams.set("type","file");
-    listUrl.searchParams.set("limit","1000");
-    listUrl.searchParams.set("skip",String(skip));
-    let listResponse;
-    try {listResponse=await fetch(listUrl,{headers:{authorization,accept:"application/json"}});} catch {fail(502,"imagekit_asset_list_failed");}
-    if(!listResponse.ok)fail(502,"imagekit_asset_list_failed",{status:listResponse.status});
-    const rows=await listResponse.json();
-    if(!Array.isArray(rows))fail(502,"imagekit_asset_list_invalid");
-    for(const file of rows) {
-      if(file.fileId)fileIds.add(String(file.fileId));
-      if(file.url)assetUrls.add(String(file.url));
-      folderAssets.push(file);
-    }
-    if(rows.length<1000)break;
-    skip+=rows.length;
-    if(page===19)fail(502,"imagekit_asset_list_truncated");
-  }
-
-  // ImageKit caches delivered assets on its CDN. Request one wildcard purge per
-  // source folder before deleting the originals, so cached versions cannot outlive
-  // a successful deletion and the purge quota is not spent once per photograph.
-  const purgeUrls=new Set();
-  for(const assetUrl of assetUrls) {
-    try {
-      const parsed=new URL(assetUrl);
-      const lastSlash=parsed.pathname.lastIndexOf("/");
-      if(lastSlash<1)fail(502,"imagekit_asset_url_invalid_for_purge");
-      parsed.pathname=parsed.pathname.slice(0,lastSlash+1)+"*";
-      parsed.search="";
-      parsed.hash="";
-      purgeUrls.add(parsed.toString());
-    } catch(error) {
-      if(error instanceof ApiError)throw error;
-      fail(502,"imagekit_asset_url_invalid_for_purge");
-    }
-  }
-  for(const purgeUrl of purgeUrls) {
-    let purge;
-    try {
-      purge=await fetch("https://api.imagekit.io/v1/files/purge",{
-        method:"POST",headers:{authorization,"content-type":"application/json",accept:"application/json"},
-        body:JSON.stringify({url:purgeUrl})
-      });
-    } catch {fail(502,"imagekit_cache_purge_incomplete",{retryable:true});}
-    if(!purge.ok)fail(502,"imagekit_cache_purge_incomplete",{
-      status:purge.status,
-      retryable:purge.status===429||purge.status>=500
-    });
-    const result=await purge.json().catch(()=>({}));
-    const purgeRequestId=result.requestId||result.request_id||result.purgeRequestId;
-    if(!purgeRequestId)fail(502,"imagekit_cache_purge_incomplete",{retryable:true});
-
-    // Do not remove the database record or source files until ImageKit confirms
-    // that the CDN and internal cache purge has completed.
-    let completed=false;
-    for(let attempt=0;attempt<8;attempt++) {
-      let statusResponse;
-      try {
-        statusResponse=await fetch("https://api.imagekit.io/v1/files/purge/"+encodeURIComponent(purgeRequestId),{
-          headers:{authorization,accept:"application/json"}
-        });
-      } catch {fail(502,"imagekit_cache_purge_status_unavailable",{retryable:true});}
-      if(!statusResponse.ok)fail(502,"imagekit_cache_purge_status_unavailable",{
-        status:statusResponse.status,
-        retryable:statusResponse.status===429||statusResponse.status>=500
-      });
-      const statusResult=await statusResponse.json().catch(()=>({}));
-      if(statusResult.status==="Completed"){completed=true;break;}
-      if(statusResult.status!=="Pending")fail(502,"imagekit_cache_purge_status_unknown",{retryable:true});
-      if(attempt<7)await new Promise(resolve=>setTimeout(resolve,750));
-    }
-    if(!completed)fail(503,"imagekit_cache_purge_pending",{retryable:true});
-    purgeRequests++;
-  }
-
-  const failed=[];
-  for(const fileId of fileIds) {
-    let result;
-    try {result=await fetch("https://api.imagekit.io/v1/files/"+encodeURIComponent(fileId),{method:"DELETE",headers:{authorization,accept:"application/json"}});}
-    catch {failed.push(fileId);continue;}
-    if(!result.ok&&result.status!==404)failed.push(fileId);
-  }
-  if(failed.length)fail(502,"imagekit_asset_cleanup_incomplete",{failedCount:failed.length,remainingFileIds:failed.slice(0,20)});
-
-  }
+  // Remove the discovery from the product immediately. ImageKit cleanup is queued
+  // separately so a temporary CDN/API failure can never block a creator deletion.
   const statements=[
+    ...Array.from(assets.entries()).map(([fileId,assetUrl])=>
+      db.prepare(`INSERT INTO discover_imagekit_cleanup_queue(file_id,asset_url)
+        VALUES (?,?) ON CONFLICT(file_id) DO UPDATE SET
+        asset_url=CASE WHEN excluded.asset_url<>'' THEN excluded.asset_url ELSE discover_imagekit_cleanup_queue.asset_url END`)
+        .bind(fileId,assetUrl)),
     db.prepare("DELETE FROM content_reports WHERE target_type='discovery' AND target_id=?").bind(id),
     db.prepare("DELETE FROM rights_requests WHERE target_discovery_id=?").bind(id),
     db.prepare("DELETE FROM creator_notifications WHERE related_type='discovery' AND related_id=?").bind(id),
@@ -1834,12 +1870,11 @@ async function deleteDiscoveryPermanently(db,env,user,id) {
     db.prepare("DELETE FROM discoveries WHERE id=?").bind(id),
     db.prepare(`INSERT INTO admin_audit_log(id,actor_user_id,action,target_type,target_id,outcome,metadata_json)
       VALUES (?,?,?,'system',NULL,'success',?)`).bind(crypto.randomUUID(),user.id,"discover.discovery.permanently_delete",
-        JSON.stringify({deletedImageKitAssets:fileIds.size,cdnPurgeRequests:purgeRequests}))
+        JSON.stringify({imageKitCleanupQueued:assets.size}))
   ];
   await db.batch(statements);
-  return {id,slug:item.slug,deleted:true,deletedImageKitAssets:fileIds.size,cdnPurgeRequests:purgeRequests,cdnPurgeFailures:0};
+  return {id,slug:item.slug,deleted:true,imageKitCleanupQueued:assets.size};
 }
-
 async function editAdminDiscovery(db,user,id,body) {
   const item=await db.prepare("SELECT * FROM discoveries WHERE id=?").bind(id).first();
   if(!item)fail(404,"discovery_not_found");

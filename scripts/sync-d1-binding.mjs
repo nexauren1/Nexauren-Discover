@@ -117,6 +117,73 @@ await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS discover_search_interests 
 )`);
 await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_discover_search_interests_recent ON discover_search_interests(created_at DESC, expires_at)");
 
+// Creator-owned analytics: aggregate counters and daily pseudonymous unique visits.
+await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS discovery_analytics_daily (
+  discovery_id TEXT NOT NULL REFERENCES discoveries(id) ON DELETE CASCADE,
+  metric_date TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  event_count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(discovery_id,metric_date,event_type)
+)`);
+await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_discovery_analytics_daily_date ON discovery_analytics_daily(metric_date DESC, discovery_id)");
+await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS discovery_analytics_uniques (
+  discovery_id TEXT NOT NULL REFERENCES discoveries(id) ON DELETE CASCADE,
+  metric_date TEXT NOT NULL,
+  visitor_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY(discovery_id,metric_date,visitor_hash)
+)`);
+await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_discovery_analytics_uniques_date ON discovery_analytics_uniques(metric_date DESC)");
+
+// Creator profile visits are measured independently from discovery-page visits.
+await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS creator_analytics_daily (
+  creator_id TEXT NOT NULL REFERENCES creator_profiles(id) ON DELETE CASCADE,
+  metric_date TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  event_count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(creator_id,metric_date,event_type)
+)`);
+await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_creator_analytics_daily_date ON creator_analytics_daily(metric_date DESC, creator_id)");
+await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS creator_analytics_uniques (
+  creator_id TEXT NOT NULL REFERENCES creator_profiles(id) ON DELETE CASCADE,
+  metric_date TEXT NOT NULL,
+  visitor_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY(creator_id,metric_date,visitor_hash)
+)`);
+await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_creator_analytics_uniques_date ON creator_analytics_uniques(metric_date DESC)");
+
+// ImageKit deletion is asynchronous: a failed cleanup must not block removing a discovery.
+await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS discover_imagekit_cleanup_queue (
+  file_id TEXT PRIMARY KEY,
+  asset_url TEXT NOT NULL DEFAULT '',
+  attempt_count INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`);
+await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_imagekit_cleanup_recent ON discover_imagekit_cleanup_queue(created_at)");
+
+// Keep each maker's GA4 Measurement ID on their creator profile, not on individual projects.
+const creatorColumns = await queryD1(databaseId, "PRAGMA table_info(creator_profiles)");
+if (!creatorColumns.some(column => column.name === "google_analytics_id")) {
+  await queryD1(databaseId, "ALTER TABLE creator_profiles ADD COLUMN google_analytics_id TEXT NOT NULL DEFAULT ''");
+}
+
+// Preserve existing creator GA4 setups by carrying the most recently edited valid
+// per-discovery Measurement ID onto the creator profile once.
+await queryD1(databaseId, `UPDATE creator_profiles
+  SET google_analytics_id=(
+    SELECT json_extract(d.details_json,'$.google_analytics_id')
+    FROM discoveries d
+    WHERE d.creator_id=creator_profiles.id
+      AND json_valid(d.details_json)
+      AND json_extract(d.details_json,'$.google_analytics_id') GLOB 'G-[A-Z0-9]*'
+    ORDER BY d.updated_at DESC
+    LIMIT 1
+  )
+  WHERE google_analytics_id=''`);
+
 // Rename the former product catalogue category to a discovery-oriented category.
 // Keep the existing ID/slug so prior discovery links and category associations remain valid.
 await queryD1(databaseId, `UPDATE discover_categories

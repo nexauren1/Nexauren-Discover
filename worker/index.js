@@ -40,14 +40,21 @@ async function sitemap(request, env, pathname) {
   try {
     const publicFilter="d.status='published' AND d.visibility='public' AND cp.visibility='public'";
     if (pathname === "/sitemap-static.xml") {
+      const staticPaths=["/","/categories","/info","/privacy","/terms","/community-guidelines","/copyright"];
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-        urlEntry(SITE_ORIGIN + "/") +
+        staticPaths.map(path=>urlEntry(SITE_ORIGIN+path)).join("") +
         '</urlset>');
     }
 
-    if (pathname === "/sitemap-creators.xml") {
-      const rows=await env.DB.prepare("SELECT handle,updated_at FROM creator_profiles WHERE visibility='public' ORDER BY handle").all();
+    const creatorPageMatch=pathname.match(/^\/sitemap-creators(?:-(\d+))?\.xml$/);
+    if (creatorPageMatch) {
+      const page=Number(creatorPageMatch[1]||1);
+      const countRow=await env.DB.prepare("SELECT COUNT(*) AS total FROM creator_profiles WHERE visibility='public'").first();
+      const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE));
+      if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Creator sitemap page not found",{status:404});
+      const rows=await env.DB.prepare("SELECT handle,updated_at FROM creator_profiles WHERE visibility='public' ORDER BY handle LIMIT ? OFFSET ?")
+        .bind(SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
       const entries=(rows.results||[]).map(row=>
         urlEntry(SITE_ORIGIN+"/creator/"+encodeURIComponent(row.handle),row.updated_at)
       ).join("");
@@ -63,6 +70,28 @@ async function sitemap(request, env, pathname) {
       ).join("");
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>');
+    }
+
+    const uncategorizedMatch=pathname.match(/^\/sitemap-uncategorized-(\d+)\.xml$/);
+    if(uncategorizedMatch) {
+      const page=Number(uncategorizedMatch[1]);
+      const countRow=await env.DB.prepare(`SELECT COUNT(*) AS total FROM discoveries d
+        JOIN creator_profiles cp ON cp.id=d.creator_id
+        WHERE ${publicFilter} AND NOT EXISTS(SELECT 1 FROM discovery_categories dc WHERE dc.discovery_id=d.id)`).first();
+      const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE));
+      if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Uncategorized sitemap page not found",{status:404});
+      const rows=await env.DB.prepare(`SELECT d.slug,COALESCE(d.updated_at,d.published_at) AS lastmod,
+        COALESCE(json_extract(d.details_json,'$.social_image_url'),
+          (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
+            AND m.moderation_status='approved' AND m.media_role IN ('cover','logo')
+            ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1)) AS image_url
+        FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
+        WHERE ${publicFilter} AND NOT EXISTS(SELECT 1 FROM discovery_categories dc WHERE dc.discovery_id=d.id)
+        ORDER BY d.published_at DESC LIMIT ? OFFSET ?`)
+        .bind(SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
+      const entries=(rows.results||[]).map(row=>urlEntry(SITE_ORIGIN+"/discovery/"+encodeURIComponent(row.slug),row.lastmod,row.image_url)).join("");
+      return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + entries + '</urlset>');
     }
 
     const globalPageMatch=pathname.match(/^\/sitemap-discoveries-(\d+)\.xml$/);
@@ -119,30 +148,36 @@ async function sitemap(request, env, pathname) {
     }
 
     if (pathname === "/sitemap.xml") {
-      const [countRow,categoryRows]=await Promise.all([
-        env.DB.prepare("SELECT COUNT(*) AS total FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE "+publicFilter).first(),
-        env.DB.prepare(`SELECT c.id,c.slug,COUNT(DISTINCT CASE WHEN cp.visibility='public' THEN d.id END) AS total
+      const [creatorCount,uncategorizedCount,categoryRows]=await Promise.all([
+        env.DB.prepare("SELECT COUNT(*) AS total FROM creator_profiles WHERE visibility='public'").first(),
+        env.DB.prepare(`SELECT COUNT(*) AS total FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
+          WHERE ${publicFilter} AND NOT EXISTS(SELECT 1 FROM discovery_categories dc WHERE dc.discovery_id=d.id)`).first(),
+        env.DB.prepare(`SELECT c.id,c.slug,COUNT(DISTINCT d.id) AS total
           FROM discover_categories c
           LEFT JOIN discovery_categories dc ON dc.category_id=c.id
           LEFT JOIN discoveries d ON d.id=dc.discovery_id AND d.status='published' AND d.visibility='public'
           LEFT JOIN creator_profiles cp ON cp.id=d.creator_id AND cp.visibility='public'
           WHERE c.is_active=1 GROUP BY c.id,c.slug ORDER BY c.sort_order,c.name_en`).all()
       ]);
-      const total=Number(countRow?.total||0);
-      const globalPages=Math.max(1,Math.ceil(total/SITEMAP_PAGE_SIZE));
+      const creatorPages=Math.max(1,Math.ceil(Number(creatorCount?.total||0)/SITEMAP_PAGE_SIZE));
       const children=[
         "<sitemap><loc>"+SITE_ORIGIN+"/sitemap-static.xml</loc></sitemap>",
-        "<sitemap><loc>"+SITE_ORIGIN+"/sitemap-categories.xml</loc></sitemap>",
-        "<sitemap><loc>"+SITE_ORIGIN+"/sitemap-creators.xml</loc></sitemap>"
+        "<sitemap><loc>"+SITE_ORIGIN+"/sitemap-categories.xml</loc></sitemap>"
       ];
-      for(let page=1;page<=globalPages;page++){
-        children.push("<sitemap><loc>"+SITE_ORIGIN+"/sitemap-discoveries-"+page+".xml</loc></sitemap>");
+      for(let page=1;page<=creatorPages;page++){
+        children.push("<sitemap><loc>"+SITE_ORIGIN+"/sitemap-creators-"+page+".xml</loc></sitemap>");
       }
       for(const category of (categoryRows.results||[])){
-        const pages=Math.max(1,Math.ceil(Number(category.total||0)/SITEMAP_PAGE_SIZE));
+        const total=Number(category.total||0);
+        if(total===0)continue;
+        const pages=Math.ceil(total/SITEMAP_PAGE_SIZE);
         for(let page=1;page<=pages;page++){
           children.push("<sitemap><loc>"+SITE_ORIGIN+"/sitemap-category-"+encodeURIComponent(category.slug)+"-"+page+".xml</loc></sitemap>");
         }
+      }
+      const uncategorizedPages=Math.ceil(Number(uncategorizedCount?.total||0)/SITEMAP_PAGE_SIZE);
+      for(let page=1;page<=uncategorizedPages;page++){
+        children.push("<sitemap><loc>"+SITE_ORIGIN+"/sitemap-uncategorized-"+page+".xml</loc></sitemap>");
       }
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
         '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
@@ -163,18 +198,27 @@ function setMeta(html, attribute, name, content) {
   const regex=new RegExp('<meta\\s+[^>]*'+attribute+'="'+name+'"[^>]*>', 'i');
   const tag='<meta '+attribute+'="'+name+'" content="'+safe+'">';
   if(regex.test(html))return html.replace(regex,tag);
-  return html.replace("</head>",tag+"\\n</head>");
+  return html.replace("</head>",tag+"\n</head>");
 }
 function setCanonical(html,url) {
   const tag='<link rel="canonical" href="'+htmlEscape(url)+'">';
   const regex=/<link\s+rel=["']canonical["'][^>]*>/i;
-  return regex.test(html)?html.replace(regex,tag):html.replace("</head>",tag+"\\n</head>");
+  return regex.test(html)?html.replace(regex,tag):html.replace("</head>",tag+"\n</head>");
 }
 function safeHttps(value) {
   try {
     const url=new URL(String(value||""));
     return url.protocol==="https:"&&!url.username&&!url.password?url.toString():null;
   } catch { return null; }
+}
+function injectPrerender(html,markup) {
+  return html.replace(/<div id="app">[\s\S]*?(?=<script type="module")/i,'<div id="app">'+markup+'</div>\n  ');
+}
+function seoNotFound(title="Page not found") {
+  const safe=htmlEscape(title);
+  return new Response("<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='robots' content='noindex,follow'><title>"+safe+"</title></head><body><main><h1>"+safe+"</h1><p>This public page could not be found.</p><a href='/'>Return to Nexauren Discover</a></main></body></html>",{
+    status:404,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}
+  });
 }
 function parseDetails(value) {
   try {const parsed=JSON.parse(value||"{}");return parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed:{};} catch {return {};}
@@ -251,7 +295,7 @@ async function discoverySeoPage(request,env,pathname) {
   if(!requestedSlug||! /^[a-z0-9-]+$/i.test(requestedSlug))return null;
   if(request.method!=="GET"&&request.method!=="HEAD"||!env.DB||!env.ASSETS)return null;
   try{
-    const select = `SELECT d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,
+    const select = `SELECT d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,d.description_markdown,
         d.primary_url,d.language_code,d.details_json,d.seo_title,d.seo_description,d.price_amount_minor,d.price_currency,
         d.published_at,cp.public_name AS creator_name,cp.handle AS creator_handle,
         (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
@@ -271,7 +315,7 @@ async function discoverySeoPage(request,env,pathname) {
           .bind(legacyId).first();
       }
     }
-    if(!item)return null;
+    if(!item)return seoNotFound("Discovery not found");
 
     const details=parseDetails(item.details_json);
     const titleForSlug=details.seo_title_en ||
@@ -328,8 +372,13 @@ async function discoverySeoPage(request,env,pathname) {
     html=setCanonical(html,canonical);
     html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="en"');
     const jsonLd=JSON.stringify(structuredDiscovery(item,details,canonical,image,description,title,keywords))
-      .replace(/</g,"\u003c").replace(/>/g,"\u003e").replace(/&/g,"\u0026");
+      .replace(/</g,String.fromCharCode(92)+"u003c");
     html=html.replace("</head>",'<script type="application/ld+json">'+jsonLd+'</script>\n</head>');
+    const imageMarkup=image?'<img src="'+htmlEscape(image)+'" alt="'+htmlEscape(imageAlt)+'" loading="eager" width="1200">':"";
+    const creatorMarkup=item.creator_name?'<p>Created by <a href="/creator/'+encodeURIComponent(item.creator_handle||"")+'">'+htmlEscape(item.creator_name)+'</a></p>':"";
+    const official=safeHttps(item.primary_url);
+    const seoMarkup='<main class="seo-prerender"><article><p>NEXAUREN DISCOVER · DIGITAL PROJECT</p><h1>'+htmlEscape(item.title)+'</h1><p>'+htmlEscape(item.tagline||"")+'</p>'+imageMarkup+'<p>'+htmlEscape(item.description_markdown||item.short_description||description).slice(0,12000)+'</p>'+creatorMarkup+(official?'<p><a href="'+htmlEscape(official)+'" rel="nofollow">Visit the official project</a></p>':"")+'</article></main>';
+    html=injectPrerender(html,seoMarkup);
     const headers=new Headers(page.headers);
     headers.set("content-type","text/html; charset=utf-8");
     headers.set("cache-control","public, max-age=60, s-maxage=300, stale-while-revalidate=600");
@@ -337,6 +386,177 @@ async function discoverySeoPage(request,env,pathname) {
     return new Response(output,{status:200,headers});
   }catch(error){
     console.warn("Discovery SEO rendering unavailable",error?.message||"unknown_error");
+    return null;
+  }
+}
+
+
+async function seoLandingResponse(request,env,{title,description,canonical,image=null,imageAlt="",ogType="website",jsonLd,markup}) {
+  const page=await env.ASSETS.fetch(new Request(new URL("/",request.url)));
+  if(!page.ok)return null;
+  let html=await page.text();
+  html=html.replace(/<title>[\s\S]*?<\/title>/i,"<title>"+htmlEscape(title)+"</title>");
+  html=setMeta(html,"name","description",description);
+  html=setMeta(html,"name","robots","index,follow");
+  html=setMeta(html,"property","og:type",ogType);
+  html=setMeta(html,"property","og:site_name","Nexauren Discover");
+  html=setMeta(html,"property","og:title",title);
+  html=setMeta(html,"property","og:description",description);
+  html=setMeta(html,"property","og:url",canonical);
+  if(image) {
+    html=setMeta(html,"property","og:image",image);
+    html=setMeta(html,"property","og:image:alt",imageAlt||title);
+  }
+  html=setMeta(html,"name","twitter:card",image?"summary_large_image":"summary");
+  html=setMeta(html,"name","twitter:title",title);
+  html=setMeta(html,"name","twitter:description",description);
+  if(image)html=setMeta(html,"name","twitter:image",image);
+  html=setCanonical(html,canonical);
+  html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="en"');
+  if(jsonLd) {
+    const safeJson=JSON.stringify(jsonLd).replace(/</g,String.fromCharCode(92)+"u003c");
+    html=html.replace("</head>",'<script type="application/ld+json">'+safeJson+'</script>\n</head>');
+  }
+  html=injectPrerender(html,markup);
+  const headers=new Headers(page.headers);
+  headers.set("content-type","text/html; charset=utf-8");
+  headers.set("cache-control","public, max-age=60, s-maxage=300, stale-while-revalidate=600");
+  return new Response(request.method==="HEAD"?null:html,{status:200,headers});
+}
+
+
+async function staticSeoPage(request,env,pathname) {
+  if(!["GET","HEAD"].includes(request.method)||!env.DB||!env.ASSETS)return null;
+  const pages={
+    "/info":{
+      title:"About Nexauren Discover | A Place for Ideas and Makers",
+      description:"Nexauren Discover helps people explore applications, tools, websites, games, educational resources and creative projects, and meet the people behind them.",
+      heading:"Good ideas deserve to be discovered.",
+      body:"Explore useful creations, learn from makers, share thoughtful feedback and help promising projects grow."
+    },
+    "/privacy":{
+      title:"Privacy Policy | Nexauren Discover",
+      description:"Read how Nexauren Discover handles account information, creator profiles, public discoveries, analytics and privacy choices.",
+      heading:"Privacy Policy",
+      body:"Learn what information is used to operate Nexauren Discover, support creator tools, protect the community and improve the service."
+    },
+    "/terms":{
+      title:"Terms of Service | Nexauren Discover",
+      description:"Review the rules and responsibilities for using Nexauren Discover, publishing discoveries and participating in the community.",
+      heading:"Terms of Service",
+      body:"Understand the conditions for exploring, creating, publishing and interacting with content on Nexauren Discover."
+    },
+    "/community-guidelines":{
+      title:"Community Guidelines | Nexauren Discover",
+      description:"Learn the standards for useful, respectful and trustworthy discoveries, maker participation, reviews and community discussions.",
+      heading:"Community Guidelines",
+      body:"Help keep Nexauren Discover constructive: publish honest information, respect other makers and provide useful feedback."
+    },
+    "/copyright":{
+      title:"Copyright and Rights Requests | Nexauren Discover",
+      description:"Find how to report copyright, trademark, privacy and other rights concerns about content published on Nexauren Discover.",
+      heading:"Copyright and Rights Requests",
+      body:"Creators should only publish work they have the right to share. Rights holders can submit requests for review."
+    }
+  };
+  if(pathname==="/creator"||pathname==="/admin") {
+    const page=await env.ASSETS.fetch(new Request(new URL("/",request.url)));
+    if(!page.ok)return null;
+    let html=await page.text();
+    html=setMeta(html,"name","robots","noindex,nofollow");
+    html=setCanonical(html,SITE_ORIGIN+pathname);
+    const headers=new Headers(page.headers);headers.set("content-type","text/html; charset=utf-8");
+    return new Response(request.method==="HEAD"?null:html,{status:200,headers});
+  }
+  if(pathname==="/categories") {
+    const result=await env.DB.prepare("SELECT slug,name_en,description_en FROM discover_categories WHERE is_active=1 ORDER BY sort_order,name_en").all();
+    const rows=Array.isArray(result.results)?result.results:[];
+    const title="Explore App, Website and Project Categories | Nexauren Discover";
+    const description="Browse curated categories on Nexauren Discover, from software and online tools to games, education, design, music and independent services.";
+    const canonical=SITE_ORIGIN+"/categories";
+    const markup='<main class="seo-prerender"><article><p>NEXAUREN DISCOVER · EXPLORE</p><h1>Explore categories</h1><p>'+htmlEscape(description)+'</p><ul>'+rows.map(row=>'<li><a href="/category/'+encodeURIComponent(row.slug)+'">'+htmlEscape(row.name_en)+'</a><p>'+htmlEscape(row.description_en||"")+'</p></li>').join("")+'</ul></article></main>';
+    return await seoLandingResponse(request,env,{title,description,canonical,jsonLd:{"@context":"https://schema.org","@type":"CollectionPage",name:title,description,url:canonical},markup});
+  }
+  const page=pages[pathname];
+  if(!page)return null;
+  const canonical=SITE_ORIGIN+pathname;
+  const markup='<main class="seo-prerender"><article><p>NEXAUREN DISCOVER · HELP AND INFORMATION</p><h1>'+htmlEscape(page.heading)+'</h1><p>'+htmlEscape(page.body)+'</p></article></main>';
+  return await seoLandingResponse(request,env,{
+    title:page.title,description:page.description,canonical,
+    jsonLd:{"@context":"https://schema.org","@type":"WebPage",name:page.title,description:page.description,url:canonical},
+    markup
+  });
+}
+
+async function creatorSeoPage(request,env,pathname) {
+  if(!pathname.startsWith("/creator/")||!["GET","HEAD"].includes(request.method)||!env.DB||!env.ASSETS)return null;
+  const handle=pathname.slice("/creator/".length).replace(/\/+$/,"").toLowerCase();
+  if(!handle||handle.includes("/")||!/^[a-z0-9-]{3,30}$/.test(handle))return null;
+  try {
+    const creator=await env.DB.prepare("SELECT id,handle,public_name,headline,biography,avatar_url,verification_status,created_at FROM creator_profiles WHERE handle=? AND visibility='public' LIMIT 1").bind(handle).first();
+    if(!creator)return seoNotFound("Creator not found");
+    const items=await env.DB.prepare("SELECT d.slug,d.title,d.tagline,(SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id AND m.media_role IN ('cover','logo') AND m.moderation_status='approved' ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1) AS cover_url FROM discoveries d WHERE d.creator_id=? AND d.status='published' AND d.visibility='public' ORDER BY d.published_at DESC LIMIT 16").bind(creator.id).all();
+    const projects=Array.isArray(items.results)?items.results:[];
+    const canonical=SITE_ORIGIN+"/creator/"+encodeURIComponent(creator.handle);
+    const title=(creator.public_name+" | Creator Profile | Nexauren Discover").slice(0,160);
+    const description=String(creator.headline||creator.biography||("Explore projects created by "+creator.public_name+" on Nexauren Discover. Meet the maker and discover their work.")).replace(/\s+/g," ").slice(0,300);
+    const avatar=safeHttps(creator.avatar_url);
+    const jsonLd={
+      "@context":"https://schema.org",
+      "@type":"ProfilePage",
+      name:title,
+      description,
+      url:canonical,
+      mainEntity:{
+        "@type":"Person",
+        name:creator.public_name,
+        url:canonical,
+        description,
+        ...(avatar?{image:avatar}:{})
+      }
+    };
+    const projectList=projects.map(item=>'<li><a href="/discovery/'+encodeURIComponent(item.slug)+'">'+htmlEscape(item.title)+'</a><p>'+htmlEscape(item.tagline||"")+'</p></li>').join("");
+    const markup='<main class="seo-prerender"><article>'+(avatar?'<img src="'+htmlEscape(avatar)+'" alt="'+htmlEscape(creator.public_name)+'" width="120">':"")+'<p>NEXAUREN DISCOVER · CREATOR</p><h1>'+htmlEscape(creator.public_name)+'</h1><p>'+htmlEscape(description)+'</p><h2>Published projects</h2><ul>'+projectList+'</ul></article></main>';
+    return await seoLandingResponse(request,env,{title,description,canonical,image:avatar,imageAlt:creator.public_name,ogType:"profile",jsonLd,markup});
+  } catch(error) {
+    console.warn("Creator SEO rendering unavailable",error?.message||"unknown_error");
+    return null;
+  }
+}
+
+async function categorySeoPage(request,env,pathname) {
+  if(!pathname.startsWith("/category/")||!["GET","HEAD"].includes(request.method)||!env.DB||!env.ASSETS)return null;
+  const slug=pathname.slice("/category/".length).replace(/\/+$/,"").toLowerCase();
+  if(!slug||slug.includes("/")||!/^[a-z0-9-]+$/.test(slug))return null;
+  try {
+    const category=await env.DB.prepare("SELECT id,slug,name_en,description_en FROM discover_categories WHERE slug=? AND is_active=1 LIMIT 1").bind(slug).first();
+    if(!category)return seoNotFound("Category not found");
+    const items=await env.DB.prepare("SELECT d.slug,d.title,d.tagline,(SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id AND m.media_role IN ('cover','logo') AND m.moderation_status='approved' ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1) AS cover_url FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id JOIN discovery_categories dc ON dc.discovery_id=d.id WHERE dc.category_id=? AND d.status='published' AND d.visibility='public' AND cp.visibility='public' ORDER BY d.published_at DESC LIMIT 30").bind(category.id).all();
+    const projects=Array.isArray(items.results)?items.results:[];
+    const canonical=SITE_ORIGIN+"/category/"+encodeURIComponent(category.slug);
+    const title=(category.name_en+" | Discover Projects | Nexauren Discover").slice(0,160);
+    const description=String(category.description_en||("Explore "+category.name_en+" on Nexauren Discover. Find useful projects and meet their creators.")).slice(0,300);
+    const jsonLd={
+      "@context":"https://schema.org",
+      "@type":"CollectionPage",
+      name:title,
+      description,
+      url:canonical,
+      mainEntity:{
+        "@type":"ItemList",
+        itemListElement:projects.map((item,index)=>({
+          "@type":"ListItem",
+          position:index+1,
+          name:item.title,
+          url:SITE_ORIGIN+"/discovery/"+encodeURIComponent(item.slug)
+        }))
+      }
+    };
+    const projectList=projects.map(item=>'<li><a href="/discovery/'+encodeURIComponent(item.slug)+'">'+htmlEscape(item.title)+'</a><p>'+htmlEscape(item.tagline||"")+'</p></li>').join("");
+    const markup='<main class="seo-prerender"><article><p>NEXAUREN DISCOVER · CATEGORY</p><h1>'+htmlEscape(category.name_en)+'</h1><p>'+htmlEscape(description)+'</p><h2>Explore '+htmlEscape(category.name_en)+'</h2><ul>'+projectList+'</ul></article></main>';
+    return await seoLandingResponse(request,env,{title,description,canonical,jsonLd,markup});
+  } catch(error) {
+    console.warn("Category SEO rendering unavailable",error?.message||"unknown_error");
     return null;
   }
 }
@@ -402,14 +622,49 @@ export default {
     if (!env.DB) return;
     try {
       await env.DB.prepare("DELETE FROM discover_search_interests WHERE expires_at <= datetime('now')").run();
+      await env.DB.prepare("DELETE FROM discovery_analytics_uniques WHERE metric_date < date('now','-90 days')").run();
     } catch (error) {
-      console.warn("Consent-based search retention cleanup failed", error?.message || "unknown_error");
+      console.warn("Discover retention cleanup failed", error?.message || "unknown_error");
+    }
+    if (!env.IMAGEKIT_PRIVATE_KEY) return;
+    try {
+      const pending=await env.DB.prepare("SELECT file_id,asset_url FROM discover_imagekit_cleanup_queue ORDER BY created_at LIMIT 5").all();
+      const rows=Array.isArray(pending?.results)?pending.results:[];
+      const authorization="Basic "+btoa(String(env.IMAGEKIT_PRIVATE_KEY)+":");
+      for(const item of rows) {
+        try {
+          const removed=await fetch("https://api.imagekit.io/v1/files/"+encodeURIComponent(item.file_id),{
+            method:"DELETE",headers:{authorization,accept:"application/json"}
+          });
+          if(!removed.ok&&removed.status!==404)throw new Error("ImageKit file delete returned "+removed.status);
+          if(item.asset_url) {
+            const purge=await fetch("https://api.imagekit.io/v1/files/purge",{
+              method:"POST",
+              headers:{authorization,"content-type":"application/json",accept:"application/json"},
+              body:JSON.stringify({url:item.asset_url})
+            });
+            if(!purge.ok)throw new Error("ImageKit cache purge returned "+purge.status);
+          }
+          await env.DB.prepare("DELETE FROM discover_imagekit_cleanup_queue WHERE file_id=?").bind(item.file_id).run();
+        } catch(error) {
+          await env.DB.prepare("UPDATE discover_imagekit_cleanup_queue SET attempt_count=attempt_count+1,last_error=?,updated_at=CURRENT_TIMESTAMP WHERE file_id=?")
+            .bind(String(error?.message||"cleanup_failed").slice(0,240),item.file_id).run();
+        }
+      }
+    } catch(error) {
+      console.warn("ImageKit cleanup queue could not be processed",error?.message||"unknown_error");
     }
   },
   async fetch(request, env) {
     const url = new URL(request.url);
     const sitemapResponse = await sitemap(request, env, url.pathname);
     if (sitemapResponse) return secure(sitemapResponse);
+    const staticSeo = await staticSeoPage(request,env,url.pathname);
+    if (staticSeo) return secure(staticSeo);
+    const creatorSeo = await creatorSeoPage(request,env,url.pathname);
+    if (creatorSeo) return secure(creatorSeo);
+    const categorySeo = await categorySeoPage(request,env,url.pathname);
+    if (categorySeo) return secure(categorySeo);
     const seoPage = await discoverySeoPage(request,env,url.pathname);
     if (seoPage) return secure(seoPage);
     const isDiscoverApi =
