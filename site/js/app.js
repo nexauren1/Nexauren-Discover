@@ -343,7 +343,8 @@ function renderDetail(){
   const count=Number(ratings.count||0),distribution=Array.isArray(ratings.distribution)?ratings.distribution:[];
   const reviewCards=(item.reviews||[]).length?(item.reviews||[]).map(review=>{
     const date=review.created_at?new Date(review.created_at).toLocaleDateString(document.documentElement.lang||"pt",{day:"2-digit",month:"short",year:"numeric"}):"";
-    return '<article class="detail-review-card"><div class="detail-review-head"><div class="review-avatar">'+esc((review.reviewer_name||"C").trim().slice(0,1).toUpperCase())+'</div><div><strong>'+esc(review.reviewer_name||"Creator")+'</strong><small>'+(review.reviewer_handle?"@"+esc(review.reviewer_handle)+" · ":"")+esc(date)+'</small></div><span class="review-stars" aria-label="'+Number(review.rating||0)+' / 5">★'.repeat(Math.max(0,Math.min(5,Number(review.rating||0))))+'</span></div><p>'+esc(review.review_text||"")+'</p></article>';
+    const score=Math.max(0,Math.min(5,Number(review.rating||0)));
+    return '<article class="detail-review-card"><div class="detail-review-head"><div class="review-avatar">'+esc((review.reviewer_name||"C").trim().slice(0,1).toUpperCase())+'</div><div><strong>'+esc(review.reviewer_name||"Creator")+'</strong><small>'+(review.reviewer_handle?"@"+esc(review.reviewer_handle)+" · ":"")+esc(date)+'</small></div><span class="review-stars" aria-label="'+score+' out of 5">'+"★".repeat(score)+'</span><small class="review-score">'+score+'/5</small></div><p>'+esc(review.review_text||"")+'</p></article>';
   }).join(""):panel(t("noWrittenReviews"),t("beFirstReview"),"✦");
   const reviewForm=!state.user||!state.user.emailVerified
     ? '<div class="review-signin"><p>'+t("signInToReview")+'</p><button class="outline-button" data-action="auth">'+t("signIn")+'</button></div>'
