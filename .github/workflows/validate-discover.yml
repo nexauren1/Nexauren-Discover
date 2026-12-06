@@ -1,0 +1,49 @@
+name: Validate Nexauren Discover
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "worker/**"
+      - "scripts/**"
+      - "docs/**"
+      - ".github/workflows/**"
+      - "wrangler.jsonc"
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-and-diff:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check patch whitespace
+        run: git diff --check origin/main...HEAD
+      - name: Check JavaScript syntax
+        run: |
+          set -euo pipefail
+          node --check site/js/app.js
+          node --check worker/index.js
+          node --check worker/discover/api.js
+          node --check worker/discover/auth.js
+          node --check worker/discover/uploads.js
+          node --check worker/discover/push.js
+          node --check scripts/sync-d1-binding.mjs
+      - name: Validate JSON configuration
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          for (const file of ["firebase.json", "firestore.indexes.json"]) {
+            JSON.parse(fs.readFileSync(file, "utf8"));
+            console.log("Valid JSON:", file);
+          }
+          NODE
