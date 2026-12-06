@@ -284,12 +284,14 @@ jobs:
               let actualStatus = 0;
               let apiError = null;
               try {
-                const response = await page.request.fetch(base + path, {
+                const apiContext = await browser.newContext();
+                const response = await apiContext.request.fetch(base + path, {
                   method,
                   data: method === "PATCH" ? { measurement_id: "G-ABCDEF1234" } : undefined,
                   headers: { "content-type": "application/json" }
                 });
                 actualStatus = response.status();
+                await apiContext.close();
               } catch (error) {
                 apiError = error.message;
               }
