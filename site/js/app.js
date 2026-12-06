@@ -1771,6 +1771,14 @@ async function saveDraft(f){
     state.editingDraft.links=links;
     state.editingDraft.primary_url=primaryUrl;
   }
+  const recovered=saveEditorRecovery();
+  if(recovered){
+    recovered.discoveryId=state.editingDraft.id;
+    recovered.serverSavedAt=recovered.savedAt;
+    try{localStorage.setItem(editorRecoveryKey(),JSON.stringify(recovered));}catch(_){}
+    try{localStorage.removeItem(editorRecoveryKey("new"));}catch(_){}
+  }
+  setEditorAutosaveStatus("Guardado no servidor · "+new Date().toLocaleTimeString(document.documentElement.lang||"pt",{hour:"2-digit",minute:"2-digit"}),"success");
   toast("Rascunho guardado com sucesso.","success");
 }
 async function submitDraft(id){
