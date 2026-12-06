@@ -93,26 +93,30 @@ Do not let creators add hidden keyword lists, repeated city names or unsupported
 
 ## Technical SEO requirements
 
-1. **Crawlable HTML:** the current Flutter Web build is an app shell. Build server-rendered or pre-rendered HTML for each public discovery and creator route. The initial HTML response should contain its own title, description, canonical, visible heading and meaningful text.
-2. **Stable URLs:** use readable paths, for example:
-   - `/pt/`
-   - `/en/`
-   - `/pt/explore/apps/`
-   - `/pt/discovery/{slug}/`
-   - `/pt/creator/{handle}/`
-3. **Language alternates:** use reciprocal `hreflang` annotations for real translated equivalents, including an `x-default` where appropriate. Use language tags such as `pt`, `en`, `es`, `zh-Hans`, `hi`, `ar`, `fr`, `bn`, `id` and `ur`.
-4. **Canonical URLs:** every translated page has a self-referencing canonical URL. Do not canonicalize all languages to Portuguese or English.
-5. **Sitemaps:** generate sitemap XML from approved, published discoveries and public creator pages; include last-modified dates when they are true. Include only indexable canonical URLs and valid language alternates.
-6. **Robots:** block private dashboards, account routes, drafts, administration and internal API endpoints from indexing. Do not use robots.txt as a substitute for access control.
-7. **Metadata:** unique title, meta description, Open Graph title/description/image and Twitter card for each public page.
-8. **Structured data:** use only types that accurately describe the page (for example, WebSite, Organization, SoftwareApplication, Product, VideoObject or Book where appropriate). Never fabricate aggregate ratings, reviews, prices or availability.
-9. **404 and removal:** unknown slugs return a real 404. Removed content must leave public listings and sitemap; use an appropriate 404 or 410 response.
-10. **Performance and mobile usability:** compressed images, responsive images, lazy loading below the fold, sensible caching, pagination and minimal third-party scripts.
-11. **Measurement:** verify ownership in Google Search Console, submit sitemap, inspect representative URLs and monitor indexing, Core Web Vitals and search queries.
+1. **Crawlable HTML:** the Worker now serves an initial HTML page with a unique title, description, canonical URL, Open Graph/Twitter metadata and useful visible content for public discovery, creator and category routes. The interactive JavaScript app hydrates that page afterwards. Static information and legal routes also receive distinct English metadata and a pre-rendered introduction.
+2. **Stable URLs in the current release:**
+   - `/` — Discover home.
+   - `/categories` and `/category/{slug}` — category index and category pages.
+   - `/discovery/{slug}` — permanent public discovery page.
+   - `/creator/{handle}` — public creator profile.
+   - `/info`, `/privacy`, `/terms`, `/community-guidelines`, `/copyright` — information and policy pages.
+   Language-prefixed paths such as `/pt/` and `/en/` are a later release, not current routes.
+3. **Language alternates:** add reciprocal `hreflang` only when separate, reviewed language URLs actually exist. The current interface language selector does not create a separate indexable URL, so do not fabricate language alternates.
+4. **Canonical URLs:** every public detail, creator and category route returns its own canonical URL. The home, information and policy routes also use self-referencing canonicals.
+5. **Sitemaps:** submit the sitemap index at `/sitemap.xml`. It references the static, category-index, creator and paginated discovery sitemaps plus paginated category-discovery sitemaps. Only public, published discoveries and public creator/category routes should be included.
+6. **Robots:** `/robots.txt` references the sitemap index and blocks API endpoints. The Creator Studio and admin shell routes return `noindex`; do not use robots.txt as a substitute for access control.
+7. **Metadata:** page-specific English titles/descriptions and social metadata are generated for discovery, creator, category and public information pages. Do not reuse the home description across all pages.
+8. **Structured data:** discovery pages use a type that matches the item where possible; creator pages use `ProfilePage`/Person; category pages use `CollectionPage`/ItemList. Never fabricate aggregate ratings, reviews, prices or availability.
+9. **404 and removal:** unknown discovery, creator and category slugs return a real 404. Permanently deleted discoveries are removed from D1 and therefore from public feeds and generated sitemaps.
+10. **Performance and mobile usability:** discovery images are compressed client-side to WebP before upload, gallery counts are enforced on the server, images load lazily below the fold, and the public feed remains paginated.
+11. **Measurement:** verify ownership in Google Search Console, submit the sitemap index, inspect representative discovery/category/creator URLs and monitor indexing, Core Web Vitals and search queries.
 
-### Important current limitation
+### Current SEO limitations and next steps
 
-The present client is Flutter Web and its `web/index.html` is a single app shell. Google can render JavaScript, but rendering is a separate processing stage and not all crawlers execute JavaScript. Dynamic rendering is not the preferred long-term workaround. Public discovery and creator routes therefore need pre-rendered or server-rendered HTML before the site can rely on scalable SEO.
+- The interactive UI still hydrates from a shared application shell; legal pages currently pre-render an English introduction while their full legal content is supplied by the client.
+- Language-prefixed public URLs and reciprocal `hreflang` have not been implemented yet. Keep the current self-canonical URLs until a real translation route exists.
+- The sitemap index and child sitemap contents are generated dynamically from the live D1 database. The exact number of discovery and category child files can change as public content grows.
+- A sitemap is a discovery hint, not a guarantee of indexing. Search Console should be used to inspect actual crawls and indexing outcomes.
 
 ## Internationalization implementation
 
