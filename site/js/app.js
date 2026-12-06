@@ -322,7 +322,7 @@ function renderDetail(){
   const saved=item.is_favorited||state.saved.some(entry=>entry.id===item.id);
   const seoTitle=item.seo?.title||item.details?.seo_title||item.name;
   const seoDescription=item.seo?.description||item.details?.seo_description||item.description||"";
-  const seoImage=item.seo?.image||item.details?.social_image_url||coverUrl;
+  const seoImage=coverUrl;
   document.title=seoTitle+" | Nexauren Discover";
   const metaDescription=document.querySelector('meta[name="description"]');
   if(metaDescription)metaDescription.content=seoDescription;
