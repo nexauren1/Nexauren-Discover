@@ -61,8 +61,10 @@ export function parseLocalizedDiscoveryPath(pathname) {
   let match = path.match(/^\/discovery\/([a-z0-9-]+)$/i);
   if (match) return { slug: match[1], locale: null, prefixed: false };
   match = path.match(/^\/([a-z]{2}(?:-[a-z]+)?)\/discovery\/([a-z0-9-]+)$/i);
-  if (!match || !localeCodes.has(match[1])) return null;
-  return { slug: match[2], locale: match[1], prefixed: true };
+  if (!match) return null;
+  const locale = DISCOVERY_LOCALES.find(item => item.code.toLowerCase() === match[1].toLowerCase())?.code;
+  if (!locale) return null;
+  return { slug: match[2], locale, prefixed: true };
 }
 
 export function discoveryLanguageAlternates(slug, sourceLocale, translations) {
