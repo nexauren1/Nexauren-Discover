@@ -1424,7 +1424,7 @@ async function handleCreatorRoutes(request,env,url,db,path) {
       .bind(creator.id).all();
     const discoveries=resultRows(result).map(row=>{
       const {details_json,...discovery}=row;
-      return {...discovery,details:parseJson(details_json,{})};
+      return {...discovery,details:parseJson(details_json,{})||{}};
     });
     return response({discoveries});
   }
@@ -1438,7 +1438,7 @@ async function handleCreatorRoutes(request,env,url,db,path) {
     const current=await db.prepare("SELECT details_json FROM discoveries WHERE id=? AND creator_id=? AND status<>'removed' LIMIT 1")
       .bind(id,creator.id).first();
     if(!current)fail(404,"discovery_not_found");
-    const details=parseJson(current.details_json,{});
+    const details=parseJson(current.details_json,{})||{};
     if(measurementId)details.google_analytics_id=measurementId;
     else delete details.google_analytics_id;
     const statements=[
@@ -1450,7 +1450,7 @@ async function handleCreatorRoutes(request,env,url,db,path) {
     for(const edit of resultRows(edits)){
       const snapshot=parseJson(edit.snapshot_json,{});
       snapshot.fields=snapshot.fields||{};
-      snapshot.fields.details=snapshot.fields.details||{};
+      snapshot.fields.details=snapshot.fields.details&&typeof snapshot.fields.details==="object"?snapshot.fields.details:{};
       if(measurementId)snapshot.fields.details.google_analytics_id=measurementId;
       else delete snapshot.fields.details.google_analytics_id;
       statements.push(db.prepare("UPDATE discovery_edit_submissions SET snapshot_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
