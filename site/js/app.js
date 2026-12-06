@@ -12,7 +12,7 @@ import { renderLegalPage } from "./legal.js";
 initLocale();
 
 const root=document.getElementById("app");
-const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,authReady:false,authError:"",creatorLoading:false,creatorLoadError:"",userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false,adminRole:null,adminOverview:null,adminNotifications:null,adminLoading:false,adminError:"",pushEnabled:false};
+const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,authReady:false,authError:"",creatorLoading:false,creatorLoadError:"",userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false,adminRole:null,adminOverview:null,adminNotifications:null,adminLoading:false,adminError:"",pushEnabled:false,creatorAnalytics:null};
 const palette={software:["#20245C","#5742B8"],website:["#0D566B","#147FB2"],game:["#68265E","#B14483"],education_project:["#175F64","#179F9E"],digital_product:["#6B3BA7","#A64BBA"],physical_product:["#6B4B22","#B17B35"],music_audio:["#3F286D","#8952C9"],art_design:["#743B56","#C45A80"],business_service:["#174B65","#248EB0"],book_writing:["#4C4A30","#8E8A45"],video_film:["#3F365E","#7955A9"],other:["#263C69","#5376B8"]};
 const typeIcons={software:"▣",website:"⌘",game:"◈",education_project:"✦",digital_product:"◇",physical_product:"⬡",music_audio:"♫",art_design:"✧",business_service:"▤",book_writing:"▧",video_film:"▶",other:"✦"};
 const fallbackCategories=[{id:"software",slug:"software",name:"Aplicações e software",description:"Aplicações, programas e ferramentas"},{id:"website",slug:"website",name:"Websites",description:"Plataformas e experiências digitais"},{id:"game",slug:"game",name:"Jogos",description:"Jogos e entretenimento"},{id:"education",slug:"education",name:"Educação",description:"Descobertas e conteúdos educativos"},{id:"digital",slug:"digital",name:"Ferramentas e recursos",description:"Ferramentas, recursos e criações digitais"},{id:"design",slug:"design",name:"Arte e design",description:"Criações visuais e artísticas"},{id:"music",slug:"music",name:"Música e áudio",description:"Música, som e áudio"},{id:"services",slug:"services",name:"Serviços",description:"Serviços e negócios"}];
@@ -911,6 +911,22 @@ function loadDiscoveryGoogleAnalytics(measurementId,title){
   if(!window.__ndConfiguredGaIds.has(id)){window.gtag("config",id,{send_page_view:false});window.__ndConfiguredGaIds.add(id);}
   window.gtag("event","page_view",{send_to:id,page_title:title||document.title,page_location:location.href,page_path:location.pathname+location.search});
 }
+function discoveryVisitorId(){
+  try{
+    let id=localStorage.getItem("nd-visitor-id");
+    if(!id){
+      id=crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,"0")).join("");
+      localStorage.setItem("nd-visitor-id",id);
+    }
+    return id;
+  }catch{return crypto.randomUUID?crypto.randomUUID():String(Date.now())+"-"+Math.random().toString(36).slice(2);}
+}
+function trackDiscoveryMetric(slug,event){
+  if(!slug)return;
+  const visitor=event==="view"?discoveryVisitorId():"";
+  apiRequest("/public/discoveries/"+encodeURIComponent(slug)+"/track",{method:"POST",body:{event,visitor_id:visitor}})
+    .catch(()=>{});
+}
 async function loadDetail(id,seed=null,options={}){
   const from=seed||state.items.concat(state.saved).find(x=>x.id===id||x.slug===id);
   const slug=from?.slug||id;
@@ -929,7 +945,9 @@ async function loadDetail(id,seed=null,options={}){
     state.detail.reviews=Array.isArray(d.reviews)?d.reviews:[];
     state.detail.details=d.details||{};
     state.detail.seo=d.seo||{};
-    loadDiscoveryGoogleAnalytics(state.detail.details.google_analytics_id,state.detail.name);
+    state.detail.creatorAnalyticsId=d.creator_google_analytics_id||"";
+    loadDiscoveryGoogleAnalytics(state.detail.creatorAnalyticsId,state.detail.name);
+    trackDiscoveryMetric(slug,"view");
     state.detail.is_liked=d.is_liked===true;state.detail.is_favorited=d.is_favorited===true;
     state.detail.likes=Number(d.likes_count||0);state.detail.favorites=Number(d.favorites_count||0);
   }catch(error){if(!from)state.detail=null;toast(error.message||"Não foi possível abrir esta descoberta.","error");}
@@ -1005,15 +1023,22 @@ async function loadCreatorProfile(handle,options={}){
   try{
     const result=await apiRequest("/public/creators/"+encodeURIComponent(clean));
     state.publicCreator=result.creator||null;
+    if(state.publicCreator)loadDiscoveryGoogleAnalytics(state.publicCreator.google_analytics_id,state.publicCreator.public_name);
     if(!state.publicCreator)throw new Error("Perfil de criador não encontrado.");
   }catch(error){state.publicCreator=null;toast(error.message||"Não foi possível abrir o perfil do criador.","error");}
   state.publicCreatorLoading=false;render();window.scrollTo({top:0,behavior:"smooth"});
 }
 async function loadDrafts(){
-  if(!state.user||!state.user.emailVerified||!state.creator){state.drafts=[];state.draftsLoading=false;return;}
+  if(!state.user||!state.user.emailVerified||!state.creator){state.drafts=[];state.creatorAnalytics=null;state.draftsLoading=false;return;}
   state.draftsLoading=true;render();
-  try{const result=await apiRequest("/me/discoveries");state.drafts=result.discoveries||[];}
-  catch(error){state.drafts=[];toast(error.message||"Não foi possível carregar os teus projectos.","error");}
+  try{
+    const [result,analytics]=await Promise.all([
+      apiRequest("/me/discoveries"),
+      apiRequest("/me/creator-analytics?days=30").catch(()=>({analytics:null}))
+    ]);
+    state.drafts=result.discoveries||[];
+    state.creatorAnalytics=analytics.analytics||null;
+  }catch(error){state.drafts=[];state.creatorAnalytics=null;toast(error.message||"Não foi possível carregar os teus projectos.","error");}
   state.draftsLoading=false;render();
 }
 async function createCreator(d){
