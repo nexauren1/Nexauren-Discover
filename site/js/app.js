@@ -811,7 +811,7 @@ function renderEditor(){
   const selectedCategory=d.category_id||d.categories?.find(item=>item.is_primary)?.id||"";
   const opts=state.categories.map(category=>'<option value="'+esc(category.id)+'" '+(selectedCategory===category.id?"selected":"")+'>'+esc(category.name)+'</option>').join("");
   const oldMedia=Array.isArray(d.media)?d.media:[];
-  const oldCover=oldMedia.find(item=>["cover","logo"].includes(item.role||item.media_role))||null;
+  const oldCover=oldMedia.find(item=>["cover","logo"].includes(item.role||item.media_role)&&item.moderation_status==="pending")||oldMedia.find(item=>["cover","logo"].includes(item.role||item.media_role))||null;
   const coverUrl=oldCover?.url||oldCover?.asset_url||details.cover_image_url||d.cover_url||"";
   const selectedLanguage=d.language_code||"pt";
   const primaryLanguageOptions=DISCOVERY_LOCALES.map(item=>'<option value="'+esc(item.code)+'" '+(selectedLanguage===item.code?"selected":"")+'>'+esc(item.label)+'</option>').join("")+
@@ -1404,7 +1404,7 @@ async function uploadEditorFileList(files,role,input=null){
     state.editingDraft.category_id=state.editingDraft.categories?.find(item=>item.is_primary)?.id||state.editingDraft.category_id||"";
     state.editorType=state.editingDraft.item_type||"software";
     state.editorLinksDraftId=null;
-    const cover=state.editingDraft.media?.find(item=>["cover","logo"].includes(item.role||item.media_role));
+    const cover=state.editingDraft.media?.find(item=>["cover","logo"].includes(item.role||item.media_role)&&item.moderation_status==="pending")||state.editingDraft.media?.find(item=>["cover","logo"].includes(item.role||item.media_role));
     const coverUrl=cover?.url||cover?.asset_url||"";
     const coverField=document.getElementById("draft-cover-url");
     if(coverField&&coverUrl)coverField.value=coverUrl;
@@ -1704,7 +1704,7 @@ async function saveDraft(f){
   else delete details.cover_image_url;
 
   const existingMedia=Array.isArray(state.editingDraft?.media)?state.editingDraft.media:[];
-  const currentCover=existingMedia.find(media=>["cover","logo"].includes(media.role||media.media_role))||null;
+  const currentCover=existingMedia.find(media=>["cover","logo"].includes(media.role||media.media_role)&&media.moderation_status==="pending")||existingMedia.find(media=>["cover","logo"].includes(media.role||media.media_role))||null;
   const sameImageKitCover=currentCover?.source_type==="imagekit"&&
     data.cover_image_url===String(currentCover.url||currentCover.asset_url||"");
   const externalCover=existingMedia.find(media=>media&&media.source_type!=="imagekit"&&["cover","logo"].includes(media.role||media.media_role));
