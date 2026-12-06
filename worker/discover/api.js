@@ -10,6 +10,7 @@ const ITEM_TYPES = new Set([
 const PRICING_MODELS = new Set(["not_applicable","free","freemium","one_time","subscription","quote","varies"]);
 const LINK_TYPES = new Set(["website","demo","install","download","purchase","stream","watch","read","documentation","source_code","support","contact","social","other"]);
 const MEDIA_ROLES = new Set(["logo","cover","gallery"]);
+const DISCOVERY_LANGUAGE_CODES = new Set(["pt","en","es","zh-Hans","hi","ar","fr","bn","id","ur"]);
 const HANDLE_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/;
 const MAX_JSON_BYTES = 65536;
 
@@ -506,7 +507,7 @@ function normalizeCreatorDetails(input){
     details.cover_image_url=cover;
   }
   if(details.translations!==undefined){
-    const supportedLocales=new Set(["pt","en","es","zh-Hans","hi","ar","fr","bn","id","ur"]);
+    const supportedLocales=DISCOVERY_LANGUAGE_CODES;
     if(!details.translations||typeof details.translations!=="object"||Array.isArray(details.translations)){
       fail(422,"invalid_discovery_translations");
     }
@@ -548,7 +549,7 @@ async function createDiscoveryDraft(db, user, body) {
   const primaryUrl = isHttpsUrl(body.primary_url, { optional: true });
   if (primaryUrl === false) fail(422, "invalid_primary_url");
   const language = body.language_code || "en";
-  if (!["en","pt","multi","other"].includes(language)) fail(422, "invalid_language");
+  if (!DISCOVERY_LANGUAGE_CODES.has(language) && !["multi","other"].includes(language)) fail(422, "invalid_language");
   const pricingModel = body.pricing_model || "not_applicable";
   if (!PRICING_MODELS.has(pricingModel)) fail(422, "invalid_pricing_model");
   const price = body.price_amount_minor === undefined || body.price_amount_minor === null || body.price_amount_minor === ""
