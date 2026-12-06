@@ -243,7 +243,7 @@ function slugify(value) {
     .slice(0,64);
   return slug||"discovery";
 }
-function structuredDiscovery(item,details,canonical,image,description,title,tags) {
+function structuredDiscovery(item,details,canonical,image,description,title,tags,contentLocale="en",imageAltOverride="") {
   const creator=item.creator_name?{
     "@type":"Person",
     name:item.creator_name,
@@ -255,18 +255,20 @@ function structuredDiscovery(item,details,canonical,image,description,title,tags
     name:title,
     description,
     url:canonical,
+    inLanguage:contentLocale,
     ...(image?{primaryImageOfPage:{"@type":"ImageObject",url:image}}:{}),
     mainEntity:{
       "@type":"CreativeWork",
       name:title,
       description,
       url:safeHttps(item.primary_url)||canonical,
+      inLanguage:contentLocale,
       ...(image?{image}:{}),
       ...(creator?{creator}:{}),
       ...(tags.length?{keywords:tags.join(", ")}:{})
     }
   };
-  const imageAlt=String(details.social_image_alt_en||title).trim().slice(0,160);
+  const imageAlt=String(imageAltOverride||(!details.translations?details.social_image_alt_en:"")||title).trim().slice(0,160);
   if(base.primaryImageOfPage)base.primaryImageOfPage.caption=imageAlt;
   const kind=item.item_type;
   const entity=base.mainEntity;
@@ -432,7 +434,7 @@ async function discoverySeoPage(request,env,pathname) {
     const alternates=languageAlternates(item.slug,sourceLocale,translations);
     html=addHreflang(html,alternates);
     const localizedItem={...item,title:titleContent,tagline:taglineContent,short_description:shortContent,description_markdown:fullContent};
-    const jsonLd=JSON.stringify(structuredDiscovery(localizedItem,details,canonical,image,description,title,keywords))
+    const jsonLd=JSON.stringify(structuredDiscovery(localizedItem,details,canonical,image,description,title,keywords,requestedLocale||sourceLocale,imageAlt))
       .replace(/</g,String.fromCharCode(92)+"u003c");
     html=html.replace("</head>",'<script type="application/ld+json">'+jsonLd+'</script>\n</head>');
     const imageMarkup=image?'<img src="'+htmlEscape(image)+'" alt="'+htmlEscape(imageAlt)+'" loading="eager" width="1200">':"";
