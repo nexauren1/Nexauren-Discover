@@ -59,10 +59,35 @@ jobs:
             exit 1
           fi
 
+      - name: Configure stable release signing
+        if: github.event_name != 'pull_request'
+        env:
+          ADMIN_KEYSTORE_BASE64: ${{ secrets.NEXAUREN_ADMIN_KEYSTORE_BASE64 }}
+          ADMIN_KEYSTORE_PASSWORD: ${{ secrets.NEXAUREN_ADMIN_KEYSTORE_PASSWORD }}
+          ADMIN_KEY_ALIAS: ${{ secrets.NEXAUREN_ADMIN_KEY_ALIAS }}
+          ADMIN_KEY_PASSWORD: ${{ secrets.NEXAUREN_ADMIN_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for key in ADMIN_KEYSTORE_BASE64 ADMIN_KEYSTORE_PASSWORD ADMIN_KEY_ALIAS ADMIN_KEY_PASSWORD; do
+            if [ -z "${!key}" ]; then
+              echo "::error::Missing GitHub Actions secret for stable Admin signing: $key"
+              exit 1
+            fi
+          done
+          KEYSTORE_FILE="$RUNNER_TEMP/nexauren-admin-release.p12"
+          printf '%s' "$ADMIN_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          chmod 600 "$KEYSTORE_FILE"
+          test -s "$KEYSTORE_FILE"
+          echo "NEXAUREN_ADMIN_KEYSTORE_FILE=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+          echo "NEXAUREN_ADMIN_KEYSTORE_PASSWORD=$ADMIN_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "NEXAUREN_ADMIN_KEY_ALIAS=$ADMIN_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "NEXAUREN_ADMIN_KEY_PASSWORD=$ADMIN_KEY_PASSWORD" >> "$GITHUB_ENV"
+
       - name: Build release APK
         run: gradle --no-daemon -p admin-android :app:assembleRelease -PFIREBASE_API_KEY="$FIREBASE_API_KEY" -PGOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID"
 
       - name: Upload Nexauren Admin APK
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: nexauren-admin-kotlin-apk
