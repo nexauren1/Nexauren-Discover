@@ -830,7 +830,7 @@ function showPage(page){
   if(page==="saved")loadSaved();
   if(page==="profile")loadAccount();
   if(page==="following")loadFollowing(true);
-  if(page==="studio")loadDrafts();
+  if(page==="studio"&&state.creator)loadDrafts();
   render();window.scrollTo({top:0,behavior:"smooth"});
 }
 async function loadCategories(){
@@ -1010,7 +1010,7 @@ async function loadCreatorProfile(handle,options={}){
   state.publicCreatorLoading=false;render();window.scrollTo({top:0,behavior:"smooth"});
 }
 async function loadDrafts(){
-  if(!state.user||!state.user.emailVerified){state.drafts=[];state.draftsLoading=false;return;}
+  if(!state.user||!state.user.emailVerified||!state.creator){state.drafts=[];state.draftsLoading=false;return;}
   state.draftsLoading=true;render();
   try{const result=await apiRequest("/me/discoveries");state.drafts=result.discoveries||[];}
   catch(error){state.drafts=[];toast(error.message||"Não foi possível carregar os teus projectos.","error");}
@@ -1627,7 +1627,7 @@ function attachAuthListener(){
       state.creatorLoading=false;
       await loadCreators();
       if(revision!==authListenerRevision)return;
-      if(state.page==="studio"&&user?.emailVerified&&!state.creatorLoadError)await loadDrafts();
+      if(state.page==="studio"&&user?.emailVerified&&state.creator&&!state.creatorLoadError)await loadDrafts();
       if(state.page==="saved"&&user?.emailVerified)loadSaved();
       if(state.page==="profile"&&user?.emailVerified)loadAccount();
       if(state.page==="following"&&user?.emailVerified)loadFollowing(true);
