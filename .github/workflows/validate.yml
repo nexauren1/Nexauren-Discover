@@ -1,0 +1,30 @@
+name: Validate Discover
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check frontend and Worker syntax
+        run: |
+          set -euo pipefail
+          node --input-type=module --check < site/js/app.js
+          node --input-type=module --check < site/js/discovery-languages.js
+          node --check worker/index.js
+          node --check worker/discover/api.js
+      - name: Run language and editor tests
+        run: node --test test/*.test.mjs

@@ -8,7 +8,8 @@ import {
   resolveDiscoveryVersion,
   localizedDiscoveryPath,
   parseLocalizedDiscoveryPath,
-  discoveryLanguageAlternates
+  discoveryLanguageAlternates,
+  availableDiscoveryLocales
 } from "../site/js/discovery-languages.js";
 
 const completeSpanish = {
@@ -26,6 +27,18 @@ test("supports the configured content language set and safe fallbacks", () => {
   assert.equal(sourceDiscoveryLocale({ language_code: "zh-Hans" }), "zh-Hans");
   assert.equal(sourceDiscoveryLocale({ language_code: "ar" }), "ar");
   assert.equal(sourceDiscoveryLocale({ language_code: "multi" }), "en");
+});
+
+test("never offers the primary or an already-added locale as a duplicate version", () => {
+  const availableFromPortuguese = availableDiscoveryLocales("pt", ["es"]);
+  assert.equal(availableFromPortuguese.some(locale => locale.code === "pt"), false);
+  assert.equal(availableFromPortuguese.some(locale => locale.code === "es"), false);
+  assert.equal(availableFromPortuguese.some(locale => locale.code === "en"), true);
+
+  const availableFromEnglish = availableDiscoveryLocales("en", ["pt"]);
+  assert.equal(availableFromEnglish.some(locale => locale.code === "en"), false);
+  assert.equal(availableFromEnglish.some(locale => locale.code === "pt"), false);
+  assert.equal(availableFromEnglish.some(locale => locale.code === "es"), true);
 });
 
 test("does not expose incomplete language variants as translated content", () => {
