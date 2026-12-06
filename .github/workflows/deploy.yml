@@ -180,6 +180,8 @@ jobs:
                 title: document.title,
                 splashStillVisible: !!document.querySelector("#app .startup"),
                 appShellVisible: !!document.querySelector("#app .app-shell, #app .standalone-app"),
+                privacyPromptVisible: !!document.querySelector(".privacy-consent"),
+                legalFooterVisible: !!document.querySelector(".site-legal-footer"),
                 appText: (document.querySelector("#app")?.innerText || "").slice(0, 500)
               }));
             } catch (error) {
@@ -197,10 +199,40 @@ jobs:
               failedRequests: failedRequests.slice(0, 12)
             }, null, 2));
 
-            if (navigationError || !rendered?.appShellVisible || rendered?.splashStillVisible || pageErrors.length) {
+            if (navigationError || !rendered?.appShellVisible || rendered?.splashStillVisible || rendered?.privacyPromptVisible || pageErrors.length) {
               failed = true;
             }
             await page.close();
+
+            for (const legalPath of ["/privacy", "/terms", "/community-guidelines", "/copyright"]) {
+              const legalPage = await browser.newPage();
+              const legalErrors = [];
+              legalPage.on("pageerror", error => legalErrors.push(error.message));
+              let legalNavigationError = null;
+              try {
+                await legalPage.goto(base + legalPath, { waitUntil: "domcontentloaded", timeout: 30000 });
+                await legalPage.waitForTimeout(2500);
+              } catch (error) {
+                legalNavigationError = error.message;
+              }
+              const legalRendered = await legalPage.evaluate(() => ({
+                appShellVisible: !!document.querySelector("#app .app-shell, #app .standalone-app"),
+                legalPageVisible: !!document.querySelector("#app .legal-page h1"),
+                heading: document.querySelector("#app .legal-page h1")?.textContent || "",
+                language: document.documentElement.lang
+              })).catch(error => ({ evaluationError: error.message }));
+              console.log(JSON.stringify({
+                target: label,
+                legalPath,
+                legalNavigationError,
+                legalRendered,
+                legalErrors
+              }, null, 2));
+              if (legalNavigationError || !legalRendered?.appShellVisible || !legalRendered?.legalPageVisible || legalErrors.length) {
+                failed = true;
+              }
+              await legalPage.close();
+            }
           }
 
           await browser.close();
