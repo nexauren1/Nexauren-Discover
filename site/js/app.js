@@ -363,8 +363,22 @@ function renderDetail(){
   const ratingPanel='<section class="detail-info-panel detail-ratings"><div class="detail-section-heading"><div><span class="discover-eyebrow">'+t("community")+'</span><h2>'+t("ratingsReviews")+'</h2></div></div><div class="rating-layout"><div class="rating-total"><strong>'+average+'</strong><span class="review-stars">★★★★★</span><small>'+count+' '+(count===1?t("rating"):t("ratings"))+'</small></div><div class="rating-bars">'+[5,4,3,2,1].map(star=>{const entry=distribution.find(row=>Number(row.rating)===star);const value=Number(entry?.count||0);const width=count?Math.round(value/count*100):0;return '<div class="rating-bar-row"><span>'+star+'</span><span class="rating-bar-track"><span style="width:'+width+'%"></span></span><small>'+value+'</small></div>';}).join("")+'</div></div><div class="detail-review-list">'+reviewCards+'</div><div class="detail-review-compose"><h3>'+t("yourRating")+'</h3>'+reviewForm+'</div></section>';
   const requestedLabel=DISCOVERY_LOCALES.find(locale=>locale.code===document.documentElement.lang)?.label||document.documentElement.lang||"English";
   const sourceLabel=DISCOVERY_LOCALES.find(locale=>locale.code===item.sourceLocale)?.label||item.sourceLocale||"English";
+  const localeNoticeMessages={
+    pt:"Esta descoberta está disponível em {source}. O criador ainda não adicionou uma versão completa em {requested}.",
+    en:"This discovery is currently available in {source}. The creator has not added a complete {requested} version yet.",
+    es:"Esta publicación está disponible en {source}. El creador todavía no ha añadido una versión completa en {requested}.",
+    fr:"Cette découverte est actuellement disponible en {source}. Le créateur n’a pas encore ajouté de version complète en {requested}.",
+    "zh-Hans":"此发现目前提供 {source} 版本。创作者尚未添加完整的 {requested} 版本。",
+    hi:"यह खोज अभी {source} में उपलब्ध है। निर्माता ने अभी तक {requested} का पूरा संस्करण नहीं जोड़ा है।",
+    ar:"هذا الاكتشاف متاح حاليًا باللغة {source}. لم يضف المنشئ بعد نسخة كاملة باللغة {requested}.",
+    bn:"এই আবিষ্কারটি বর্তমানে {source} ভাষায় উপলব্ধ। নির্মাতা এখনও {requested} ভাষায় সম্পূর্ণ সংস্করণ যোগ করেননি。",
+    id:"Temuan ini saat ini tersedia dalam {source}. Kreator belum menambahkan versi lengkap dalam {requested}.",
+    ur:"یہ دریافت فی الحال {source} میں دستیاب ہے۔ تخلیق کار نے ابھی تک {requested} کا مکمل ورژن شامل نہیں کیا۔"
+  };
+  const localeNoticeText=(localeNoticeMessages[document.documentElement.lang]||localeNoticeMessages.en)
+    .replace("{source}",sourceLabel).replace("{requested}",requestedLabel);
   const localeNotice=item.translationAvailable===false
-    ? '<div class="discovery-language-notice" role="status">This discovery is currently available in '+esc(sourceLabel)+'. The creator has not added a complete '+esc(requestedLabel)+' version yet.</div>'
+    ? '<div class="discovery-language-notice" role="status">'+esc(localeNoticeText)+'</div>'
     : "";
   const projectType=t("projectType"+item.item_type)||item.item_type.replace(/_/g," ");
   const mainUrl=item.primaryUrl||(item.links||[])[0]?.url||"";
