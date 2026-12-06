@@ -1923,7 +1923,8 @@ async function editAdminDiscovery(db,user,id,body) {
   if(primaryUrl===false)fail(422,"invalid_primary_url");
   const seoTitle=body.seo_title===undefined?item.seo_title:cleanText(body.seo_title,90);
   const seoDescription=body.seo_description===undefined?item.seo_description:cleanText(body.seo_description,200);
-  const slug=slugify(title)+"-"+id.slice(0,8);
+  const currentDetails=parseJson(item.details_json,{});
+  const slug=slugify(currentDetails.seo_title_en || title)+"-"+id.slice(0,8);
   await db.prepare(`UPDATE discoveries SET slug=?,title=?,tagline=?,short_description=?,description_markdown=?,
     primary_url=?,seo_title=?,seo_description=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
     .bind(slug,title,tagline,shortDescription,description,primaryUrl,seoTitle,seoDescription,id).run();
