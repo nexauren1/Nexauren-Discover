@@ -212,7 +212,7 @@ function structuredDiscovery(item,details,canonical,image,description,title,tags
       ...(tags.length?{keywords:tags.join(", ")}:{})
     }
   };
-  const imageAlt=String(details.social_image_alt||title).trim().slice(0,160);
+  const imageAlt=String(details.social_image_alt_en||title).trim().slice(0,160);
   if(base.primaryImageOfPage)base.primaryImageOfPage.caption=imageAlt;
   const kind=item.item_type;
   const entity=base.mainEntity;
