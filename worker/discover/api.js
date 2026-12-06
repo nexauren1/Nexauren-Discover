@@ -631,7 +631,9 @@ async function savePublishedDiscoveryEdit(db,user,current,id,body,values) {
     });
     media=[...media,...external];
   }
-  if(media.length>8)fail(422,"too_many_images");
+  if(media.length>4)fail(422,"too_many_images");
+  if(media.filter(item=>item.role==="gallery").length>3)fail(422,"too_many_gallery_images");
+  if(media.filter(item=>["cover","logo"].includes(item.role)).length>1)fail(422,"one_cover_only");
   const pendingCover=media.some(item=>item.source_type==="imagekit"&&item.moderation_status==="pending"&&["cover","logo"].includes(item.role));
   if(pendingCover) media=media.map(item=>item.source_type==="imagekit"&&item.moderation_status==="approved"&&["cover","logo"].includes(item.role)?{...item,role:"gallery"}:item);
   if(!media.some(item=>["cover","logo"].includes(item.role)))fail(422,"cover_image_required");
@@ -747,7 +749,7 @@ async function replaceTags(db, discoveryId, input) {
 }
 
 async function replaceMedia(db, discoveryId, input, replaceCover = false) {
-  if (input.length > 8) fail(422, "too_many_images");
+  if (input.length > 4) fail(422, "too_many_images");
   const media = input.map((item,index)=>{
     const role = item.role || (index===0?"cover":"gallery");
     if (!MEDIA_ROLES.has(role)) fail(422, "invalid_media_role");
@@ -757,11 +759,18 @@ async function replaceMedia(db, discoveryId, input, replaceCover = false) {
     return { id:crypto.randomUUID(), role, url, altText, position:index };
   });
   if (replaceCover && !media.some(item=>item.role==="cover"||item.role==="logo")) fail(422, "cover_image_required");
-  const stored = await db.prepare(`SELECT COUNT(*) AS total FROM discovery_media
+  const stored = await db.prepare(`SELECT COUNT(*) AS total,
+    SUM(CASE WHEN media_role='gallery' THEN 1 ELSE 0 END) AS gallery_total,
+    SUM(CASE WHEN media_role IN ('cover','logo') THEN 1 ELSE 0 END) AS cover_total
+    FROM discovery_media
     WHERE owner_type='discovery' AND owner_id=? AND source_type='imagekit'
       AND (?=0 OR media_role NOT IN ('cover','logo'))`)
     .bind(discoveryId,replaceCover?1:0).first();
-  if (media.length + Number(stored?.total||0) > 8) fail(422, "too_many_images");
+  const incomingGallery=media.filter(item=>item.role==="gallery").length;
+  const incomingCover=media.filter(item=>item.role==="cover"||item.role==="logo").length;
+  if (media.length + Number(stored?.total||0) > 4) fail(422, "too_many_images");
+  if (incomingGallery + Number(stored?.gallery_total||0) > 3) fail(422, "too_many_gallery_images");
+  if (incomingCover + Number(stored?.cover_total||0) > 1) fail(422, "one_cover_only");
   const deleteSql = replaceCover
     ? "DELETE FROM discovery_media WHERE owner_type='discovery' AND owner_id=? AND (source_type='external_url' OR media_role IN ('cover','logo'))"
     : "DELETE FROM discovery_media WHERE owner_type='discovery' AND owner_id=? AND source_type='external_url'";
@@ -1701,121 +1710,28 @@ async function deleteDiscoveryPermanently(db,env,user,id) {
     db.prepare("SELECT snapshot_json FROM discovery_revisions WHERE discovery_id=?").bind(id).all(),
     db.prepare("SELECT snapshot_json FROM discovery_edit_submissions WHERE discovery_id=?").bind(id).all()
   ]);
-  const fileIds=new Set();
-  const assetUrls=new Set();
+  const assets=new Map();
   for(const media of resultRows(mediaResult)) {
-    if(media.source_type==="imagekit"&&media.storage_file_id)fileIds.add(String(media.storage_file_id));
-    if(media.source_type==="imagekit"&&media.asset_url)assetUrls.add(String(media.asset_url));
+    if(media.source_type==="imagekit"&&media.storage_file_id)assets.set(String(media.storage_file_id),String(media.asset_url||""));
   }
   const collectSnapshot=value=>{
     const snapshot=parseJson(value,{});
     for(const media of Array.isArray(snapshot.media)?snapshot.media:[]) {
       const fileId=media.file_id||media.storage_file_id;
-      if((media.source_type==="imagekit"||fileId)&&fileId)fileIds.add(String(fileId));
-      if(media.source_type==="imagekit"&&media.url)assetUrls.add(String(media.url));
+      if(fileId)assets.set(String(fileId),String(media.url||media.asset_url||""));
     }
   };
   for(const row of resultRows(revisionResult))collectSnapshot(row.snapshot_json);
   for(const row of resultRows(editResult))collectSnapshot(row.snapshot_json);
 
-  const privateKey=env.IMAGEKIT_PRIVATE_KEY;
-  const hasImageKitRecords=resultRows(mediaResult).some(media=>media.source_type==="imagekit");
-  if(!privateKey&&(hasImageKitRecords||fileIds.size))fail(503,"imagekit_delete_not_configured");
-  const authorization=privateKey?"Basic "+btoa(String(privateKey)+":"):"";
-  let purgeRequests=0;
-  if(privateKey){
-  const folderPath="/nexauren-discover/"+item.creator_id+"/discoveries/"+item.id;
-  const folderAssets=[];
-  let skip=0;
-  for(let page=0;page<20;page++) {
-    const listUrl=new URL("https://api.imagekit.io/v1/files");
-    listUrl.searchParams.set("path",folderPath);
-    listUrl.searchParams.set("type","file");
-    listUrl.searchParams.set("limit","1000");
-    listUrl.searchParams.set("skip",String(skip));
-    let listResponse;
-    try {listResponse=await fetch(listUrl,{headers:{authorization,accept:"application/json"}});} catch {fail(502,"imagekit_asset_list_failed");}
-    if(!listResponse.ok)fail(502,"imagekit_asset_list_failed",{status:listResponse.status});
-    const rows=await listResponse.json();
-    if(!Array.isArray(rows))fail(502,"imagekit_asset_list_invalid");
-    for(const file of rows) {
-      if(file.fileId)fileIds.add(String(file.fileId));
-      if(file.url)assetUrls.add(String(file.url));
-      folderAssets.push(file);
-    }
-    if(rows.length<1000)break;
-    skip+=rows.length;
-    if(page===19)fail(502,"imagekit_asset_list_truncated");
-  }
-
-  // ImageKit caches delivered assets on its CDN. Request one wildcard purge per
-  // source folder before deleting the originals, so cached versions cannot outlive
-  // a successful deletion and the purge quota is not spent once per photograph.
-  const purgeUrls=new Set();
-  for(const assetUrl of assetUrls) {
-    try {
-      const parsed=new URL(assetUrl);
-      const lastSlash=parsed.pathname.lastIndexOf("/");
-      if(lastSlash<1)fail(502,"imagekit_asset_url_invalid_for_purge");
-      parsed.pathname=parsed.pathname.slice(0,lastSlash+1)+"*";
-      parsed.search="";
-      parsed.hash="";
-      purgeUrls.add(parsed.toString());
-    } catch(error) {
-      if(error instanceof ApiError)throw error;
-      fail(502,"imagekit_asset_url_invalid_for_purge");
-    }
-  }
-  for(const purgeUrl of purgeUrls) {
-    let purge;
-    try {
-      purge=await fetch("https://api.imagekit.io/v1/files/purge",{
-        method:"POST",headers:{authorization,"content-type":"application/json",accept:"application/json"},
-        body:JSON.stringify({url:purgeUrl})
-      });
-    } catch {fail(502,"imagekit_cache_purge_incomplete",{retryable:true});}
-    if(!purge.ok)fail(502,"imagekit_cache_purge_incomplete",{
-      status:purge.status,
-      retryable:purge.status===429||purge.status>=500
-    });
-    const result=await purge.json().catch(()=>({}));
-    const purgeRequestId=result.requestId||result.request_id||result.purgeRequestId;
-    if(!purgeRequestId)fail(502,"imagekit_cache_purge_incomplete",{retryable:true});
-
-    // Do not remove the database record or source files until ImageKit confirms
-    // that the CDN and internal cache purge has completed.
-    let completed=false;
-    for(let attempt=0;attempt<8;attempt++) {
-      let statusResponse;
-      try {
-        statusResponse=await fetch("https://api.imagekit.io/v1/files/purge/"+encodeURIComponent(purgeRequestId),{
-          headers:{authorization,accept:"application/json"}
-        });
-      } catch {fail(502,"imagekit_cache_purge_status_unavailable",{retryable:true});}
-      if(!statusResponse.ok)fail(502,"imagekit_cache_purge_status_unavailable",{
-        status:statusResponse.status,
-        retryable:statusResponse.status===429||statusResponse.status>=500
-      });
-      const statusResult=await statusResponse.json().catch(()=>({}));
-      if(statusResult.status==="Completed"){completed=true;break;}
-      if(statusResult.status!=="Pending")fail(502,"imagekit_cache_purge_status_unknown",{retryable:true});
-      if(attempt<7)await new Promise(resolve=>setTimeout(resolve,750));
-    }
-    if(!completed)fail(503,"imagekit_cache_purge_pending",{retryable:true});
-    purgeRequests++;
-  }
-
-  const failed=[];
-  for(const fileId of fileIds) {
-    let result;
-    try {result=await fetch("https://api.imagekit.io/v1/files/"+encodeURIComponent(fileId),{method:"DELETE",headers:{authorization,accept:"application/json"}});}
-    catch {failed.push(fileId);continue;}
-    if(!result.ok&&result.status!==404)failed.push(fileId);
-  }
-  if(failed.length)fail(502,"imagekit_asset_cleanup_incomplete",{failedCount:failed.length,remainingFileIds:failed.slice(0,20)});
-
-  }
+  // Remove the discovery from the product immediately. ImageKit cleanup is queued
+  // separately so a temporary CDN/API failure can never block a creator deletion.
   const statements=[
+    ...Array.from(assets.entries()).map(([fileId,assetUrl])=>
+      db.prepare(`INSERT INTO discover_imagekit_cleanup_queue(file_id,asset_url)
+        VALUES (?,?) ON CONFLICT(file_id) DO UPDATE SET
+        asset_url=CASE WHEN excluded.asset_url<>'' THEN excluded.asset_url ELSE discover_imagekit_cleanup_queue.asset_url END`)
+        .bind(fileId,assetUrl)),
     db.prepare("DELETE FROM content_reports WHERE target_type='discovery' AND target_id=?").bind(id),
     db.prepare("DELETE FROM rights_requests WHERE target_discovery_id=?").bind(id),
     db.prepare("DELETE FROM creator_notifications WHERE related_type='discovery' AND related_id=?").bind(id),
@@ -1834,12 +1750,11 @@ async function deleteDiscoveryPermanently(db,env,user,id) {
     db.prepare("DELETE FROM discoveries WHERE id=?").bind(id),
     db.prepare(`INSERT INTO admin_audit_log(id,actor_user_id,action,target_type,target_id,outcome,metadata_json)
       VALUES (?,?,?,'system',NULL,'success',?)`).bind(crypto.randomUUID(),user.id,"discover.discovery.permanently_delete",
-        JSON.stringify({deletedImageKitAssets:fileIds.size,cdnPurgeRequests:purgeRequests}))
+        JSON.stringify({imageKitCleanupQueued:assets.size}))
   ];
   await db.batch(statements);
-  return {id,slug:item.slug,deleted:true,deletedImageKitAssets:fileIds.size,cdnPurgeRequests:purgeRequests,cdnPurgeFailures:0};
+  return {id,slug:item.slug,deleted:true,imageKitCleanupQueued:assets.size};
 }
-
 async function editAdminDiscovery(db,user,id,body) {
   const item=await db.prepare("SELECT * FROM discoveries WHERE id=?").bind(id).first();
   if(!item)fail(404,"discovery_not_found");
