@@ -196,19 +196,25 @@ async function updateDiscoveryMedia(request,env,mediaId) {
   const profile=await db.prepare("SELECT id FROM creator_profiles WHERE user_id=? LIMIT 1").bind(user.id).first();
   if(!profile)fail(409,"creator_profile_required");
   const body=await bodyJson(request);
-  const selected=await db.prepare(`SELECT m.id,m.owner_id,m.media_role,m.position,d.status AS discovery_status
+  const selected=await db.prepare(`SELECT m.id,m.owner_id,m.media_role,m.position,m.moderation_status,d.status AS discovery_status
     FROM discovery_media m JOIN discoveries d ON d.id=m.owner_id
     WHERE m.id=? AND m.owner_type='discovery' AND d.creator_id=? LIMIT 1`)
     .bind(mediaId,profile.id).first();
   if(!selected)fail(404,"discovery_media_not_found");
-  if(!["draft","changes_requested"].includes(selected.discovery_status))
-    fail(409,"published_media_changes_require_review");
-  const rows=resultRows(await db.prepare(`SELECT id,media_role,position,created_at
+  const editable=["draft","changes_requested"].includes(selected.discovery_status);
+  const publishedApproved=selected.discovery_status==="published"&&selected.moderation_status!=="pending";
+  if(!editable&&!publishedApproved)fail(409,"published_media_changes_require_review");
+  const rows=resultRows(await db.prepare(`SELECT id,media_role,position,created_at,moderation_status
     FROM discovery_media WHERE owner_type='discovery' AND owner_id=?
     ORDER BY position,created_at`).bind(selected.owner_id).all());
   let cover=rows.find(row=>["cover","logo"].includes(row.media_role));
   if(!cover)fail(409,"discovery_cover_missing");
   let gallery=rows.filter(row=>row.media_role==="gallery");
+  const pendingGallery=selected.discovery_status==="published"
+    ?gallery.filter(row=>row.moderation_status==="pending")
+    :[];
+  if(selected.discovery_status==="published")
+    gallery=gallery.filter(row=>row.moderation_status!=="pending");
   const action=String(body.action||"");
   if(action==="move"){
     if(selected.media_role!=="gallery")fail(422,"only_gallery_media_can_move");
@@ -227,7 +233,7 @@ async function updateDiscoveryMedia(request,env,mediaId) {
   }else{
     fail(422,"invalid_media_action");
   }
-  const ordered=[{...cover,media_role:"cover"},...gallery.map(row=>({...row,media_role:"gallery"}))];
+  const ordered=[{...cover,media_role:"cover"},...gallery.map(row=>({...row,media_role:"gallery"})),...pendingGallery.map(row=>({...row,media_role:"gallery"}))];
   await db.batch(ordered.map((row,index)=>db.prepare(
     "UPDATE discovery_media SET media_role=?,position=? WHERE id=? AND owner_id=?"
   ).bind(row.media_role,index,row.id,selected.owner_id)));
@@ -244,9 +250,9 @@ async function deleteDiscoveryMedia(request,env,mediaId) {
     .bind(mediaId,profile.id).first();
   if(!media)fail(404,"discovery_media_not_found");
   if(media.media_role!=="gallery")fail(403,"only_gallery_media_can_be_removed");
-  const editable=media.discovery_status==="draft"||media.discovery_status==="changes_requested";
-  const pendingPublishedEdit=media.discovery_status==="published"&&media.moderation_status==="pending";
-  if(!editable&&!pendingPublishedEdit)fail(409,"published_media_cannot_be_removed");
+  const editable=["draft","changes_requested"].includes(media.discovery_status);
+  const published=media.discovery_status==="published";
+  if(!editable&&!published)fail(409,"published_media_cannot_be_removed");
   if(media.source_type==="imagekit"&&media.storage_file_id){
     const privateKey=env.IMAGEKIT_PRIVATE_KEY;
     if(!privateKey)fail(503,"image_upload_not_configured");
