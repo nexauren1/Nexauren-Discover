@@ -688,11 +688,12 @@ export default {
     } catch (error) {
       console.warn("Discover retention cleanup failed", error?.message || "unknown_error");
     }
-    if (!env.IMAGEKIT_PRIVATE_KEY) return;
+    const imageKitPrivateKey=String(env.IMAGEKIT_PRIVATE_KEY||"").trim();
+    if (!imageKitPrivateKey) return;
     try {
       const pending=await env.DB.prepare("SELECT file_id,asset_url FROM discover_imagekit_cleanup_queue ORDER BY created_at LIMIT 5").all();
       const rows=Array.isArray(pending?.results)?pending.results:[];
-      const authorization="Basic "+btoa(String(env.IMAGEKIT_PRIVATE_KEY)+":");
+      const authorization="Basic "+btoa(imageKitPrivateKey+":");
       for(const item of rows) {
         try {
           const removed=await fetch("https://api.imagekit.io/v1/files/"+encodeURIComponent(item.file_id),{
