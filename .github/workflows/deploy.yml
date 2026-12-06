@@ -253,6 +253,7 @@ jobs:
               shell: !!document.querySelector("#app .standalone-app, #app .app-shell"),
               sessionLoading: !!document.querySelector(".creator-session-loading"),
               signInGate: !!document.querySelector(".creator-gate [data-action='auth']"),
+              authInitializationErrorVisible: !!document.querySelector(".auth-initialization-error"),
               gateText: document.querySelector(".creator-gate")?.innerText || ""
             })).catch(error => ({ evaluationError: error.message }));
             console.log(JSON.stringify({
@@ -263,10 +264,41 @@ jobs:
               creatorErrors
             }, null, 2));
             if (creatorNavigationError || !creatorRendered?.shell || creatorRendered?.sessionLoading ||
-                !creatorRendered?.signInGate || creatorErrors.length) {
+                creatorRendered?.authInitializationErrorVisible || !creatorRendered?.signInGate || creatorErrors.length) {
               failed = true;
             }
             await creatorPage.close();
+
+            const gaHistoryPage = await browser.newPage();
+            const gaHistoryErrors = [];
+            gaHistoryPage.on("pageerror", error => gaHistoryErrors.push(error.message));
+            try {
+              await gaHistoryPage.goto(base, { waitUntil: "domcontentloaded", timeout: 30000 });
+              await gaHistoryPage.waitForFunction(
+                () => !!document.querySelector("#app .app-shell, #app .standalone-app"),
+                null, { timeout: 15000 }
+              );
+              await gaHistoryPage.evaluate(() => {
+                window.__ndActiveGaId = "G-ABCDEF1234";
+                history.pushState({ page: "detail", slug: "audit-ga-test" }, "", "/discovery/audit-ga-test");
+                history.back();
+              });
+              await gaHistoryPage.waitForFunction(
+                () => location.pathname === "/" && !window.__ndActiveGaId &&
+                  !!document.querySelector("#app .app-shell, #app .standalone-app"),
+                null, { timeout: 15000 }
+              );
+            } catch (error) {
+              console.log(JSON.stringify({ target: label, gaHistoryCleanupError: error.message }));
+              failed = true;
+            }
+            console.log(JSON.stringify({
+              target: label,
+              gaHistoryCleanupPassed: await gaHistoryPage.evaluate(() => location.pathname === "/" && !window.__ndActiveGaId),
+              gaHistoryErrors
+            }));
+            if (gaHistoryErrors.length) failed = true;
+            await gaHistoryPage.close();
 
             // Public service should be available; private creator/admin APIs must reject guests.
             const apiChecks = [
