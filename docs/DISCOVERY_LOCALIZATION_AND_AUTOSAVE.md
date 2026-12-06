@@ -2,7 +2,7 @@
 
 ## Content model
 
-Each discovery keeps one stable record, slug, creator, primary URL, categories, media gallery, reviews and analytics identity. The original content remains in the normal discovery columns:
+Each discovery keeps one stable record, slug, creator, primary URL, categories, a single cover image, reviews and analytics identity. The original content remains in the normal discovery columns:
 
 - `title`
 - `tagline`
