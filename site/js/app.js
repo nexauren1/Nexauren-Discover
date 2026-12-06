@@ -12,6 +12,67 @@ import { renderLegalPage } from "./legal.js";
 initLocale();
 
 const root=document.getElementById("app");
+const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false,adminRole:null,adminOverview:null,adminNotifications:null,adminLoading:false,adminError:"",pushEnabled:false};
+const palette={software:["#20245C","#5742B8"],website:["#0D566B","#147FB2"],game:["#68265E","#B14483"],education_project:["#175F64","#179F9E"],digital_product:["#6B3BA7","#A64BBA"],physical_product:["#6B4B22","#B17B35"],music_audio:["#3F286D","#8952C9"],art_design:["#743B56","#C45A80"],business_service:["#174B65","#248EB0"],book_writing:["#4C4A30","#8E8A45"],video_film:["#3F365E","#7955A9"],other:["#263C69","#5376B8"]};
+const typeIcons={software:"▣",website:"⌘",game:"◈",education_project:"✦",digital_product:"◇",physical_product:"⬡",music_audio:"♫",art_design:"✧",business_service:"▤",book_writing:"▧",video_film:"▶",other:"✦"};
+const fallbackCategories=[{id:"software",slug:"software",name:"Aplicações e software",description:"Aplicações, programas e ferramentas"},{id:"website",slug:"website",name:"Websites",description:"Plataformas e experiências digitais"},{id:"game",slug:"game",name:"Jogos",description:"Jogos e entretenimento"},{id:"education",slug:"education",name:"Educação",description:"Descobertas e conteúdos educativos"},{id:"digital",slug:"digital",name:"Ferramentas e recursos",description:"Ferramentas, recursos e criações digitais"},{id:"design",slug:"design",name:"Arte e design",description:"Criações visuais e artísticas"},{id:"music",slug:"music",name:"Música e áudio",description:"Música, som e áudio"},{id:"services",slug:"services",name:"Serviços",description:"Serviços e negócios"}];
+const faqs=[["O que é o Nexauren Discover?","É uma plataforma para descobrir aplicações, ferramentas, websites, jogos, recursos educativos, arte, música e serviços, e conhecer as pessoas que os criaram."],["Preciso de uma conta para explorar?","Não. A experiência pública permite explorar sem iniciar sessão. Uma conta confirmada é necessária para guardar projetos e utilizar as ferramentas de criador."],["Qual é a diferença entre uma conta pessoal e uma conta de criador?","Uma conta pessoal permite participar na comunidade. Uma conta de criador acrescenta um perfil público e ferramentas para apresentar descobertas. A mesma pessoa pode ativar um perfil de criador sem criar um segundo login."],["Que descobertas podem ser apresentadas?","Aplicações, software, ferramentas online, websites, jogos, recursos educativos, arte, música, livros, vídeo e serviços que respeitem as regras da comunidade."],["Todas as publicações são aprovadas automaticamente?","Não. As publicações passam por verificações de qualidade, segurança e direitos antes de ficarem públicas."],["O Nexauren Discover garante a segurança de aplicações externas?","Não. Antes de instalar, comprar ou partilhar dados, confirma sempre o destino, as permissões e as condições do serviço externo."]];
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function norm(v){return String(v??"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();}
+function tokens(v){return [...new Set(norm(v).split(" ").filter(x=>x.length>1))].slice(0,8);}
+async function apiRequest(path, options = {}, userOverride = null) {
+  const identity = userOverride || state.user || auth?.currentUser;
+  const headers = new Headers(options.headers || {});
+  if (options.body !== undefined) headers.set("content-type", "application/json");
+  if (identity) {
+    const token = await identity.getIdToken();
+    if (token) headers.set("authorization", "Bearer " + token);
+  }
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 12000);
+  let response;
+  try {
+    response = await fetch("/api/v1/discover" + path, {
+      method: options.method || "GET", headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      cache: "no-store", signal: controller.signal
+    });
+  } catch (error) {
+    if (error.name === "AbortError") throw new Error("O servidor demorou demasiado a responder. Verifica a ligação e tenta novamente.");
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(payload.message || payload.error || "Não foi possível concluir o pedido.");
+    error.status = response.status; error.code = payload.error || "api_error";
+    throw error;
+  }
+  return payload;
+}
+function colors(x){return palette[x.item_type]||palette.other;}
+function icon(x){return typeIcons[x.item_type]||typeIcons.other;}
+function gradient(x){const c=colors(x);return "linear-gradient(135deg,"+c[0]+","+c[1]+")";}
+function mapCreation(s){
+  const d=s.data?s.data():s,media=Array.isArray(d.media)?d.media:[],cats=Array.isArray(d.categories)?d.categories:[],c=cats.find(item=>item.is_primary)||cats[0]||{};
+  const english=document.documentElement.lang==="en";
+  return {
+    id:s.id||d.id||"",slug:d.slug||s.id||"",item_type:d.item_type||"other",
+    name:d.title||"Untitled discovery",tagline:d.tagline||d.short_description||"",
+    description:d.short_description||"",longDescription:d.description_markdown||"",
+    category:english?(d.primary_category_en||c.name_en||d.primary_category||c.name_pt||"Other"):(d.primary_category_pt||c.name_pt||d.primary_category||c.name_en||"Outros"),
+    categoryId:d.category_id||c.id||"",creator:d.creator_name||"Creator",
+    creatorHandle:d.creator_handle?"@"+d.creator_handle:"",creatorAvatar:d.creator_avatar||"",
+    popularityScore:Number(d.popularity_score||0),publishedAt:d.published_at||"",
+    coverUrl:d.cover_url||(()=>{const cover=media.find(item=>item&&(item.role==="cover"||item.media_role==="cover"||item.role==="logo"||item.media_role==="logo"));return cover?.url||cover?.asset_url||"";})(),
+    primaryUrl:d.primary_url||(Array.isArray(d.links)&&d.links[0]?d.links[0].url:""),
+    tags:Array.isArray(d.tags)?d.tags.map(tag=>typeof tag==="string"?tag:(english?(tag.name_en||tag.name_pt||tag.slug||""):(tag.name_pt||tag.name_en||tag.slug||""))).filter(Boolean):[],
+    favorites:Number(d.favorites_count||0),likes:Number(d.likes_count||0),comments:Number(d.comments_count||0),
+    is_favorited:d.is_favorited===true,is_liked:d.is_liked===true,featured:d.is_featured===true,raw:d
+  };
+}
+
 function smartSearchPrompts(){
  return '<div class="search-assistant"><strong>Assistente de descoberta</strong><p>O que gostarias de encontrar? Descreve o teu objetivo ou começa por uma destas opções.</p><div class="search-assistant-prompts"><button data-action="search-prompt" data-query="Uma aplicação Android para produtividade">Aplicação Android</button><button data-action="search-prompt" data-query="Uma ferramenta para estudar">Estudar</button><button data-action="search-prompt" data-query="Um website para trabalhar">Trabalhar</button><button data-action="search-prompt" data-query="Um jogo para jogar">Jogos</button><button data-action="search-prompt" data-query="Ferramentas de design e criatividade">Criatividade</button></div></div>';
 }
