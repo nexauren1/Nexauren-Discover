@@ -106,32 +106,54 @@ Object.assign(messages.en,{
   created:"Created",views:"views",published:"Published"
 });
 
-let activeLocale = "pt";
+let activeLocale = "en";
 export function getLocale() { return activeLocale; }
-export function setLocale(locale) {
-  const selected = SUPPORTED_LOCALES.some(item => item.code === locale) ? locale : "pt";
+export function setLocale(locale, options = {}) {
+  const selected = SUPPORTED_LOCALES.some(item => item.code === locale) ? locale : "en";
   activeLocale = selected;
-  try { localStorage.setItem("nd-language", selected); } catch (_) {}
+  if (options.userChoice === true) {
+    try {
+      localStorage.setItem("nd-language-choice", selected);
+      localStorage.setItem("nd-language", selected);
+    } catch (_) {}
+  }
   document.documentElement.lang = selected;
   document.documentElement.dir = ["ar","ur"].includes(selected) ? "rtl" : "ltr";
   document.documentElement.dataset.locale = selected;
   return selected;
 }
 export function t(key) {
-  return messages[activeLocale]?.[key] ?? messages.pt[key] ?? key;
+  return messages[activeLocale]?.[key] ?? messages.en[key] ?? messages.pt[key] ?? key;
 }
 export function initLocale() {
   let saved = "";
-  try { saved = localStorage.getItem("nd-language") || ""; } catch (_) {}
+  try {
+    saved = localStorage.getItem("nd-language-choice") || "";
+    // Migrate a language explicitly selected in an earlier version when available.
+    if (!saved) {
+      const legacy = localStorage.getItem("nd-language") || "";
+      const browserLanguages = Array.isArray(navigator.languages) ? navigator.languages : [];
+      const browserSet = browserLanguages.concat(navigator.language || []);
+      const browserHasLocale = browserSet.some(value => {
+        const code = String(value || "").toLowerCase();
+        return SUPPORTED_LOCALES.some(item => code === item.code.toLowerCase() || code.startsWith(item.code.toLowerCase() + "-"));
+      });
+      if (legacy && !browserHasLocale) saved = legacy;
+    }
+  } catch (_) {}
   if (!saved) {
-    const browser = (navigator.language || "pt").toLowerCase();
-    saved = browser.startsWith("pt") ? "pt" : browser.startsWith("es") ? "es" :
-      browser.startsWith("fr") ? "fr" : browser.startsWith("ar") ? "ar" :
-      browser.startsWith("hi") ? "hi" : browser.startsWith("bn") ? "bn" :
-      browser.startsWith("id") ? "id" : browser.startsWith("ur") ? "ur" :
-      browser.startsWith("zh") ? "zh-Hans" : "en";
+    const preferred = (Array.isArray(navigator.languages) ? navigator.languages : [])
+      .concat(navigator.language || []);
+    const match = preferred.map(value => String(value || "").toLowerCase()).map(code => {
+      if (code.startsWith("zh")) return "zh-Hans";
+      const locale = SUPPORTED_LOCALES.find(item =>
+        code === item.code.toLowerCase() || code.startsWith(item.code.toLowerCase() + "-")
+      );
+      return locale?.code || "";
+    }).find(Boolean);
+    saved = match || "en";
   }
-  setLocale(saved);
+  setLocale(saved, { userChoice: false });
 }
 
 
