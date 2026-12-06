@@ -40,7 +40,7 @@ class MainActivity : Activity() {
         "creators" to "Criadores",
         "reports" to "Denúncias",
         "users" to "Utilizadores",
-        "analytics" to "Analytics", "audit" to "Auditoria", "catalog" to "Catálogo",
+        "analytics" to "Indicadores", "audit" to "Auditoria", "catalog" to "Catálogo",
         "categories" to "Categorias", "rights" to "Direitos", "roles" to "Equipa",
         "settings" to "Definições", "push" to "Notificações"
     )
@@ -531,19 +531,20 @@ class MainActivity : Activity() {
 
     private fun renderAnalytics(data:JSONObject) {
         val totals=data.optJSONObject("totals")?:JSONObject()
-        contentHost.addView(section("Analytics","Métricas agregadas dos últimos 30 dias."),full())
-        val keys=listOf("users","creators","discoveries","published","pending","views_30d","clicks_30d","favorites_30d","open_reports","open_rights")
-        val labels=listOf("Utilizadores","Criadores","Descobertas","Publicadas","Pendentes","Visualizações","Cliques externos","Favoritos","Denúncias abertas","Pedidos de direitos")
+        contentHost.addView(section("Indicadores da comunidade","Contas, publicações e interações registadas no Nexauren Discover. O tráfego de cada descoberta é medido no Google Analytics do respetivo criador."),full())
+        val keys=listOf("users","creators","discoveries","published","pending","favorites","likes","comments","open_reports","open_rights")
+        val labels=listOf("Utilizadores","Criadores","Descobertas","Publicadas","Pendentes","Favoritos","Gostos","Comentários","Denúncias abertas","Pedidos de direitos")
         keys.indices.chunked(2).forEach { chunk ->
             val line=row()
             chunk.forEach { i -> line.addView(metric(labels[i],totals.optLong(keys[i]),CYAN),LinearLayout.LayoutParams(0,WRAP,1f).apply { rightMargin=dp(5);leftMargin=dp(5) }) }
             contentHost.addView(line,full().apply { bottomMargin=dp(8) })
         }
         val top=data.optJSONArray("top_discoveries")?:JSONArray()
-        contentHost.addView(section("Mais visitadas","Descobertas com mais visualizações recentes."),full())
+        contentHost.addView(section("Mais interações","Descobertas com mais favoritos e comentários."),full())
+        if(top.length()==0)contentHost.addView(empty("Sem interações","Ainda não existem dados de favoritos ou comentários para apresentar."),full())
         for(i in 0 until top.length()){
             val item=top.getJSONObject(i)
-            contentHost.addView(itemCard(item.optString("title"),"Views: "+item.optLong("views")+"  •  Cliques: "+item.optLong("clicks")+"  •  Favoritos: "+item.optLong("favorites")),full())
+            contentHost.addView(itemCard(item.optString("title"),"Favoritos: "+item.optLong("favorites")+"  •  Comentários: "+item.optLong("comments")),full())
         }
     }
 
