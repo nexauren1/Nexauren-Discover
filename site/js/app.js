@@ -8,7 +8,7 @@ let sendPasswordResetEmail, updateProfile, reload;
 let messagingFactory, messagingRegister, messagingOnRegistered, onForegroundMessage, isMessagingSupported, messagingVapidKey="";
 let foregroundMessageListenerAttached=false;
 import { SUPPORTED_LOCALES, initLocale, setLocale, localeText, t } from "./i18n.js";
-import { DISCOVERY_LOCALES, normalizeDiscoveryLocale, sourceDiscoveryLocale, resolveDiscoveryVersion, localizedDiscoveryPath, parseLocalizedDiscoveryPath } from "./discovery-languages.js";
+import { DISCOVERY_LOCALES, normalizeDiscoveryLocale, sourceDiscoveryLocale, resolveDiscoveryVersion, localizedDiscoveryPath, parseLocalizedDiscoveryPath, availableDiscoveryLocales } from "./discovery-languages.js";
 import { renderLegalPage } from "./legal.js";
 initLocale();
 
@@ -646,7 +646,7 @@ function renderEditorTranslationCard(locale,version={}){
 function renderEditorTranslations(translations,baseLocale,activeStep=0){
   const entries=Object.entries(translations&&typeof translations==="object"?translations:{})
     .filter(([locale])=>DISCOVERY_LOCALES.some(item=>item.code===locale)&&locale!==baseLocale);
-  const options=DISCOVERY_LOCALES.filter(item=>item.code!==baseLocale&&!entries.some(([locale])=>locale===item.code))
+  const options=availableDiscoveryLocales(baseLocale,entries.map(([locale])=>locale))
     .map(item=>'<option value="'+esc(item.code)+'">'+esc(item.label)+'</option>').join("");
   const baseLabel=DISCOVERY_LOCALES.find(item=>item.code===baseLocale)?.label||baseLocale;
   const previewOptions='<option value="source">Versão principal · '+esc(baseLabel)+'</option>'+
@@ -1500,7 +1500,7 @@ function refreshEditorTranslationPicker(){
   const baseLabel=DISCOVERY_LOCALES.find(item=>item.code===base)?.label||base;
   const used=new Set(Array.from(form.querySelectorAll("[data-translation-card]")).map(card=>card.dataset.translationCard));
   if(select){
-    select.innerHTML=DISCOVERY_LOCALES.filter(item=>item.code!==base&&!used.has(item.code))
+    select.innerHTML=availableDiscoveryLocales(base,[...used])
       .map(item=>'<option value="'+esc(item.code)+'">'+esc(item.label)+'</option>').join("");
   }
   if(preview){
