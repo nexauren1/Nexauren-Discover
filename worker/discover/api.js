@@ -657,7 +657,7 @@ async function savePublishedDiscoveryEdit(db,user,current,id,body,values) {
 
   const links=Array.isArray(body.links)?body.links.map((link,index)=>{
     const type=normalizeDiscoveryLinkType(link.type||"other");
-    if(!type)fail(422,"invalid_link_type");
+    if(!type || !LINK_TYPES.has(type))fail(422,"invalid_link_type");
     const url=isHttpsUrl(link.url);
     if(!url)fail(422,"invalid_link_url");
     return {type,label:cleanText(link.label||type,80,true),url,position:index};
@@ -827,7 +827,7 @@ async function replaceLinks(db, discoveryId, input) {
   if (input.length > 8) fail(422, "too_many_links");
   const links = input.map((item,index)=>{
     const type = normalizeDiscoveryLinkType(item.type || "other");
-    if (!type) fail(422, "invalid_link_type");
+    if (!type || !LINK_TYPES.has(type)) fail(422, "invalid_link_type");
     const label = cleanText(item.label || type, 80, true);
     const url = isHttpsUrl(item.url);
     if (!url) fail(422, "invalid_link_url");
