@@ -1830,11 +1830,11 @@ async function saveDraft(f,{silent=false}={}){
   }
   setEditorAutosaveStatus("Guardado no servidor · "+new Date().toLocaleTimeString(document.documentElement.lang||"pt",{hour:"2-digit",minute:"2-digit"}),"success");
   if(!silent)toast("Rascunho guardado com sucesso.","success");
-}
   }finally{
     formSubmitting=previousSubmitting;
     if(!previousSubmitting&&state.page==="editor")scheduleEditorAutosave();
   }
+}
 async function submitDraft(id){
   const rights=document.getElementById("draft-rights");
   if(!rights?.checked)throw new Error("Confirma os direitos de publicação antes de enviar.");
