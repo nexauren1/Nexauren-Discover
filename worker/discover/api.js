@@ -175,15 +175,6 @@ function discoverySearchScore(query,fields) {
   }
   return score;
 }
-async function recordDiscoveryMetric(db,discoveryId,metric) {
-  const allowed={page_views:"page_views",outbound_clicks:"outbound_clicks",favorites_added:"favorites_added"};
-  const column=allowed[metric];
-  if(!column)fail(400,"invalid_metric");
-  await db.prepare(`INSERT INTO discovery_daily_metrics(metric_date,discovery_id,${column})
-    VALUES (date('now'),?,1)
-    ON CONFLICT(metric_date,discovery_id) DO UPDATE SET ${column}=${column}+1`)
-    .bind(discoveryId).run();
-}
 function publicDiscoverySelect() {
   return `SELECT
     d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,d.description_markdown,d.details_json,
@@ -195,9 +186,6 @@ function publicDiscoverySelect() {
       WHERE m.owner_type='discovery' AND m.owner_id=d.id
         AND m.media_role IN ('cover','logo') AND m.moderation_status='approved'
       ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1) AS cover_url,
-    COALESCE((SELECT SUM(page_views) FROM discovery_daily_metrics dm WHERE dm.discovery_id=d.id AND dm.metric_date>=date('now','-29 days')),0) AS recent_views,
-    COALESCE((SELECT SUM(outbound_clicks) FROM discovery_daily_metrics dm WHERE dm.discovery_id=d.id AND dm.metric_date>=date('now','-29 days')),0) AS recent_clicks,
-    COALESCE((SELECT SUM(favorites_added) FROM discovery_daily_metrics dm WHERE dm.discovery_id=d.id AND dm.metric_date>=date('now','-29 days')),0) AS recent_favorites,
     (SELECT COUNT(*) FROM discovery_favorites fav WHERE fav.discovery_id=d.id) AS favorites_count,
     (SELECT COUNT(*) FROM discovery_likes liked WHERE liked.discovery_id=d.id) AS likes_count,
     (SELECT COUNT(*) FROM discovery_comments co WHERE co.discovery_id=d.id AND co.status='published') AS comments_count,
@@ -235,7 +223,7 @@ async function listPublicDiscoveries(db,url,user=null) {
   if(creatorHandle){sql+=" AND cp.handle=?";params.push(creatorHandle);}
   let orderBy="d.published_at DESC";
   if(sort==="featured")orderBy="d.is_featured DESC,COALESCE(d.featured_rank,9999),d.published_at DESC";
-  if(sort==="popular")orderBy="(COALESCE(recent_views,0)+6*COALESCE(recent_clicks,0)+3*COALESCE(recent_favorites,0)+4*COALESCE(comments_count,0)) DESC,d.published_at DESC";
+  if(sort==="popular")orderBy="(3*COALESCE(favorites_count,0)+2*COALESCE(likes_count,0)+4*COALESCE(comments_count,0)) DESC,d.published_at DESC";
   sql+=" ORDER BY "+orderBy+" LIMIT ? OFFSET ?";
   const scanLimit=query?1000:limit;
   params.push(scanLimit,query?0:(page-1)*limit);
@@ -247,7 +235,7 @@ async function listPublicDiscoveries(db,url,user=null) {
   const total=matched.length;
   const start=query?(page-1)*limit:0;
   const items=matched.slice(start,start+limit).map(({_score,...row})=>({
-    ...row,popularity_score:Number(row.recent_views||0)+6*Number(row.recent_clicks||0)+3*Number(row.recent_favorites||0)+4*Number(row.comments_count||0)
+    ...row,popularity_score:3*Number(row.favorites_count||0)+2*Number(row.likes_count||0)+4*Number(row.comments_count||0)
   }));
   if(user&&items.length){
     const placeholders=items.map(()=>"?").join(",");
@@ -338,21 +326,13 @@ async function listPublicCreators(db,url,user=null) {
       cp.website_url,cp.country_code,cp.social_links_json,cp.expertise_json,cp.verification_status,
       (SELECT COUNT(*) FROM discoveries d WHERE d.creator_id=cp.id AND d.status='published' AND d.visibility='public') AS published_count,
       (SELECT COUNT(*) FROM creator_follows f WHERE f.creator_profile_id=cp.id) AS follower_count,
-      COALESCE((SELECT SUM(dm.page_views) FROM discovery_daily_metrics dm
-        JOIN discoveries d ON d.id=dm.discovery_id
-        WHERE d.creator_id=cp.id AND d.status='published' AND d.visibility='public'
-          AND dm.metric_date>=date('now','-29 days')),0) AS recent_views,
-      COALESCE((SELECT SUM(dm.outbound_clicks) FROM discovery_daily_metrics dm
-        JOIN discoveries d ON d.id=dm.discovery_id
-        WHERE d.creator_id=cp.id AND d.status='published' AND d.visibility='public'
-          AND dm.metric_date>=date('now','-29 days')),0) AS recent_clicks,
       ${user?"EXISTS(SELECT 1 FROM creator_follows f WHERE f.creator_profile_id=cp.id AND f.follower_user_id=?)":"0"} AS is_following
     FROM creator_profiles cp WHERE cp.visibility='public'`;
   const params=[];
   if(user)params.push(user.id);
   // Score normalized text in JavaScript so accents and small typing errors are not blocked by SQL LIKE.
   const scanLimit=query?1000:limit;
-  sql+=` ORDER BY (6*COALESCE(recent_clicks,0)+COALESCE(recent_views,0)+3*COALESCE(follower_count,0)+COALESCE(published_count,0)) DESC,
+  sql+=` ORDER BY (3*COALESCE(follower_count,0)+COALESCE(published_count,0)) DESC,
     follower_count DESC,published_count DESC,cp.public_name COLLATE NOCASE LIMIT ? OFFSET ?`;
   params.push(scanLimit,query?0:(page-1)*limit);
   const rows=resultRows(await db.prepare(sql).bind(...params).all());
@@ -363,7 +343,7 @@ async function listPublicCreators(db,url,user=null) {
   const start=query?(page-1)*limit:0;
   const creators=filtered.slice(start,start+limit).map(({_score,...row})=>({
     ...row,
-    popularity_score:Number(row.recent_views||0)+6*Number(row.recent_clicks||0)+3*Number(row.follower_count||0)+Number(row.published_count||0),
+    popularity_score:3*Number(row.follower_count||0)+Number(row.published_count||0),
     social_links:parseJson(row.social_links_json,{}),
     social_links_json:undefined
   }));
@@ -511,6 +491,11 @@ function normalizeCreatorDetails(input){
       : String(details.seo_keywords_en||"").split(/[,\r\n]+/);
     if(source.length>10)fail(422,"too_many_seo_topics");
     details.seo_keywords_en=[...new Set(source.map(value=>cleanText(String(value||""),40)).filter(Boolean))].slice(0,10);
+  }
+  if(details.google_analytics_id!==undefined){
+    const measurementId=String(details.google_analytics_id||"").trim().toUpperCase();
+    if(measurementId&&!/^G-[A-Z0-9]{6,20}$/.test(measurementId))fail(422,"invalid_google_analytics_id");
+    details.google_analytics_id=measurementId;
   }
   if(details.cover_image_url!==undefined){
     const cover=isHttpsUrl(details.cover_image_url,{optional:true,maxLength:2048});
@@ -1162,14 +1147,6 @@ async function handleCommunityRoutes(request,env,url,db,path) {
     return response({comment:{id,status:"published"}},201);
   }
 
-  const clickMatch=path.match(/^\/public\/discoveries\/([a-z0-9-]+)\/click$/);
-  if(clickMatch&&request.method==="POST") {
-    await enforceRateLimit(db,request,"discovery-outbound-click",30,3600);
-    const item=await db.prepare("SELECT id FROM discoveries WHERE slug=? AND status='published' AND visibility='public' LIMIT 1").bind(clickMatch[1]).first();
-    if(!item)fail(404,"discovery_not_found");
-    await recordDiscoveryMetric(db,item.id,"outbound_clicks");
-    return response({recorded:true});
-  }
   return null;
 }
 
@@ -1254,43 +1231,6 @@ async function handlePublicRoutes(request,env,url,db,path) {
     return response({report:{id:reportId,status:"open"}},201);
   }
 
-  if(request.method==="POST"&&path==="/public/search-events") {
-    const body=await readJson(request);
-    if(body.analytics_consent!==true||body.ads_consent!==true)fail(403,"search_tracking_consent_required");
-    const visitorId=String(body.visitor_id||"");
-    if(!/^[A-Za-z0-9_-]{16,80}$/.test(visitorId))fail(422,"invalid_visitor_id");
-    const query=cleanText(body.query,100,true);
-    if(query.length<2)fail(422,"search_query_too_short");
-    const sensitiveTerms=["password","senha","medical","health","saúde","doctor","médico","diagnosis","diagnóstico","religion","religião","sexual","political","politics","política","bank account","conta bancária","therapy","terapia"];
-    if(sensitiveTerms.some(term=>query.toLocaleLowerCase().includes(term)))return response({stored:false,reason:"sensitive_query_not_stored"});
-    await enforceRateLimit(db,request,"consented-search-interest",80,3600,visitorId);
-    await db.prepare("DELETE FROM discover_search_interests WHERE expires_at<datetime('now')").run();
-    await db.prepare("INSERT INTO discover_search_interests(id,visitor_id,query_text,consent_version,expires_at) VALUES (?,?,?,?,datetime('now','+90 days'))")
-      .bind(crypto.randomUUID(),visitorId,query,"2026-12-05-v1").run();
-    return response({stored:true,retention_days:90},201);
-  }
-  if(request.method==="DELETE"&&path==="/public/search-events") {
-    const body=await readJson(request);
-    const visitorId=String(body.visitor_id||"");
-    if(!/^[A-Za-z0-9_-]{16,80}$/.test(visitorId))fail(422,"invalid_visitor_id");
-    const result=await db.prepare("DELETE FROM discover_search_interests WHERE visitor_id=?").bind(visitorId).run();
-    return response({deleted:Number(result.meta?.changes||0)});
-  }
-  if(request.method==="GET"&&path==="/public/summary"){
-    const [projects,creators,categories,views]=await Promise.all([
-      db.prepare("SELECT COUNT(*) AS total FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE d.status='published' AND d.visibility='public' AND cp.visibility='public'").first(),
-      db.prepare("SELECT COUNT(*) AS total FROM creator_profiles WHERE visibility='public'").first(),
-      db.prepare("SELECT COUNT(*) AS total FROM discover_categories WHERE is_active=1").first(),
-      db.prepare("SELECT COALESCE(SUM(dm.page_views),0) AS total FROM discovery_daily_metrics dm JOIN discoveries d ON d.id=dm.discovery_id JOIN creator_profiles cp ON cp.id=d.creator_id WHERE d.status='published' AND d.visibility='public' AND cp.visibility='public'").first()
-    ]);
-    return response({summary:{
-      published_projects:Number(projects?.total||0),
-      public_creators:Number(creators?.total||0),
-      active_categories:Number(categories?.total||0),
-      page_views:Number(views?.total||0)
-    }});
-  }
-
   if (request.method === "GET" && path === "/public/categories") {
     const result = await db.prepare(`SELECT id,slug,name_en,name_pt,description_en,description_pt,icon,sort_order
       FROM discover_categories WHERE is_active=1 ORDER BY sort_order,name_en`).all();
@@ -1329,7 +1269,6 @@ async function handlePublicRoutes(request,env,url,db,path) {
       const existing=await db.prepare("SELECT 1 FROM discovery_favorites WHERE user_id=? AND discovery_id=? LIMIT 1").bind(user.id,discovery.id).first();
       if(!existing){
         await db.prepare("INSERT OR IGNORE INTO discovery_favorites(user_id,discovery_id) VALUES (?,?)").bind(user.id,discovery.id).run();
-        await recordDiscoveryMetric(db,discovery.id,"favorites_added");
       }
     }else{
       await db.prepare("DELETE FROM discovery_favorites WHERE user_id=? AND discovery_id=?").bind(user.id,discovery.id).run();
@@ -1343,7 +1282,6 @@ async function handlePublicRoutes(request,env,url,db,path) {
   if(request.method==="GET"&&discoveryMatch) {
     const row=await db.prepare("SELECT id FROM discoveries WHERE slug=? AND status='published' AND visibility='public' LIMIT 1").bind(discoveryMatch[1]).first();
     if(!row)return response({error:"discovery_not_found"},404);
-    await recordDiscoveryMetric(db,row.id,"page_views");
     const [discovery,user]=await Promise.all([
       getPublicDiscovery(db,discoveryMatch[1]),
       optionalDiscoverUser(request,env,db)
@@ -1475,51 +1413,10 @@ async function handleCreatorRoutes(request,env,url,db,path) {
   if (request.method === "PATCH" && path === "/me/creator-profile") {
     return response({creator_profile:await updateCreatorProfile(db,user,await readJson(request))});
   }
-  if(request.method==="GET"&&path==="/me/analytics"){
-    const creator=await ensureCreator(db,user.id);
-    const [summary,daily,top,favorites,comments,followers,reviews,likes]=await Promise.all([
-      db.prepare(`SELECT COUNT(DISTINCT d.id) AS total_discoveries,
-        COUNT(DISTINCT CASE WHEN d.status='published' THEN d.id END) AS published_discoveries,
-        COALESCE(SUM(dm.page_views),0) AS views,
-        COALESCE(SUM(dm.outbound_clicks),0) AS clicks,
-        COALESCE(SUM(dm.favorites_added),0) AS recent_favorites
-        FROM discoveries d LEFT JOIN discovery_daily_metrics dm
-          ON dm.discovery_id=d.id AND dm.metric_date>=date('now','-29 days')
-        WHERE d.creator_id=? AND d.status<>'removed'`).bind(creator.id).first(),
-      db.prepare(`SELECT dm.metric_date,COALESCE(SUM(dm.page_views),0) AS views,
-        COALESCE(SUM(dm.outbound_clicks),0) AS clicks,COALESCE(SUM(dm.favorites_added),0) AS favorites
-        FROM discovery_daily_metrics dm JOIN discoveries d ON d.id=dm.discovery_id
-        WHERE d.creator_id=? AND d.status='published' AND dm.metric_date>=date('now','-29 days')
-        GROUP BY dm.metric_date ORDER BY dm.metric_date`).bind(creator.id).all(),
-      db.prepare(`SELECT d.id,d.slug,d.title,COALESCE(SUM(dm.page_views),0) AS views,
-        COALESCE(SUM(dm.outbound_clicks),0) AS clicks,
-        (SELECT COUNT(*) FROM discovery_favorites f WHERE f.discovery_id=d.id) AS favorites_count
-        FROM discoveries d LEFT JOIN discovery_daily_metrics dm
-          ON dm.discovery_id=d.id AND dm.metric_date>=date('now','-29 days')
-        WHERE d.creator_id=? AND d.status='published'
-        GROUP BY d.id,d.slug,d.title ORDER BY views DESC,clicks DESC,d.published_at DESC LIMIT 5`).bind(creator.id).all(),
-      db.prepare("SELECT COUNT(*) AS total FROM discovery_favorites f JOIN discoveries d ON d.id=f.discovery_id WHERE d.creator_id=? AND d.status='published'").bind(creator.id).first(),
-      db.prepare("SELECT COUNT(*) AS total FROM discovery_comments c JOIN discoveries d ON d.id=c.discovery_id WHERE d.creator_id=? AND d.status='published' AND c.status='published' AND c.created_at>=datetime('now','-29 days')").bind(creator.id).first(),
-      db.prepare("SELECT COUNT(*) AS total FROM creator_follows WHERE creator_profile_id=?").bind(creator.id).first(),
-      db.prepare("SELECT COUNT(*) AS total,COALESCE(AVG(rating),0) AS average FROM discovery_reviews r JOIN discoveries d ON d.id=r.discovery_id WHERE d.creator_id=? AND r.status='published'").bind(creator.id).first(),
-      db.prepare("SELECT COUNT(*) AS total FROM discovery_likes l JOIN discoveries d ON d.id=l.discovery_id WHERE d.creator_id=? AND d.status='published'").bind(creator.id).first()
-    ]);
-    return response({
-      summary:{
-        ...(summary||{}),favorites:Number(summary?.recent_favorites||0),
-        favorites_total:Number(favorites?.total||0),comments:Number(comments?.total||0),
-        followers:Number(followers?.total||0),reviews:Number(reviews?.total||0),
-        rating_average:Number(reviews?.average||0),likes:Number(likes?.total||0)
-      },
-      daily:resultRows(daily),top_discoveries:resultRows(top)
-    });
-  }
   if (request.method === "GET" && path === "/me/discoveries") {
     const creator = await ensureCreator(db,user.id);
     const result = await db.prepare(`SELECT d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,d.status,
       d.submitted_at,d.published_at,d.created_at,d.updated_at,
-      COALESCE((SELECT SUM(dm.page_views) FROM discovery_daily_metrics dm WHERE dm.discovery_id=d.id AND dm.metric_date>=date('now','-29 days')),0) AS recent_views,
-      COALESCE((SELECT SUM(dm.outbound_clicks) FROM discovery_daily_metrics dm WHERE dm.discovery_id=d.id AND dm.metric_date>=date('now','-29 days')),0) AS recent_clicks,
       (SELECT COUNT(*) FROM discovery_favorites f WHERE f.discovery_id=d.id) AS favorites_count,
       (SELECT e.status FROM discovery_edit_submissions e WHERE e.discovery_id=d.id
         AND e.status IN ('draft','pending_review','changes_requested') ORDER BY e.created_at DESC LIMIT 1) AS pending_edit_status
@@ -1970,9 +1867,6 @@ async function getAdminAnalytics(db) {
       (SELECT COUNT(*) FROM discoveries WHERE status='draft') AS drafts,
       (SELECT COUNT(*) FROM content_reports WHERE status IN ('open','in_review')) AS open_reports,
       (SELECT COUNT(*) FROM rights_requests WHERE status IN ('received','reviewing','more_information')) AS open_rights,
-      (SELECT COALESCE(SUM(page_views),0) FROM discovery_daily_metrics WHERE metric_date>=date('now','-29 days')) AS views_30d,
-      (SELECT COALESCE(SUM(outbound_clicks),0) FROM discovery_daily_metrics WHERE metric_date>=date('now','-29 days')) AS clicks_30d,
-      (SELECT COALESCE(SUM(favorites_added),0) FROM discovery_daily_metrics WHERE metric_date>=date('now','-29 days')) AS favorites_30d,
       (SELECT COUNT(*) FROM discovery_favorites) AS favorites,
       (SELECT COUNT(*) FROM discovery_likes) AS likes,
       (SELECT COUNT(*) FROM discovery_comments WHERE status='published') AS comments,
@@ -1981,10 +1875,7 @@ async function getAdminAnalytics(db) {
       (SELECT COUNT(*) FROM creator_notifications) AS notifications
     `).first(),
     db.prepare("SELECT status,COUNT(*) AS total FROM discoveries GROUP BY status ORDER BY total DESC").all(),
-    db.prepare(`SELECT metric_date,SUM(page_views) AS page_views,SUM(outbound_clicks) AS outbound_clicks,
-      SUM(favorites_added) AS favorites_added
-      FROM discovery_daily_metrics WHERE metric_date>=date('now','-29 days')
-      GROUP BY metric_date ORDER BY metric_date`).all(),
+    Promise.resolve({results:[]}),
     db.prepare(`SELECT c.id,c.slug,c.name_en,c.name_pt,
       COUNT(DISTINCT CASE WHEN d.status='published' AND d.visibility='public' THEN d.id END) AS published_discoveries
       FROM discover_categories c LEFT JOIN discovery_categories dc ON dc.category_id=c.id
@@ -1992,20 +1883,16 @@ async function getAdminAnalytics(db) {
       WHERE c.is_active=1 GROUP BY c.id,c.slug,c.name_en,c.name_pt
       ORDER BY published_discoveries DESC,c.sort_order,c.name_en`).all(),
     db.prepare(`SELECT d.id,d.slug,d.title,cp.handle AS creator_handle,cp.public_name AS creator_name,
-      COALESCE((SELECT SUM(m.page_views) FROM discovery_daily_metrics m WHERE m.discovery_id=d.id AND m.metric_date>=date('now','-29 days')),0) AS views,
-      COALESCE((SELECT SUM(m.outbound_clicks) FROM discovery_daily_metrics m WHERE m.discovery_id=d.id AND m.metric_date>=date('now','-29 days')),0) AS clicks,
       (SELECT COUNT(*) FROM discovery_favorites f WHERE f.discovery_id=d.id) AS favorites,
       (SELECT COUNT(*) FROM discovery_comments c WHERE c.discovery_id=d.id AND c.status='published') AS comments
       FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
       WHERE d.status='published' AND d.visibility='public'
-      ORDER BY views DESC,clicks DESC,favorites DESC,d.published_at DESC LIMIT 8`).all(),
+      ORDER BY favorites DESC,comments DESC,d.published_at DESC LIMIT 8`).all(),
     db.prepare(`SELECT cp.id,cp.handle,cp.public_name,
       (SELECT COUNT(*) FROM discoveries d WHERE d.creator_id=cp.id AND d.status='published') AS published_discoveries,
       (SELECT COUNT(*) FROM creator_follows f WHERE f.creator_profile_id=cp.id) AS followers,
-      (SELECT COALESCE(SUM(m.page_views),0) FROM discovery_daily_metrics m JOIN discoveries d ON d.id=m.discovery_id
-        WHERE d.creator_id=cp.id AND m.metric_date>=date('now','-29 days')) AS views_30d
       FROM creator_profiles cp
-      ORDER BY followers DESC,views_30d DESC,published_discoveries DESC LIMIT 8`).all()
+      ORDER BY followers DESC,published_discoveries DESC LIMIT 8`).all()
   ]);
   return {
     totals:totals||{},
