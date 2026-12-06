@@ -1729,6 +1729,7 @@ body{background-image:radial-gradient(ellipse at 13% 0%,rgba(20,94,255,.17),tran
 /* Creator Studio: visible per-discovery analytics settings and session restore */
 .creator-session-loading{min-height:310px;display:grid;place-items:center}
 .creator-ga-settings{margin:14px 0 0;padding:12px 13px;border:1px solid var(--outline);border-radius:14px;background:var(--surface-soft)}
+.studio-project{flex-wrap:wrap}
 .studio-ga-settings{flex:1 0 100%;min-width:0;margin:4px 0 0;padding:0 12px;border:1px solid var(--outline);border-radius:13px;background:var(--surface-soft)}
 .studio-ga-settings summary{display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer;list-style:none}
 .studio-ga-settings summary::-webkit-details-marker{display:none}
