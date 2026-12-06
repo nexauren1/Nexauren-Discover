@@ -45,7 +45,6 @@ async function getMediaPolicy(db) {
   return {
     avatarMaxBytes:safeLimit(settings.avatar_max_bytes,2*1024*1024,2*1024*1024),
     listingImageMaxBytes:safeLimit(settings.image_max_bytes,480*1024,480*1024),
-    maxGalleryImages:0
   };
 }
 
@@ -107,7 +106,7 @@ async function completeUpload(request,env) {
   const body=await bodyJson(request);
   const fileId=String(body.file_id||"");
   const purpose=body.purpose;
-  const role=body.role || (purpose==="avatar"?"avatar":"gallery");
+  const role=body.role || (purpose==="avatar"?"avatar":"cover");
   if(!/^[a-zA-Z0-9_-]{8,160}$/.test(fileId))fail(422,"invalid_imagekit_file_id");
   if(!["avatar","discovery_media"].includes(purpose))fail(422,"invalid_upload_purpose");
 
