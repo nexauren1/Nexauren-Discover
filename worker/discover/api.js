@@ -1890,7 +1890,7 @@ async function getAdminAnalytics(db) {
       ORDER BY favorites DESC,comments DESC,d.published_at DESC LIMIT 8`).all(),
     db.prepare(`SELECT cp.id,cp.handle,cp.public_name,
       (SELECT COUNT(*) FROM discoveries d WHERE d.creator_id=cp.id AND d.status='published') AS published_discoveries,
-      (SELECT COUNT(*) FROM creator_follows f WHERE f.creator_profile_id=cp.id) AS followers,
+      (SELECT COUNT(*) FROM creator_follows f WHERE f.creator_profile_id=cp.id) AS followers
       FROM creator_profiles cp
       ORDER BY followers DESC,published_discoveries DESC LIMIT 8`).all()
   ]);
