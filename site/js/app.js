@@ -1608,7 +1608,7 @@ function boot(){
       if(direct){await loadDetail(direct,null,{history:false});}
       else if(creatorHandle){await loadCreatorProfile(creatorHandle,{history:false});}
       else if(directCreatorApp()){
-        if(state.user?.emailVerified){await loadDrafts();await }
+        if(state.user?.emailVerified){await loadDrafts();}
       }else if(legalPage){state.page=legalPage;render();}
       else await Promise.all([loadDiscoveries(true),loadPopularDiscoveries()]);
     })
