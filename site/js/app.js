@@ -612,13 +612,15 @@ function renderEditorTranslationCard(locale,version={}){
     ["short_description","Descrição curta",280],
     ["description_markdown","Descrição completa",8000],
     ["seo_title","SEO title",90],
-    ["seo_description","SEO description",200]
+    ["seo_description","SEO description",200],
+    ["seo_keywords","SEO keywords",500],
+    ["social_image_alt","Image description",160]
   ];
   const inputs=fields.map(([key,label,max])=>{
     const multi=key==="short_description"||key==="description_markdown"||key==="seo_description";
     return '<div class="field"><label>'+label+'</label>'+
-      (multi?'<textarea data-translation-field="'+key+'" maxlength="'+max+'" rows="'+(key==="description_markdown"?6:3)+'">'+esc(version[key]||"")+'</textarea>':
-      '<input data-translation-field="'+key+'" maxlength="'+max+'" value="'+esc(version[key]||"")+'">')+
+      (multi?'<textarea data-translation-field="'+key+'" maxlength="'+max+'" rows="'+(key==="description_markdown"?6:3)+'">'+esc(Array.isArray(version[key])?version[key].join(", "):(version[key]||""))+'</textarea>':
+      '<input data-translation-field="'+key+'" maxlength="'+max+'" value="'+esc(Array.isArray(version[key])?version[key].join(", "):(version[key]||""))+'">')+
       '<small class="field-help">'+(key==="description_markdown"?"Mínimo de 80 caracteres para publicar esta versão.":"Conteúdo independente nesta língua.")+'</small></div>';
   }).join("");
   const label=DISCOVERY_LOCALES.find(item=>item.code===locale)?.label||locale;
@@ -641,9 +643,10 @@ function renderEditorTranslations(translations,baseLocale){
 }
 function readEditorTranslations(form){
   const translations={};
+  const baseLocale=editorSourceLocale(form.querySelector('[name="language_code"]')?.value||state.editingDraft?.language_code||"en");
   for(const card of form.querySelectorAll("[data-translation-card]")){
     const locale=card.dataset.translationCard;
-    if(!DISCOVERY_LOCALES.some(item=>item.code===locale))continue;
+    if(locale===baseLocale||!DISCOVERY_LOCALES.some(item=>item.code===locale))continue;
     const version={};
     for(const field of card.querySelectorAll("[data-translation-field]")){
       version[field.dataset.translationField]=String(field.value||"").trim();
@@ -1526,11 +1529,17 @@ async function flushEditorAutosave(){
     state.editorLinksDraftId=String(state.editingDraft?.id||"new");
     const newKey=editorRecoveryKey();
     if(backup){
-      const updated={...backup,discoveryId:state.editingDraft?.id||null,serverSavedAt:backup.savedAt};
-      try{localStorage.setItem(newKey,JSON.stringify(updated));}catch(_){}
+      try{
+        const latest=JSON.parse(localStorage.getItem(newKey)||"null")||backup;
+        latest.serverSavedAt=Math.max(Number(latest.serverSavedAt||0),Number(backup.savedAt||0));
+        latest.discoveryId=state.editingDraft?.id||null;
+        localStorage.setItem(newKey,JSON.stringify(latest));
+      }catch(_){}
       if(editingId!==""){
         const oldKey=editorRecoveryKey(editingId);
         if(oldKey!==newKey)try{localStorage.removeItem(oldKey);}catch(_){}
+      }else if(state.editingDraft?.id){
+        try{localStorage.removeItem(editorRecoveryKey("new"));}catch(_){}
       }
     }
     setEditorAutosaveStatus("Guardado automaticamente no servidor · "+new Date().toLocaleTimeString(document.documentElement.lang||"pt",{hour:"2-digit",minute:"2-digit"}),"success");
