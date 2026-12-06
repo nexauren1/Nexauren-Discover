@@ -338,7 +338,7 @@ async function discoverySeoPage(request,env,pathname) {
   const requestedLocale=requestedLocaleRaw
     ? DISCOVERY_LOCALES.find(locale=>locale.toLowerCase()===requestedLocaleRaw.toLowerCase())||null
     : null;
-  if(requestedLocaleRaw&&!requestedLocale)return null;
+  if(requestedLocaleRaw&&!requestedLocale)return seoNotFound("Discovery language not supported");
   if(!requestedSlug||! /^[a-z0-9-]+$/i.test(requestedSlug))return null;
   if(request.method!=="GET"&&request.method!=="HEAD"||!env.DB||!env.ASSETS)return null;
   try{
@@ -405,7 +405,7 @@ async function discoverySeoPage(request,env,pathname) {
       (!requestedLocale&&sourceLocale==="en"&&details.seo_description_en?details.seo_description_en:
         (shortContent||("Explore "+titleContent+" on Nexauren Discover.")))).slice(0,300);
     const image=safeHttps(details.social_image_url)||safeHttps(details.cover_image_url)||safeHttps(item.cover_url);
-    const imageAlt=String(version.social_image_alt||details.social_image_alt_en||title).trim().slice(0,160);
+    const imageAlt=String(version.social_image_alt||(!requestedLocale?details.social_image_alt_en:"")||title).trim().slice(0,160);
     const keywords=(Array.isArray(version.seo_keywords)?version.seo_keywords:
       (!requestedLocale&&Array.isArray(details.seo_keywords_en)?details.seo_keywords_en:[]))
       .map(value=>String(value||"").trim()).filter(Boolean).slice(0,10);
