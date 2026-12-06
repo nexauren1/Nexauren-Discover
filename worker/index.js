@@ -390,6 +390,70 @@ async function seoLandingResponse(request,env,{title,description,canonical,image
   return new Response(request.method==="HEAD"?null:html,{status:200,headers});
 }
 
+
+async function staticSeoPage(request,env,pathname) {
+  if(!["GET","HEAD"].includes(request.method)||!env.DB||!env.ASSETS)return null;
+  const pages={
+    "/info":{
+      title:"About Nexauren Discover | A Place for Ideas and Makers",
+      description:"Nexauren Discover helps people explore applications, tools, websites, games, educational resources and creative projects, and meet the people behind them.",
+      heading:"Good ideas deserve to be discovered.",
+      body:"Explore useful creations, learn from makers, share thoughtful feedback and help promising projects grow."
+    },
+    "/privacy":{
+      title:"Privacy Policy | Nexauren Discover",
+      description:"Read how Nexauren Discover handles account information, creator profiles, public discoveries, analytics and privacy choices.",
+      heading:"Privacy Policy",
+      body:"Learn what information is used to operate Nexauren Discover, support creator tools, protect the community and improve the service."
+    },
+    "/terms":{
+      title:"Terms of Service | Nexauren Discover",
+      description:"Review the rules and responsibilities for using Nexauren Discover, publishing discoveries and participating in the community.",
+      heading:"Terms of Service",
+      body:"Understand the conditions for exploring, creating, publishing and interacting with content on Nexauren Discover."
+    },
+    "/community-guidelines":{
+      title:"Community Guidelines | Nexauren Discover",
+      description:"Learn the standards for useful, respectful and trustworthy discoveries, maker participation, reviews and community discussions.",
+      heading:"Community Guidelines",
+      body:"Help keep Nexauren Discover constructive: publish honest information, respect other makers and provide useful feedback."
+    },
+    "/copyright":{
+      title:"Copyright and Rights Requests | Nexauren Discover",
+      description:"Find how to report copyright, trademark, privacy and other rights concerns about content published on Nexauren Discover.",
+      heading:"Copyright and Rights Requests",
+      body:"Creators should only publish work they have the right to share. Rights holders can submit requests for review."
+    }
+  };
+  if(pathname==="/creator"||pathname==="/admin") {
+    const page=await env.ASSETS.fetch(new Request(new URL("/",request.url)));
+    if(!page.ok)return null;
+    let html=await page.text();
+    html=setMeta(html,"name","robots","noindex,nofollow");
+    html=setCanonical(html,SITE_ORIGIN+pathname);
+    const headers=new Headers(page.headers);headers.set("content-type","text/html; charset=utf-8");
+    return new Response(request.method==="HEAD"?null:html,{status:200,headers});
+  }
+  if(pathname==="/categories") {
+    const result=await env.DB.prepare("SELECT slug,name_en,description_en FROM discover_categories WHERE is_active=1 ORDER BY sort_order,name_en").all();
+    const rows=Array.isArray(result.results)?result.results:[];
+    const title="Explore App, Website and Project Categories | Nexauren Discover";
+    const description="Browse curated categories on Nexauren Discover, from software and online tools to games, education, design, music and independent services.";
+    const canonical=SITE_ORIGIN+"/categories";
+    const markup='<main class="seo-prerender"><article><p>NEXAUREN DISCOVER · EXPLORE</p><h1>Explore categories</h1><p>'+htmlEscape(description)+'</p><ul>'+rows.map(row=>'<li><a href="/category/'+encodeURIComponent(row.slug)+'">'+htmlEscape(row.name_en)+'</a><p>'+htmlEscape(row.description_en||"")+'</p></li>').join("")+'</ul></article></main>';
+    return await seoLandingResponse(request,env,{title,description,canonical,jsonLd:{"@context":"https://schema.org","@type":"CollectionPage",name:title,description,url:canonical},markup});
+  }
+  const page=pages[pathname];
+  if(!page)return null;
+  const canonical=SITE_ORIGIN+pathname;
+  const markup='<main class="seo-prerender"><article><p>NEXAUREN DISCOVER · HELP AND INFORMATION</p><h1>'+htmlEscape(page.heading)+'</h1><p>'+htmlEscape(page.body)+'</p></article></main>';
+  return await seoLandingResponse(request,env,{
+    title:page.title,description:page.description,canonical,
+    jsonLd:{"@context":"https://schema.org","@type":"WebPage",name:page.title,description:page.description,url:canonical},
+    markup
+  });
+}
+
 async function creatorSeoPage(request,env,pathname) {
   if(!pathname.startsWith("/creator/")||!["GET","HEAD"].includes(request.method)||!env.DB||!env.ASSETS)return null;
   const handle=pathname.slice("/creator/".length).replace(/\/+$/,"").toLowerCase();
@@ -561,6 +625,8 @@ export default {
     const url = new URL(request.url);
     const sitemapResponse = await sitemap(request, env, url.pathname);
     if (sitemapResponse) return secure(sitemapResponse);
+    const staticSeo = await staticSeoPage(request,env,url.pathname);
+    if (staticSeo) return secure(staticSeo);
     const creatorSeo = await creatorSeoPage(request,env,url.pathname);
     if (creatorSeo) return secure(creatorSeo);
     const categorySeo = await categorySeoPage(request,env,url.pathname);
