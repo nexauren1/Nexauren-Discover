@@ -13,6 +13,12 @@ export const DISCOVERY_LOCALES = Object.freeze([
 
 const localeCodes = new Set(DISCOVERY_LOCALES.map((item) => item.code));
 
+export function availableDiscoveryLocales(sourceLocale, usedLocales = []) {
+  const source = normalizeDiscoveryLocale(sourceLocale, "en");
+  const used = new Set(Array.isArray(usedLocales) ? usedLocales : Object.keys(usedLocales || {}));
+  return DISCOVERY_LOCALES.filter(({ code }) => code !== source && !used.has(code));
+}
+
 export function normalizeDiscoveryLocale(value, fallback = "en") {
   const normalized = String(value || "").trim();
   return localeCodes.has(normalized) ? normalized : fallback;
