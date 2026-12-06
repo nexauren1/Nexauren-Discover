@@ -135,6 +135,24 @@ await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS discovery_analytics_unique
 )`);
 await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_discovery_analytics_uniques_date ON discovery_analytics_uniques(metric_date DESC)");
 
+// Creator profile visits are measured independently from discovery-page visits.
+await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS creator_analytics_daily (
+  creator_id TEXT NOT NULL REFERENCES creator_profiles(id) ON DELETE CASCADE,
+  metric_date TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  event_count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(creator_id,metric_date,event_type)
+)`);
+await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_creator_analytics_daily_date ON creator_analytics_daily(metric_date DESC, creator_id)");
+await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS creator_analytics_uniques (
+  creator_id TEXT NOT NULL REFERENCES creator_profiles(id) ON DELETE CASCADE,
+  metric_date TEXT NOT NULL,
+  visitor_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY(creator_id,metric_date,visitor_hash)
+)`);
+await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_creator_analytics_uniques_date ON creator_analytics_uniques(metric_date DESC)");
+
 // ImageKit deletion is asynchronous: a failed cleanup must not block removing a discovery.
 await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS discover_imagekit_cleanup_queue (
   file_id TEXT PRIMARY KEY,
