@@ -1,6 +1,7 @@
 import { DiscoverAuthError, requireDiscoverUser } from "./auth.js";
 import { handleDiscoverUploadRoutes } from "./uploads.js";
 import { PushError, getAdminPushOverview, sendAdminPush } from "./push.js";
+import { DISCOVERY_LINK_TYPES, PRIMARY_ACTION_TYPES, normalizeDiscoveryLinkType } from "./link-types.js";
 
 const ITEM_TYPES = new Set([
   "software","website","physical_product","digital_product","music_audio",
@@ -8,7 +9,7 @@ const ITEM_TYPES = new Set([
   "game","art_design","other"
 ]);
 const PRICING_MODELS = new Set(["not_applicable","free","freemium","one_time","subscription","quote","varies"]);
-const LINK_TYPES = new Set(["website","demo","install","download","purchase","stream","watch","read","documentation","source_code","support","contact","social","other"]);
+const LINK_TYPES = new Set(DISCOVERY_LINK_TYPES);
 const MEDIA_ROLES = new Set(["cover"]);
 const DISCOVERY_LANGUAGE_CODES = new Set(["pt","en","es","zh-Hans","hi","ar","fr","bn","id","ur"]);
 const HANDLE_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/;
@@ -479,7 +480,7 @@ function normalizeCreatorDetails(input){
   if(details.primary_action_label!==undefined)details.primary_action_label=cleanText(details.primary_action_label,40);
   if(details.primary_action_type!==undefined){
     const action=String(details.primary_action_type||"");
-    if(!LINK_TYPES.has(action))fail(422,"invalid_primary_action_type");
+    if(!PRIMARY_ACTION_TYPES.has(action))fail(422,"invalid_primary_action_type");
     details.primary_action_type=action;
   }
   if(details.seo_title_en!==undefined)details.seo_title_en=cleanText(details.seo_title_en,90);
@@ -655,8 +656,8 @@ async function savePublishedDiscoveryEdit(db,user,current,id,body,values) {
   const tags=[...new Map(tagNames.map(parseTag).map(tag=>[tag.slug,{slug:tag.slug,name_en:tag.name,name_pt:tag.name}])).values()];
 
   const links=Array.isArray(body.links)?body.links.map((link,index)=>{
-    const type=link.type||"other";
-    if(!LINK_TYPES.has(type))fail(422,"invalid_link_type");
+    const type=normalizeDiscoveryLinkType(link.type||"other");
+    if(!type)fail(422,"invalid_link_type");
     const url=isHttpsUrl(link.url);
     if(!url)fail(422,"invalid_link_url");
     return {type,label:cleanText(link.label||type,80,true),url,position:index};
@@ -825,8 +826,8 @@ async function replaceMedia(db, discoveryId, input, replaceCover = false) {
 async function replaceLinks(db, discoveryId, input) {
   if (input.length > 8) fail(422, "too_many_links");
   const links = input.map((item,index)=>{
-    const type = item.type || "other";
-    if (!LINK_TYPES.has(type)) fail(422, "invalid_link_type");
+    const type = normalizeDiscoveryLinkType(item.type || "other");
+    if (!type) fail(422, "invalid_link_type");
     const label = cleanText(item.label || type, 80, true);
     const url = isHttpsUrl(item.url);
     if (!url) fail(422, "invalid_link_url");
