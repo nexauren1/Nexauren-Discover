@@ -371,7 +371,7 @@ function renderDetail(){
     : (state.creator?.handle&&item.creatorHandle==="@"+state.creator.handle
       ? '<div class="review-signin"><p>'+t("cannotReviewOwn")+'</p></div>'
       : '<form class="review-form" data-form="review"><label for="review-rating">'+t("yourRating")+'</label><select id="review-rating" name="rating" required><option value="5">★★★★★ · '+t("excellent")+'</option><option value="4">★★★★☆ · '+t("veryGood")+'</option><option value="3">★★★☆☆ · '+t("good")+'</option><option value="2">★★☆☆☆ · '+t("fair")+'</option><option value="1">★☆☆☆☆ · '+t("weak")+'</option></select><label for="review-text">'+t("writeReview")+'</label><textarea id="review-text" name="review_text" rows="3" maxlength="1600" placeholder="'+t("reviewPlaceholder")+'"></textarea><button class="primary-button" type="submit">'+t("publishReview")+'</button></form>');
-  const privateDetailKeys=new Set(["primary_action_label","primary_action_type","seo_title","seo_description","seo_keywords","social_image_url","cover_image_url"]);
+  const privateDetailKeys=new Set(["primary_action_label","primary_action_type","seo_title","seo_description","seo_keywords","seo_title_en","seo_description_en","seo_keywords_en","social_image_url","social_image_alt_en","cover_image_url"]);
   const details=Object.entries(item.details||{}).filter(([key,value])=>!privateDetailKeys.has(key)&&value!==null&&value!==undefined&&value!==""&&!(Array.isArray(value)&&!value.length));
   const detailInfo=details.length?'<section class="detail-info-panel"><div class="detail-section-heading"><div><span class="discover-eyebrow">'+t("details").toUpperCase()+'</span><h2>'+t("projectInformation")+'</h2></div></div><div class="detail-info-grid">'+details.map(([key,value])=>{
     const meta=schemaFieldMeta(key);
@@ -674,11 +674,11 @@ function renderEditor(){
     selectedType==="music_audio"?"stream":selectedType==="video_film"?"watch":selectedType==="book_writing"?"read":
     selectedType==="software"?"install":selectedType==="game"?"install":"website");
   const primaryLabel=details.primary_action_label||(d.links||[])[0]?.label||editorDefaultAction(primaryType,selectedType);
-  const seoTitle=details.seo_title||d.seo_title||d.title||"";
-  const seoDescription=details.seo_description||d.seo_description||d.short_description||"";
+  const seoTitle=details.seo_title_en||"";
+  const seoDescription=details.seo_description_en||"";
   const socialImage=details.social_image_url||"";
-  const socialImageAlt=details.social_image_alt||"";
-  const seoKeywords=Array.isArray(details.seo_keywords)?details.seo_keywords.join(", "):(details.seo_keywords||"");
+  const socialImageAlt=details.social_image_alt_en||"";
+  const seoKeywords=Array.isArray(details.seo_keywords_en)?details.seo_keywords_en.join(", "):(details.seo_keywords_en||"");
   const uploadControls='<div class="editor-upload-grid">'+
     '<label class="editor-upload-card editor-upload-cover" data-editor-drop="cover"><span class="editor-upload-symbol">▧</span><strong>Imagem de capa</strong><small>Arrasta uma imagem para aqui ou toca para escolher. JPEG, PNG, WebP ou AVIF; alvo de 620 KB após compressão.</small><span class="editor-upload-cta">'+(coverUrl?"Substituir capa":"Carregar capa")+' ↗</span><input id="draft-cover-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label>'+
     '<label class="editor-upload-card '+(mediaCount>=3?"is-full":"")+'" data-editor-drop="gallery"><span class="editor-upload-symbol">▤</span><strong>Capturas e galeria</strong><small>Até 3 imagens adicionais. Arrasta ficheiros ou seleciona vários de uma vez.</small><span class="editor-upload-cta">Adicionar imagens · '+mediaCount+'/3 ↗</span><input id="draft-gallery-files" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple '+(mediaCount>=3?"disabled":"")+'></label></div>';
@@ -735,13 +735,13 @@ function renderEditor(){
           '<textarea id="editor-bulk-urls" rows="3" placeholder="https://play.google.com/store/apps/...&#10;https://youtube.com/...&#10;https://example.com"></textarea>'+
           '<button class="editor-bulk-add" type="button" data-action="editor-import-links">Adicionar links colados ↗</button></div>'+
       '</section>'+
-      '<section class="editor-panel" id="editor-seo"><div class="editor-panel-heading"><span class="editor-panel-number">04</span><div><h2>Google e partilha social</h2><p>Define como gostarias que a descoberta aparecesse nos motores de pesquisa e quando partilhado.</p></div></div>'+
-        '<div class="editor-seo-note"><span>⌕</span><p>O Google pode reescrever títulos e descrições. Não existe garantia de posição nos resultados. Conteúdo útil e páginas acessíveis são mais importantes do que listas de palavras-chave.</p></div>'+
-        '<div class="field"><label for="draft-seo-title">Título SEO</label><input id="draft-seo-title" name="seo_title" maxlength="90" value="'+esc(seoTitle)+'" placeholder="Nome da descoberta — benefício principal"><small class="field-help"><span id="editor-seo-title-count">'+seoTitleCount+'</span>/90 · Usa um título único e fiel ao projeto.</small></div>'+
-        '<div class="field"><label for="draft-seo-description">Descrição SEO</label><textarea id="draft-seo-description" name="seo_description" maxlength="200" rows="3" placeholder="Resume o valor da descoberta em linguagem natural.">'+esc(seoDescription)+'</textarea><small class="field-help"><span id="editor-seo-description-count">'+seoDescriptionCount+'</span>/200 · O Google pode escolher outro excerto.</small></div>'+
-        '<div class="field"><label for="draft-seo-keywords">Tópicos e termos de pesquisa</label><input id="draft-seo-keywords" name="seo_keywords" maxlength="500" value="'+esc(seoKeywords)+'" placeholder="editor de PDF, produtividade, Android"><small class="field-help">Separa por vírgulas, até 10 termos. São guardados como contexto e não como meta keywords do Google.</small></div>'+
-        '<div class="field"><label for="draft-social-image">Imagem de partilha social (Open Graph)</label><input id="draft-social-image" name="social_image_url" type="url" inputmode="url" value="'+esc(socialImage)+'" placeholder="https://.../social-preview.webp"><small class="field-help">URL público HTTPS. Recomendação: 1200 × 630 px. Se estiver vazio, a capa será utilizada.</small></div>'+
-        '<div class="field"><label for="draft-social-image-alt">Descrição da imagem de partilha</label><input id="draft-social-image-alt" name="social_image_alt" maxlength="160" value="'+esc(socialImageAlt)+'" placeholder="Descreve o que aparece na imagem"><small class="field-help">Texto alternativo para leitores de ecrã e plataformas de partilha.</small></div>'+
+      '<section class="editor-panel" id="editor-seo"><div class="editor-panel-heading"><span class="editor-panel-number">04</span><div><h2>Search Engine & Social SEO</h2><p>These fields are always published in English, regardless of the visitor interface language.</p></div></div>'+
+        '<div class="editor-seo-note"><span>⌕</span><p>Search engines may generate their own snippets. Write accurate, useful English metadata that matches the discovery. Rankings are not guaranteed.</p></div>'+
+        '<div class="field"><label for="draft-seo-title">SEO title (English)</label><input id="draft-seo-title" name="seo_title_en" maxlength="90" value="'+esc(seoTitle)+'" placeholder="Product name | Main benefit"><small class="field-help"><span id="editor-seo-title-count">'+seoTitleCount+'</span>/90 · Use a clear, unique title.</small></div>'+
+        '<div class="field"><label for="draft-seo-description">SEO description (English)</label><textarea id="draft-seo-description" name="seo_description_en" maxlength="200" rows="3" placeholder="Explain the value of this discovery in clear English.">'+esc(seoDescription)+'</textarea><small class="field-help"><span id="editor-seo-description-count">'+seoDescriptionCount+'</span>/200 · Keep it specific and natural.</small></div>'+
+        '<div class="field"><label for="draft-seo-keywords">Search topics (English)</label><input id="draft-seo-keywords" name="seo_keywords_en" maxlength="500" value="'+esc(seoKeywords)+'" placeholder="PDF editor, productivity, Android"><small class="field-help">Up to 10 relevant English topics. These are structured context, not Google meta keywords.</small></div>'+
+        '<div class="field"><label for="draft-social-image">Social sharing image (Open Graph)</label><input id="draft-social-image" name="social_image_url" type="url" inputmode="url" value="'+esc(socialImage)+'" placeholder="https://.../social-preview.webp"><small class="field-help">Public HTTPS image URL. Recommended size: 1200 × 630 px. The cover is used when this is empty.</small></div>'+
+        '<div class="field"><label for="draft-social-image-alt">Social image description (English)</label><input id="draft-social-image-alt" name="social_image_alt_en" maxlength="160" value="'+esc(socialImageAlt)+'" placeholder="Describe the image in English"><small class="field-help">English alternative text for accessibility and sharing platforms.</small></div>'+
         '<div class="editor-google-preview"><span class="eyebrow">PRÉ-VISUALIZAÇÃO DE PESQUISA</span><div class="editor-google-result"><small>discover.nexaurenstory.com › discovery › '+esc(d.slug||"a-tua-descoberta")+'</small><strong id="editor-preview-seo-title">'+esc(seoTitle||d.title||"Título da tua descoberta")+'</strong><p id="editor-preview-seo-description">'+esc(seoDescription||d.short_description||"A descrição do tua descoberta aparecerá aqui.")+'</p></div></div>'+
         '<div class="editor-social-preview"><span class="eyebrow">PRÉ-VISUALIZAÇÃO DE PARTILHA</span><div class="editor-social-card">'+'<img id="editor-social-image" src="'+esc(seoCardImage)+'" alt="" style="display:'+(seoCardImage?"block":"none")+'"><div id="editor-social-placeholder" style="display:'+(seoCardImage?"none":"grid")+'">Imagem de partilha</div>'+'<div><strong id="editor-preview-social-title">'+esc(seoTitle||d.title||"O tua descoberta")+'</strong><small id="editor-preview-social-description">'+esc(seoDescription||d.short_description||"Descrição da descoberta")+'</small></div></div></div>'+
       '</section>'+
@@ -1215,20 +1215,20 @@ async function saveDraft(f){
     throw new Error("A ligação principal deve começar por https://.");
   if(data.cover_image_url&&!/^https:\/\//i.test(data.cover_image_url))
     throw new Error("O URL da capa deve começar por https://.");
-  const seoTitle=(f.seo_title||"").trim();
-  const seoDescription=(f.seo_description||"").trim();
+  const seoTitle=(f.seo_title_en||"").trim();
+  const seoDescription=(f.seo_description_en||"").trim();
   const socialImage=(f.social_image_url||"").trim();
-  const socialImageAlt=(f.social_image_alt||"").trim();
+  const socialImageAlt=(f.social_image_alt_en||"").trim();
   if(socialImage&&!/^https:\/\//i.test(socialImage))
-    throw new Error("A imagem de partilha deve usar um URL HTTPS.");
-  const seoKeywords=(f.seo_keywords||"").split(/[,\n]/).map(value=>value.trim()).filter(Boolean).slice(0,10);
+    throw new Error("The social sharing image must use an HTTPS URL.");
+  const seoKeywords=(f.seo_keywords_en||"").split(/[,\n]/).map(value=>value.trim()).filter(Boolean).slice(0,10);
   const details={
     ...data.details,
-    seo_title:seoTitle,
-    seo_description:seoDescription,
-    seo_keywords:seoKeywords,
+    seo_title_en:seoTitle,
+    seo_description_en:seoDescription,
+    seo_keywords_en:seoKeywords,
     social_image_url:socialImage,
-    social_image_alt:socialImageAlt,
+    social_image_alt_en:socialImageAlt,
     primary_action_type:f.primary_action_type||"website",
     primary_action_label:(f.primary_action_label||"").trim()
   };
@@ -1482,7 +1482,7 @@ root.addEventListener("change",async e=>{
     const form=root.querySelector("form[data-form]");
     pendingFormKind=form?.dataset.form||null;
     e.target.blur();
-    setLocale(e.target.value);
+    setLocale(e.target.value,{userChoice:true});
     await loadCategories();
     if(priorSlug){const selected=state.categories.find(category=>category.slug===priorSlug);state.category=selected?.name||"Todos";}
     render(true);
