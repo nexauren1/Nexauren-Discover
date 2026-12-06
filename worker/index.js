@@ -356,6 +356,113 @@ async function discoverySeoPage(request,env,pathname) {
   }
 }
 
+
+async function seoLandingResponse(request,env,{title,description,canonical,image=null,imageAlt="",ogType="website",jsonLd,markup}) {
+  const page=await env.ASSETS.fetch(new Request(new URL("/",request.url)));
+  if(!page.ok)return null;
+  let html=await page.text();
+  html=html.replace(/<title>[\s\S]*?<\/title>/i,"<title>"+htmlEscape(title)+"</title>");
+  html=setMeta(html,"name","description",description);
+  html=setMeta(html,"name","robots","index,follow");
+  html=setMeta(html,"property","og:type",ogType);
+  html=setMeta(html,"property","og:site_name","Nexauren Discover");
+  html=setMeta(html,"property","og:title",title);
+  html=setMeta(html,"property","og:description",description);
+  html=setMeta(html,"property","og:url",canonical);
+  if(image) {
+    html=setMeta(html,"property","og:image",image);
+    html=setMeta(html,"property","og:image:alt",imageAlt||title);
+  }
+  html=setMeta(html,"name","twitter:card",image?"summary_large_image":"summary");
+  html=setMeta(html,"name","twitter:title",title);
+  html=setMeta(html,"name","twitter:description",description);
+  if(image)html=setMeta(html,"name","twitter:image",image);
+  html=setCanonical(html,canonical);
+  html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="en"');
+  if(jsonLd) {
+    const safeJson=JSON.stringify(jsonLd).replace(/</g,String.fromCharCode(92)+"u003c");
+    html=html.replace("</head>",'<script type="application/ld+json">'+safeJson+'</script>\n</head>');
+  }
+  html=injectPrerender(html,markup);
+  const headers=new Headers(page.headers);
+  headers.set("content-type","text/html; charset=utf-8");
+  headers.set("cache-control","public, max-age=60, s-maxage=300, stale-while-revalidate=600");
+  return new Response(request.method==="HEAD"?null:html,{status:200,headers});
+}
+
+async function creatorSeoPage(request,env,pathname) {
+  if(!pathname.startsWith("/creator/")||!["GET","HEAD"].includes(request.method)||!env.DB||!env.ASSETS)return null;
+  const handle=pathname.slice("/creator/".length).replace(/\/+$/,"").toLowerCase();
+  if(!handle||handle.includes("/")||!/^[a-z0-9-]{3,30}$/.test(handle))return null;
+  try {
+    const creator=await env.DB.prepare("SELECT id,handle,public_name,headline,biography,avatar_url,verification_status,created_at FROM creator_profiles WHERE handle=? AND visibility='public' LIMIT 1").bind(handle).first();
+    if(!creator)return seoNotFound("Creator not found");
+    const items=await env.DB.prepare("SELECT d.slug,d.title,d.tagline,(SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id AND m.media_role IN ('cover','logo') AND m.moderation_status='approved' ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1) AS cover_url FROM discoveries d WHERE d.creator_id=? AND d.status='published' AND d.visibility='public' ORDER BY d.published_at DESC LIMIT 16").bind(creator.id).all();
+    const projects=Array.isArray(items.results)?items.results:[];
+    const canonical=SITE_ORIGIN+"/creator/"+encodeURIComponent(creator.handle);
+    const title=(creator.public_name+" | Creator Profile | Nexauren Discover").slice(0,160);
+    const description=String(creator.headline||creator.biography||("Explore projects created by "+creator.public_name+" on Nexauren Discover. Meet the maker and discover their work.")).replace(/\s+/g," ").slice(0,300);
+    const avatar=safeHttps(creator.avatar_url);
+    const jsonLd={
+      "@context":"https://schema.org",
+      "@type":"ProfilePage",
+      name:title,
+      description,
+      url:canonical,
+      mainEntity:{
+        "@type":"Person",
+        name:creator.public_name,
+        url:canonical,
+        description,
+        ...(avatar?{image:avatar}:{})
+      }
+    };
+    const projectList=projects.map(item=>'<li><a href="/discovery/'+encodeURIComponent(item.slug)+'">'+htmlEscape(item.title)+'</a><p>'+htmlEscape(item.tagline||"")+'</p></li>').join("");
+    const markup='<main class="seo-prerender"><article>'+(avatar?'<img src="'+htmlEscape(avatar)+'" alt="'+htmlEscape(creator.public_name)+'" width="120">':"")+'<p>NEXAUREN DISCOVER · CREATOR</p><h1>'+htmlEscape(creator.public_name)+'</h1><p>'+htmlEscape(description)+'</p><h2>Published projects</h2><ul>'+projectList+'</ul></article></main>';
+    return await seoLandingResponse(request,env,{title,description,canonical,image:avatar,imageAlt:creator.public_name,ogType:"profile",jsonLd,markup});
+  } catch(error) {
+    console.warn("Creator SEO rendering unavailable",error?.message||"unknown_error");
+    return null;
+  }
+}
+
+async function categorySeoPage(request,env,pathname) {
+  if(!pathname.startsWith("/category/")||!["GET","HEAD"].includes(request.method)||!env.DB||!env.ASSETS)return null;
+  const slug=pathname.slice("/category/".length).replace(/\/+$/,"").toLowerCase();
+  if(!slug||slug.includes("/")||!/^[a-z0-9-]+$/.test(slug))return null;
+  try {
+    const category=await env.DB.prepare("SELECT id,slug,name_en,description_en FROM discover_categories WHERE slug=? AND is_active=1 LIMIT 1").bind(slug).first();
+    if(!category)return seoNotFound("Category not found");
+    const items=await env.DB.prepare("SELECT d.slug,d.title,d.tagline,(SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id AND m.media_role IN ('cover','logo') AND m.moderation_status='approved' ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1) AS cover_url FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id JOIN discovery_categories dc ON dc.discovery_id=d.id WHERE dc.category_id=? AND d.status='published' AND d.visibility='public' AND cp.visibility='public' ORDER BY d.published_at DESC LIMIT 30").bind(category.id).all();
+    const projects=Array.isArray(items.results)?items.results:[];
+    const canonical=SITE_ORIGIN+"/category/"+encodeURIComponent(category.slug);
+    const title=(category.name_en+" | Discover Projects | Nexauren Discover").slice(0,160);
+    const description=String(category.description_en||("Explore "+category.name_en+" on Nexauren Discover. Find useful projects and meet their creators.")).slice(0,300);
+    const jsonLd={
+      "@context":"https://schema.org",
+      "@type":"CollectionPage",
+      name:title,
+      description,
+      url:canonical,
+      mainEntity:{
+        "@type":"ItemList",
+        itemListElement:projects.map((item,index)=>({
+          "@type":"ListItem",
+          position:index+1,
+          name:item.title,
+          url:SITE_ORIGIN+"/discovery/"+encodeURIComponent(item.slug)
+        }))
+      }
+    };
+    const projectList=projects.map(item=>'<li><a href="/discovery/'+encodeURIComponent(item.slug)+'">'+htmlEscape(item.title)+'</a><p>'+htmlEscape(item.tagline||"")+'</p></li>').join("");
+    const markup='<main class="seo-prerender"><article><p>NEXAUREN DISCOVER · CATEGORY</p><h1>'+htmlEscape(category.name_en)+'</h1><p>'+htmlEscape(description)+'</p><h2>Explore '+htmlEscape(category.name_en)+'</h2><ul>'+projectList+'</ul></article></main>';
+    return await seoLandingResponse(request,env,{title,description,canonical,jsonLd,markup});
+  } catch(error) {
+    console.warn("Category SEO rendering unavailable",error?.message||"unknown_error");
+    return null;
+  }
+}
+
 const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
@@ -454,6 +561,10 @@ export default {
     const url = new URL(request.url);
     const sitemapResponse = await sitemap(request, env, url.pathname);
     if (sitemapResponse) return secure(sitemapResponse);
+    const creatorSeo = await creatorSeoPage(request,env,url.pathname);
+    if (creatorSeo) return secure(creatorSeo);
+    const categorySeo = await categorySeoPage(request,env,url.pathname);
+    if (categorySeo) return secure(categorySeo);
     const seoPage = await discoverySeoPage(request,env,url.pathname);
     if (seoPage) return secure(seoPage);
     const isDiscoverApi =
