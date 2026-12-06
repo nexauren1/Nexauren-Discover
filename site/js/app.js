@@ -1704,6 +1704,8 @@ function directLegalPage(){const match=location.pathname.match(/^\/(privacy|term
 function directAdminPage(){return false;}
 window.addEventListener("popstate",()=>{
   const slug=directDiscoverySlug(),categorySlug=directCategorySlug(),creatorHandle=directCreatorHandle(),legalPage=directLegalPage();
+  // A creator's GA4 tag must never continue measuring a non-discovery page after browser Back.
+  if(window.__ndActiveGaId&&!slug){location.replace(location.href);return;}
   if(slug){loadDetail(slug,null,{history:false});}
   else if(legalPage){state.page=legalPage;state.detail=null;state.publicCreator=null;render();}
   else if(directCreatorApp()){state.page="studio";render();if(state.user?.emailVerified){loadDrafts();}}
