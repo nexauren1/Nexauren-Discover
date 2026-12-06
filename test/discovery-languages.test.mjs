@@ -23,6 +23,8 @@ test("supports the configured content language set and safe fallbacks", () => {
   assert.equal(normalizeDiscoveryLocale("es"), "es");
   assert.equal(normalizeDiscoveryLocale("unknown", "pt"), "pt");
   assert.equal(sourceDiscoveryLocale({ language_code: "pt" }), "pt");
+  assert.equal(sourceDiscoveryLocale({ language_code: "zh-Hans" }), "zh-Hans");
+  assert.equal(sourceDiscoveryLocale({ language_code: "ar" }), "ar");
   assert.equal(sourceDiscoveryLocale({ language_code: "multi" }), "en");
 });
 
