@@ -1382,7 +1382,7 @@ async function submitDraft(id){
   await apiRequest("/me/discoveries/"+encodeURIComponent(discoveryId)+(publishedEdit?"/submit-edit":"/submit"),{method:"POST",body:{rights_confirmed:true}});
   await loadDrafts();
   showPage("studio");
-  toast("Projeto enviado para revisão.","success");
+  toast(document.documentElement.lang==="en"?"Project submitted for review. Its public link will appear in Creator Studio after approval.":"Projeto enviado para revisão. A ligação pública aparecerá no Creator Studio após a aprovação.","success");
 }
 function friendly(e){const c=e.code||"",m={"auth/invalid-email":"O endereço de email não é válido.","auth/user-not-found":"Email ou palavra-passe incorretos.","auth/wrong-password":"Email ou palavra-passe incorretos.","auth/invalid-credential":"Email ou palavra-passe incorretos.","auth/email-already-in-use":"Este email já tem uma conta. Experimenta iniciar sessão.","auth/weak-password":"Escolhe uma palavra-passe mais forte.","auth/too-many-requests":"Muitas tentativas. Aguarda um pouco e tenta novamente.","auth/network-request-failed":"Sem ligação à internet. Verifica os dados móveis ou Wi-Fi.","auth/popup-closed-by-user":"O início de sessão Google foi cancelado.","image_upload_not_configured":"O serviço de imagens não está configurado no Worker.","imagekit_endpoint_invalid":"O endereço do armazenamento de imagens está mal configurado.","imagekit_verification_failed":"A imagem chegou ao ImageKit, mas não foi possível confirmá-la. Atualiza o editor antes de repetir.","unsupported_image_type":"Este formato de imagem não é aceite.","unsupported_uploaded_image_type":"Formato de imagem não aceite pelo armazenamento.","uploaded_file_is_not_an_image":"O ficheiro enviado não foi reconhecido como imagem.","uploaded_image_exceeds_limit":"A imagem ultrapassa o limite permitido depois do envio.","image_too_large":"A imagem ultrapassa o limite permitido pelo servidor.","too_many_gallery_images":"A galeria já atingiu o limite de imagens.","push_sender_not_configured":"O envio push ainda não está configurado no Worker Cloudflare.","no_push_subscribers":"Ainda não há utilizadores que tenham autorizado notificações."};return m[c]||e.message||"Não foi possível concluir a operação. Tenta novamente.";}
 
@@ -1400,6 +1400,15 @@ async function submitReview(data){
 }
 
 async function submitForm(e){const form=e.target.closest("form[data-form]");if(!form)return;e.preventDefault();formSubmitting=true;const kind=form.dataset.form,d=Object.fromEntries(new FormData(form).entries()),button=form.querySelector('button[type="submit"]');if(button){button.disabled=true;button.textContent="A processar...";}try{if(kind==="auth"){if(!configured)throw new Error("O Firebase ainda não está configurado.");if(state.authMode==="register"){const c=await createUserWithEmailAndPassword(auth,d.email.trim(),d.password);if(d.name)await updateProfile(c.user,{displayName:d.name.trim()});await sendEmailVerification(c.user);document.getElementById("auth-message").innerHTML='<div class="success">Conta criada. Enviámos um link de confirmação para '+esc(c.user.email)+'. Confirma o email antes de utilizar as funcionalidades da conta.</div>';}else{const c=await signInWithEmailAndPassword(auth,d.email.trim(),d.password);if(!c.user.emailVerified){await sendEmailVerification(c.user);document.getElementById("auth-message").innerHTML='<div class="notice">Enviámos uma ligação de confirmação para '+esc(c.user.email)+'.</div>';}else{await syncAccount(c.user);state.modal="";toast("Sessão iniciada.","success");render();}}}else if(kind==="creator"){if(!state.user||!state.user.emailVerified)throw new Error("Confirma primeiro o teu email.");await createCreator(d);}else if(kind==="draft"){await saveDraft(d);}else if(kind==="review"){await submitReview(d);}else if(kind==="admin-notification"){await sendAdminNotification(d);}}catch(err){const target=kind==="auth"?document.getElementById("auth-message"):null;if(target)target.innerHTML='<div class="error">'+esc(friendly(err))+'</div>';else toast(friendly(err),"error");}finally{if(button&&document.body.contains(button))button.disabled=false;formSubmitting=false;if(pendingRender&&!editableFieldFocused())render(true);}}
+async function copyTextValue(value){
+  const textValue=String(value||"");
+  try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(textValue);return;}}catch(_){}
+  const field=document.createElement("textarea");
+  field.value=textValue;field.setAttribute("readonly","");field.style.position="fixed";field.style.opacity="0";
+  document.body.appendChild(field);field.select();
+  const copied=document.execCommand("copy");field.remove();
+  if(!copied)throw new Error("Não foi possível copiar a ligação neste navegador.");
+}
 async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)return;const a=b.dataset.action;try{
  if(a==="legal-page"){e.preventDefault();showPage(b.dataset.doc||"privacy");}
   else if(a==="search-prompt"){const field=document.getElementById("search-input");if(field){field.value=b.dataset.query||"";await searchInput({target:field});}}
@@ -1417,7 +1426,35 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
     toggle.textContent=state.showPassword?"◉":"◎";
     toggle.setAttribute("aria-label",state.showPassword?"Ocultar palavra-passe":"Mostrar palavra-passe");
   }
-}else if(a==="google"){if(!configured)throw new Error("O Firebase ainda não está configurado.");const r=await signInWithPopup(auth,new GoogleAuthProvider());await syncAccount(r.user);state.modal="";await loadAccount();toast("Sessão iniciada com Google.","success");}else if(a==="reset-password"){const email=document.querySelector('form[data-form="auth"] input[name="email"]')?.value||"";if(!email.includes("@"))throw new Error("Escreve primeiro o teu endereço de email.");await sendPasswordResetEmail(auth,email.trim());document.getElementById("auth-message").innerHTML='<div class="success">Enviámos uma ligação para redefinir a palavra-passe.</div>';}else if(a==="logout"){await signOut(auth);state.creator=null;state.saved=[];showPage("discover");toast("Sessão terminada.","success"); }else if(a==="save-discovery-analytics"){
+}else if(a==="google"){if(!configured)throw new Error("O Firebase ainda não está configurado.");const r=await signInWithPopup(auth,new GoogleAuthProvider());await syncAccount(r.user);state.modal="";await loadAccount();toast("Sessão iniciada com Google.","success");}else if(a==="reset-password"){const email=document.querySelector('form[data-form="auth"] input[name="email"]')?.value||"";if(!email.includes("@"))throw new Error("Escreve primeiro o teu endereço de email.");await sendPasswordResetEmail(auth,email.trim());document.getElementById("auth-message").innerHTML='<div class="success">Enviámos uma ligação para redefinir a palavra-passe.</div>';}else if(a==="logout"){await signOut(auth);state.creator=null;state.saved=[];showPage("discover");toast("Sessão terminada.","success"); }else if(a==="copy-discovery-link"){
+   const slug=String(b.dataset.slug||"").trim();
+   if(!slug)throw new Error("Esta descoberta ainda não tem uma ligação pública.");
+   await copyTextValue(location.origin+"/discovery/"+encodeURIComponent(slug));
+   toast(document.documentElement.lang==="en"?"Public discovery link copied.":"Ligação pública copiada.","success");
+  }else if(a==="save-creator-analytics"){
+   const field=document.getElementById("creator-ga4-id");
+   const measurementId=String(field?.value||"").trim().toUpperCase();
+   if(measurementId&&!/^G-[A-Z0-9]{6,20}$/.test(measurementId))throw new Error("O Measurement ID deve ter o formato G-XXXXXXXXXX.");
+   b.disabled=true;
+   const result=await apiRequest("/me/creator-profile/analytics",{method:"PATCH",body:{measurement_id:measurementId}});
+   state.creator={...(state.creator||{}),google_analytics_id:result.measurement_id||""};
+   render();
+   toast(measurementId?"Google Analytics ligado ao teu perfil de criador.":"Google Analytics removido do teu perfil.","success");
+  }else if(a==="share-discovery"){
+   const slug=String(b.dataset.slug||"").trim();
+   if(!slug)throw new Error("Esta descoberta não tem uma ligação pública.");
+   const url=location.origin+"/discovery/"+encodeURIComponent(slug);
+   trackDiscoveryMetric(slug,"share");
+   if(navigator.share){
+     try{await navigator.share({title:state.detail?.name||"Nexauren Discover",text:state.detail?.description||"",url});}
+     catch(error){if(error?.name!=="AbortError")throw error;}
+   }else{
+     await copyTextValue(url);
+     toast(document.documentElement.lang==="en"?"Discovery link copied.":"Ligação da descoberta copiada.","success");
+   }
+  }else if(a==="track-outbound"){
+   trackDiscoveryMetric(String(b.dataset.slug||""),"outbound_click");
+  }else if(a==="save-discovery-analytics"){
   const id=b.dataset.id;
   const field=document.getElementById("ga4-"+String(id||"").replace(/[^a-z0-9-]/gi,""));
   if(!id||!field)throw new Error("Não foi possível encontrar o campo Google Analytics desta descoberta.");
