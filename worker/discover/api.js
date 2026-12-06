@@ -182,6 +182,7 @@ function publicDiscoverySelect() {
     (SELECT c.name_pt FROM discovery_categories dc JOIN discover_categories c ON c.id=dc.category_id WHERE dc.discovery_id=d.id AND dc.is_primary=1 AND c.is_active=1 LIMIT 1) AS primary_category,
     (SELECT c.name_en FROM discovery_categories dc JOIN discover_categories c ON c.id=dc.category_id WHERE dc.discovery_id=d.id AND dc.is_primary=1 AND c.is_active=1 LIMIT 1) AS primary_category_en,
     cp.handle AS creator_handle,cp.public_name AS creator_name,cp.avatar_url AS creator_avatar,
+    cp.google_analytics_id AS creator_google_analytics_id,
     (SELECT m.asset_url FROM discovery_media m
       WHERE m.owner_type='discovery' AND m.owner_id=d.id
         AND m.media_role IN ('cover','logo') AND m.moderation_status='approved'
@@ -353,7 +354,7 @@ async function listPublicCreators(db,url,user=null) {
 async function getPublicCreator(db,handle,user=null) {
   const creator=await db.prepare(`SELECT cp.id,cp.handle,cp.public_name,cp.account_kind,cp.headline,cp.biography,
       cp.avatar_url,cp.website_url,cp.country_code,cp.region,cp.social_links_json,cp.expertise_json,
-      cp.profile_language,cp.verification_status,cp.created_at,
+      cp.profile_language,cp.verification_status,cp.google_analytics_id,cp.created_at,
       (SELECT COUNT(*) FROM creator_follows f WHERE f.creator_profile_id=cp.id) AS follower_count,
       (SELECT COUNT(*) FROM discoveries d WHERE d.creator_id=cp.id AND d.status='published' AND d.visibility='public') AS published_count,
       ${user?"EXISTS(SELECT 1 FROM creator_follows f WHERE f.creator_profile_id=cp.id AND f.follower_user_id=?)":"0"} AS is_following
@@ -1173,6 +1174,29 @@ async function listFollowedCreators(db,user,url) {
 }
 
 async function handlePublicRoutes(request,env,url,db,path) {
+  const metricMatch=path.match(/^\/public\/discoveries\/([a-z0-9-]+)\/track$/);
+  if(request.method==="POST"&&metricMatch) {
+    await enforceRateLimit(db,request,"discovery-metric",240,3600);
+    const body=await readJson(request);
+    const event=String(body.event||"");
+    if(!["view","outbound_click","share","install","download"].includes(event))fail(422,"invalid_metric_event");
+    const slug=metricMatch[1];
+    const item=await db.prepare("SELECT id FROM discoveries WHERE slug=? AND status='published' AND visibility='public' LIMIT 1").bind(slug).first();
+    if(!item)fail(404,"discovery_not_found");
+    if(event==="view") {
+      const visitor=String(body.visitor_id||"");
+      if(!/^[a-zA-Z0-9-]{16,80}$/.test(visitor))fail(422,"invalid_visitor_id");
+      const visitorHash=await sha256Hex(visitor+"|"+new Date().toISOString().slice(0,10));
+      await db.prepare("INSERT OR IGNORE INTO discovery_analytics_uniques(discovery_id,metric_date,visitor_hash) VALUES (?,date('now'),?)")
+        .bind(item.id,visitorHash).run();
+    }
+    await db.prepare(`INSERT INTO discovery_analytics_daily(discovery_id,metric_date,event_type,event_count)
+      VALUES (?,date('now'),?,1)
+      ON CONFLICT(discovery_id,metric_date,event_type) DO UPDATE SET event_count=event_count+1`)
+      .bind(item.id,event).run();
+    return response({tracked:true},202);
+  }
+
   if (request.method === "POST" && path === "/public/rights-requests") {
     await enforceRateLimit(db,request,"rights-request",2,86400);
     const body=await readJson(request);
@@ -1325,6 +1349,50 @@ async function handlePublicRoutes(request,env,url,db,path) {
   return null;
 }
 
+async function getCreatorAnalytics(db,creatorId,days) {
+  const lookback="-"+days+" days";
+  const [metrics,uniques,top,community] = await Promise.all([
+    db.prepare(`SELECT event_type,SUM(event_count) AS total
+      FROM discovery_analytics_daily m JOIN discoveries d ON d.id=m.discovery_id
+      WHERE d.creator_id=? AND m.metric_date>=date('now',?)
+      GROUP BY event_type`).bind(creatorId,lookback).all(),
+    db.prepare(`SELECT COUNT(*) AS total FROM discovery_analytics_uniques u
+      JOIN discoveries d ON d.id=u.discovery_id
+      WHERE d.creator_id=? AND u.metric_date>=date('now',?)`).bind(creatorId,lookback).first(),
+    db.prepare(`SELECT d.id,d.slug,d.title,
+      COALESCE(SUM(CASE WHEN m.event_type='view' THEN m.event_count ELSE 0 END),0) AS views,
+      COALESCE(SUM(CASE WHEN m.event_type='outbound_click' THEN m.event_count ELSE 0 END),0) AS outbound_clicks
+      FROM discoveries d LEFT JOIN discovery_analytics_daily m ON m.discovery_id=d.id AND m.metric_date>=date('now',?)
+      WHERE d.creator_id=? AND d.status='published'
+      GROUP BY d.id ORDER BY views DESC,d.published_at DESC LIMIT 8`).bind(lookback,creatorId).all(),
+    db.prepare(`SELECT
+      (SELECT COUNT(*) FROM discovery_favorites f JOIN discoveries d ON d.id=f.discovery_id WHERE d.creator_id=?) AS favorites,
+      (SELECT COUNT(*) FROM discovery_likes l JOIN discoveries d ON d.id=l.discovery_id WHERE d.creator_id=?) AS likes,
+      (SELECT COUNT(*) FROM discovery_reviews r JOIN discoveries d ON d.id=r.discovery_id WHERE d.creator_id=? AND r.status='published') AS reviews,
+      (SELECT COUNT(*) FROM discovery_comments c JOIN discoveries d ON d.id=c.discovery_id WHERE d.creator_id=? AND c.status='published') AS comments,
+      (SELECT COUNT(*) FROM creator_follows f WHERE f.creator_profile_id=?) AS followers`)
+      .bind(creatorId,creatorId,creatorId,creatorId,creatorId).first()
+  ]);
+  const totals=Object.fromEntries(resultRows(metrics).map(row=>[row.event_type,Number(row.total||0)]));
+  return {
+    days,
+    stats:{
+      views:totals.view||0,
+      unique_visitors:Number(uniques?.total||0),
+      outbound_clicks:totals.outbound_click||0,
+      shares:totals.share||0,
+      installs:totals.install||0,
+      downloads:totals.download||0,
+      favorites:Number(community?.favorites||0),
+      likes:Number(community?.likes||0),
+      reviews:Number(community?.reviews||0),
+      comments:Number(community?.comments||0),
+      followers:Number(community?.followers||0)
+    },
+    top_discoveries:resultRows(top)
+  };
+}
+
 async function handleCreatorRoutes(request,env,url,db,path) {
   const user = await requireDiscoverUser(request,env);
   if (request.method === "GET" && path === "/me") {
@@ -1421,6 +1489,20 @@ async function handleCreatorRoutes(request,env,url,db,path) {
   }
   if (request.method === "PATCH" && path === "/me/creator-profile") {
     return response({creator_profile:await updateCreatorProfile(db,user,await readJson(request))});
+  }
+  if(request.method==="PATCH"&&path==="/me/creator-profile/analytics") {
+    const creator=await ensureCreator(db,user.id);
+    const body=await readJson(request);
+    const measurementId=String(body.measurement_id||"").trim().toUpperCase();
+    if(measurementId&&!/^G-[A-Z0-9]{6,20}$/.test(measurementId))fail(422,"invalid_google_analytics_id");
+    await db.prepare("UPDATE creator_profiles SET google_analytics_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?")
+      .bind(measurementId,creator.id,user.id).run();
+    return response({updated:true,measurement_id:measurementId});
+  }
+  if(request.method==="GET"&&path==="/me/creator-analytics") {
+    const creator=await ensureCreator(db,user.id);
+    const days=Math.max(7,Math.min(90,Number(url.searchParams.get("days")||30)));
+    return response({analytics:await getCreatorAnalytics(db,creator.id,days)});
   }
   if (request.method === "GET" && path === "/me/discoveries") {
     const creator = await ensureCreator(db,user.id);
