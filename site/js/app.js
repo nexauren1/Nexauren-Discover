@@ -1021,12 +1021,44 @@ async function loadDetail(id,seed=null,options={}){
   const from=seed||state.items.concat(state.saved).find(x=>x.id===id||x.slug===id);
   const slug=from?.slug||id;
   state.detail=from||null;state.detailLoading=true;state.page="detail";render();
-  if(options.history!==false&&location.pathname!=="/discovery/"+encodeURIComponent(slug)){location.href="/discovery/"+encodeURIComponent(slug);return;}
+  if(options.history!==false){
+    const route=parseLocalizedDiscoveryPath(location.pathname);
+    if(!route||route.slug!==slug){
+      const source=sourceDiscoveryLocale(from?.raw||from||{});
+      const resolved=resolveDiscoveryVersion(from?.raw||from||{},document.documentElement.lang||source);
+      location.href=localizedDiscoveryPath(slug,resolved.locale,source);
+      return;
+    }
+  }
   try{
     const result=await apiRequest("/public/discoveries/"+encodeURIComponent(slug));
     const d=result.discovery;if(!d)throw new Error("Esta descoberta não existe ou ainda não está publicada.");
-    state.detail=mapCreation({id:d.id,data:()=>d});
-    state.detail.longDescription=d.description_markdown||d.short_description||"";
+    const route=parseLocalizedDiscoveryPath(location.pathname);
+    const sourceLocale=sourceDiscoveryLocale(d);
+    const requestedLocale=route?.prefixed?route.locale:(document.documentElement.lang||sourceLocale);
+    const resolved=resolveDiscoveryVersion(d,requestedLocale);
+    if(route?.prefixed&&(!resolved.available||resolved.locale!==route.locale)){
+      location.replace(localizedDiscoveryPath(slug,sourceLocale,sourceLocale));
+      return;
+    }
+    if(!route?.prefixed&&resolved.available&&resolved.locale!==sourceLocale){
+      location.replace(localizedDiscoveryPath(slug,resolved.locale,sourceLocale));
+      return;
+    }
+    const version=resolved.content||d;
+    const displayItem={
+      ...d,
+      title:version.title||d.title,
+      tagline:version.tagline||d.tagline,
+      short_description:version.short_description||d.short_description,
+      description_markdown:version.description_markdown||d.description_markdown
+    };
+    state.detail=mapCreation({id:d.id,data:()=>displayItem});
+    state.detail.originalContent=d;
+    state.detail.sourceLocale=sourceLocale;
+    state.detail.contentLocale=resolved.locale;
+    state.detail.translationAvailable=resolved.available;
+    state.detail.longDescription=displayItem.description_markdown||displayItem.short_description||"";
     state.detail.tags=Array.isArray(d.tags)?d.tags.map(tag=>typeof tag==="string"?tag:(document.documentElement.lang==="en"?(tag.name_en||tag.name_pt||tag.slug||""):(tag.name_pt||tag.name_en||tag.slug||""))):[];
     state.detail.coverUrl=d.cover_url||(d.media||[]).find(m=>m&&((m.media_role||m.role)==="cover"))?.asset_url||state.detail.coverUrl;
     state.detail.primaryUrl=d.primary_url||((d.links||[])[0]||{}).url||"";
@@ -1034,7 +1066,11 @@ async function loadDetail(id,seed=null,options={}){
     state.detail.ratings=d.ratings||{count:0,average:null,distribution:[]};
     state.detail.reviews=Array.isArray(d.reviews)?d.reviews:[];
     state.detail.details=d.details||{};
-    state.detail.seo=d.seo||{};
+    state.detail.seo={
+      ...(d.seo||{}),
+      title:version.seo_title||((resolved.translated)?(version.title||d.title)+" | Nexauren Discover":(d.seo?.title||"")),
+      description:version.seo_description||((resolved.translated)?(version.short_description||d.short_description):(d.seo?.description||""))
+    };
     state.detail.creatorAnalyticsId=d.creator_google_analytics_id||"";
     loadDiscoveryGoogleAnalytics(state.detail.creatorAnalyticsId,state.detail.name);
     trackDiscoveryMetric(slug,"view");
@@ -1879,6 +1915,14 @@ root.addEventListener("change",async e=>{
   if(e.target.id==="draft-cover-file"){try{await uploadEditorFiles(e.target,"cover");}catch(error){toast(friendly(error),"error");}return;}
   if(e.target.id==="draft-gallery-files"){try{await uploadEditorFiles(e.target,"gallery");}catch(error){toast(friendly(error),"error");}return;}
   if(e.target.matches('select[data-action="language"]')){
+    if(state.page==="detail"&&state.detail?.originalContent){
+      setLocale(e.target.value,{userChoice:true});
+      const item=state.detail.originalContent;
+      const source=sourceDiscoveryLocale(item);
+      const resolved=resolveDiscoveryVersion(item,e.target.value);
+      location.href=localizedDiscoveryPath(item.slug,resolved.locale,source);
+      return;
+    }
     const prior=state.categories.find(category=>category.name===state.category);
     const priorSlug=prior?.slug||directCategorySlug();
     const form=root.querySelector("form[data-form]");
@@ -2051,11 +2095,8 @@ async function initializeFirebase(){
 }
 
 function directDiscoverySlug(){
-  const prefix="/discovery/";
-  if(!location.pathname.startsWith(prefix))return "";
-  const tail=location.pathname.slice(prefix.length);
-  const slug=tail.endsWith("/")?tail.slice(0,-1):tail;
-  return slug&&!slug.includes("/")&&/^[a-z0-9-]+$/i.test(slug)?slug:"";
+  const route=parseLocalizedDiscoveryPath(location.pathname);
+  return route?.slug||"";
 }
 function directCategorySlug(){
   const match=location.pathname.match(/^\/category\/([a-z0-9-]+)\/?$/i);
@@ -2087,6 +2128,8 @@ window.addEventListener("popstate",()=>{
 });
 
 function boot(){
+  const localizedRoute=parseLocalizedDiscoveryPath(location.pathname);
+  if(localizedRoute?.prefixed)setLocale(localizedRoute.locale,{userChoice:false});
   const direct=directDiscoverySlug(),categorySlug=directCategorySlug(),creatorHandle=directCreatorHandle(),legalPage=directLegalPage();
   if(location.pathname.replace(/\/+$/,"")==="/admin")history.replaceState({page:"discover"},"","/");
   if(directCreatorApp())state.page="studio";
