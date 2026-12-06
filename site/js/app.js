@@ -1542,7 +1542,7 @@ function buildEditorAutosavePayload(form){
     translations:readEditorTranslations(form),
     seo_title_en:String(fields.seo_title_en||"").trim(),
     seo_description_en:String(fields.seo_description_en||"").trim(),
-    seo_keywords_en:String(fields.seo_keywords_en||"").split(/[ ,\n]+/).map(value=>value.trim()).filter(Boolean).slice(0,10),
+    seo_keywords_en:String(fields.seo_keywords_en||"").split(/[,\n]/).map(value=>value.trim()).filter(Boolean).slice(0,10),
     google_analytics_id:String(fields.google_analytics_id||"").trim().toUpperCase(),
     social_image_url:String(fields.social_image_url||"").trim(),
     social_image_alt_en:String(fields.social_image_alt_en||"").trim(),
@@ -1579,7 +1579,7 @@ function buildEditorAutosavePayload(form){
     language_code:language,
     details,
     ...(fields.category_id?{categories:[{id:fields.category_id,is_primary:true}]}:{}),
-    ...(tags.length?{tags}:{}),
+    tags,
     ...(linksComplete?{links}:{})
   };
   return payload;
