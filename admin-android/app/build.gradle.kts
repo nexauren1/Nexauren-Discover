@@ -10,6 +10,24 @@ val googleWebClientId = providers.gradleProperty("GOOGLE_WEB_CLIENT_ID")
     .orElse(providers.environmentVariable("GOOGLE_WEB_CLIENT_ID"))
     .getOrElse("")
 
+val releaseStorePath = providers.gradleProperty("NEXAUREN_ADMIN_KEYSTORE_FILE")
+    .orElse(providers.environmentVariable("NEXAUREN_ADMIN_KEYSTORE_FILE")).orNull
+val releaseStorePassword = providers.gradleProperty("NEXAUREN_ADMIN_KEYSTORE_PASSWORD")
+    .orElse(providers.environmentVariable("NEXAUREN_ADMIN_KEYSTORE_PASSWORD")).orNull
+val releaseKeyAlias = providers.gradleProperty("NEXAUREN_ADMIN_KEY_ALIAS")
+    .orElse(providers.environmentVariable("NEXAUREN_ADMIN_KEY_ALIAS")).orNull
+val releaseKeyPassword = providers.gradleProperty("NEXAUREN_ADMIN_KEY_PASSWORD")
+    .orElse(providers.environmentVariable("NEXAUREN_ADMIN_KEY_PASSWORD")).orNull
+val releaseSigningValues = listOf(releaseStorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+val hasAnyReleaseSigningValue = releaseSigningValues.any { !it.isNullOrBlank() }
+val hasCompleteReleaseSigning = releaseSigningValues.all { !it.isNullOrBlank() }
+if (hasAnyReleaseSigningValue && !hasCompleteReleaseSigning) {
+    throw GradleException("Release signing is incomplete. Configure all Nexauren Admin signing values.")
+}
+if (hasCompleteReleaseSigning && !file(releaseStorePath!!).isFile) {
+    throw GradleException("The configured Nexauren Admin release keystore file does not exist.")
+}
+
 android {
     namespace = "com.nexauren.admin"
     compileSdk = 36
@@ -39,10 +57,26 @@ android {
         jvmTarget = "17"
     }
 
+    signingConfigs {
+        create("nexaurenRelease") {
+            if (hasCompleteReleaseSigning) {
+                storeFile = file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                storeType = "PKCS12"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasCompleteReleaseSigning) {
+                signingConfigs.getByName("nexaurenRelease")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
