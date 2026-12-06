@@ -617,7 +617,7 @@ function readEditorLinks(form){
   return links;
 }
 function editorSourceLocale(value){
-  return value==="pt"?"pt":"en";
+  return normalizeDiscoveryLocale(value,"en");
 }
 function renderEditorTranslationCard(locale,version={}){
   const fields=[
@@ -796,6 +796,8 @@ function renderEditor(){
   const galleryMedia=oldMedia.filter(item=>(item.role||item.media_role)==="gallery"&&Boolean(item.url||item.asset_url)).slice(0,3);
   const mediaCount=galleryMedia.length;
   const selectedLanguage=d.language_code||"pt";
+  const primaryLanguageOptions=DISCOVERY_LOCALES.map(item=>'<option value="'+esc(item.code)+'" '+(selectedLanguage===item.code?"selected":"")+'>'+esc(item.label)+'</option>').join("")+
+    ['multi','other'].map(code=>'<option value="'+code+'" '+(selectedLanguage===code?"selected":"")+ '>'+ (code==="multi"?"Multilingue (legado)":"Outro (legado)")+'</option>').join("");
   const baseContentLocale=editorSourceLocale(selectedLanguage);
   const translationMarkup=renderEditorTranslations(details.translations,baseContentLocale);
   const tagText=(d.tags||[]).map(tag=>typeof tag==="string"?tag:(document.documentElement.lang==="en"?(tag.name_en||tag.name_pt||tag.slug||""):(tag.name_pt||tag.name_en||tag.slug||""))).join(", ");
@@ -853,7 +855,7 @@ function renderEditor(){
           '<textarea id="draft-description" name="description_markdown" required minlength="80" maxlength="8000" rows="7" placeholder="Explica o que é, para quem serve, como funciona e o que o torna útil.">'+esc(d.description_markdown||"")+'</textarea>'+
           '<small class="field-help"><span id="editor-description-count">'+String(d.description_markdown||"").length+'</span>/8000 · '+t("fullHint")+'</small></div></div>'+
         '<div class="form-grid"><div class="field"><label for="draft-type">Tipo da descoberta</label><select id="draft-type" name="item_type">'+Object.entries(typeLabels).map(([key,label])=>'<option value="'+key+'" '+(selectedType===key?"selected":"")+'>'+esc(label)+'</option>').join("")+'</select></div><div class="field"><label for="draft-category">Categoria principal</label><select id="draft-category" name="category_id" required><option value="">Escolher categoria</option>'+opts+'</select></div></div>'+
-        '<div class="editor-form-grid"><div class="field"><label for="draft-tags">Etiquetas da descoberta</label><input id="draft-tags" name="tags" value="'+esc(tagText)+'" placeholder="Android, Produtividade, Educação"><small class="field-help">Até 5 etiquetas relevantes para descoberta interna.</small></div><div class="field"><label for="draft-language">Idioma do conteúdo</label><select id="draft-language" name="language_code"><option value="pt" '+(selectedLanguage==="pt"?"selected":"")+'>Português</option><option value="en" '+(selectedLanguage==="en"?"selected":"")+'>English</option><option value="multi" '+(selectedLanguage==="multi"?"selected":"")+'>Multilingue</option><option value="other" '+(selectedLanguage==="other"?"selected":"")+'>Outro</option></select></div></div>'+
+        '<div class="editor-form-grid"><div class="field"><label for="draft-tags">Etiquetas da descoberta</label><input id="draft-tags" name="tags" value="'+esc(tagText)+'" placeholder="Android, Produtividade, Educação"><small class="field-help">Até 5 etiquetas relevantes para descoberta interna.</small></div><div class="field"><label for="draft-language">Idioma do conteúdo</label><select id="draft-language" name="language_code" data-previous-value="'+esc(selectedLanguage)+'">'+primaryLanguageOptions+'</select></div></div>'+
       '</section>'+
       '<section class="editor-panel editor-media-panel" id="editor-media"><div class="editor-panel-heading"><span class="editor-panel-number">02</span><div><h2>Imagens e pré-visualizações</h2><p>Uma boa imagem de capa e capturas reais fazem a página parecer completa.</p></div><span class="editor-image-count">'+(coverUrl?1:0)+' + '+mediaCount+'/3</span></div>'+
         '<div class="editor-media-policy"><span class="editor-policy-icon">✧</span><div><strong>Imagens otimizadas automaticamente</strong><small>Original até 2 MB · WebP · alvo 420 KB · limite técnico 480 KB · 1 capa + 3 capturas.</small></div></div>'+
@@ -1535,7 +1537,7 @@ function restoreEditorRecovery(){
 }
 function buildEditorAutosavePayload(form){
   const fields=Object.fromEntries(new FormData(form).entries());
-  const language=["pt","en","multi","other"].includes(fields.language_code)?fields.language_code:"en";
+  const language=DISCOVERY_LOCALES.some(item=>item.code===fields.language_code)?fields.language_code:(["multi","other"].includes(fields.language_code)?fields.language_code:"en");
   const details={
     ...(state.editingDraft?.details||{}),
     ...readSchemaDetails(form),
@@ -2023,7 +2025,18 @@ root.addEventListener("input",updateEditorLivePreview);
 root.addEventListener("input",e=>{if(e.target.closest('form[data-form="draft"]')){updateEditorLocalePreview();scheduleEditorAutosave();}});
 root.addEventListener("change",async e=>{
   if(e.target.id==="draft-preview-language"){updateEditorLocalePreview();return;}
-  if(e.target.id==="draft-language"){refreshEditorTranslationPicker();updateEditorLocalePreview();}
+  if(e.target.id==="draft-language"){
+    const previous=editorSourceLocale(e.target.dataset.previousValue||"en");
+    const next=editorSourceLocale(e.target.value);
+    const occupied=root.querySelector('[data-translation-card="'+CSS.escape(next)+'"]');
+    if(next!==previous&&occupied){
+      e.target.value=e.target.dataset.previousValue||"en";
+      toast("Já existe uma versão em "+(DISCOVERY_LOCALES.find(item=>item.code===next)?.label||next)+". Copia o conteúdo dessa versão para o idioma principal ou remove-a antes de mudar o idioma principal.","error");
+      return;
+    }
+    e.target.dataset.previousValue=e.target.value;
+    refreshEditorTranslationPicker();updateEditorLocalePreview();
+  }
   if(e.target.id==="creator-avatar-file"){try{await uploadCreatorAvatar(e.target);}catch(error){toast(friendly(error),"error");}return;}
   if(e.target.id==="draft-cover-file"){try{await uploadEditorFiles(e.target,"cover");}catch(error){toast(friendly(error),"error");}return;}
   if(e.target.id==="draft-gallery-files"){try{await uploadEditorFiles(e.target,"gallery");}catch(error){toast(friendly(error),"error");}return;}
