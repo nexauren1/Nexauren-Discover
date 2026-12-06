@@ -559,7 +559,18 @@ async function createDiscoveryDraft(db, user, body) {
   const currency = body.price_currency ? String(body.price_currency).toUpperCase() : null;
   if (currency && !/^[A-Z]{3}$/.test(currency)) fail(422, "invalid_currency");
   const details = normalizeCreatorDetails(body.details||{});
-  const id = crypto.randomUUID();
+  const requestedId=String(body.draft_id||"").trim().toLowerCase();
+  if(requestedId&&!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(requestedId)){
+    fail(422,"invalid_draft_id");
+  }
+  const id=requestedId||crypto.randomUUID();
+  const existing=await db.prepare("SELECT id,creator_id FROM discoveries WHERE id=? LIMIT 1").bind(id).first();
+  if(existing){
+    if(existing.creator_id!==creator.id)fail(409,"draft_id_conflict");
+    // A timed-out POST can be repeated safely: update the same draft instead
+    // of creating a duplicate discovery.
+    return updateDiscoveryDraft(db,user,id,body);
+  }
   const slug = slugify(details.seo_title_en || title) + "-" + id.slice(0,8);
   await db.prepare(`INSERT INTO discoveries
     (id,creator_id,slug,item_type,title,tagline,short_description,description_markdown,
@@ -610,7 +621,7 @@ async function updateDiscoveryDraft(db, user, id, body) {
   const primaryUrl = body.primary_url === undefined ? current.primary_url : isHttpsUrl(body.primary_url,{optional:true});
   if (primaryUrl === false) fail(422, "invalid_primary_url");
   const language = body.language_code ?? current.language_code;
-  if (!["en","pt","multi","other"].includes(language)) fail(422, "invalid_language");
+  if (!DISCOVERY_LANGUAGE_CODES.has(language) && !["multi","other"].includes(language)) fail(422, "invalid_language");
   const pricingModel = body.pricing_model ?? current.pricing_model;
   if (!PRICING_MODELS.has(pricingModel)) fail(422, "invalid_pricing_model");
   const price = body.price_amount_minor === undefined ? current.price_amount_minor :
@@ -885,6 +896,17 @@ async function submitDiscovery(db, env, request, user, id, body) {
   if (!item) fail(404,"discovery_not_found");
   if (!["draft","changes_requested"].includes(item.status)) fail(409,"discovery_not_submittable");
   const errors = [];
+  const details=parseJson(item.details_json,{})||{};
+  const translations=details.translations&&typeof details.translations==="object"&&!Array.isArray(details.translations)
+    ? details.translations : {};
+  for(const [locale,version] of Object.entries(translations)){
+    const missing=[];
+    if(String(version?.title||"").trim().length<3)missing.push("title");
+    if(String(version?.tagline||"").trim().length<5)missing.push("tagline");
+    if(String(version?.short_description||"").trim().length<20)missing.push("short_description");
+    if(String(version?.description_markdown||"").trim().length<80)missing.push("description_markdown");
+    if(missing.length)errors.push({field:"translation:"+locale,issue:"incomplete_translation",missing});
+  }
   if (item.title.length < 3 || /^(untitled discovery|draft|new discovery)$/i.test(String(item.title||"").trim())) {
     errors.push({field:"title",issue:"meaningful_title_required"});
   }
@@ -904,7 +926,6 @@ async function submitDiscovery(db, env, request, user, id, body) {
   const typeSchema = formSchemas.types?.[item.item_type];
   if (!typeSchema) errors.push({field:"item_type",issue:"missing_form_schema"});
   else {
-    const details = parseJson(item.details_json,{});
     for (const section of typeSchema.sections || []) {
       for (const field of section.fields || []) {
         const issue=validateSchemaField(field,details[field.key]);
@@ -2181,6 +2202,7 @@ async function handleAdminRoutes(request,env,url,db,path) {
 }
 
 export async function handleDiscoverApi(request,env) {
+  const requestId=crypto.randomUUID();
   const url = new URL(request.url);
   const prefix = "/api/v1/discover";
   const path = url.pathname.slice(prefix.length) || "/";
@@ -2231,6 +2253,15 @@ export async function handleDiscoverApi(request,env) {
     if (error instanceof DiscoverAuthError || error instanceof ApiError) {
       return response({error:error.code,details:error.details},error.status);
     }
-    return response({error:"discover_api_unavailable"},503);
+    // Keep internal exception details in Cloudflare observability only. Never
+    // return SQL errors, stack traces, credentials or request bodies to clients.
+    console.error("Discover API unhandled exception",{
+      request_id:requestId,
+      method:request.method,
+      path,
+      error_name:error instanceof Error?error.name:"UnknownError",
+      error_message:String(error?.message||error||"unknown_error").slice(0,300)
+    });
+    return response({error:"discover_api_unavailable",request_id:requestId},503);
   }
 }
