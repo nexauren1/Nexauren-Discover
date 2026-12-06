@@ -113,6 +113,27 @@ export function renderLegalPage(page){
   const language=String(document.documentElement.lang||"en").toLowerCase().startsWith("pt")?"pt":"en";
   const data=legalContent[language][page]||legalContent.en[page];
   if(!data)return '<section class="legal-page"><h1>Document not found</h1></section>';
+  const seoTitles={
+    privacy:"Privacy Policy | Nexauren Discover",
+    terms:"Terms of Service | Nexauren Discover",
+    "community-guidelines":"Community Guidelines | Nexauren Discover",
+    copyright:"Copyright & Rights Requests | Nexauren Discover"
+  };
+  const seoDescriptions={
+    privacy:"Learn how Nexauren Discover handles account information, creator content, uploaded images and optional Google Analytics tracking.",
+    terms:"Read the terms governing Nexauren Discover accounts, creator submissions, moderation, external projects and links.",
+    "community-guidelines":"Review the standards that keep Nexauren Discover useful, authentic, safe and respectful.",
+    copyright:"Find out how to report copyright, trademark, privacy and other intellectual-property concerns on Nexauren Discover."
+  };
+  document.title=seoTitles[page]||"Nexauren Discover | Legal";
+  const description=document.querySelector('meta[name="description"]');
+  if(description)description.content=seoDescriptions[page]||"Legal information for Nexauren Discover.";
+  const ogTitle=document.querySelector('meta[property="og:title"]');
+  if(ogTitle)ogTitle.content=document.title;
+  const ogDescription=document.querySelector('meta[property="og:description"]');
+  if(ogDescription)ogDescription.content=seoDescriptions[page]||"Legal information for Nexauren Discover.";
+  const canonical=document.querySelector('link[rel="canonical"]');
+  if(canonical)canonical.href=location.origin+"/"+page;
   const updated=language==="pt"?"Atualizado em 6 de dezembro de 2026":"Last updated: December 6, 2026";
   return '<article class="legal-page"><header class="legal-page-hero"><span class="eyebrow">NEXAUREN DISCOVER · LEGAL</span><h1>'+escapeHtml(data.title)+'</h1><p>'+escapeHtml(data.lead)+'</p><small>'+updated+'</small></header><div class="legal-section-list">'+data.sections.map((section,index)=>'<section class="legal-section"><span class="legal-section-number">'+String(index+1).padStart(2,"0")+'</span><div><h2>'+escapeHtml(section[0])+'</h2><p>'+escapeHtml(section[1])+'</p></div></section>').join("")+'</div></article>';
 }
