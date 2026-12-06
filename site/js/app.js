@@ -1495,7 +1495,7 @@ function buildEditorAutosavePayload(form){
     translations:readEditorTranslations(form),
     seo_title_en:String(fields.seo_title_en||"").trim(),
     seo_description_en:String(fields.seo_description_en||"").trim(),
-    seo_keywords_en:String(fields.seo_keywords_en||"").split(/[ ,\\n]+/).map(value=>value.trim()).filter(Boolean).slice(0,10),
+    seo_keywords_en:String(fields.seo_keywords_en||"").split(/[ ,\n]+/).map(value=>value.trim()).filter(Boolean).slice(0,10),
     google_analytics_id:String(fields.google_analytics_id||"").trim().toUpperCase(),
     social_image_url:String(fields.social_image_url||"").trim(),
     social_image_alt_en:String(fields.social_image_alt_en||"").trim(),
@@ -1516,7 +1516,7 @@ function buildEditorAutosavePayload(form){
     ? (String(fields.primary_action_label||"").trim()||editorDefaultAction(primaryType,fields.item_type||"other"))
     : (firstExtra?.label||editorDefaultAction(primaryType,fields.item_type||"other"));
   const links=[];
-  if(primaryUrl&&/^https:\\/\\//i.test(primaryUrl))links.push({type:primaryType,label:primaryLabel,url:primaryUrl});
+  if(primaryUrl&&/^https:\/\//i.test(primaryUrl))links.push({type:primaryType,label:primaryLabel,url:primaryUrl});
   for(const link of extraLinks){
     if(firstExtra===link||links.some(existing=>existing.url===link.url))continue;
     links.push({type:link.type||"other",label:link.label||editorDefaultAction(link.type,fields.item_type||"other"),url:link.url});
