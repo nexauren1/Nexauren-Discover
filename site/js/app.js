@@ -332,13 +332,14 @@ function renderDetail(){
   };
   syncMeta('meta[property="og:title"]',seoTitle);
   syncMeta('meta[property="og:description"]',seoDescription);
-  syncMeta('meta[property="og:url"]',location.origin+"/discovery/"+encodeURIComponent(item.slug||""));
+  syncMeta('meta[property="og:url"]',location.origin+location.pathname);
+  syncMeta('meta[property="og:locale"]',(document.documentElement.lang||"en").replace("-","_"));
   syncMeta('meta[property="og:image"]',seoImage);
   syncMeta('meta[name="twitter:title"]',seoTitle);
   syncMeta('meta[name="twitter:description"]',seoDescription);
   syncMeta('meta[name="twitter:image"]',seoImage);
   const canonical=document.querySelector('link[rel="canonical"]');
-  if(canonical)canonical.href=location.origin+"/discovery/"+encodeURIComponent(item.slug||"");
+  if(canonical)canonical.href=location.origin+location.pathname;
   const ratings=item.ratings||{count:0,average:null,distribution:[]};
   const average=ratings.average==null?"—":Number(ratings.average).toFixed(1).replace(".",",");
   const count=Number(ratings.count||0),distribution=Array.isArray(ratings.distribution)?ratings.distribution:[];
@@ -360,6 +361,11 @@ function renderDetail(){
     return '<div><small>'+esc(label)+'</small><strong>'+esc(schemaValueLabel(key,value))+'</strong></div>';
   }).join("")+'</div></section>':"";
   const ratingPanel='<section class="detail-info-panel detail-ratings"><div class="detail-section-heading"><div><span class="discover-eyebrow">'+t("community")+'</span><h2>'+t("ratingsReviews")+'</h2></div></div><div class="rating-layout"><div class="rating-total"><strong>'+average+'</strong><span class="review-stars">★★★★★</span><small>'+count+' '+(count===1?t("rating"):t("ratings"))+'</small></div><div class="rating-bars">'+[5,4,3,2,1].map(star=>{const entry=distribution.find(row=>Number(row.rating)===star);const value=Number(entry?.count||0);const width=count?Math.round(value/count*100):0;return '<div class="rating-bar-row"><span>'+star+'</span><span class="rating-bar-track"><span style="width:'+width+'%"></span></span><small>'+value+'</small></div>';}).join("")+'</div></div><div class="detail-review-list">'+reviewCards+'</div><div class="detail-review-compose"><h3>'+t("yourRating")+'</h3>'+reviewForm+'</div></section>';
+  const requestedLabel=DISCOVERY_LOCALES.find(locale=>locale.code===document.documentElement.lang)?.label||document.documentElement.lang||"English";
+  const sourceLabel=DISCOVERY_LOCALES.find(locale=>locale.code===item.sourceLocale)?.label||item.sourceLocale||"English";
+  const localeNotice=item.translationAvailable===false
+    ? '<div class="discovery-language-notice" role="status">This discovery is currently available in '+esc(sourceLabel)+'. The creator has not added a complete '+esc(requestedLabel)+' version yet.</div>'
+    : "";
   const projectType=t("projectType"+item.item_type)||item.item_type.replace(/_/g," ");
   const mainUrl=item.primaryUrl||(item.links||[])[0]?.url||"";
   const mainLink=(item.links||[]).find(link=>link.url===mainUrl)||((item.links||[])[0]||{});
@@ -370,7 +376,7 @@ function renderDetail(){
   const mainActionLabel=item.details?.primary_action_label||mainLink.label||editorDefaultAction(mainActionType,item.item_type);
   const otherLinks=(item.links||[]).filter(link=>link&&link.url&&link.url!==mainUrl);
   const secondaryLinks=otherLinks.map(link=>'<a class="outline-button detail-secondary-link" data-action="track-outbound" data-slug="'+esc(item.slug)+'" href="'+esc(link.url)+'" target="_blank" rel="noopener noreferrer">'+esc(link.label||editorDefaultAction(link.type||"other",item.item_type))+' ↗</a>').join("");
-  return '<button class="outline-button detail-back" data-action="back">← '+t("detailBack")+'</button>'+
+  return '<button class="outline-button detail-back" data-action="back">← '+t("detailBack")+'</button>'+localeNotice+
     '<section class="detail-app-header"><div class="detail-app-icon" style="--card-gradient:'+gradient(item)+'">'+(coverUrl&&!state.dataSaver?'<img src="'+esc(coverUrl)+'" alt="">':'<span>'+icon(item)+'</span>')+'</div><div class="detail-app-copy"><span class="discover-eyebrow">'+esc(item.category||"NEXAUREN DISCOVER")+'</span><h1>'+esc(item.name)+'</h1><p>'+esc(item.creator)+(item.creatorHandle?" · "+esc(item.creatorHandle):"")+'</p><small>'+esc(projectType)+'</small></div></section>'+
     '<div class="detail-stat-strip"><div><strong>'+average+'</strong><span>★</span><small>'+count+' '+t("ratings")+'</small></div><i></i><div><strong>'+Number(item.likes||0)+'</strong><span>♥</span><small>'+t("likesMetric")+'</small></div><i></i><div><strong>'+esc(item.category||"—")+'</strong><span>▦</span><small>'+t("mainCategory")+'</small></div></div>'+
     '<div class="detail-actions">'+(mainUrl?'<a class="primary-button detail-primary-action" data-action="track-outbound" data-slug="'+esc(item.slug)+'" data-event="'+(mainActionType==="install"?"install":mainActionType==="download"?"download":"outbound_click")+'" href="'+esc(mainUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(mainActionLabel)+' ↗</a>':'<span class="outline-button" aria-disabled="true">'+t("unavailableLink")+'</span>')+secondaryLinks+'<button class="outline-button" data-action="toggle-save" data-id="'+esc(item.id)+'">'+(saved?"♥ "+t("removeSaved"):"♡ "+t("saveProject"))+'</button><button class="outline-button" data-action="toggle-like" data-id="'+esc(item.id)+'">'+(item.is_liked?"♥ "+t("liked"):"♡ "+t("like"))+'</button><button class="outline-button" data-action="share-discovery" data-slug="'+esc(item.slug)+'">'+(document.documentElement.lang==="en"?"↗ Share":"↗ Partilhar")+'</button></div>'+
@@ -1752,7 +1758,7 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
 }else if(a==="google"){if(!configured)throw new Error("O Firebase ainda não está configurado.");const r=await signInWithPopup(auth,new GoogleAuthProvider());await syncAccount(r.user);state.modal="";await loadAccount();toast("Sessão iniciada com Google.","success");}else if(a==="reset-password"){const email=document.querySelector('form[data-form="auth"] input[name="email"]')?.value||"";if(!email.includes("@"))throw new Error("Escreve primeiro o teu endereço de email.");await sendPasswordResetEmail(auth,email.trim());document.getElementById("auth-message").innerHTML='<div class="success">Enviámos uma ligação para redefinir a palavra-passe.</div>';}else if(a==="logout"){await signOut(auth);state.creator=null;state.saved=[];showPage("discover");toast("Sessão terminada.","success"); }else if(a==="copy-discovery-link"){
    const slug=String(b.dataset.slug||"").trim();
    if(!slug)throw new Error("Esta descoberta ainda não tem uma ligação pública.");
-   await copyTextValue(location.origin+"/discovery/"+encodeURIComponent(slug));
+   await copyTextValue(location.origin+location.pathname);
    toast(document.documentElement.lang==="en"?"Public discovery link copied.":"Ligação pública copiada.","success");
   }else if(a==="save-creator-analytics"){
    const field=document.getElementById("creator-ga4-id");
@@ -1766,7 +1772,7 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
   }else if(a==="share-discovery"){
    const slug=String(b.dataset.slug||"").trim();
    if(!slug)throw new Error("Esta descoberta não tem uma ligação pública.");
-   const url=location.origin+"/discovery/"+encodeURIComponent(slug);
+   const url=location.origin+location.pathname;
    if(navigator.share){
      try{
        await navigator.share({title:state.detail?.name||"Nexauren Discover",text:state.detail?.description||"",url});
