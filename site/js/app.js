@@ -372,7 +372,7 @@ function renderDetail(){
   return '<button class="outline-button detail-back" data-action="back">← '+t("detailBack")+'</button>'+
     '<section class="detail-app-header"><div class="detail-app-icon" style="--card-gradient:'+gradient(item)+'">'+(coverUrl&&!state.dataSaver?'<img src="'+esc(coverUrl)+'" alt="">':'<span>'+icon(item)+'</span>')+'</div><div class="detail-app-copy"><span class="discover-eyebrow">'+esc(item.category||"NEXAUREN DISCOVER")+'</span><h1>'+esc(item.name)+'</h1><p>'+esc(item.creator)+(item.creatorHandle?" · "+esc(item.creatorHandle):"")+'</p><small>'+esc(projectType)+'</small></div></section>'+
     '<div class="detail-stat-strip"><div><strong>'+average+'</strong><span>★</span><small>'+count+' '+t("ratings")+'</small></div><i></i><div><strong>'+Number(item.likes||0)+'</strong><span>♥</span><small>'+t("likesMetric")+'</small></div><i></i><div><strong>'+esc(item.category||"—")+'</strong><span>▦</span><small>'+t("mainCategory")+'</small></div></div>'+
-    '<div class="detail-actions">'+(mainUrl?'<a class="primary-button detail-primary-action" data-action="track-outbound" data-slug="'+esc(item.slug)+'" href="'+esc(mainUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(mainActionLabel)+' ↗</a>':'<span class="outline-button" aria-disabled="true">'+t("unavailableLink")+'</span>')+secondaryLinks+'<button class="outline-button" data-action="toggle-save" data-id="'+esc(item.id)+'">'+(saved?"♥ "+t("removeSaved"):"♡ "+t("saveProject"))+'</button><button class="outline-button" data-action="toggle-like" data-id="'+esc(item.id)+'">'+(item.is_liked?"♥ "+t("liked"):"♡ "+t("like"))+'</button><button class="outline-button" data-action="share-discovery" data-slug="'+esc(item.slug)+'">'+(document.documentElement.lang==="en"?"↗ Share":"↗ Partilhar")+'</button></div>'+
+    '<div class="detail-actions">'+(mainUrl?'<a class="primary-button detail-primary-action" data-action="track-outbound" data-slug="'+esc(item.slug)+'" data-event="'+(mainActionType==="install"?"install":mainActionType==="download"?"download":"outbound_click")+'" href="'+esc(mainUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(mainActionLabel)+' ↗</a>':'<span class="outline-button" aria-disabled="true">'+t("unavailableLink")+'</span>')+secondaryLinks+'<button class="outline-button" data-action="toggle-save" data-id="'+esc(item.id)+'">'+(saved?"♥ "+t("removeSaved"):"♡ "+t("saveProject"))+'</button><button class="outline-button" data-action="toggle-like" data-id="'+esc(item.id)+'">'+(item.is_liked?"♥ "+t("liked"):"♡ "+t("like"))+'</button><button class="outline-button" data-action="share-discovery" data-slug="'+esc(item.slug)+'">'+(document.documentElement.lang==="en"?"↗ Share":"↗ Partilhar")+'</button></div>'+
     '<section class="detail-gallery-section"><div class="detail-section-heading"><div><span class="discover-eyebrow">'+t("projectGallery")+'</span><h2>'+t("insideProject")+'</h2></div><small>'+gallery.length+' '+(gallery.length===1?t("image"):t("images"))+'</small></div><div class="detail-gallery">'+(state.dataSaver?'<div class="detail-gallery-placeholder">'+t("dataSaverImages")+'</div>':gallery.length?gallery.map((entry,index)=>'<figure class="detail-gallery-item"><img src="'+esc(entry.url||entry.asset_url||"")+'" alt="'+esc(entry.alt_text||item.name+" — "+t("image")+" "+(index+1))+'" loading="lazy" decoding="async"><figcaption>'+esc(entry.alt_text||item.name)+'</figcaption></figure>').join(""):'<div class="detail-gallery-placeholder">'+t("noProjectImages")+'</div>')+'</div></section>'+
     '<section class="detail-info-panel"><div class="detail-section-heading"><div><span class="discover-eyebrow">'+t("aboutCreator").toUpperCase()+'</span><h2>'+t("aboutProject")+'</h2></div></div><p class="detail-description">'+description+'</p><div class="detail-tags">'+tags+'</div></section>'+
     detailInfo+
@@ -1459,16 +1459,18 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
    const slug=String(b.dataset.slug||"").trim();
    if(!slug)throw new Error("Esta descoberta não tem uma ligação pública.");
    const url=location.origin+"/discovery/"+encodeURIComponent(slug);
-   trackDiscoveryMetric(slug,"share");
    if(navigator.share){
-     try{await navigator.share({title:state.detail?.name||"Nexauren Discover",text:state.detail?.description||"",url});}
-     catch(error){if(error?.name!=="AbortError")throw error;}
+     try{
+       await navigator.share({title:state.detail?.name||"Nexauren Discover",text:state.detail?.description||"",url});
+       trackDiscoveryMetric(slug,"share");
+     }catch(error){if(error?.name!=="AbortError")throw error;}
    }else{
      await copyTextValue(url);
+     trackDiscoveryMetric(slug,"share");
      toast(document.documentElement.lang==="en"?"Discovery link copied.":"Ligação da descoberta copiada.","success");
    }
   }else if(a==="track-outbound"){
-   trackDiscoveryMetric(String(b.dataset.slug||""),"outbound_click");
+   trackDiscoveryMetric(String(b.dataset.slug||""),String(b.dataset.event||"outbound_click"));
   }else if(a==="save-discovery-analytics"){
   const id=b.dataset.id;
   const field=document.getElementById("ga4-"+String(id||"").replace(/[^a-z0-9-]/gi,""));
