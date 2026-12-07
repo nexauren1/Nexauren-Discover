@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [schemaRaw, api, app] = await Promise.all([
+const [schemaRaw, api, app, inboxMigration] = await Promise.all([
   readFile(new URL("../web/data/discover/form-schemas.json", import.meta.url), "utf8"),
   readFile(new URL("../worker/discover/api.js", import.meta.url), "utf8"),
-  readFile(new URL("../site/js/app.js", import.meta.url), "utf8")
+  readFile(new URL("../site/js/app.js", import.meta.url), "utf8"),
+  readFile(new URL("../migrations/0004_admin_inbox.sql", import.meta.url), "utf8")
 ]);
 const schema = JSON.parse(schemaRaw);
 
@@ -86,7 +87,7 @@ test("new discovery submissions create a persistent inbox entry for every active
   assert.ok(api.includes("async function createAdminInboxEntries("));
   assert.ok(submit.includes("createAdminInboxEntries(db,"));
   assert.ok(api.includes("INSERT OR IGNORE INTO admin_inbox_notifications"));
-  assert.ok(api.includes("UNIQUE(user_id,event_key)"));
+  assert.ok(inboxMigration.includes("UNIQUE(user_id,event_key)"));
   assert.ok(api.includes('path==="/admin/inbox"'));
 });
 
