@@ -7,6 +7,8 @@ const styles=readFileSync(new URL("../site/css/styles.css",import.meta.url),"utf
 test("Discover loads one consolidated stylesheet instead of stacked CSS files",()=>{
  assert.equal((index.match(/rel="stylesheet"/g)||[]).length,1);
  assert.match(index,/\/css\/styles\.css\?v=20261207-single-sheet-1/);
+  assert.ok(index.includes('document.documentElement.classList.add("js")'));
+  assert.ok(styles.includes("html.js .seo-prerender"));
  for(const old of ["/css/nexauren-refresh.css","/css/storefront-2026.css","/css/discover-identity.css","/css/nexauren-experience.css"])assert.equal(index.includes(old),false);
  for(const token of ["--page:#F4F7FC","--primary:#286BEE",":root[data-theme=\"dark\"]",".bottom-nav",".follow-button",".discover-card","@media(max-width:580px)"])assert.ok(styles.includes(token),token);
  assert.equal((styles.match(/{/g)||[]).length,(styles.match(/}/g)||[]).length);

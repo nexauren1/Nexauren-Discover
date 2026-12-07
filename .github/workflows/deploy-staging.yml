@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install Wrangler
+      - name: Confirm this workflow is the test environment deployment\n        run: |\n          grep -Fq '\"name\": \"nexauren-discover\"' wrangler.jsonc\n          grep -Fq '\"database_name\": \"discover-test-db\"' wrangler.jsonc\n          grep -Fq '\"pattern\": \"test.nexaurenstory.com\"' wrangler.jsonc\n\n      - name: Install Wrangler
         run: npm install --global wrangler@4
 
       - name: Deploy and verify only the test Worker and D1
