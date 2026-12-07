@@ -57,7 +57,7 @@ class MainActivity : Activity() {
                                 toast(if (newCount == 1) "Nova submissão recebida para revisão." else "$newCount novas submissões recebidas para revisão.")
                                 when (selectedTab) {
                                     "inbox" -> renderTabData("inbox", inbox)
-                                    "overview" -> loadCurrentTab()
+                                    "overview", "review" -> loadCurrentTab()
                                 }
                             }
                         }
