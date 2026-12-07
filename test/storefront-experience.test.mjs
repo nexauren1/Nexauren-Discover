@@ -46,6 +46,17 @@ test("loading, failure retry and form processing have explicit feedback states",
   ]) assert.ok(app.includes(fragment), "missing processing state: " + fragment);
 });
 
+test("catalogue and detail requests ignore stale asynchronous responses", () => {
+  for (const fragment of [
+    "feedRequestId",
+    "popularRequestId",
+    "detailRequestId",
+    "requestId!==state.feedRequestId",
+    "requestId!==state.popularRequestId",
+    "requestId!==state.detailRequestId"
+  ]) assert.ok(app.includes(fragment), "missing request control: " + fragment);
+});
+
 test("storefront has light/dark themes, mobile breakpoints and reduced-motion support", () => {
   for (const fragment of [
     ':root[data-theme="dark"]',
