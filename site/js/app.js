@@ -135,7 +135,7 @@ function toast(message,type){
   toast.timer=setTimeout(()=>{state.message="";renderToast();},4200);
 }
 function panel(title,message,glyph){return'<div class="state-panel"><div class="state-icon">'+(glyph||"✦")+'</div><strong>'+esc(title)+'</strong><p>'+esc(message)+'</p></div>';}
-function loading(label){return'<div class="state-panel"><div class="spinner"></div><strong>'+esc(label||"A carregar...")+'</strong><p>Estamos a preparar esta área.</p></div>';}
+function loading(label){return '<div class="state-panel state-loading" role="status" aria-live="polite"><div class="spinner"></div><strong>'+esc(label||"A carregar...")+'</strong><p>Estamos a preparar esta área com segurança.</p><span class="loading-track"><i></i></span></div>';}
 function navButton(index,label,glyph){const active=state.page===["discover","categories","create","saved","profile"][index]&&(index!==0||state.feedSort==="newest");return'<button class="nav-item '+(active?"active":"")+'" data-action="tab" data-tab="'+index+'"><span class="nav-icon">'+glyph+'</span><span>'+label+'</span></button>';}
 function renderNav(wide){
   const links=navButton(0,t("discover"),"⌂")+navButton(1,t("categories"),"▦")+navButton(2,t("create"),"+")+navButton(3,t("saved"),"♡")+navButton(4,t("profile"),"◉");
@@ -229,6 +229,9 @@ function renderCreatorsRail(){
   return '<aside class="home-rail"><section class="rail-panel"><div class="rail-heading"><strong>♟ '+t("creators")+'</strong><button class="rail-link" data-action="refresh-creators">'+t("viewAll")+' ↗</button></div>'+creatorRows+'</section>'+spotlightMarkup+
     '<section class="rail-callout"><span>✦</span><strong>'+t("shareTalent")+'</strong><p>'+t("shareTalentSub")+'</p><button class="primary-button" data-action="creator-start">'+t("create")+' ↗</button></section></aside>';
 }
+function catalogSkeleton(){
+  return '<div class="discover-rail catalog-skeleton" aria-label="A carregar catálogo">'+Array.from({length:6},()=>'<article class="catalog-skeleton-card"><div class="skeleton-media"></div><div class="skeleton-content"><i class="skeleton-line short"></i><i class="skeleton-line"></i><i class="skeleton-line medium"></i><i class="skeleton-line tiny"></i></div></article>').join("")+'</div>';
+}
 function renderDiscover(){
   const categoryGlyphs={todos:"▦",software:"▣",website:"⌘",game:"◈",education:"✦",digital:"◇",design:"✧",music:"♫",services:"▤"};
   const cats=[t("all"),...state.categories.map(category=>category.name)].map(name=>{
@@ -240,10 +243,10 @@ function renderDiscover(){
   const category=state.categories.find(item=>item.name===state.category);
   document.title=state.category==="Todos"?"Nexauren Discover — "+t("heroTitleA")+" "+t("heroTitleB")+" "+t("heroTitleC"):state.category+" | Nexauren Discover";
   const description=document.querySelector('meta[name="description"]');if(description)description.content=category?.description||t("heroText");
-  const hero='<section class="hero"><div class="hero-content"><span class="hero-pill">'+t("heroPill")+'</span><h1>'+t("heroTitleA")+' <span class="pink">'+t("heroTitleB")+'</span> <span class="blue">'+t("heroTitleC")+'</span><br><span class="hero-title-line">'+t("heroTitleD")+'</span></h1><p>'+t("heroText")+'</p><button class="primary-button" data-action="category" data-category="Todos">✧ '+t("explore")+' <span>→</span></button><div class="hero-dots" aria-hidden="true"><i class="active"></i><i></i><i></i></div></div><div class="hero-art" aria-hidden="true"><img class="hero-creator-art" src="/images/discover-hero.webp" alt="" loading="eager" decoding="async"><div class="hero-art-glow"></div><span class="hero-art-orbit orbit-one"></span><span class="hero-art-orbit orbit-two"></span></div><span class="hero-arrow hero-arrow-left" aria-hidden="true">‹</span><span class="hero-arrow hero-arrow-right" aria-hidden="true">›</span></section>';
+  const hero='<section class="hero"><div class="hero-content"><span class="hero-pill">'+t("heroPill")+'</span><h1>'+t("heroTitleA")+' <span class="pink">'+t("heroTitleB")+'</span> <span class="blue">'+t("heroTitleC")+'</span><br><span class="hero-title-line">'+t("heroTitleD")+'</span></h1><p>'+t("heroText")+'</p><div class="hero-actions"><button class="primary-button" data-action="category" data-category="Todos">✧ '+t("explore")+' <span>→</span></button><button class="hero-search-button" data-action="search">⌕ '+t("search")+'</button></div></div><div class="hero-art" aria-hidden="true"><img class="hero-creator-art" src="/images/discover-hero.webp" alt="" loading="eager" decoding="async"><div class="hero-art-glow"></div><span class="hero-art-orbit orbit-one"></span><span class="hero-art-orbit orbit-two"></span></div></section>';
   let content="";
   if(state.loading&&!state.items.length){
-    content=loading(t("loadingDiscoveries"));
+    content=catalogSkeleton()+'<div class="catalog-loading-caption"><span class="spinner"></span>'+esc(t("loadingDiscoveries"))+'</div>';
   }else if(state.error&&!state.items.length){
     content=panel(t("discoverLoadFailed"),state.error,"☁")+'<button class="outline-button" data-action="retry">'+t("tryAgain")+'</button>';
   }else if(!state.items.length){
@@ -267,7 +270,12 @@ function renderDiscover(){
     }
   }
   if(state.hasMore)content+='<div class="discover-more-wrap"><button class="outline-button" data-action="more" '+(state.loadingMore?"disabled":"")+'>'+(state.loadingMore?t("loadingMore"):t("loadMoreDiscoveries"))+'</button></div>';
-  return '<div class="home-layout"><main class="home-main">'+hero+
+  const marketplaceTitle=category?.name||(document.documentElement.lang==="en"?"Explore the marketplace":"Explora o marketplace");
+  const marketplaceSub=state.category==="Todos"
+    ? (document.documentElement.lang==="en"?"Apps, tools, products and independent creations selected for discovery.":"Aplicações, ferramentas, produtos e criações independentes num só lugar.")
+    : (category?.description||t("communityProjects"));
+  const storefrontToolbar='<section class="storefront-toolbar"><div class="storefront-heading"><span class="store-kicker">NEXAUREN MARKETPLACE</span><h2>'+esc(marketplaceTitle)+'</h2><p>'+esc(marketplaceSub)+'</p></div><div class="storefront-sort" role="group" aria-label="Ordenar catálogo"><button class="'+(state.feedSort==="newest"?"active":"")+'" data-action="feed-mode" data-mode="newest">'+(document.documentElement.lang==="en"?"Latest":"Recentes")+'</button><button class="'+(state.feedSort==="popular"?"active":"")+'" data-action="feed-mode" data-mode="popular">'+(document.documentElement.lang==="en"?"Popular":"Populares")+'</button></div></section>';
+  return '<div class="home-layout"><main class="home-main">'+hero+storefrontToolbar+
     '<section class="discover-intro-strip"><div class="category-strip">'+cats+'</div></section>'+content+
     '<footer class="app-footer">NEXAUREN DISCOVER &nbsp;•&nbsp; '+t("heroTitleA").toUpperCase()+' '+t("heroTitleB").toUpperCase()+' '+t("heroTitleC").toUpperCase()+'</footer></main>'+renderCreatorsRail()+'</div>';
 }
