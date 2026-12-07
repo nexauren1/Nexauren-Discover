@@ -12,7 +12,7 @@ Do not create a second identity project. Firebase Authentication remains the sou
 
 1. Open the existing Firebase project.
 2. In **Authentication → Sign-in method**, keep **Email/Password** and **Google** enabled.
-3. In **Authentication → Settings → Authorized domains**, add `discover.nexaurenstory.com`.
+3. In **Authentication → Settings → Authorized domains**, add both `discover.nexaurenstory.com` and `test.nexaurenstory.com`.
 4. Register an Android app with package ID `com.nexauren.nexauren_discover`.
 5. Register a Web app for the Discover website.
 6. Record the public API key, sender ID, Android app ID and Web app ID for build configuration.
@@ -32,7 +32,7 @@ Open **GitHub → Settings → Secrets and variables → Actions → Variables**
 | `FIREBASE_AUTH_DOMAIN` | Optional; usually `studio-5739835328-3b0c7.firebaseapp.com` |
 | `FIREBASE_STORAGE_BUCKET` | Optional until Firebase Storage is enabled |
 
-These are Firebase client configuration values, not Admin credentials. They are compiled into the Android/Web client. Never add a Firebase service-account JSON, Cloudflare token or private key to these variables or the repository.
+These are Firebase client configuration values, not Admin credentials. For the Cloudflare staging build, add the same public values under **Workers & Pages → nexauren-discover → Settings → Builds → Build variables and secrets**. Runtime Worker secrets are not exposed to the build command. `FIREBASE_PROJECT_ID`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_MESSAGING_SENDER_ID` and `FIREBASE_WEB_PUSH_CERTIFICATE_KEY` are optional in the staging script because the known project defaults are supplied; `FIREBASE_API_KEY` and `FIREBASE_WEB_APP_ID` are required for browser sign-in and push setup. These are Firebase client configuration values, not Admin credentials. Never add a Firebase service-account JSON, Cloudflare token or private key to these variables or the repository.
 
 ### Automatic Firestore deployment from main
 
