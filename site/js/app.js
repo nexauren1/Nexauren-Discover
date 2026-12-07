@@ -81,12 +81,32 @@ function mapCreation(s){
     categoryId:d.category_id||c.id||"",creator:d.creator_name||"Creator",
     creatorHandle:d.creator_handle?"@"+d.creator_handle:"",creatorAvatar:d.creator_avatar||"",
     popularityScore:Number(d.popularity_score||0),publishedAt:d.published_at||"",
+    pricingModel:d.pricing_model||"not_applicable",
+    priceAmountMinor:d.price_amount_minor===null||d.price_amount_minor===undefined?null:Number(d.price_amount_minor),
+    priceCurrency:String(d.price_currency||"").toUpperCase(),
     coverUrl:d.cover_url||(()=>{const cover=media.find(item=>item&&(item.role==="cover"||item.media_role==="cover"||item.role==="logo"||item.media_role==="logo"));return cover?.url||cover?.asset_url||"";})(),
     primaryUrl:d.primary_url||(Array.isArray(d.links)&&d.links[0]?d.links[0].url:""),
     tags:Array.isArray(d.tags)?d.tags.map(tag=>typeof tag==="string"?tag:(english?(tag.name_en||tag.name_pt||tag.slug||""):(tag.name_pt||tag.name_en||tag.slug||""))).filter(Boolean):[],
     favorites:Number(d.favorites_count||0),likes:Number(d.likes_count||0),comments:Number(d.comments_count||0),
     is_favorited:d.is_favorited===true,is_liked:d.is_liked===true,featured:d.is_featured===true,raw:d
   };
+}
+function listingPrice(item){
+  const amount=item?.priceAmountMinor;
+  if(amount!==null&&amount!==undefined&&Number.isFinite(Number(amount))){
+    const value=Number(amount)/100;
+    if(value===0)return t("free");
+    if(item.priceCurrency){
+      try{return new Intl.NumberFormat(document.documentElement.lang==="pt"?"pt-MZ":"en-US",{style:"currency",currency:item.priceCurrency,maximumFractionDigits:2}).format(value);}
+      catch{return value.toFixed(2)+" "+item.priceCurrency;}
+    }
+    return value.toFixed(2);
+  }
+  const labels={
+    free:t("free"),freemium:t("freemium"),one_time:t("oneTime"),
+    subscription:t("subscription"),quote:t("quote"),varies:t("varies")
+  };
+  return labels[item?.pricingModel]||"";
 }
 
 function smartSearchPrompts(){
@@ -165,6 +185,7 @@ function discoveryCard(x){
     ? '<img class="discover-image" src="'+esc(x.coverUrl)+'" alt="" loading="lazy" decoding="async">'
     : '<span class="discover-artwork-fallback">'+icon(x)+'</span>';
   const favored=x.is_favorited||state.saved.some(item=>item.id===x.id);
+  const price=listingPrice(x);
   return '<article class="discover-card" style="--card-gradient:'+gradient(x)+'">'+
     '<button class="discover-card-open" data-action="open-item" data-id="'+esc(x.id)+'" data-slug="'+esc(x.slug)+'">'+
       '<span class="discover-media">'+image+
@@ -175,6 +196,7 @@ function discoveryCard(x){
         '<span class="discover-type">'+icon(x)+' <span>'+esc(x.item_type.replace(/_/g," "))+'</span></span>'+
         '<strong class="discover-title">'+esc(x.name)+'</strong>'+
         '<span class="discover-description">'+esc(x.tagline||x.description||t("recentSub"))+'</span>'+
+        (price?'<span class="discover-price">'+esc(price)+'</span>':'')+
         '<span class="discover-creator"><span class="discover-creator-avatar">'+(x.creatorAvatar?'<img src="'+esc(x.creatorAvatar)+'" alt="" loading="lazy">':esc((x.creator||"N").trim().slice(0,1).toUpperCase()))+'</span>'+t("by")+' '+esc(x.creator)+'</span>'+
       '</span>'+
     '</button>'+
