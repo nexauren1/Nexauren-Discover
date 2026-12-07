@@ -14,7 +14,7 @@ import { renderLegalPage } from "./legal.js";
 initLocale();
 
 const root=document.getElementById("app");
-const state={page:"discover",theme:localStorage.getItem("nd-theme")||"light",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,authReady:false,authError:"",creatorLoading:false,creatorLoadError:"",userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,feedRequestId:0,popularRequestId:0,detailRequestId:0,detail:null,detailLoading:false,detailError:"",detailSlug:"",savedLoading:false,drafts:[],draftsLoading:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false,adminRole:null,adminOverview:null,adminNotifications:null,adminLoading:false,adminError:"",pushEnabled:false,creatorAnalytics:null,editorStep:0,editorClientDraftId:null};
+const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,authReady:false,authError:"",creatorLoading:false,creatorLoadError:"",userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,feedRequestId:0,popularRequestId:0,detailRequestId:0,detail:null,detailLoading:false,detailError:"",detailSlug:"",savedLoading:false,drafts:[],draftsLoading:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false,adminRole:null,adminOverview:null,adminNotifications:null,adminLoading:false,adminError:"",pushEnabled:false,creatorAnalytics:null,editorStep:0,editorClientDraftId:null};
 const palette={software:["#20245C","#5742B8"],website:["#0D566B","#147FB2"],game:["#68265E","#B14483"],education_project:["#175F64","#179F9E"],digital_product:["#6B3BA7","#A64BBA"],physical_product:["#6B4B22","#B17B35"],music_audio:["#3F286D","#8952C9"],art_design:["#743B56","#C45A80"],business_service:["#174B65","#248EB0"],book_writing:["#4C4A30","#8E8A45"],video_film:["#3F365E","#7955A9"],other:["#263C69","#5376B8"]};
 const typeIcons={software:"▣",website:"⌘",game:"◈",education_project:"✦",digital_product:"◇",physical_product:"⬡",music_audio:"♫",art_design:"✧",business_service:"▤",book_writing:"▧",video_film:"▶",other:"✦"};
 const fallbackCategories=[{id:"software",slug:"software",name:"Aplicações e software",description:"Aplicações, programas e ferramentas"},{id:"website",slug:"website",name:"Websites",description:"Plataformas e experiências digitais"},{id:"game",slug:"game",name:"Jogos",description:"Jogos e entretenimento"},{id:"education",slug:"education",name:"Educação",description:"Descobertas e conteúdos educativos"},{id:"digital",slug:"digital",name:"Ferramentas e recursos",description:"Ferramentas, recursos e criações digitais"},{id:"design",slug:"design",name:"Arte e design",description:"Criações visuais e artísticas"},{id:"music",slug:"music",name:"Música e áudio",description:"Música, som e áudio"},{id:"services",slug:"services",name:"Serviços",description:"Serviços e negócios"}];
@@ -182,46 +182,36 @@ function toast(message,type){
 }
 function panel(title,message,glyph){return'<div class="state-panel"><div class="state-icon">'+(glyph||"✦")+'</div><strong>'+esc(title)+'</strong><p>'+esc(message)+'</p></div>';}
 function loading(label){return '<div class="state-panel state-loading" role="status" aria-live="polite"><div class="spinner"></div><strong>'+esc(label||"A carregar...")+'</strong><p>Estamos a preparar esta área com segurança.</p><span class="loading-track"><i></i></span></div>';}
-function navButton(index,label,glyph){const active=state.page===["discover","categories","create","saved","profile"][index]&&(index!==0||state.feedSort==="newest");return'<button class="nav-item '+(active?"active":"")+'" data-action="tab" data-tab="'+index+'"><span class="nav-icon">'+glyph+'</span><span>'+label+'</span></button>';}
-function renderNav(wide){
-  const links=navButton(0,t("discover"),"⌂")+navButton(1,t("categories"),"▦")+navButton(2,t("create"),"+")+navButton(3,t("saved"),"♡")+navButton(4,t("profile"),"◉");
-  if(!wide)return '<nav class="bottom-nav">'+links+'</nav>';
-  const feedButton=(mode,label,glyph)=>'<button class="nav-item '+(state.page==="discover"&&state.feedSort===mode?"active":"")+'" data-action="feed-mode" data-mode="'+mode+'"><span class="nav-icon">'+glyph+'</span><span>'+label+'</span></button>';
-  return '<aside class="sidebar extended">'+
-    '<div class="side-brand"><div class="side-mark">N</div><div>Nexauren<small>DISCOVER</small></div></div>'+
-    '<span class="sidebar-menu-label">'+t("menuMain")+'</span>'+
-    '<div class="side-nav">'+navButton(0,t("start"),"⌂")+
-      '<button class="nav-item" data-action="search"><span class="nav-icon">⌕</span><span>'+t("searchNav")+'</span></button>'+navButton(2,t("createNav"),"+")+'</div>'+
-    '<span class="sidebar-menu-label">'+t("exploreSection")+'</span>'+
-    '<div class="side-nav">'+feedButton("popular",t("popularNav"),"🔥")+feedButton("newest",t("recentNav"),"◷")+
-      '<button class="nav-item" data-action="feed-mode" data-mode="popular"><span class="nav-icon">↗</span><span>'+t("trendingNav")+'</span></button>'+navButton(1,t("categories"),"▦")+'</div>'+
-    '<span class="sidebar-menu-label">'+t("librarySection")+'</span>'+
-    '<div class="side-nav">'+navButton(3,t("favoritesNav"),"♧")+navButton(4,t("profile"),"◉")+'</div>'+
-    '<div class="sidebar-bottom-panel"><span class="sidebar-crown">✦</span><strong>'+t("joinCommunity")+'</strong><p>'+t("followShareDiscover")+'</p><button class="sidebar-join-button" data-action="creator-start">'+t("signIn")+' <span>↗</span></button></div>'+
-    '<div class="sidebar-theme-row"><span>'+t("appearance")+'</span><button class="theme-switch" data-action="theme" aria-label="'+t("theme")+'">'+(state.theme==="dark"?"☼":"☾")+'</button></div>'+
-  '</aside>';
+function ndIcon(name){
+ const p={search:'<circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/>',globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>',grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',code:'<path d="m8 7-5 5 5 5m8-10 5 5-5 5m-2-14-4 18"/>',game:'<path d="M7 8h10a5 5 0 0 1 4.6 6.9l-.8 2a2 2 0 0 1-3.1.9l-2.2-1.6h-5l-2.2 1.6a2 2 0 0 1-3.1-.9l-.8-2A5 5 0 0 1 7 8Z"/><path d="M8 11v4m-2-2h4m6-1h.01M18 14h.01"/>',palette:'<path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-3.7 1.5 1.5 0 0 1 1-2.8h2a3 3 0 0 0 3-3c0-4.7-4-8.5-9-8.5Z"/><path d="M7 10h.01M10 7h.01M15 7.5h.01M17 11h.01"/>',briefcase:'<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18m-11 0v2h4v-2"/>',star:'<path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1 3-6Z"/>',flame:'<path d="M12 22c4 0 7-3 7-7 0-3-2-6-5-9 0 2-1 4-2 5 0-3-2-6-5-8 0 4-3 7-3 11 0 5 3 8 8 8Z"/>',trend:'<path d="m3 17 6-6 4 4 8-9M15 6h6v6"/>',heart:'<path d="M20.8 8.8c0 5-8.8 11-8.8 11S3.2 13.8 3.2 8.8a4.7 4.7 0 0 1 8.8-2.2 4.7 4.7 0 0 1 8.8 2.2Z"/>',bookmark:'<path d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18l-6-4-6 4V4Z"/>',home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10Z"/>',compass:'<circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5L16 8Z"/>',plus:'<path d="M12 4v16M4 12h16"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',moon:'<path d="M20 14A8.5 8.5 0 0 1 10 4 8.5 8.5 0 1 0 20 14Z"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m-14.2 0 1.4-1.4m11.4-11.4 1.4-1.4"/>',bolt:'<path d="m13 2-9 12h7l-1 8 10-13h-7l1-7Z"/>'};
+ return '<svg class="nd-svg nd-svg-'+esc(name)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(p[name]||p.star)+'</svg>';
 }
-
+function ndCategoryIcon(slug){const key=String(slug||"").toLowerCase();if(/soft|app/.test(key))return "grid";if(/web/.test(key))return "globe";if(/education|digital|project|tool/.test(key))return "code";if(/game/.test(key))return "game";if(/design|art/.test(key))return "palette";if(/business|service/.test(key))return "briefcase";if(/music|audio/.test(key))return "trend";return "star";}
+function ndHomeCategories(){
+ const rows=state.categories&&state.categories.length?state.categories:fallbackCategories;
+ const defs=[{parts:["software"],icon:"grid",en:"Apps",pt:"Apps",color:"#168CFF"},{parts:["website"],icon:"globe",en:"Websites",pt:"Websites",color:"#A14BFF"},{parts:["education","digital","project"],icon:"code",en:"Projects",pt:"Projetos",color:"#00D6A1"},{parts:["game"],icon:"game",en:"Games",pt:"Jogos",color:"#FF9A36"},{parts:["design","art"],icon:"palette",en:"Design",pt:"Design",color:"#C052FF"},{parts:["business","service"],icon:"briefcase",en:"Business",pt:"Negócios",color:"#11C8F3"}],used=new Set();
+ return defs.map(def=>{const row=rows.find(item=>!used.has(item.slug)&&def.parts.some(part=>String(item.slug||"").toLowerCase().includes(part)));if(!row)return null;used.add(row.slug);return {category:row,icon:def.icon,label:document.documentElement.lang==="en"?def.en:def.pt,color:def.color};}).filter(Boolean);
+}
+function ndCompactMetric(value){const amount=Number(value)||0;try{return new Intl.NumberFormat(document.documentElement.lang==="en"?"en":"pt",{notation:"compact",maximumFractionDigits:1}).format(amount);}catch{return String(amount);}}
+function navButton(index,label,glyph){
+ const pages=["discover","categories","create","saved","profile"],active=state.page===pages[index],icons=["home","grid","plus","bookmark","user"];
+ return '<button type="button" class="nd-nav-item '+(active?"is-active ":"")+(index===2?"nd-nav-create":"")+'" data-action="tab" data-tab="'+index+'" '+(active?'aria-current="page"':"")+'><span class="nd-nav-icon">'+ndIcon(icons[index])+'</span><span class="nd-nav-label">'+label+'</span></button>';
+}
+function renderNav(wide){
+ const home=navButton(0,t("start")||"Início","home"),explore='<button type="button" class="nd-nav-item" data-action="home-scroll" data-target="nd-featured"><span class="nd-nav-icon">'+ndIcon("compass")+'</span><span class="nd-nav-label">'+(document.documentElement.lang==="en"?"Explore":"Descobrir")+'</span></button>',create=navButton(2,t("create"),"plus"),saved=navButton(3,t("saved"),"bookmark"),profile=navButton(4,t("profile"),"user");
+ if(!wide)return '<nav class="nd-bottom-nav" aria-label="'+(document.documentElement.lang==="en"?"Main navigation":"Navegação principal")+'">'+home+explore+create+saved+profile+'</nav>';
+ return '<aside class="nd-sidebar"><div class="nd-sidebar-brand"><span class="nd-brand-mark">N</span><span><strong>Nexauren</strong><small>DISCOVER</small></span></div><span class="nd-sidebar-label">'+(document.documentElement.lang==="en"?"WORKSPACE":"ESPAÇO")+'</span><div class="nd-sidebar-links">'+home+'<button type="button" class="nd-nav-item" data-action="search"><span class="nd-nav-icon">'+ndIcon("search")+'</span><span class="nd-nav-label">'+t("search")+'</span></button>'+navButton(1,t("categories"),"grid")+create+saved+profile+'</div><div class="nd-sidebar-promo"><span>'+ndIcon("star")+'</span><strong>'+t("joinCommunity")+'</strong><p>'+t("followShareDiscover")+'</p><button type="button" data-action="creator-start">'+t("signIn")+' '+ndIcon("arrow")+'</button></div><div class="nd-sidebar-footer"><button type="button" data-action="theme">'+ndIcon(state.theme==="dark"?"sun":"moon")+'<span>'+t("appearance")+'</span></button></div></aside>';
+}
 function topbar(){
-  const wide=innerWidth>760,desktop=innerWidth>=1120;
-  const standalone=["detail","info","privacy","terms","community-guidelines","copyright","creator-setup","studio","editor","admin"].includes(state.page);
-  const localeOptions=SUPPORTED_LOCALES.map(locale=>'<option value="'+locale.code+'" '+(document.documentElement.lang===locale.code?"selected":"")+'>'+locale.label+'</option>').join("");
-  const avatar=state.user?.photoURL||state.creator?.avatar_url||"";
-  const initials=(state.user?.displayName||state.creator?.public_name||"N").trim().slice(0,1).toUpperCase();
-  const appLabel=state.page==="studio"?"CREATOR":"DISCOVER";
-  const brand='<div class="top-brand"><div class="brand-square">N</div><div><div class="brand-name">Nexauren</div><div class="brand-kicker">'+appLabel+'</div></div></div>';
-  const search=state.page==="discover"||state.page==="categories"||state.page==="saved"||state.page==="profile"
-    ? (wide?'<button class="search-trigger" data-action="search"><span class="search-trigger-icon">⌕</span><span>'+t("search")+'</span><kbd>Ctrl + K</kbd></button>':'<button class="icon-button" aria-label="'+t("search")+'" data-action="search">⌕</button>')
-    : '<div class="topbar-context">'+(state.page==="studio"?"Creator Studio":state.page==="editor"?t("newProject"):state.page==="privacy"?"Privacy Policy":state.page==="terms"?"Terms of Service":state.page==="community-guidelines"?"Community Guidelines":state.page==="copyright"?"Copyright & Rights":state.detail?.name||"Nexauren Discover")+'</div>';
-  const profile='<button class="top-profile" data-action="tab" data-tab="4" aria-label="'+t("profile")+'">'+(avatar?'<img src="'+esc(avatar)+'" alt="">':'<span>'+esc(initials)+'</span>')+'</button>';
-  const backAction=state.page==="editor"?"studio":"back";
-  const backLabel=state.page==="editor"?(document.documentElement.lang==="en"?"Back to Creator Studio":"Voltar ao Creator Studio"):t("backDiscover");
-  return '<header class="topbar '+(desktop?"topbar-desktop":"")+(standalone?" topbar-standalone":"")+'">'+((desktop&&!standalone)?"":brand)+search+
-    '<div class="topbar-actions"><select class="language-select" data-action="language" aria-label="Language">'+localeOptions+'</select>'+
-    (state.page==="discover"||state.page==="categories"||state.page==="saved"||state.page==="profile"?'<button class="icon-button" title="'+t("dataSaver")+'" data-action="saver">'+(state.dataSaver?"◉":"◌")+'</button>':"")+
-    ""+
-    '<button class="icon-button" title="'+t("theme")+'" data-action="theme">'+(state.theme==="dark"?"☼":"◐")+'</button>'+profile+
-    (standalone?'<button class="outline-button topbar-back" data-action="'+backAction+'">'+backLabel+'</button>':"")+'</div></header>';
+ const wide=innerWidth>760,desktop=innerWidth>=1120,standalone=["detail","info","privacy","terms","community-guidelines","copyright","creator-setup","studio","editor","admin"].includes(state.page);
+ const localeOptions=SUPPORTED_LOCALES.map(locale=>'<option value="'+locale.code+'" '+(document.documentElement.lang===locale.code?"selected":"")+'>'+locale.label+'</option>').join("");
+ const avatar=state.user?.photoURL||state.creator?.avatar_url||"",initials=(state.user?.displayName||state.creator?.public_name||"N").trim().slice(0,1).toUpperCase();
+ const brand='<div class="nd-brand"><span class="nd-brand-mark">N</span><span class="nd-brand-copy"><strong>Nexauren</strong><small>'+(state.page==="studio"?"CREATOR":"DISCOVER")+'</small></span></div>';
+ const search=["discover","categories","saved","profile"].includes(state.page)?(wide?'<button type="button" class="nd-search-trigger" data-action="search">'+ndIcon("search")+'<span>'+t("search")+'</span><kbd>Ctrl + K</kbd></button>':'<button type="button" class="nd-icon-button" aria-label="'+t("search")+'" data-action="search">'+ndIcon("search")+'</button>'):'<div class="nd-topbar-context">'+(state.page==="studio"?"Creator Studio":state.page==="editor"?t("newProject"):state.detail?.name||"Nexauren Discover")+'</div>';
+ const profile='<button type="button" class="nd-avatar-button" data-action="tab" data-tab="4" aria-label="'+t("profile")+'">'+(avatar?'<img src="'+esc(avatar)+'" alt="">':'<span>'+esc(initials)+'</span>')+'</button>';
+ const back=state.page==="editor"?"studio":"back",backLabel=state.page==="editor"?(document.documentElement.lang==="en"?"Back to Creator Studio":"Voltar ao Creator Studio"):t("backDiscover");
+ const locale='<select class="nd-locale-select" data-action="language" aria-label="Language" title="Language">'+localeOptions+'</select>';
+ return '<header class="nd-topbar '+(desktop?"nd-topbar-desktop":"")+(standalone?" nd-topbar-standalone":"")+'">'+(desktop&&!standalone?"":brand)+search+'<div class="nd-topbar-actions">'+locale+'<button type="button" class="nd-icon-button nd-saver-button" title="'+t("dataSaver")+'" aria-label="'+t("dataSaver")+'" data-action="saver">'+ndIcon("bolt")+'</button><button type="button" class="nd-icon-button" title="'+t("theme")+'" aria-label="'+t("theme")+'" data-action="theme">'+ndIcon(state.theme==="dark"?"sun":"moon")+'</button>'+profile+(standalone?'<button type="button" class="nd-back-button" data-action="'+back+'">'+backLabel+'</button>':"")+'</div></header>';
 }
 function card(x){const image=!state.dataSaver&&x.coverUrl?'<img class="creation-cover" src="'+esc(x.coverUrl)+'" alt="" loading="lazy" decoding="async">':"";const favored=x.is_favorited||state.saved.some(item=>item.id===x.id);return'<article class="creation-card" style="--card-gradient:'+gradient(x)+'">'+image+'<span class="creation-watermark">'+icon(x)+'</span><button class="card-open" data-action="open-item" data-id="'+esc(x.id)+'" data-slug="'+esc(x.slug)+'"><span class="card-top"><span class="glass-pill">'+esc(x.category)+'</span><span class="card-arrow">↗</span></span><span class="card-copy"><span class="card-icon">'+icon(x)+'</span><strong class="card-title">'+esc(x.name)+'</strong><span class="card-subtitle">'+esc(x.tagline)+'</span><span class="card-creator">por '+esc(x.creator)+'</span></span></button><div class="card-reactions"><button class="reaction-button '+(x.is_liked?"active":"")+'" data-action="toggle-like" data-id="'+esc(x.id)+'" aria-label="Gostar">♥ <span>'+Number(x.likes||0)+'</span></button><button class="reaction-button '+(favored?"active":"")+'" data-action="toggle-save" data-id="'+esc(x.id)+'" aria-label="'+t("saved")+'">♡</button></div></article>';}
 function cards(rows){return'<div class="creation-grid">'+rows.map(card).join("")+'</div>';}
@@ -262,73 +252,54 @@ function discoverySection(title,subtitle,rows,extraClass="",action=""){
 }
 
 function renderCreatorsRail(){
-  const spotlight=state.popularItems[0]||state.items[0]||null;
-  const creatorRows=state.creators.length?state.creators.map(creator=>{
-    const avatar=creator.avatar_url?'<img src="'+esc(creator.avatar_url)+'" alt="" loading="lazy" decoding="async">':'<span>'+esc((creator.public_name||"N").trim().slice(0,1).toUpperCase())+'</span>';
-    return '<article class="creator-mini"><span class="creator-avatar">'+avatar+'</span><span class="creator-mini-copy"><strong>'+esc(creator.public_name||"Creator")+'</strong><small>@'+esc(creator.handle||"creator")+' · '+Number(creator.follower_count||0).toLocaleString()+' '+t("followers").toLowerCase()+'</small></span><button class="follow-button '+(creator.is_following?"following":"")+'" data-action="follow-creator" data-handle="'+esc(creator.handle)+'">'+(creator.is_following?t("following"):t("follow"))+'</button></article>';
-  }).join(""):panel(t("creators"),t("creatorsSub"),"✦");
-  const spotlightMarkup=spotlight?'<section class="rail-spotlight"><div class="rail-spotlight-heading"><span>✦</span><strong>'+t("featured")+'</strong></div><button class="rail-spotlight-open" data-action="open-item" data-id="'+esc(spotlight.id)+'" data-slug="'+esc(spotlight.slug)+'">'+
-    (spotlight.coverUrl&&!state.dataSaver?'<img src="'+esc(spotlight.coverUrl)+'" alt="" loading="lazy">':'<span class="rail-spotlight-fallback" style="--card-gradient:'+gradient(spotlight)+'">'+icon(spotlight)+'</span>')+
-    '<span class="rail-spotlight-copy"><small>'+esc(spotlight.category)+'</small><strong>'+esc(spotlight.name)+'</strong><span>'+esc(spotlight.tagline||spotlight.description||t("featuredSub"))+'</span></span></button></section>':"";
-  return '<aside class="home-rail"><section class="rail-panel"><div class="rail-heading"><strong>♟ '+t("creators")+'</strong><button class="rail-link" data-action="refresh-creators">'+t("viewAll")+' ↗</button></div>'+creatorRows+'</section>'+spotlightMarkup+
-    '<section class="rail-callout"><span>✦</span><strong>'+t("shareTalent")+'</strong><p>'+t("shareTalentSub")+'</p><button class="primary-button" data-action="creator-start">'+t("create")+' ↗</button></section></aside>';
+ const rows=state.creators.slice(0,3);if(!rows.length)return "";
+ return '<section class="nd-home-section nd-creators-section" aria-labelledby="nd-creators-title"><div class="nd-section-heading"><div class="nd-section-heading-copy"><span class="nd-section-kicker">NEXAUREN COMMUNITY</span><h2 id="nd-creators-title">'+(document.documentElement.lang==="en"?"Creators to follow":"Criadores para seguir")+'</h2></div><button type="button" class="nd-view-all" data-action="refresh-creators">'+t("viewAll")+' '+ndIcon("arrow")+'</button></div><div class="nd-creators-grid">'+rows.map(creator=>{
+  const avatar=creator.avatar_url?'<img src="'+esc(creator.avatar_url)+'" alt="" loading="lazy" decoding="async">':'<span>'+esc((creator.public_name||"N").trim().slice(0,1).toUpperCase())+'</span>';
+  return '<article class="nd-creator-card"><span class="nd-creator-avatar">'+avatar+'</span><span class="nd-creator-copy"><strong>'+esc(creator.public_name||"Creator")+'</strong><small>@'+esc(creator.handle||"creator")+' · '+Number(creator.follower_count||0).toLocaleString()+'</small></span><button type="button" class="nd-follow-button '+(creator.is_following?"is-following":"")+'" data-action="follow-creator" data-handle="'+esc(creator.handle)+'">'+(creator.is_following?t("following"):t("follow"))+'</button></article>';
+ }).join("")+'</div></section>';
 }
 function catalogSkeleton(){
   return '<div class="discover-rail catalog-skeleton" aria-label="A carregar descobertas">'+Array.from({length:6},()=>'<article class="catalog-skeleton-card"><div class="skeleton-media"></div><div class="skeleton-content"><i class="skeleton-line short"></i><i class="skeleton-line"></i><i class="skeleton-line medium"></i><i class="skeleton-line tiny"></i></div></article>').join("")+'</div>';
 }
 function renderDiscover(){
-  const categoryGlyphs={todos:"▦",software:"▣",website:"⌘",game:"◈",education:"✦",digital:"◇",design:"✧",music:"♫",services:"▤"};
-  const cats=[t("all"),...state.categories.map(category=>category.name)].map(name=>{
-    const key=norm(name).replace(/\s+/g,"");
-    const matched=Object.keys(categoryGlyphs).find(item=>key.toLowerCase().includes(item));
-    const glyph=categoryGlyphs[key]||categoryGlyphs[matched]||"✧";
-    return '<button class="chip '+(state.category===name||((name===t("all"))&&state.category==="Todos")?"selected":"")+'" data-action="category" data-category="'+esc(name===t("all")?"Todos":name)+'"><span>'+glyph+'</span>'+esc(name)+'</button>';
-  }).join("");
-  const category=state.categories.find(item=>item.name===state.category);
-  document.title=state.category==="Todos"?"Nexauren Discover — "+t("heroTitleA")+" "+t("heroTitleB")+" "+t("heroTitleC"):state.category+" | Nexauren Discover";
-  const description=document.querySelector('meta[name="description"]');if(description)description.content=category?.description||t("heroText");
-  const hero='<section class="hero"><div class="hero-content"><span class="hero-pill">'+t("heroPill")+'</span><h1>'+t("heroTitleA")+' <span class="pink">'+t("heroTitleB")+'</span> <span class="blue">'+t("heroTitleC")+'</span><br><span class="hero-title-line">'+t("heroTitleD")+'</span></h1><p>'+t("heroText")+'</p><div class="hero-actions"><button class="primary-button" data-action="category" data-category="Todos">✧ '+t("explore")+' <span>→</span></button><button class="hero-search-button" data-action="search">⌕ '+t("search")+'</button></div></div><div class="hero-art" aria-hidden="true"><img class="hero-creator-art" src="/images/discover-hero.webp" alt="" loading="eager" decoding="async"><div class="hero-art-glow"></div><span class="hero-art-orbit orbit-one"></span><span class="hero-art-orbit orbit-two"></span></div></section>';
-  let content="";
-  if(state.loading&&!state.items.length){
-    content=catalogSkeleton()+'<div class="catalog-loading-caption"><span class="spinner"></span>'+esc(t("loadingDiscoveries"))+'</div>';
-  }else if(state.error&&!state.items.length){
-    content=panel(t("discoverLoadFailed"),state.error,"☁")+'<button class="outline-button" data-action="retry">'+t("tryAgain")+'</button>';
-  }else if(!state.items.length){
-    content=panel(t("noDiscoveries"),t("categoryWaiting"),"✦");
-  }else if(state.feedSort==="popular"){
-    content+=discoverySection(t("popularProjects"),t("popularSub"),state.items.slice(0,12),"discover-rail-hot");
-  }else if(state.feedSort==="featured"){
-    content+=discoverySection(t("featured"),t("featuredSub"),state.items.slice(0,12),"discover-rail-featured");
-  }else{
-    const popular=state.category==="Todos"?(state.popularItems.length?state.popularItems:state.items.slice().sort((a,b)=>b.popularityScore-a.popularityScore).slice(0,8)):state.items.slice().sort((a,b)=>b.popularityScore-a.popularityScore).slice(0,8);
-    content+=discoverySection(t("popularProjects"),t("popularSub"),popular,"discover-rail-hot");
-    const featured=state.items.filter(item=>item.featured);
-    if(featured.length)content+=discoverySection(t("featured"),t("featuredSub"),featured.slice(0,8),"discover-rail-featured");
-    content+=discoverySection(t("recentDiscoveries"),t("communityProjects"),state.items.slice(0,12),"discover-rail-recent");
-    const groups=new Map();
-    state.items.forEach(item=>{const key=item.category||"Other";if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);});
-    let shownGroups=0;
-    for(const [name,rows] of groups){
-      if(rows.length<2||shownGroups>=3)continue;
-      const action='<button class="discover-view-category" data-action="category" data-category="'+esc(name)+'">'+t("explore")+' ↗</button>';
-      content+=discoverySection(name,t("moreInArea"),rows.slice(0,8),"",action);
-      shownGroups++;
-    }
-  }
-  if(state.hasMore)content+='<div class="discover-more-wrap"><button class="outline-button" data-action="more" '+(state.loadingMore?"disabled":"")+'>'+(state.loadingMore?t("loadingMore"):t("loadMoreDiscoveries"))+'</button></div>';
-  const feedTitle=category?.name||(document.documentElement.lang==="en"?"Explore discoveries":"Explora descobertas");
-  const feedDescription=state.category==="Todos"
-    ? (document.documentElement.lang==="en"
-      ?"Explore apps, websites, creative work, services and ideas shared by independent creators."
-      :"Explora aplicações, websites, criações, serviços e ideias partilhadas por criadores independentes.")
-    : (category?.description||t("communityProjects"));
-  const feedToolbar='<section class="discover-feed-toolbar"><div class="discover-feed-heading"><span class="discover-feed-kicker">'+(document.documentElement.lang==="en"?"DISCOVER FEED":"FLUXO DE DESCOBERTAS")+'</span><h2>'+esc(feedTitle)+'</h2><p>'+esc(feedDescription)+'</p></div><div class="discover-feed-sort" role="group" aria-label="'+(document.documentElement.lang==="en"?"Sort discoveries":"Ordenar descobertas")+'"><button class="'+(state.feedSort==="newest"?"active":"")+'" data-action="feed-mode" data-mode="newest">'+(document.documentElement.lang==="en"?"Latest":"Recentes")+'</button><button class="'+(state.feedSort==="featured"?"active":"")+'" data-action="feed-mode" data-mode="featured">'+(document.documentElement.lang==="en"?"Featured":"Em destaque")+'</button><button class="'+(state.feedSort==="popular"?"active":"")+'" data-action="feed-mode" data-mode="popular">'+(document.documentElement.lang==="en"?"Trending":"Em alta")+'</button></div></section>';
-  return '<div class="home-layout"><main class="home-main">'+hero+feedToolbar+
-    '<section class="discover-intro-strip"><div class="category-strip">'+cats+'</div></section>'+content+
-    '<footer class="app-footer">NEXAUREN DISCOVER &nbsp;•&nbsp; '+t("heroTitleA").toUpperCase()+' '+t("heroTitleB").toUpperCase()+' '+t("heroTitleC").toUpperCase()+'</footer></main>'+renderCreatorsRail()+'</div>';
+ const english=document.documentElement.lang==="en",categories=ndHomeCategories();
+ const popularSource=state.popularItems.length?state.popularItems:state.items.slice().sort((a,b)=>b.popularityScore-a.popularityScore);
+ const featured=state.items.find(item=>item.featured)||popularSource[0]||state.items[0]||null;
+ const trending=[],used=new Set(featured?[featured.id]:[]);
+ for(const item of popularSource){if(!used.has(item.id)&&trending.length<3){trending.push(item);used.add(item.id);}}
+ for(const item of state.items){if(!used.has(item.id)&&trending.length<3){trending.push(item);used.add(item.id);}}
+ const latest=state.items.filter(item=>!used.has(item.id)).slice(0,4);
+ const labels=english?{welcome:"Welcome to Nexauren Discover",explore:"Explore now",categories:"Popular categories",featured:"Featured discovery",trending:"Trending now",latest:"Latest discoveries",by:"by",save:"Save",empty:"Fresh discoveries are on the way.",description:"Discover apps, websites, creative projects and independent creators. Explore useful ideas and meet the people behind them."}:{welcome:"Bem-vindo ao Nexauren Discover",explore:"Explorar agora",categories:"Categorias populares",featured:"Descoberta em destaque",trending:"Em alta agora",latest:"Descobertas recentes",by:"por",save:"Guardar",empty:"Novas descobertas estarão disponíveis em breve.",description:"Descobre aplicações, websites, projetos criativos e criadores independentes. Explora ideias úteis e conhece quem está por trás delas."};
+ document.title="Nexauren Discover | Discover. Create. Share.";
+ const meta=document.querySelector('meta[name="description"]');if(meta)meta.content=english?"Discover apps, websites, creative projects and independent creators. Explore useful ideas and meet the people behind them on Nexauren Discover.":"Descobre aplicações, websites, projetos criativos e criadores independentes no Nexauren Discover.";
+ const categoryMarkup=categories.map(item=>'<button type="button" class="nd-category-tile" style="--nd-category-accent:'+item.color+'" data-action="category" data-category="'+esc(item.category.name)+'"><span class="nd-category-icon">'+ndIcon(item.icon)+'</span><span class="nd-category-label">'+esc(item.label)+'</span></button>').join("");
+ const featuredMarkup=featured
+  ?'<article class="nd-feature-card"><button type="button" class="nd-feature-open discover-card-open" data-action="open-item" data-id="'+esc(featured.id)+'" data-slug="'+esc(featured.slug)+'"><span class="nd-feature-art">'+(featured.coverUrl&&!state.dataSaver?'<img src="'+esc(featured.coverUrl)+'" alt="" loading="eager" decoding="async">':'<span class="nd-feature-art-fallback" style="--nd-feature-gradient:'+gradient(featured)+'">'+ndIcon(ndCategoryIcon(featured.item_type))+'</span>')+'<span class="nd-feature-badge">'+ndIcon("star")+(english?"Featured":"Em destaque")+'</span></span><span class="nd-feature-copy"><span class="nd-feature-head"><span class="nd-feature-app-mark" style="--nd-feature-gradient:'+gradient(featured)+'">'+ndIcon(ndCategoryIcon(featured.item_type))+'</span><strong>'+esc(featured.name)+'</strong><span class="nd-feature-open-arrow">'+ndIcon("arrow")+'</span></span><span class="nd-feature-description">'+esc(featured.tagline||featured.description||labels.description)+'</span><span class="nd-feature-creator">'+(featured.creatorAvatar?'<img src="'+esc(featured.creatorAvatar)+'" alt="" loading="lazy">':'<span>'+esc((featured.creator||"N").trim().slice(0,1).toUpperCase())+'</span>')+'<span>'+labels.by+' '+esc(featured.creator)+'</span></span></span></button><div class="nd-feature-actions"><button type="button" class="nd-metric-action '+(featured.is_liked?"is-active":"")+'" data-action="toggle-like" data-id="'+esc(featured.id)+'" aria-label="'+(english?"Like":"Gostar")+'">'+ndIcon("heart")+'<span>'+ndCompactMetric(featured.likes)+'</span></button><button type="button" class="nd-metric-action '+((featured.is_favorited||state.saved.some(item=>item.id===featured.id))?"is-active":"")+'" data-action="toggle-save" data-id="'+esc(featured.id)+'" aria-label="'+t("saved")+'">'+ndIcon("bookmark")+'<span>'+labels.save+'</span></button></div></article>'
+  :state.loading?'<div class="nd-feature-skeleton"><span></span><span><i></i><i></i><i></i></span></div>':panel(t("noDiscoveries"),t("categoryWaiting"),"✦");
+ const trendingMarkup=trending.length
+  ?'<div class="nd-trending-grid">'+trending.map((item,index)=>{
+    const cover=item.coverUrl&&!state.dataSaver?'<img src="'+esc(item.coverUrl)+'" alt="" loading="lazy" decoding="async">':'<span class="nd-trend-fallback" style="--nd-feature-gradient:'+gradient(item)+'">'+ndIcon(ndCategoryIcon(item.item_type))+'</span>';
+    return '<article class="nd-trend-card"><button type="button" class="nd-trend-open discover-card-open" data-action="open-item" data-id="'+esc(item.id)+'" data-slug="'+esc(item.slug)+'"><span class="nd-trend-rank">'+(index+1)+'</span><span class="nd-trend-cover">'+cover+'</span><span class="nd-trend-copy"><strong>'+esc(item.name)+'</strong><small>'+esc(item.category)+'</small><span class="nd-trend-likes">'+ndIcon("heart")+' '+ndCompactMetric(item.likes)+'</span></span></button></article>';
+  }).join("")+'</div>'
+  :state.loading?'<div class="nd-trending-skeleton"><i></i><i></i><i></i></div>':'<div class="nd-empty-inline">'+labels.empty+'</div>';
+ const latestMarkup=latest.length
+  ?'<div class="nd-latest-grid">'+latest.map(item=>'<article class="nd-latest-card"><button type="button" class="nd-latest-open discover-card-open" data-action="open-item" data-id="'+esc(item.id)+'" data-slug="'+esc(item.slug)+'"><span class="nd-latest-cover">'+(item.coverUrl&&!state.dataSaver?'<img src="'+esc(item.coverUrl)+'" alt="" loading="lazy" decoding="async">':'<span style="--nd-feature-gradient:'+gradient(item)+'">'+ndIcon(ndCategoryIcon(item.item_type))+'</span>')+'</span><span class="nd-latest-copy"><small>'+esc(item.category)+'</small><strong>'+esc(item.name)+'</strong><span>'+esc(item.tagline||item.description||"")+'</span><em>'+labels.by+' '+esc(item.creator)+'</em></span></button></article>').join("")+'</div>'
+  :"";
+ const hero='<section class="nd-hero" aria-labelledby="nd-hero-title"><div class="nd-hero-copy"><span class="nd-hero-pill"><span class="nd-hero-pill-star">'+ndIcon("star")+'</span>'+labels.welcome+'</span><h1 id="nd-hero-title"><span>Discover.</span><span class="nd-hero-gradient">Create. Share.</span></h1><p>'+labels.description+'</p><button type="button" class="nd-hero-cta" data-action="home-scroll" data-target="nd-featured">'+labels.explore+' '+ndIcon("arrow")+'</button></div>'+(!state.dataSaver?'<img class="nd-hero-art" src="/images/discover-hero.webp" alt="" loading="eager" decoding="async">':'')+'<span class="nd-hero-glow" aria-hidden="true"></span></section>';
+ const viewCategories='<button type="button" class="nd-view-all" data-action="tab" data-tab="1">'+t("viewAll")+' '+ndIcon("arrow")+'</button>';
+ const viewFeatured='<button type="button" class="nd-view-all" data-action="feed-mode" data-mode="featured">'+t("viewAll")+' '+ndIcon("arrow")+'</button>';
+ const viewTrending='<button type="button" class="nd-view-all" data-action="feed-mode" data-mode="popular">'+t("viewAll")+' '+ndIcon("arrow")+'</button>';
+ const viewLatest='<button type="button" class="nd-view-all" data-action="feed-mode" data-mode="newest">'+t("viewAll")+' '+ndIcon("arrow")+'</button>';
+ const errorMarkup=state.error&&!state.items.length?'<div class="nd-home-error">'+panel(t("discoverLoadFailed"),state.error,"☁")+'<button type="button" class="outline-button" data-action="retry">'+t("tryAgain")+'</button></div>':"";
+ return '<div class="nd-home">'+hero+
+  '<section class="nd-home-section nd-categories-section" aria-labelledby="nd-categories-title"><div class="nd-section-heading"><div class="nd-section-heading-copy"><span class="nd-section-kicker">'+(english?"EXPLORE BY INTEREST":"EXPLORA POR INTERESSE")+'</span><h2 id="nd-categories-title"><span class="nd-heading-flame">'+ndIcon("flame")+'</span>'+labels.categories+'</h2></div>'+viewCategories+'</div><div class="nd-category-grid">'+categoryMarkup+'</div></section>'+
+  '<section class="nd-home-section" id="nd-featured" aria-labelledby="nd-featured-title"><div class="nd-section-heading"><div class="nd-section-heading-copy"><span class="nd-section-kicker">NEXAUREN DISCOVER</span><h2 id="nd-featured-title"><span class="nd-heading-star">'+ndIcon("star")+'</span>'+labels.featured+'</h2></div>'+viewFeatured+'</div>'+featuredMarkup+'</section>'+
+  '<section class="nd-home-section" id="nd-trending" aria-labelledby="nd-trending-title"><div class="nd-section-heading"><div class="nd-section-heading-copy"><span class="nd-section-kicker">NEXAUREN DISCOVER</span><h2 id="nd-trending-title"><span class="nd-heading-trend">'+ndIcon("trend")+'</span>'+labels.trending+'</h2></div>'+viewTrending+'</div>'+trendingMarkup+'</section>'+
+  (latestMarkup?'<section class="nd-home-section" id="nd-latest" aria-labelledby="nd-latest-title"><div class="nd-section-heading"><div class="nd-section-heading-copy"><span class="nd-section-kicker">NEXAUREN DISCOVER</span><h2 id="nd-latest-title">'+ndIcon("bolt")+' '+labels.latest+'</h2></div>'+viewLatest+'</div>'+latestMarkup+'</section>':"")+
+  renderCreatorsRail()+errorMarkup+
+  (state.hasMore?'<div class="nd-load-more"><button type="button" class="nd-load-more-button" data-action="more" '+(state.loadingMore?"disabled":"")+'>'+(state.loadingMore?t("loadingMore"):t("loadMoreDiscoveries"))+'</button></div>':"")+
+  '<footer class="nd-home-footer">NEXAUREN DISCOVER · DISCOVER. CREATE. SHARE.</footer></div>';
 }
-
-
 function renderCategories(){
   const rows=(state.categories.length?state.categories:fallbackCategories).filter(category=>category.name!=="Todos");
   const glyphs={software:"▣",website:"⌘",game:"◈",education:"✦",digital:"◇",design:"✧",music:"♫",services:"▤",applications:"▣",tools:"⌁",books:"▤",video:"▶"};
@@ -2226,7 +2197,7 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
    restoreEditorRecovery();
  }
  if(a==="legal-page"){e.preventDefault();showPage(b.dataset.doc||"privacy");}
-  else if(a==="search-prompt"){const field=document.getElementById("search-input");if(field){field.value=b.dataset.query||"";await searchInput({target:field});}}
+  else if(a==="search-prompt"){const field=document.getElementById("search-input");if(field){field.value=b.dataset.query||"";await searchInput({target:field});}}else if(a==="home-scroll"){document.getElementById(b.dataset.target||"nd-featured")?.scrollIntoView({behavior:"smooth",block:"start"});}
  else if(a==="tab")showPage(["discover","categories","create","saved","profile"][Number(b.dataset.tab)]||"discover");else if(a==="category"){state.category=b.dataset.category||"Todos";state.feedSort="newest";state.page="discover";const category=state.categories.find(item=>item.name===state.category);history.pushState({page:"discover",category:category?.slug||""},"",category?"/category/"+encodeURIComponent(category.slug):"/");await Promise.all([loadDiscoveries(true),loadPopularDiscoveries()]);}else if(a==="feed-mode"){state.feedSort=["popular","featured"].includes(b.dataset.mode)?b.dataset.mode:"newest";state.category="Todos";state.page="discover";await loadDiscoveries(true);}else if(a==="theme"){state.theme=state.theme==="dark"?"light":"dark";localStorage.setItem("nd-theme",state.theme);render();}else if(a==="saver"){state.dataSaver=!state.dataSaver;localStorage.setItem("nd-saver",String(state.dataSaver));render();}else if(a==="search"){state.modal="search";state.searchResults=[];render();setTimeout(()=>document.getElementById("search-input")?.focus(),50);}else if(a==="close-modal"){if(e.target===b||b.classList.contains("modal-close")){state.modal="";render();}}else if(a==="auth"){state.modal="auth";state.authMode="login";state.showPassword=false;render();}else if(a==="auth-mode"){state.authMode=b.dataset.mode;state.showPassword=false;render();}else if(a==="toggle-password"){
   state.showPassword=!state.showPassword;
   const field=document.getElementById("auth-password");

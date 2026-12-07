@@ -6,7 +6,7 @@ const app=readFileSync(new URL("../site/js/app.js",import.meta.url),"utf8");
 const styles=readFileSync(new URL("../site/css/styles.css",import.meta.url),"utf8");
 test("Discover loads one consolidated stylesheet instead of stacked CSS files",()=>{
  assert.equal((index.match(/rel="stylesheet"/g)||[]).length,1);
- assert.match(index,/\/css\/styles\.css\?v=20261207-single-sheet-1/);
+ assert.match(index,/\/css\/styles\.css\?v=20261207-discover-mobile-pro-1/);
   assert.ok(index.includes('document.documentElement.classList.add("js")'));
   assert.ok(styles.includes("html.js .seo-prerender"));
  for(const old of ["/css/nexauren-refresh.css","/css/storefront-2026.css","/css/discover-identity.css","/css/nexauren-experience.css"])assert.equal(index.includes(old),false);
@@ -14,7 +14,7 @@ test("Discover loads one consolidated stylesheet instead of stacked CSS files",(
  assert.equal((styles.match(/{/g)||[]).length,(styles.match(/}/g)||[]).length);
 });
 test("home feed remains a community discovery experience, not a marketplace",()=>{
- for(const fragment of ["discover-feed-toolbar","FLUXO DE DESCOBERTAS","Ordenar descobertas",'data-mode="newest"','data-mode="featured"','data-mode="popular"',"category-strip",'data-action="search"'])assert.ok(app.includes(fragment),fragment);
+ for(const fragment of ["nd-hero","Discover.","Create. Share.","nd-category-grid","nd-feature-card","nd-trending-grid","nd-latest-grid","nd-creators-grid",'data-action="open-item"','data-action="toggle-like"','data-action="toggle-save"','data-mode="newest"','data-mode="featured"','data-mode="popular"'])assert.ok(app.includes(fragment),fragment);
  assert.equal(app.toLowerCase().includes("marketplace"),false);
  assert.equal(app.includes("NEXAUREN MARKETPLACE"),false);
 });
@@ -25,8 +25,8 @@ test("cards do not expose storefront prices",()=>{
  assert.ok(app.includes("priceAmountMinor"));
 });
 test("light and dark modes and mobile layouts are preserved",()=>{
- for(const token of ["--page:#F4F6FA","--primary:#1769FF",":root[data-theme=\"dark\"]",".discover-feed-toolbar",".discover-card","@media(max-width:859px)","@media(max-width:580px)","@media(prefers-reduced-motion:reduce)"])assert.ok(styles.includes(token),token);
- assert.match(app,/theme:localStorage\.getItem\("nd-theme"\)\|\|"light"/);
+ for(const token of ["--page:#F4F6FA","--primary:#1769FF",":root[data-theme=\"dark\"]",".nd-hero",".nd-category-grid",".nd-feature-card",".nd-trending-grid",".nd-bottom-nav","@media(max-width:859px)","@media(max-width:580px)","@media(prefers-reduced-motion:reduce)"])assert.ok(styles.includes(token),token);
+ assert.match(app,/theme:localStorage\.getItem\("nd-theme"\)\|\|"dark"/);
 });
 test("loading feedback and stale request guards remain available",()=>{
  for(const token of ["function catalogSkeleton","state-loading","retry-detail","button-spinner","formSubmitting","searchSerial","feedRequestId","popularRequestId","detailRequestId","requestId!==state.feedRequestId","requestId!==state.popularRequestId","requestId!==state.detailRequestId"])assert.ok(app.includes(token),token);
