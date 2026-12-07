@@ -17,6 +17,10 @@ grep -Fq '"database_id": "6a17feac-47fb-40f5-a4e2-d8c171a16954"' wrangler.jsonc 
   echo "ERROR: staging D1 ID mismatch; refusing deployment." >&2
   exit 1
 }
+grep -Fq '"pattern": "test.nexaurenstory.com"' wrangler.jsonc || {
+  echo "ERROR: staging custom domain mismatch; refusing deployment." >&2
+  exit 1
+}
 branch_value="${WORKERS_CI_BRANCH:-}"
 if [[ -n "$branch_value" && "$branch_value" != "develop" ]]; then
   echo "ERROR: expected develop branch, got $branch_value; refusing deployment." >&2
