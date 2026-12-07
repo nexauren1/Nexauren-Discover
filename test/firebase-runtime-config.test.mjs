@@ -13,7 +13,7 @@ const firebaseEnv = {
   ASSETS: {
     async fetch() {
       return new Response(
-        'importScripts("firebase-app-compat.js");\\nconst firebaseConfig = __FIREBASE_CONFIG__;\\nif (firebaseConfig.appId) firebase.initializeApp(firebaseConfig);',
+        'importScripts("firebase-app-compat.js");\nconst firebaseConfig = __FIREBASE_CONFIG__;\nif (firebaseConfig.appId) firebase.initializeApp(firebaseConfig);',
         { status: 200, headers: { "content-type": "application/javascript" } }
       );
     }
@@ -30,7 +30,7 @@ test("serves Firebase module from Worker runtime variables", async () => {
   assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow, noarchive");
 
   const source = await response.text();
-  const match = source.match(/Object\\.freeze\\((\\{[\\s\\S]*?\\})\\);/);
+  const match = source.match(/Object\.freeze\((\{[\s\S]*?\})\);/);
   assert.ok(match, "Firebase module should export a valid frozen config object");
   const config = JSON.parse(match[1]);
   assert.equal(config.apiKey, firebaseEnv.FIREBASE_API_KEY);
