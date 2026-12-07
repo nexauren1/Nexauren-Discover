@@ -17,8 +17,8 @@ grep -Fq '"database_id": "6a17feac-47fb-40f5-a4e2-d8c171a16954"' wrangler.jsonc 
   echo "ERROR: staging D1 ID mismatch; refusing deployment." >&2
   exit 1
 }
-for branch_var in CF_BRANCH CF_PAGES_BRANCH GITHUB_REF_NAME; do
-  branch_value="\${!branch_var:-}"
+for branch_var in WORKERS_CI_BRANCH CF_BRANCH CF_PAGES_BRANCH GITHUB_REF_NAME; do
+  branch_value="$(printenv "$branch_var" 2>/dev/null || true)"
   if [[ -n "$branch_value" && "$branch_value" != "develop" ]]; then
     echo "ERROR: expected develop branch, got $branch_value; refusing deployment." >&2
     exit 1
