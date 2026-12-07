@@ -26,6 +26,9 @@ jobs:
         with:
           python-version: "3.x"
 
+      - name: Prepare staging assets and Firebase config
+        run: node scripts/build-cloudflare-staging.mjs
+
       - name: Check JavaScript and shell syntax
         run: |
           set -euo pipefail
@@ -36,6 +39,8 @@ jobs:
           node --check worker/discover/uploads.js
           node --check worker/discover/push.js
           node --check scripts/build-cloudflare-staging.mjs
+          node --input-type=module --check < site/js/firebase-config.js
+          node --check site/firebase-messaging-sw.js
           bash -n scripts/deploy-staging.sh
 
       - name: Run application tests
