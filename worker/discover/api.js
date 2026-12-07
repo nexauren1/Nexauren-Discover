@@ -2154,7 +2154,7 @@ async function handleAdminRoutes(request,env,url,db,path) {
     ]);
     return response({items:resultRows(itemsResult),unread_count:Number(unreadResult?.total||0)});
   }
-  const inboxReadMatch=path.match(/^\\/admin\\/inbox\\/([a-f0-9]{32})\\/read$/);
+  const inboxReadMatch=path.match(/^\/admin\/inbox\/([a-f0-9]{32})\/read$/);
   if(request.method==="POST"&&inboxReadMatch) {
     requirePermission(membership,"read");
     await db.prepare("UPDATE admin_inbox_notifications SET read_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?")
