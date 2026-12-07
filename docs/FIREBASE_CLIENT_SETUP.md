@@ -32,7 +32,23 @@ Open **GitHub → Settings → Secrets and variables → Actions → Variables**
 | `FIREBASE_AUTH_DOMAIN` | Optional; usually `studio-5739835328-3b0c7.firebaseapp.com` |
 | `FIREBASE_STORAGE_BUCKET` | Optional until Firebase Storage is enabled |
 
-These are Firebase client configuration values, not Admin credentials. For the Cloudflare staging build, add the same public values under **Workers & Pages → nexauren-discover → Settings → Builds → Build variables and secrets**. Runtime Worker secrets are not exposed to the build command. `FIREBASE_PROJECT_ID`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_MESSAGING_SENDER_ID` and `FIREBASE_WEB_PUSH_CERTIFICATE_KEY` are optional in the staging script because the known project defaults are supplied; `FIREBASE_API_KEY` and `FIREBASE_WEB_APP_ID` are required for browser sign-in and push setup. These are Firebase client configuration values, not Admin credentials. Never add a Firebase service-account JSON, Cloudflare token or private key to these variables or the repository.
+These are Firebase client configuration values, not Admin credentials.
+
+### Cloudflare staging Worker
+
+For `test.nexaurenstory.com`, keep the six Web app values under **Workers & Pages → nexauren-discover → Settings → Variables and secrets** (the Worker runtime section at the top). The same public values are mirrored in the `vars` section of `wrangler.jsonc` on branch `develop`, so deployments keep the dashboard and repository configuration synchronized.
+
+The Worker generates `/js/firebase-config.js` and injects the same values into `/firebase-messaging-sw.js` at request time. Therefore, **do not duplicate Firebase values under Builds → Build variables and secrets**. The staging build does not need Firebase Build variables. ImageKit private credentials remain Worker runtime secrets and must never be copied into `vars`.
+
+Set the Cloudflare **Deploy command** for the staging Worker to:
+
+```bash
+bash scripts/deploy-staging.sh
+```
+
+That guarded script checks the exact staging Worker and D1 IDs, applies the versioned migrations only to `discover-test-db`, deploys `nexauren-discover`, and runs live API/Firebase smoke checks against `test.nexaurenstory.com`. Do not use this command on the production Worker or branch.
+
+Never add a Firebase service-account JSON, Cloudflare token or private key to public client variables or the repository.
 
 ### Automatic Firestore deployment from main
 
