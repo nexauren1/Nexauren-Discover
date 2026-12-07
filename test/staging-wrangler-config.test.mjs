@@ -33,3 +33,11 @@ test("staging Wrangler config can only target the dedicated test Worker and D1",
     assert.ok(requiredSecrets.has(secret), "missing required runtime secret " + secret);
   }
 });
+
+test("staging deployment automation is isolated to develop and the guarded staging script",()=>{
+  const workflow=readFileSync(new URL("../.github/workflows/deploy-staging.yml",import.meta.url),"utf8");
+  assert.match(workflow,/branches:\s*\[develop\]/);
+  assert.match(workflow,/WORKERS_CI_BRANCH:\s*develop/);
+  assert.match(workflow,/run: bash scripts\/deploy-staging\.sh/);
+  assert.match(workflow,/nexauren-discover-staging/);
+});

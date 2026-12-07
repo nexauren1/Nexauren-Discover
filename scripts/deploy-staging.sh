@@ -81,6 +81,43 @@ async function fetchText(path) {
   return response.text();
 }
 
+
+// Verify the deployed frontend shell, consolidated CSS and direct discovery refresh route.
+const homeResponse = await fetch(base + "/", { headers: { accept: "text/html" } });
+const homeHtml = await homeResponse.text();
+if (!homeResponse.ok || !homeHtml.includes('id="app"')) {
+  throw new Error("Staging homepage did not return the Discover application shell.");
+}
+const cssPath = homeHtml.match(/href="([^"]*\/css\/styles\.css[^"]*)"/)?.[1];
+const appPath = homeHtml.match(/src="([^"]*\/js\/app\.js[^"]*)"/)?.[1];
+if (!cssPath || !appPath) throw new Error("Staging shell is missing its canonical CSS or app module.");
+const [cssSource, appSource] = await Promise.all([fetchText(cssPath), fetchText(appPath)]);
+if (!cssSource.includes("html.js .seo-prerender") || !cssSource.includes(".discover-card")) {
+  throw new Error("Consolidated Discover stylesheet is missing its launch or feed styles.");
+}
+if (!appSource.includes("function navigationSnapshot") || !appSource.includes("state.detailLoading=true")) {
+  throw new Error("Staging app does not contain the SPA route recovery changes.");
+}
+console.log("PASS consolidated frontend assets and route recovery");
+
+const publicFeedResponse = await fetch(base + "/api/v1/discover/public/discoveries?limit=1");
+const publicFeed = await publicFeedResponse.json().catch(() => ({}));
+const firstDiscovery = Array.isArray(publicFeed.items) ? publicFeed.items[0] : null;
+if (firstDiscovery?.slug) {
+  const routeResponse = await fetch(base + "/discovery/" + encodeURIComponent(firstDiscovery.slug), {
+    headers: { accept: "text/html", "user-agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36" }
+  });
+  const routeHtml = await routeResponse.text();
+  if (!routeResponse.ok || !routeHtml.includes('class="seo-prerender"') ||
+      !routeHtml.includes('document.documentElement.classList.add("js")') ||
+      !routeHtml.includes('id="app"')) {
+    throw new Error("Direct discovery refresh did not return the SPA shell with its SEO handoff.");
+  }
+  console.log("PASS direct discovery refresh route: " + firstDiscovery.slug);
+} else {
+  console.log("SKIP direct discovery route smoke test: no published discoveries are available.");
+}
+
 const configSource = await fetchText("/js/firebase-config.js");
 const configPrefix = "export const firebaseConfig = Object.freeze(";
 const configStart = configSource.indexOf(configPrefix);

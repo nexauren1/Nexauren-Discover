@@ -3364,3 +3364,26 @@ html{background:var(--page);scroll-padding-top:90px}body{min-height:100vh;color:
 @media(max-width:580px){.topbar{min-height:64px;padding:9px 13px;gap:7px}.top-brand{min-width:0;gap:8px}.top-brand .brand-square{width:39px;height:39px;flex-basis:39px}.brand-name{font-size:14px}.brand-kicker{font-size:8px;letter-spacing:1.6px}.topbar-actions{gap:4px}.language-select{width:98px;min-height:36px;padding:0 7px;font-size:9px}.icon-button{width:34px;height:36px;font-size:17px}.top-profile{width:36px;height:36px}.main-wrap{padding:14px 13px calc(96px + env(safe-area-inset-bottom))}.hero{min-height:230px;padding:23px 18px;border-radius:20px}.hero h1{max-width:330px;font-size:clamp(28px,8vw,36px);letter-spacing:-1.4px}.hero p{max-width:285px;font-size:11px;line-height:1.6}.hero-art{right:-22px;width:47%;opacity:.34}.hero-content{max-width:100%}.discover-feed-toolbar{align-items:stretch;flex-direction:column;gap:12px;margin:16px 0 11px;padding:14px;border-radius:15px}.discover-feed-heading h2{font-size:17px}.discover-feed-heading p{font-size:10px}.discover-feed-sort{align-self:stretch;width:100%;overflow-x:auto}.discover-feed-sort button{flex:1;min-width:0;min-height:36px;padding:0 7px;font-size:9px}.discover-intro-strip{margin:11px 0 17px}.category-strip{gap:7px}.chip{min-height:36px;padding:0 11px;font-size:9px}.discover-section{margin:22px 0 25px}.discover-section-heading h2{font-size:18px}.discover-rail{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.discover-card{border-radius:14px}.discover-media{aspect-ratio:4/3;min-height:0}.discover-card-body{padding:10px}.discover-title{font-size:12px}.discover-description{font-size:9px;min-height:32px;line-height:1.45}.discover-creator{gap:5px;padding-top:9px;font-size:8px}.discover-creator-avatar{width:21px;height:21px;flex-basis:21px}.discover-card-actions{opacity:1;transform:none;padding:0 10px 10px}.reaction-button{min-width:31px;height:30px}.home-rail{grid-template-columns:1fr;gap:11px}.rail-panel{grid-column:auto}.rail-panel,.rail-spotlight,.rail-callout{padding:14px;border-radius:15px}.creator-mini{gap:8px}.creator-avatar{width:34px;height:34px;flex-basis:34px}.follow-button{min-width:70px;min-height:35px;font-size:9px}.bottom-nav{padding:6px 6px calc(6px + env(safe-area-inset-bottom))}.bottom-nav .nav-item{min-height:52px;font-size:8px}.bottom-nav .nav-icon{font-size:17px}.category-grid-premium,.category-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.category-card{min-height:130px;padding:13px}.feature-list{grid-template-columns:1fr}.detail-app-header{grid-template-columns:64px minmax(0,1fr);gap:10px;padding:12px}.detail-app-icon{width:64px;height:64px}.public-creator-hero{padding:15px}}
 @media(max-width:370px){.brand-kicker{letter-spacing:1.1px}.language-select{width:88px}.topbar{gap:5px}.discover-rail{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+
+/* SEO pre-render handoff: crawlers retain the full HTML; browsers see a branded
+   launch surface until the interactive application replaces the pre-render. */
+html.js .seo-prerender{
+  position:fixed;inset:0;z-index:9999;min-height:100vh;margin:0;padding:24px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;
+  border:0;border-radius:0;background:var(--page);box-shadow:none;color:var(--muted);
+}
+html.js .seo-prerender article{display:none}
+html.js .seo-prerender::before{
+  content:"N";width:66px;height:66px;display:grid;place-items:center;
+  border-radius:20px;color:#fff;font-size:43px;font-weight:900;letter-spacing:-4px;
+  background:linear-gradient(145deg,#3D8EFF 0%,#315FE8 48%,#7654EA 100%);
+  box-shadow:0 12px 34px rgba(48,104,231,.25);
+  animation:nd-launch-breathe 1.8s ease-in-out infinite alternate;
+}
+html.js .seo-prerender::after{
+  content:"NEXAUREN DISCOVER";display:block;color:var(--muted);
+  font-size:9px;font-weight:900;letter-spacing:2.6px;
+}
+@keyframes nd-launch-breathe{from{transform:translateY(0);filter:brightness(1)}to{transform:translateY(-3px);filter:brightness(1.12)}}
+@media(prefers-reduced-motion:reduce){html.js .seo-prerender::before{animation:none}}
