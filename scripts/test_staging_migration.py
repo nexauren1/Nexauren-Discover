@@ -9,6 +9,7 @@ for migration in (
     "0001_initial.sql",
     "0002_modern_discover_schema.sql",
     "0003_current_schema_indexes.sql",
+    "0004_admin_inbox.sql",
 ):
     db.executescript((root / "migrations" / migration).read_text(encoding="utf-8"))
 
@@ -27,6 +28,7 @@ required = {
     "admin_memberships": {"user_id", "role", "permissions_json", "is_active", "granted_by", "granted_at", "updated_at"},
     "admin_audit_log": {"id", "actor_user_id", "action", "target_type", "target_id", "outcome", "metadata_json", "created_at"},
     "rights_requests": {"id", "claimant_name", "claimant_email", "claim_type", "target_url", "description", "evidence_urls_json", "status", "assigned_to", "resolution_note", "resolved_at", "created_at", "updated_at"},
+    "admin_inbox_notifications": {"id", "event_key", "user_id", "event_type", "related_type", "related_id", "title", "body", "target_url", "read_at", "created_at"},
 }
 
 for table, expected in required.items():
@@ -59,6 +61,7 @@ required_indexes = {
     "idx_v2_discovery_media_owner",
     "idx_v2_discovery_categories_category",
     "idx_v2_creator_follows_profile",
+    "idx_admin_inbox_user_unread",
 }
 if not required_indexes.issubset(indexes):
     raise SystemExit("One or more core query indexes are missing.")
