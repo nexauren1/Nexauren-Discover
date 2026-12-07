@@ -630,15 +630,90 @@ const SECURITY_HEADERS = {
   "permissions-policy": "camera=(), microphone=(), geolocation=()"
 };
 
-function secure(response) {
+function secure(response, requestUrl = null) {
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
     if (!headers.has(name)) headers.set(name, value);
+  }
+  if (requestUrl) {
+    const hostname = new URL(String(requestUrl)).hostname.toLowerCase();
+    if (hostname === "test.nexaurenstory.com" ||
+        hostname === "nexauren-discover.nexaurenstore.workers.dev") {
+      headers.set("x-robots-tag", "noindex, nofollow, noarchive");
+    }
   }
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
     headers
+  });
+}
+
+function firebaseWebConfig(env) {
+  return {
+    apiKey: String(env.FIREBASE_API_KEY || ""),
+    authDomain: String(env.FIREBASE_AUTH_DOMAIN || ""),
+    projectId: String(env.FIREBASE_PROJECT_ID || ""),
+    storageBucket: String(env.FIREBASE_STORAGE_BUCKET || ""),
+    messagingSenderId: String(env.FIREBASE_MESSAGING_SENDER_ID || ""),
+    appId: String(env.FIREBASE_WEB_APP_ID || ""),
+    messagingVapidKey: String(env.FIREBASE_WEB_PUSH_CERTIFICATE_KEY || "")
+  };
+}
+
+function firebaseConfigModule(env) {
+  const config = firebaseWebConfig(env);
+  return new Response(
+    "// Runtime Firebase Web configuration; values are public client identifiers.\\n" +
+      "export const firebaseConfig = Object.freeze(" + JSON.stringify(config) + ");\\n",
+    {
+      status: 200,
+      headers: {
+        "content-type": "application/javascript; charset=utf-8",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff"
+      }
+    }
+  );
+}
+
+async function firebaseMessagingServiceWorker(request, env) {
+  if (!env.ASSETS) {
+    return new Response("Firebase messaging service worker asset is unavailable.", {
+      status: 503,
+      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }
+    });
+  }
+
+  const assetUrl = new URL("/firebase-messaging-sw.js", request.url);
+  const asset = await env.ASSETS.fetch(new Request(assetUrl, {
+    method: "GET",
+    headers: { accept: "application/javascript" }
+  }));
+  if (!asset.ok) {
+    return new Response("Firebase messaging service worker template could not be loaded.", {
+      status: 503,
+      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }
+    });
+  }
+
+  const template = await asset.text();
+  const marker = "__FIREBASE_CONFIG__";
+  if (!template.includes(marker)) {
+    return new Response("Firebase messaging service worker template is missing its runtime marker.", {
+      status: 503,
+      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }
+    });
+  }
+
+  return new Response(template.replace(marker, JSON.stringify(firebaseWebConfig(env))), {
+    status: 200,
+    headers: {
+      "content-type": "application/javascript; charset=utf-8",
+      "cache-control": "no-store",
+      "service-worker-allowed": "/",
+      "x-content-type-options": "nosniff"
+    }
   });
 }
 
@@ -720,16 +795,40 @@ export default {
   },
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    // Firebase configuration is injected at request time from Worker runtime
+    // variables. This keeps one source of truth in Cloudflare's upper settings
+    // panel and avoids requiring duplicate Cloudflare Build variables.
+    if (url.pathname === "/js/firebase-config.js") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return secure(new Response(null, { status: 405, headers: { allow: "GET, HEAD" } }), url);
+      }
+      const configResponse = firebaseConfigModule(env);
+      return request.method === "HEAD"
+        ? secure(new Response(null, { status: configResponse.status, headers: configResponse.headers }), url)
+        : secure(configResponse, url);
+    }
+
+    if (url.pathname === "/firebase-messaging-sw.js") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return secure(new Response(null, { status: 405, headers: { allow: "GET, HEAD" } }), url);
+      }
+      const serviceWorkerResponse = await firebaseMessagingServiceWorker(request, env);
+      return request.method === "HEAD"
+        ? secure(new Response(null, { status: serviceWorkerResponse.status, headers: serviceWorkerResponse.headers }), url)
+        : secure(serviceWorkerResponse, url);
+    }
+
     const sitemapResponse = await sitemap(request, env, url.pathname);
-    if (sitemapResponse) return secure(sitemapResponse);
+    if (sitemapResponse) return secure(sitemapResponse, url);
     const staticSeo = await staticSeoPage(request,env,url.pathname);
-    if (staticSeo) return secure(staticSeo);
+    if (staticSeo) return secure(staticSeo, url);
     const creatorSeo = await creatorSeoPage(request,env,url.pathname);
-    if (creatorSeo) return secure(creatorSeo);
+    if (creatorSeo) return secure(creatorSeo, url);
     const categorySeo = await categorySeoPage(request,env,url.pathname);
-    if (categorySeo) return secure(categorySeo);
+    if (categorySeo) return secure(categorySeo, url);
     const seoPage = await discoverySeoPage(request,env,url.pathname);
-    if (seoPage) return secure(seoPage);
+    if (seoPage) return secure(seoPage, url);
     const isDiscoverApi =
       url.pathname === "/api/v1/discover" ||
       url.pathname.startsWith("/api/v1/discover/");
@@ -741,16 +840,16 @@ export default {
       }
       const response = await health(env);
       return request.method === "HEAD"
-        ? new Response(null, { status: response.status, headers: response.headers })
-        : response;
+        ? secure(new Response(null, { status: response.status, headers: response.headers }), url)
+        : secure(response, url);
     }
 
     if (isDiscoverApi) {
-      return secure(await handleDiscoverApi(request, env));
+      return secure(await handleDiscoverApi(request, env), url);
     }
 
     if (url.pathname.startsWith("/api/")) {
-      return json({ error: "api_route_not_found" }, 404);
+      return secure(json({ error: "api_route_not_found" }, 404), url);
     }
 
     if (!env.ASSETS) {
@@ -759,6 +858,6 @@ export default {
 
     // Flutter Web is configured as a single-page application in wrangler.jsonc.
     // The ASSETS binding therefore serves index.html for non-file routes.
-    return secure(await env.ASSETS.fetch(request));
+    return secure(await env.ASSETS.fetch(request), url);
   }
 };
