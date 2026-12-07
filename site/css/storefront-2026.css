@@ -680,3 +680,12 @@ button:disabled, .primary-button:disabled, .outline-button:disabled { cursor:wai
   .following-card .outline-button { min-height:32px; padding:0 8px; font-size:8px; }
   .saved-row { min-height:68px; padding:9px; }
 }
+
+.button-spinner {
+  width:13px; height:13px; display:inline-block; flex:0 0 13px; vertical-align:middle;
+  border:2px solid rgba(255,255,255,.35); border-top-color:#fff; border-radius:50%;
+  animation:store-button-spin .7s linear infinite;
+}
+@keyframes store-button-spin { to { transform:rotate(360deg); } }
+.primary-button.is-loading { display:inline-flex; align-items:center; justify-content:center; gap:8px; }
+.state-loading .loading-track { margin-top:7px; }
