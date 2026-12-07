@@ -1180,6 +1180,11 @@ async function loadDiscoveries(reset,options={}){
       state.loading=false;
       state.loadingMore=false;
       render();
+      const pendingScrollY=state.page==="discover"?state.pendingScrollRestoreY:null;
+      if(Number.isFinite(pendingScrollY)){
+        state.pendingScrollRestoreY=null;
+        requestAnimationFrame(()=>window.scrollTo({top:pendingScrollY,behavior:"auto"}));
+      }
     }
   }
 }
@@ -2630,6 +2635,7 @@ function restoreNavigationState(navState={}){
   state.detailError="";
   state.publicCreator=null;
   state.publicCreatorLoading=false;
+  const scrollY=Math.max(0,Number(navState.ndScrollY)||0);
 
   if(page==="discover"){
     const categorySlug=navState.ndCategorySlug||directCategorySlug();
@@ -2637,19 +2643,20 @@ function restoreNavigationState(navState={}){
     state.category=category?.name||(navState.ndCategory&&navState.ndCategory!=="Todos"?navState.ndCategory:"Todos");
     state.feedSort=["newest","featured","popular"].includes(navState.ndFeedSort)?navState.ndFeedSort:"newest";
     state.page="discover";
+    state.pendingScrollRestoreY=state.items.length?null:scrollY;
     loadDiscoveries(true,{preserve:state.items.length>0});
     if(!state.popularItems.length)loadPopularDiscoveries();
+    if(state.items.length)requestAnimationFrame(()=>window.scrollTo({top:scrollY,behavior:"auto"}));
   }else{
+    state.pendingScrollRestoreY=null;
     state.page=page;
     render();
     if(page==="saved")loadSaved();
     if(page==="profile")loadAccount();
     if(page==="following")loadFollowing(true);
     if(page==="studio"&&state.creator)loadDrafts();
+    requestAnimationFrame(()=>window.scrollTo({top:scrollY,behavior:"auto"}));
   }
-
-  const scrollY=Math.max(0,Number(navState.ndScrollY)||0);
-  requestAnimationFrame(()=>window.scrollTo({top:scrollY,behavior:"auto"}));
 }
 window.addEventListener("popstate",event=>{
   const slug=directDiscoverySlug();
@@ -2661,15 +2668,18 @@ window.addEventListener("popstate",event=>{
   if(slug){
     loadDetail(slug,null,{history:false});
   }else if(legalPage){
+    state.pendingScrollRestoreY=null;
     state.page=legalPage;
     state.detail=null;
     state.publicCreator=null;
     render();
   }else if(directCreatorApp()){
+    state.pendingScrollRestoreY=null;
     state.page="studio";
     render();
     if(state.user?.emailVerified)loadDrafts();
   }else if(creatorHandle){
+    state.pendingScrollRestoreY=null;
     loadCreatorProfile(creatorHandle,{history:false});
   }else{
     const navState={...(event.state||history.state||{})};

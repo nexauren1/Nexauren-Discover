@@ -15,7 +15,7 @@ concurrency:
 jobs:
   deploy-staging:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - name: Checkout develop
         uses: actions/checkout@v4
@@ -27,7 +27,14 @@ jobs:
         with:
           node-version: 22
 
-      - name: Confirm this workflow is the test environment deployment\n        run: |\n          grep -Fq '\"name\": \"nexauren-discover\"' wrangler.jsonc\n          grep -Fq '\"database_name\": \"discover-test-db\"' wrangler.jsonc\n          grep -Fq '\"pattern\": \"test.nexaurenstory.com\"' wrangler.jsonc\n\n      - name: Install Wrangler
+      - name: Confirm this workflow targets the test environment
+        run: |
+          grep -Fq '"name": "nexauren-discover"' wrangler.jsonc
+          grep -Fq '"database_name": "discover-test-db"' wrangler.jsonc
+          grep -Fq '"database_id": "6a17feac-47fb-40f5-a4e2-d8c171a16954"' wrangler.jsonc
+          grep -Fq '"pattern": "test.nexaurenstory.com"' wrangler.jsonc
+
+      - name: Install Wrangler
         run: npm install --global wrangler@4
 
       - name: Deploy and verify only the test Worker and D1
@@ -36,3 +43,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
           WORKERS_CI_BRANCH: develop
         run: bash scripts/deploy-staging.sh
+
+      - name: Verify discovery navigation in a real mobile browser
+        env:
+          DISCOVER_STAGING_URL: https://test.nexaurenstory.com
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+          node scripts/verify-staging-browser.mjs

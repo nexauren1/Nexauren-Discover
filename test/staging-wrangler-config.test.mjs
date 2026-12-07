@@ -41,3 +41,11 @@ test("staging deployment automation is isolated to develop and the guarded stagi
   assert.match(workflow,/run: bash scripts\/deploy-staging\.sh/);
   assert.match(workflow,/nexauren-discover-staging/);
 });
+
+test("staging workflow includes a mobile browser verification for SPA navigation",()=>{
+  const workflow=readFileSync(new URL("../.github/workflows/deploy-staging.yml",import.meta.url),"utf8");
+  const browserTest=readFileSync(new URL("../scripts/verify-staging-browser.mjs",import.meta.url),"utf8");
+  assert.match(workflow,/Verify discovery navigation in a real mobile browser/);
+  assert.match(workflow,/node scripts\/verify-staging-browser\.mjs/);
+  for(const token of ["page.click()","page.reload(","page.waitForURL","restores discoveries"])assert.ok(browserTest.includes(token),token);
+});
