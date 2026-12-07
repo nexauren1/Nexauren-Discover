@@ -43,13 +43,14 @@ npx wrangler d1 execute discover-test-db --remote --config wrangler.jsonc --comm
 echo "Deploying only the staging Worker..."
 npx wrangler deploy --config wrangler.jsonc
 
-echo "Checking public staging API routes..."
+echo "Checking staging API and runtime Firebase configuration..."
 node --input-type=module <<'NODE'
 const base = "https://test.nexaurenstory.com";
 const checks = [
   { path: "/api/v1/discover/health", valid: data => data.ok === true },
-  { path: "/api/v1/discover/public/categories", valid: data => Array.isArray(data.categories) },
-  { path: "/api/v1/discover/public/discoveries?limit=5", valid: data => Array.isArray(data.items) }
+  { path: "/api/v1/discover/public/categories", valid: data => Array.isArray(data.categories) && data.categories.length >= 8 },
+  { path: "/api/v1/discover/public/discoveries?limit=5", valid: data => Array.isArray(data.items) },
+  { path: "/api/v1/discover/public/creators?limit=5", valid: data => Array.isArray(data.creators) }
 ];
 
 for (const check of checks) {
@@ -71,4 +72,33 @@ for (const check of checks) {
   }
   if (lastError) throw new Error("Staging API check failed for " + check.path + ": " + lastError.message);
 }
+
+async function fetchText(path) {
+  const response = await fetch(base + path, { headers: { accept: "application/javascript" } });
+  if (!response.ok) throw new Error(path + " returned HTTP " + response.status);
+  return response.text();
+}
+
+const configSource = await fetchText("/js/firebase-config.js");
+const configMatch = configSource.match(/Object\\.freeze\\((\\{[\\s\\S]*?\\})\\);/);
+if (!configMatch) throw new Error("Firebase runtime module did not return a parseable configuration.");
+const firebaseConfig = JSON.parse(configMatch[1]);
+const requiredConfig = ["apiKey", "authDomain", "projectId", "storageBucket", "messagingSenderId", "appId"];
+for (const key of requiredConfig) {
+  if (typeof firebaseConfig[key] !== "string" || !firebaseConfig[key].trim()) {
+    throw new Error("Firebase runtime configuration is missing " + key + ".");
+  }
+}
+if (firebaseConfig.projectId !== "studio-5739835328-3b0c7" ||
+    firebaseConfig.appId !== "1:905571797091:web:ae41bfedcea8bd0363d056") {
+  throw new Error("Firebase runtime config does not match the test Discover Web app.");
+}
+console.log("PASS /js/firebase-config.js (runtime variables)");
+
+const serviceWorker = await fetchText("/firebase-messaging-sw.js");
+if (serviceWorker.includes("__FIREBASE_CONFIG__") ||
+    !serviceWorker.includes('"appId":"1:905571797091:web:ae41bfedcea8bd0363d056"')) {
+  throw new Error("Firebase messaging service worker does not contain the runtime test-app configuration.");
+}
+console.log("PASS /firebase-messaging-sw.js (runtime variables)");
 NODE
