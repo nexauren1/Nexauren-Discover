@@ -80,9 +80,13 @@ async function fetchText(path) {
 }
 
 const configSource = await fetchText("/js/firebase-config.js");
-const configMatch = configSource.match(/Object\\.freeze\\((\\{[\\s\\S]*?\\})\\);/);
-if (!configMatch) throw new Error("Firebase runtime module did not return a parseable configuration.");
-const firebaseConfig = JSON.parse(configMatch[1]);
+const configPrefix = "export const firebaseConfig = Object.freeze(";
+const configStart = configSource.indexOf(configPrefix);
+if (configStart < 0) throw new Error("Firebase runtime module did not export its configuration.");
+const jsonStart = configStart + configPrefix.length;
+const jsonEnd = configSource.indexOf(");", jsonStart);
+if (jsonEnd < 0) throw new Error("Firebase runtime configuration is not closed correctly.");
+const firebaseConfig = JSON.parse(configSource.slice(jsonStart, jsonEnd));
 const requiredConfig = ["apiKey", "authDomain", "projectId", "storageBucket", "messagingSenderId", "appId"];
 for (const key of requiredConfig) {
   if (typeof firebaseConfig[key] !== "string" || !firebaseConfig[key].trim()) {
