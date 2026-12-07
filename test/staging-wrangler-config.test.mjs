@@ -47,5 +47,5 @@ test("staging workflow includes a mobile browser verification for SPA navigation
   const browserTest=readFileSync(new URL("../scripts/verify-staging-browser.mjs",import.meta.url),"utf8");
   assert.match(workflow,/Verify discovery navigation in a real mobile browser/);
   assert.match(workflow,/node scripts\/verify-staging-browser\.mjs/);
-  for(const token of ["page.click()","page.reload(","page.waitForURL","restores discoveries"])assert.ok(browserTest.includes(token),token);
+  for(const token of ["card.click()","page.reload(","page.waitForURL","restores discoveries"])assert.ok(browserTest.includes(token),token);
 });
