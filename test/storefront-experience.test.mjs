@@ -17,11 +17,11 @@ test("marketplace exposes discovery, search, categories and three catalogue sort
   for (const fragment of [
     "hero-search-button",
     "storefront-toolbar",
-    "data-mode=\\"newest\\"",
-    "data-mode=\\"featured\\"",
-    "data-mode=\\"popular\\"",
+    'data-mode="newest"',
+    'data-mode="featured"',
+    'data-mode="popular"',
     "category-strip",
-    "data-action=\\"search\\""
+    'data-action="search"'
   ]) assert.ok(app.includes(fragment), "missing marketplace feature: " + fragment);
 });
 
@@ -31,8 +31,8 @@ test("listing cards and detail pages show available pricing data", () => {
     "priceCurrency",
     "pricingModel",
     "function listingPrice",
-    "class=\\"discover-price\\"",
-    "class=\\"detail-price\\""
+    'class="discover-price"',
+    'class="detail-price"'
   ]) assert.ok(app.includes(fragment), "missing pricing feature: " + fragment);
 });
 
