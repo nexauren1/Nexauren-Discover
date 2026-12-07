@@ -31,3 +31,18 @@ test("light and dark modes and mobile layouts are preserved",()=>{
 test("loading feedback and stale request guards remain available",()=>{
  for(const token of ["function catalogSkeleton","state-loading","retry-detail","button-spinner","formSubmitting","searchSerial","feedRequestId","popularRequestId","detailRequestId","requestId!==state.feedRequestId","requestId!==state.popularRequestId","requestId!==state.detailRequestId"])assert.ok(app.includes(token),token);
 });
+
+test("mobile homepage follows the reference composition in a single SPA page",()=>{
+ const start=app.indexOf("function renderDiscover(){");
+ const end=app.indexOf("function renderCategories(){",start);
+ assert.ok(start>=0&&end>start,"homepage renderer boundaries");
+ const home=app.slice(start,end);
+ const steps=['class="nd-hero"','class="nd-home-section nd-categories-section"','id="nd-featured"','id="nd-trending"','id="nd-latest"',"renderCreatorsRail()"];
+ const positions=steps.map(step=>home.indexOf(step));
+ assert.ok(positions.every(position=>position>=0),"all reference sections are present");
+ assert.deepEqual(positions,[...positions].sort((a,b)=>a-b),"homepage sections follow the intended order");
+ assert.match(app,/function ndIcon\(name\)/);
+ assert.match(app,/else if\(a==="home-scroll"\)/);
+ assert.equal((app.match(/function renderDiscover\(\)\{/g)||[]).length,1);
+ assert.match(styles,/\.nd-bottom-nav \.nd-nav-create/);
+});
