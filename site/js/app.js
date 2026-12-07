@@ -110,6 +110,62 @@ function searchFollowup(term,results){
  if(/site|website|web/.test(n))return '<div class="note">'+(en?"Are you looking for a website for work, study, creativity or business?":"Procuras um website para trabalhar, estudar, criar ou gerir um negócio?")+'</div>';
  return '<div class="note">'+(en?"Refine your search with a task, device or topic.":"Podes afinar o pedido: para que tarefa, dispositivo ou área precisas desta descoberta?")+'</div>';
 }
+
+function setSeoMeta(selector,value){
+ const node=document.querySelector(selector);
+ if(node&&value!==undefined&&value!==null&&String(value).trim())node.setAttribute("content",String(value));
+}
+function syncRouteSeo(){
+ const brand="Nexauren Discover";
+ const fallback="Discover ideas, creative projects, apps, websites and independent creators. Explore useful tools, meet the people behind them and share your work.";
+ const category=state.categories.find(row=>row.name===state.category)||null;
+ const categoryName=category?.name_en||String(category?.slug||"creative projects").replace(/-/g," ");
+ let title=brand+" | Discover Ideas, Projects, Apps & Creators",description=fallback;
+ let image="https://discover.nexaurenstory.com/icons/Icon-512.png",canonical=location.origin+location.pathname,indexable=true;
+ const page=state.page||"discover";
+ if(page==="discover"&&state.category!=="Todos"&&category){
+  title="Explore "+categoryName+" | "+brand;
+  description=category.description_en||("Explore "+categoryName.toLowerCase()+" shared by independent creators on Nexauren Discover.");
+ }else if(page==="categories"){
+  title="Explore Creative Categories | "+brand;
+  description="Browse apps, software, websites, games, education, design, music and other creative categories shared by independent creators.";
+ }else if(page==="create"||page==="creator-setup"){
+  title="Share Your Work with the Nexauren Community | "+brand;
+  description="Create a public creator profile and submit your apps, websites, ideas and creative projects for review on Nexauren Discover.";
+ }else if(page==="detail"&&state.detail){
+  const item=state.detail,name=item.details?.seo_title_en||item.seo?.title_en||item.name||"Creative Project";
+  title=name+" | "+brand;
+  description=item.details?.seo_description_en||item.seo?.description_en||("Explore "+name+" on Nexauren Discover. Learn about this project, meet its creator and visit the official destination.");
+  image=item.coverUrl||item.details?.social_image_url||image;
+ }else if(page==="creator-public"&&state.publicCreator){
+  const creator=state.publicCreator;
+  title=(creator.public_name||"Independent Creator")+" — Creator Profile | "+brand;
+  description="Explore projects and creative work by "+(creator.public_name||"an independent creator")+". Discover published work, learn about the creator and follow future projects.";
+  image=creator.avatar_url||image;canonical="https://discover.nexaurenstory.com/creator/"+encodeURIComponent(creator.handle||"");
+ }else if(page==="info"){
+  title="About Nexauren Discover | Discover. Create. Share.";
+  description="Learn how Nexauren Discover helps people explore ideas, creative projects, useful apps, websites and independent creators.";
+ }else if(["privacy","terms","community-guidelines","copyright"].includes(page)){
+  const labels={privacy:"Privacy Policy",terms:"Terms of Service","community-guidelines":"Community Guidelines",copyright:"Copyright and Content Rights"};
+  title=labels[page]+" | "+brand;
+  description="Read the "+labels[page].toLowerCase()+" for Nexauren Discover, the community platform for discovering and sharing independent creative work.";
+ }else if(["saved","profile","following","studio","editor","admin"].includes(page)){
+  indexable=false;
+  const labels={saved:"Saved Discoveries",profile:"Your Account",following:"Creators You Follow",studio:"Creator Studio",editor:"Discovery Editor",admin:"Administration"};
+  title=(labels[page]||"Account")+" | "+brand;description="Private account tools for Nexauren Discover.";
+ }
+ document.title=title;setSeoMeta('meta[name="description"]',description);
+ setSeoMeta('meta[name="robots"]',indexable?"index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1":"noindex,nofollow");
+ setSeoMeta('meta[name="googlebot"]',indexable?"index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1":"noindex,nofollow");
+ setSeoMeta('meta[property="og:type"]',page==="detail"?"article":"website");
+ setSeoMeta('meta[property="og:site_name"]',brand);setSeoMeta('meta[property="og:locale"]',"en_US");
+ setSeoMeta('meta[property="og:title"]',title);setSeoMeta('meta[property="og:description"]',description);
+ setSeoMeta('meta[property="og:url"]',canonical);setSeoMeta('meta[property="og:image"]',image);
+ setSeoMeta('meta[name="twitter:card"]',"summary_large_image");setSeoMeta('meta[name="twitter:title"]',title);
+ setSeoMeta('meta[name="twitter:description"]',description);setSeoMeta('meta[name="twitter:image"]',image);
+ const canonicalNode=document.querySelector('link[rel="canonical"]');if(canonicalNode)canonicalNode.href=canonical;
+}
+
 function renderToast(){
   let host=root.querySelector("#toast-host");
   if(!host){host=document.createElement("div");host.id="toast-host";root.appendChild(host);}
@@ -987,7 +1043,7 @@ function render(force=false){
   document.documentElement.dataset.theme=state.theme;
   const standalone=["detail","info","privacy","terms","community-guidelines","copyright","creator-setup","studio","editor","admin"].includes(state.page);
   const wide=innerWidth>=860;
-  const body='<main class="main-area"><div class="main-wrap">'+pageContent()+'</div></main>';
+  const pageMarkup=pageContent();syncRouteSeo();const body='<main class="main-area"><div class="main-wrap">'+pageMarkup+'</div></main>';
   if(standalone){
     root.innerHTML='<div class="standalone-app">'+topbar()+body+'</div>'+modalContent();
   }else{
