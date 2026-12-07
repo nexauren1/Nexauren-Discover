@@ -17,6 +17,12 @@
     "FIREBASE_MESSAGING_SENDER_ID": "905571797091",
     "FIREBASE_WEB_APP_ID": "1:905571797091:web:ae41bfedcea8bd0363d056"
   },
+  "routes": [
+    {
+      "pattern": "test.nexaurenstory.com",
+      "custom_domain": true
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",
