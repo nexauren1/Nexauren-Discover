@@ -1,0 +1,45 @@
+name: Validate Discover staging
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  validate-staging:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Check JavaScript and shell syntax
+        run: |
+          set -euo pipefail
+          node --input-type=module --check < site/js/app.js
+          node --check worker/index.js
+          node --check worker/discover/api.js
+          node --check worker/discover/auth.js
+          node --check worker/discover/uploads.js
+          node --check worker/discover/push.js
+          node --check scripts/build-cloudflare-staging.mjs
+          bash -n scripts/deploy-staging.sh
+
+      - name: Run application tests
+        run: node --test test/*.test.mjs
+
+      - name: Validate D1 migration against the previous schema
+        run: python scripts/test_staging_migration.py
