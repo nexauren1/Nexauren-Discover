@@ -1035,6 +1035,7 @@ function scheduleDeferredRender(){
   },320);
 }
 function showPage(page){
+  if(page!=="detail")state.detailRequestId+=1;
   if(page==="editor"&&state.page!=="editor")state.editorStep=0;
   if(state.page==="detail"&&page!=="detail"&&window.__ndActiveGaId){location.href=page==="discover"?"/":"/"+page;return;}
   state.page=page;
@@ -1076,8 +1077,9 @@ async function loadFormSchemas(){
   }
 }
 async function loadDiscoveries(reset){
-  const requestId=++state.feedRequestId;
   const append=reset===false;
+  if(append&&(state.loadingMore||!state.hasMore))return;
+  const requestId=++state.feedRequestId;
   const requestedCategory=state.category;
   const requestedSort=state.feedSort||"newest";
   const requestedPage=append?state.pageNumber+1:1;
@@ -1091,7 +1093,6 @@ async function loadDiscoveries(reset){
     state.hasMore=false;
     render();
   }else{
-    if(state.loadingMore||!state.hasMore)return;
     state.loadingMore=true;
     render();
   }
