@@ -1147,7 +1147,7 @@ async function decideDiscovery(db,user,membership,id,body) {
 
   const transitions = {
     request_changes: ["pending_review","approved"],
-    approve: ["pending_review"],
+    approve: ["pending_review","approved"],
     publish: ["approved"],
     reject: ["pending_review","changes_requested"],
     archive: ["published","approved"],
@@ -1155,7 +1155,7 @@ async function decideDiscovery(db,user,membership,id,body) {
   };
   if (!transitions[decision].includes(item.status)) fail(409,"invalid_status_transition",{from:item.status,decision});
   const nextStatus = {
-    request_changes:"changes_requested", approve:"approved", publish:"published",
+    request_changes:"changes_requested", approve:"published", publish:"published",
     reject:"rejected", archive:"archived", remove:"removed"
   }[decision];
 
@@ -1177,7 +1177,7 @@ async function decideDiscovery(db,user,membership,id,body) {
       VALUES (?,?,?,'discovery',?,'success',?)`)
       .bind(crypto.randomUUID(),user.id,"discover."+decision,id,JSON.stringify({from:item.status,to:nextStatus}))
   ];
-  if (decision === "publish") {
+  if (decision === "approve" || decision === "publish") {
     statements.push(db.prepare(`UPDATE discovery_media SET moderation_status='approved'
       WHERE owner_type='discovery' AND owner_id=? AND moderation_status='pending'`).bind(id));
   }
