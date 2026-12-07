@@ -68,3 +68,27 @@ test("Admin review queue includes pending new discoveries", () => {
   assert.match(queue, /WHERE d\.status='pending_review'/);
   assert.match(api, /path==="\/admin\/review-queue"/);
 });
+
+
+test("new discovery submissions create a persistent inbox entry for every active admin", () => {
+  const start = api.indexOf("async function submitDiscovery(db, env, request, user, id, body) {");
+  const end = api.indexOf("\\nasync function adminMembership", start);
+  const submit = api.slice(start, end);
+  assert.match(api, /async function createAdminInboxEntries\\(/);
+  assert.match(submit, /createAdminInboxEntries\\(db,/);
+  assert.match(api, /INSERT OR IGNORE INTO admin_inbox_notifications/);
+  assert.match(api, /FROM admin_memberships WHERE is_active=1/);
+  assert.match(api, /UNIQUE\\(user_id,event_key\\)/);
+  assert.match(api, /path===\"\\/admin\\/inbox\"/);
+  assert.match(api, /path.match\\(\\/\^\\\\\\/admin\\\\\\/inbox/);
+});
+
+test("the native Admin can read and mark persistent inbox notifications", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const adminApi = await readFile(new URL("../admin-android/app/src/main/java/com/nexauren/admin/DiscoverAdminApi.kt", import.meta.url), "utf8");
+  const mainActivity = await readFile(new URL("../admin-android/app/src/main/java/com/nexauren/admin/MainActivity.kt", import.meta.url), "utf8");
+  assert.match(adminApi, /getInbox\\(session: AdminSession\\)/);
+  assert.match(adminApi, /markInboxRead\\(session: AdminSession, id: String\\)/);
+  assert.match(mainActivity, /\"inbox\" to \"Caixa de entrada\"/);
+  assert.match(mainActivity, /renderInbox\\(/);
+});
