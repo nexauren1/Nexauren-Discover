@@ -42,3 +42,33 @@ npx wrangler d1 execute discover-test-db --remote --config wrangler.jsonc --comm
 
 echo "Deploying only the staging Worker..."
 npx wrangler deploy --config wrangler.jsonc
+
+echo "Checking public staging API routes..."
+node --input-type=module <<'NODE'
+const base = "https://test.nexaurenstory.com";
+const checks = [
+  { path: "/api/v1/discover/health", valid: data => data.ok === true },
+  { path: "/api/v1/discover/public/categories", valid: data => Array.isArray(data.categories) },
+  { path: "/api/v1/discover/public/discoveries?limit=5", valid: data => Array.isArray(data.items) }
+];
+
+for (const check of checks) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    try {
+      const response = await fetch(base + check.path, { headers: { accept: "application/json" } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.error || !check.valid(data)) {
+        throw new Error("HTTP " + response.status + " " + JSON.stringify(data).slice(0, 400));
+      }
+      console.log("PASS " + check.path);
+      lastError = null;
+      break;
+    } catch (error) {
+      lastError = error;
+      if (attempt < 5) await new Promise(resolve => setTimeout(resolve, 2000));
+    }
+  }
+  if (lastError) throw new Error("Staging API check failed for " + check.path + ": " + lastError.message);
+}
+NODE
