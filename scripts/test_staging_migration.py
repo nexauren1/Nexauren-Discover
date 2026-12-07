@@ -5,8 +5,12 @@ root = Path(__file__).resolve().parents[1]
 db = sqlite3.connect(":memory:")
 db.execute("PRAGMA foreign_keys = ON")
 
-db.executescript((root / "migrations" / "0001_initial.sql").read_text(encoding="utf-8"))
-db.executescript((root / "migrations" / "0002_modern_discover_schema.sql").read_text(encoding="utf-8"))
+for migration in (
+    "0001_initial.sql",
+    "0002_modern_discover_schema.sql",
+    "0003_current_schema_indexes.sql",
+):
+    db.executescript((root / "migrations" / migration).read_text(encoding="utf-8"))
 
 required = {
     "discover_users": {"id", "auth_provider", "auth_subject", "email", "email_verified", "account_status"},
@@ -49,8 +53,18 @@ category_count = db.execute(
 if category_count != 8:
     raise SystemExit(f"Expected 8 seeded categories, got {category_count}.")
 
+indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+required_indexes = {
+    "idx_v2_discoveries_public_feed",
+    "idx_v2_discovery_media_owner",
+    "idx_v2_discovery_categories_category",
+    "idx_v2_creator_follows_profile",
+}
+if not required_indexes.issubset(indexes):
+    raise SystemExit("One or more core query indexes are missing.")
+
 foreign_key_errors = db.execute("PRAGMA foreign_key_check").fetchall()
 if foreign_key_errors:
     raise SystemExit(f"Foreign-key check failed: {foreign_key_errors[:5]}")
 
-print("D1 migration test passed: schema, required columns, 8 categories and preserved legacy tables.")
+print("D1 migration test passed: schema, required columns, 8 categories, legacy tables and query indexes.")
