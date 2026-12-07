@@ -75,8 +75,8 @@ for (const check of checks) {
   if (lastError) throw new Error("Staging API check failed for " + check.path + ": " + lastError.message);
 }
 
-async function fetchText(path) {
-  const response = await fetch(base + path, { headers: { accept: "application/javascript" } });
+async function fetchText(path, accept = "application/javascript") {
+  const response = await fetch(base + path, { headers: { accept } });
   if (!response.ok) throw new Error(path + " returned HTTP " + response.status);
   return response.text();
 }
@@ -91,9 +91,18 @@ if (!homeResponse.ok || !homeHtml.includes('id="app"')) {
 const cssPath = homeHtml.match(/href="([^"]*\/css\/styles\.css[^"]*)"/)?.[1];
 const appPath = homeHtml.match(/src="([^"]*\/js\/app\.js[^"]*)"/)?.[1];
 if (!cssPath || !appPath) throw new Error("Staging shell is missing its canonical CSS or app module.");
-const [cssSource, appSource] = await Promise.all([fetchText(cssPath), fetchText(appPath)]);
-if (!cssSource.includes("html.js .seo-prerender") || !cssSource.includes(".discover-card")) {
-  throw new Error("Consolidated Discover stylesheet is missing its launch or feed styles.");
+const [cssSource, appSource] = await Promise.all([
+  fetchText(cssPath, "text/css"),
+  fetchText(appPath, "application/javascript")
+]);
+const cssChecks = {
+  bytes: cssSource.length,
+  hasSeoHandoff: cssSource.includes("html.js .seo-prerender"),
+  hasDiscoveryCards: cssSource.includes(".discover-card")
+};
+console.log("Staging CSS check: " + JSON.stringify(cssChecks));
+if (!cssChecks.hasSeoHandoff || !cssChecks.hasDiscoveryCards) {
+  throw new Error("Consolidated Discover stylesheet did not return its expected CSS content.");
 }
 if (!appSource.includes("function navigationSnapshot") || !appSource.includes("state.detailLoading=true")) {
   throw new Error("Staging app does not contain the SPA route recovery changes.");
