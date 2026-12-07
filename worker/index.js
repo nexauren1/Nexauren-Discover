@@ -664,8 +664,8 @@ function firebaseWebConfig(env) {
 function firebaseConfigModule(env) {
   const config = firebaseWebConfig(env);
   return new Response(
-    "// Runtime Firebase Web configuration; values are public client identifiers.\\n" +
-      "export const firebaseConfig = Object.freeze(" + JSON.stringify(config) + ");\\n",
+    "// Runtime Firebase Web configuration; values are public client identifiers.\n" +
+      "export const firebaseConfig = Object.freeze(" + JSON.stringify(config) + ");\n",
     {
       status: 200,
       headers: {
