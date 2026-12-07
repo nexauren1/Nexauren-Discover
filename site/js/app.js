@@ -110,7 +110,7 @@ function listingPrice(item){
 }
 
 function smartSearchPrompts(){
- const en=document.documentElement.lang==="en";
+ const en=document.documentElement.lang!=="pt";
  const intro=en
   ? '<strong>Discovery assistant</strong><p>What are you looking for? Describe your goal or start with one of these ideas.</p>'
   : '<strong>Assistente de descoberta</strong><p>O que procuras? Descreve o teu objetivo ou começa por uma destas ideias.</p>';
@@ -121,11 +121,11 @@ function smartSearchPrompts(){
 }
 function searchFollowup(term,results){
  if(results.length)return "";
- const n=norm(term);
- if(/app|aplica|android|ios/.test(n))return '<div class="note">Procuras uma aplicação para Android, iPhone ou computador? Acrescenta o dispositivo à pesquisa.</div>';
- if(/estud|aprender|curso|aula/.test(n))return '<div class="note">Que assunto queres aprender — tecnologia, ciências, idiomas ou outro?</div>';
- if(/site|website|web/.test(n))return '<div class="note">Procuras um website para trabalhar, estudar, criar ou gerir um negócio?</div>';
- return '<div class="note">Podes afinar o pedido: para que tarefa, dispositivo ou área precisas desta descoberta?</div>';
+ const n=norm(term),en=document.documentElement.lang!=="pt";
+ if(/app|aplica|android|ios/.test(n))return '<div class="note">'+(en?"Looking for an Android, iPhone or desktop app? Add the device to your search.":"Procuras uma aplicação para Android, iPhone ou computador? Acrescenta o dispositivo à pesquisa.")+'</div>';
+ if(/estud|learn|aprender|curso|aula|study/.test(n))return '<div class="note">'+(en?"What would you like to learn — technology, science, languages or something else?":"Que assunto queres aprender — tecnologia, ciências, idiomas ou outro?")+'</div>';
+ if(/site|website|web/.test(n))return '<div class="note">'+(en?"Are you looking for a website for work, study, creativity or business?":"Procuras um website para trabalhar, estudar, criar ou gerir um negócio?")+'</div>';
+ return '<div class="note">'+(en?"Refine your search with a task, device or topic.":"Podes afinar o pedido: para que tarefa, dispositivo ou área precisas desta descoberta?")+'</div>';
 }
 function renderToast(){
   let host=root.querySelector("#toast-host");
@@ -969,7 +969,10 @@ function renderAuthModal(){
 }
 function modalContent(){
   if(state.modal==="auth")return renderAuthModal();
-  if(state.modal==="search")return '<div class="modal-backdrop" data-action="close-modal"><section class="modal search-modal" role="dialog" aria-modal="true"><div class="modal-head"><h2>Pesquisar no Discover</h2><button class="modal-close" data-action="close-modal">×</button></div>'+smartSearchPrompts()+'<input id="search-input" class="search-input" type="search" autofocus autocomplete="off" placeholder="O que procuras? Descreve o que precisas..."><div id="search-results" class="search-results"><p class="page-subtitle">Diz-nos o que gostarias de encontrar.</p></div></section></div>';
+  if(state.modal==="search"){
+    const en=document.documentElement.lang!=="pt";
+    return '<div class="modal-backdrop" data-action="close-modal"><section class="modal search-modal" role="dialog" aria-modal="true" aria-labelledby="discover-search-title"><div class="modal-head"><h2 id="discover-search-title">'+(en?"Search Discover":"Pesquisar no Discover")+'</h2><button class="modal-close" data-action="close-modal" aria-label="'+(en?"Close":"Fechar")+'">×</button></div>'+smartSearchPrompts()+'<input id="search-input" class="search-input" type="search" autofocus autocomplete="off" placeholder="'+(en?"What are you looking for? Describe what you need…":"O que procuras? Descreve o que precisas...")+'"><div id="search-results" class="search-results"><p class="page-subtitle">'+(en?"Tell us what you would like to find.":"Diz-nos o que gostarias de encontrar.")+'</p></div></section></div>';
+  }
   return "";
 }
 function legalFooter(){
