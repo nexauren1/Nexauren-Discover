@@ -14,7 +14,7 @@ import { renderLegalPage } from "./legal.js";
 initLocale();
 
 const root=document.getElementById("app");
-const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,authReady:false,authError:"",creatorLoading:false,creatorLoadError:"",userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,savedLoading:false,drafts:[],draftsLoading:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false,adminRole:null,adminOverview:null,adminNotifications:null,adminLoading:false,adminError:"",pushEnabled:false,creatorAnalytics:null,editorStep:0,editorClientDraftId:null};
+const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,authReady:false,authError:"",creatorLoading:false,creatorLoadError:"",userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,detail:null,detailLoading:false,detailError:"",detailSlug:"",savedLoading:false,drafts:[],draftsLoading:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false,adminRole:null,adminOverview:null,adminNotifications:null,adminLoading:false,adminError:"",pushEnabled:false,creatorAnalytics:null,editorStep:0,editorClientDraftId:null};
 const palette={software:["#20245C","#5742B8"],website:["#0D566B","#147FB2"],game:["#68265E","#B14483"],education_project:["#175F64","#179F9E"],digital_product:["#6B3BA7","#A64BBA"],physical_product:["#6B4B22","#B17B35"],music_audio:["#3F286D","#8952C9"],art_design:["#743B56","#C45A80"],business_service:["#174B65","#248EB0"],book_writing:["#4C4A30","#8E8A45"],video_film:["#3F365E","#7955A9"],other:["#263C69","#5376B8"]};
 const typeIcons={software:"▣",website:"⌘",game:"◈",education_project:"✦",digital_product:"◇",physical_product:"⬡",music_audio:"♫",art_design:"✧",business_service:"▤",book_writing:"▧",video_film:"▶",other:"✦"};
 const fallbackCategories=[{id:"software",slug:"software",name:"Aplicações e software",description:"Aplicações, programas e ferramentas"},{id:"website",slug:"website",name:"Websites",description:"Plataformas e experiências digitais"},{id:"game",slug:"game",name:"Jogos",description:"Jogos e entretenimento"},{id:"education",slug:"education",name:"Educação",description:"Descobertas e conteúdos educativos"},{id:"digital",slug:"digital",name:"Ferramentas e recursos",description:"Ferramentas, recursos e criações digitais"},{id:"design",slug:"design",name:"Arte e design",description:"Criações visuais e artísticas"},{id:"music",slug:"music",name:"Música e áudio",description:"Música, som e áudio"},{id:"services",slug:"services",name:"Serviços",description:"Serviços e negócios"}];
@@ -357,7 +357,13 @@ function renderProfile(){
 function renderDetail(){
   if(state.detailLoading)return loading(document.documentElement.lang==="en"?"Opening discovery...":"A abrir descoberta...");
   const item=state.detail;
-  if(!item)return panel(t("detailUnavailable"),t("detailUnavailableSub"))+'<button class="outline-button" data-action="back">'+t("detailBack")+'</button>';
+  if(!item){
+    const message=state.detailError||t("detailUnavailableSub");
+    const action=state.detailSlug
+      ? '<button class="primary-button" data-action="retry-detail" data-slug="'+esc(state.detailSlug)+'">'+t("tryAgain")+' ↻</button>'
+      : '<button class="outline-button" data-action="back">'+t("detailBack")+'</button>';
+    return panel(t("detailUnavailable"),message,"⌕")+action;
+  }
   const media=(Array.isArray(item.media)?item.media:[]).filter(entry=>entry&&(entry.url||entry.asset_url)&&["cover","logo"].includes(entry.media_role||entry.role)).sort((a,b)=>Number(a.position||0)-Number(b.position||0));
   const coverMedia=media[0]||null;
   const coverUrl=item.coverUrl||coverMedia?.asset_url||coverMedia?.url||"";
@@ -1136,6 +1142,8 @@ function trackCreatorMetric(handle,event="view"){
 async function loadDetail(id,seed=null,options={}){
   const from=seed||state.items.concat(state.saved).find(x=>x.id===id||x.slug===id);
   const slug=from?.slug||id;
+  state.detailSlug=String(slug||"");
+  state.detailError="";
   state.detail=from||null;state.detailLoading=true;state.page="detail";render();
   if(options.history!==false){
     const route=parseLocalizedDiscoveryPath(location.pathname);
@@ -1192,8 +1200,11 @@ async function loadDetail(id,seed=null,options={}){
     trackDiscoveryMetric(slug,"view");
     state.detail.is_liked=d.is_liked===true;state.detail.is_favorited=d.is_favorited===true;
     state.detail.likes=Number(d.likes_count||0);state.detail.favorites=Number(d.favorites_count||0);
-  }catch(error){if(!from)state.detail=null;toast(error.message||"Não foi possível abrir esta descoberta.","error");}
-  finally{state.detailLoading=false;render();}
+  }catch(error){
+    state.detail=null;
+    state.detailError=error.message||"Não foi possível abrir esta descoberta.";
+    toast(state.detailError,"error");
+  }finally{state.detailLoading=false;render();}
 }
 async function loadFollowing(reset=true){
   if(!state.user||!state.user.emailVerified){state.followingCreators=[];state.followingLoading=false;render();return;}
@@ -1977,7 +1988,67 @@ async function submitReview(data){
   toast("A tua avaliação foi publicada.","success");
 }
 
-async function submitForm(e){const form=e.target.closest("form[data-form]");if(!form)return;e.preventDefault();formSubmitting=true;const kind=form.dataset.form,d=Object.fromEntries(new FormData(form).entries()),button=form.querySelector('button[type="submit"]');if(button){button.disabled=true;button.textContent="A processar...";}try{if(kind==="auth"){if(!configured)throw new Error("O Firebase ainda não está configurado.");if(state.authMode==="register"){const c=await createUserWithEmailAndPassword(auth,d.email.trim(),d.password);if(d.name)await updateProfile(c.user,{displayName:d.name.trim()});await sendEmailVerification(c.user);document.getElementById("auth-message").innerHTML='<div class="success">Conta criada. Enviámos um link de confirmação para '+esc(c.user.email)+'. Confirma o email antes de utilizar as funcionalidades da conta.</div>';}else{const c=await signInWithEmailAndPassword(auth,d.email.trim(),d.password);if(!c.user.emailVerified){await sendEmailVerification(c.user);document.getElementById("auth-message").innerHTML='<div class="notice">Enviámos uma ligação de confirmação para '+esc(c.user.email)+'.</div>';}else{await syncAccount(c.user);state.modal="";toast("Sessão iniciada.","success");render();}}}else if(kind==="creator"){if(!state.user||!state.user.emailVerified)throw new Error("Confirma primeiro o teu email.");await createCreator(d);}else if(kind==="draft"){await saveDraft(d);}else if(kind==="review"){await submitReview(d);}else if(kind==="admin-notification"){await sendAdminNotification(d);}}catch(err){const target=kind==="auth"?document.getElementById("auth-message"):null;if(target)target.innerHTML='<div class="error">'+esc(friendly(err))+'</div>';else toast(friendly(err),"error");}finally{if(button&&document.body.contains(button))button.disabled=false;formSubmitting=false;if(pendingRender&&!editableFieldFocused())render(true);}}
+async function submitForm(e){
+  const form=e.target.closest("form[data-form]");
+  if(!form)return;
+  e.preventDefault();
+  if(formSubmitting)return;
+  formSubmitting=true;
+  const kind=form.dataset.form;
+  const data=Object.fromEntries(new FormData(form).entries());
+  const button=form.querySelector('button[type="submit"]');
+  const originalMarkup=button?.innerHTML||"";
+  if(button){
+    button.disabled=true;
+    button.classList.add("is-loading");
+    button.innerHTML='<span class="button-spinner" aria-hidden="true"></span><span> '+(document.documentElement.lang==="en"?"Processing…":"A processar…")+'</span>';
+  }
+  try{
+    if(kind==="auth"){
+      if(!configured)throw new Error("O Firebase ainda não está configurado.");
+      if(state.authMode==="register"){
+        const credential=await createUserWithEmailAndPassword(auth,data.email.trim(),data.password);
+        if(data.name)await updateProfile(credential.user,{displayName:data.name.trim()});
+        await sendEmailVerification(credential.user);
+        const target=document.getElementById("auth-message");
+        if(target)target.innerHTML='<div class="success">Conta criada. Enviámos um link de confirmação para '+esc(credential.user.email)+'. Confirma o email antes de utilizar as funcionalidades da conta.</div>';
+      }else{
+        const credential=await signInWithEmailAndPassword(auth,data.email.trim(),data.password);
+        if(!credential.user.emailVerified){
+          await sendEmailVerification(credential.user);
+          const target=document.getElementById("auth-message");
+          if(target)target.innerHTML='<div class="notice">Enviámos uma ligação de confirmação para '+esc(credential.user.email)+'.</div>';
+        }else{
+          await syncAccount(credential.user);
+          state.modal="";
+          toast("Sessão iniciada.","success");
+          render();
+        }
+      }
+    }else if(kind==="creator"){
+      if(!state.user||!state.user.emailVerified)throw new Error("Confirma primeiro o teu email.");
+      await createCreator(data);
+    }else if(kind==="draft"){
+      await saveDraft(data);
+    }else if(kind==="review"){
+      await submitReview(data);
+    }else if(kind==="admin-notification"){
+      await sendAdminNotification(data);
+    }
+  }catch(error){
+    const target=kind==="auth"?document.getElementById("auth-message"):null;
+    if(target)target.innerHTML='<div class="error">'+esc(friendly(error))+'</div>';
+    else toast(friendly(error),"error");
+  }finally{
+    if(button&&document.body.contains(button)){
+      button.disabled=false;
+      button.classList.remove("is-loading");
+      button.innerHTML=originalMarkup;
+    }
+    formSubmitting=false;
+    if(pendingRender&&!editableFieldFocused())render(true);
+  }
+}
 async function copyTextValue(value){
   const textValue=String(value||"");
   try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(textValue);return;}}catch(_){}
@@ -2069,7 +2140,7 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
   try{await syncAccount(state.user);if(state.page==="studio"&&state.creator)await loadDrafts();}
   catch(error){state.creatorLoadError=friendly(error);}
   finally{state.creatorLoading=false;render();}
- }else if(a==="creator-profile"){const handle=b.dataset.handle;if(handle)await loadCreatorProfile(handle);}else if(a==="open-item")await loadDetail(b.dataset.slug||b.dataset.id);else if(a==="toggle-save")await toggleSaved(b.dataset.id);else if(a==="toggle-like")await toggleLike(b.dataset.id);else if(a==="follow-creator"){await toggleFollow(b.dataset.handle);if(state.page==="creator-public"&&state.publicCreator)await loadCreatorProfile(state.publicCreator.handle,{history:false});}else if(a==="refresh-creators"){await loadCreators();render();}else if(a==="back")showPage("discover");else if(a==="more")await loadDiscoveries(false);else if(a==="retry")await loadDiscoveries(true);else if(a==="saved")showPage("saved");else if(a==="creator-start"){if(!state.user){state.modal="auth";render();return;}if(!state.user.emailVerified)throw new Error("Confirma o teu email para ativar um perfil de criador.");if(state.creator)showPage("studio");else showPage("creator-setup");}else if(a==="studio")showPage("studio");else if(a==="enable-push")await enablePushNotifications();else if(a==="refresh-account")await loadAccount();else if(a==="discover-following")showPage("following");else if(a==="following-more")await loadFollowing(false);else if(a==="new-draft"){state.editingDraft=null;state.editorType="software";state.editorLinks=[];state.editorLinksDraftId="new";showPage("editor");}else if(a==="delete-discovery"){
+ }else if(a==="creator-profile"){const handle=b.dataset.handle;if(handle)await loadCreatorProfile(handle);}else if(a==="open-item")await loadDetail(b.dataset.slug||b.dataset.id);else if(a==="toggle-save")await toggleSaved(b.dataset.id);else if(a==="toggle-like")await toggleLike(b.dataset.id);else if(a==="follow-creator"){await toggleFollow(b.dataset.handle);if(state.page==="creator-public"&&state.publicCreator)await loadCreatorProfile(state.publicCreator.handle,{history:false});}else if(a==="refresh-creators"){await loadCreators();render();}else if(a==="back")showPage("discover");else if(a==="more")await loadDiscoveries(false);else if(a==="retry-detail")await loadDetail(b.dataset.slug||state.detailSlug,null,{history:false});else if(a==="retry")await loadDiscoveries(true);else if(a==="saved")showPage("saved");else if(a==="creator-start"){if(!state.user){state.modal="auth";render();return;}if(!state.user.emailVerified)throw new Error("Confirma o teu email para ativar um perfil de criador.");if(state.creator)showPage("studio");else showPage("creator-setup");}else if(a==="studio")showPage("studio");else if(a==="enable-push")await enablePushNotifications();else if(a==="refresh-account")await loadAccount();else if(a==="discover-following")showPage("following");else if(a==="following-more")await loadFollowing(false);else if(a==="new-draft"){state.editingDraft=null;state.editorType="software";state.editorLinks=[];state.editorLinksDraftId="new";showPage("editor");}else if(a==="delete-discovery"){
   const id=b.dataset.id;
   if(!id)throw new Error("Não foi possível identificar a descoberta.");
   if(!confirm("Eliminar definitivamente esta descoberta e os seus ficheiros? Esta ação não pode ser desfeita."))return;
