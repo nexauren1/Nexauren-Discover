@@ -2209,6 +2209,24 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
 
 }else if(a==="submit-draft"){if(formSubmitting)return;b.disabled=true;try{await submitDraft(b.dataset.id);}finally{if(document.body.contains(b))b.disabled=false;}}else if(a==="info")showPage("info");else if(a==="resend-verification"){await sendEmailVerification(state.user);toast("Enviámos outra ligação de confirmação.","success");}else if(a==="refresh-verification"){await reload(state.user);state.user=auth.currentUser;if(state.user.emailVerified)await syncAccount(state.user);await loadAccount();toast(state.user.emailVerified?"Email confirmado.":"O email ainda não aparece como confirmado.","notice");}}catch(err){toast(friendly(err),"error");}}
 async function searchInput(e){if(e.target.id!=="search-input")return;const term=e.target.value.trim(),serial=++state.searchSerial;clearTimeout(state.searchTimer);const box=document.getElementById("search-results");if(term.length<2){if(box)box.innerHTML='<p class="page-subtitle">Escreve pelo menos duas letras para pesquisar.</p>';return;}if(box)box.innerHTML=loading("A pesquisar...");state.searchTimer=setTimeout(async()=>{try{const result=await searchDiscoveries(term);if(serial!==state.searchSerial)return;state.searchResults=result;const target=document.getElementById("search-results");if(target)target.innerHTML=(result.length?result.map(x=>'<button class="search-result" data-action="search-open" data-id="'+esc(x.id)+'" style="--card-gradient:'+gradient(x)+'"><span class="list-icon">'+icon(x)+'</span><span><strong>'+esc(x.name)+'</strong><small>'+esc(x.category)+' · '+esc(x.creator)+'</small></span></button>').join(""):panel("Não encontrámos resultados","Experimenta outras palavras."))+searchFollowup(term,result);}catch(err){const target=document.getElementById("search-results");if(target)target.innerHTML=panel("Pesquisa indisponível","Tenta novamente dentro de alguns instantes.");}},350);}
+window.addEventListener("keydown",event=>{
+  const target=event.target;
+  const editing=target instanceof HTMLElement&&(
+    target.isContentEditable||target.matches("input,textarea,select")
+  );
+  if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"&&!editing){
+    event.preventDefault();
+    if(state.modal!=="search"){
+      state.modal="search";
+      state.searchResults=[];
+      render();
+      setTimeout(()=>document.getElementById("search-input")?.focus(),40);
+    }
+  }else if(event.key==="Escape"&&state.modal){
+    state.modal="";
+    render();
+  }
+});
 root.addEventListener("focusin",()=>clearTimeout(renderResumeTimer));
 root.addEventListener("focusout",e=>{
   if(e.target&&e.target.matches("input,textarea,select"))scheduleDeferredRender();
