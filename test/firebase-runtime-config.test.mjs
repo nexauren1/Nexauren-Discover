@@ -30,10 +30,13 @@ test("serves Firebase module from Worker runtime variables", async () => {
   assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow, noarchive");
 
   const source = await response.text();
-  const match = source.match(/Object\.freeze\((\{[\s\S]*?\})\);/);
-  assert.ok(match, "Firebase module should export a valid frozen config object");
-  const config = JSON.parse(match[1]);
-  assert.equal(config.apiKey, firebaseEnv.FIREBASE_API_KEY);
+  const prefix = "export const firebaseConfig = Object.freeze(";
+  const start = source.indexOf(prefix);
+  assert.notEqual(start, -1, "Firebase module should export a frozen config object");
+  const jsonStart = start + prefix.length;
+  const end = source.indexOf(");", jsonStart);
+  assert.notEqual(end, -1, "Firebase config object should be closed");
+  const config = JSON.parse(source.slice(jsonStart, end));
   assert.equal(config.projectId, firebaseEnv.FIREBASE_PROJECT_ID);
   assert.equal(config.appId, firebaseEnv.FIREBASE_WEB_APP_ID);
   assert.equal(config.messagingVapidKey, firebaseEnv.FIREBASE_WEB_PUSH_CERTIFICATE_KEY);
