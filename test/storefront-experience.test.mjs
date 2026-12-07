@@ -4,46 +4,63 @@ import { readFileSync } from "node:fs";
 
 const index = readFileSync(new URL("../site/index.html", import.meta.url), "utf8");
 const app = readFileSync(new URL("../site/js/app.js", import.meta.url), "utf8");
-const css = readFileSync(new URL("../site/css/storefront-2026.css", import.meta.url), "utf8");
+const identity = readFileSync(new URL("../site/css/discover-identity.css", import.meta.url), "utf8");
 
-test("storefront stylesheet loads after the existing application styles", () => {
+test("Discover identity stylesheet is the final visual layer", () => {
   const base = index.indexOf('/css/styles.css');
   const refresh = index.indexOf('/css/nexauren-refresh.css');
-  const storefront = index.indexOf('/css/storefront-2026.css');
-  assert.ok(base >= 0 && refresh > base && storefront > refresh);
+  const legacy = index.indexOf('/css/storefront-2026.css');
+  const identityIndex = index.indexOf('/css/discover-identity.css');
+  assert.ok(base >= 0 && refresh > base && legacy > refresh && identityIndex > legacy);
 });
 
-test("marketplace exposes discovery, search, categories and three catalogue sorts", () => {
+test("home feed is about discoveries, not a marketplace", () => {
   for (const fragment of [
-    "hero-search-button",
-    "storefront-toolbar",
+    "discover-feed-toolbar",
+    "FLUXO DE DESCOBERTAS",
+    "Ordenar descobertas",
     'data-mode="newest"',
     'data-mode="featured"',
     'data-mode="popular"',
     "category-strip",
     'data-action="search"'
-  ]) assert.ok(app.includes(fragment), "missing marketplace feature: " + fragment);
+  ]) assert.ok(app.includes(fragment), "missing Discover feature: " + fragment);
+  assert.equal(app.toLowerCase().includes("marketplace"), false);
+  assert.equal(app.includes("NEXAUREN MARKETPLACE"), false);
 });
 
-test("listing cards and detail pages show available pricing data", () => {
+test("discovery cards and details do not display store prices", () => {
+  assert.equal(app.includes("function listingPrice"), false);
+  assert.equal(app.includes('class="discover-price"'), false);
+  assert.equal(app.includes('class="detail-price"'), false);
+  assert.ok(app.includes("priceAmountMinor"), "source metadata remains available to discovery records");
+});
+
+test("light-first palette, dark mode, compact layout and mobile views exist", () => {
   for (const fragment of [
-    "priceAmountMinor",
-    "priceCurrency",
-    "pricingModel",
-    "function listingPrice",
-    'class="discover-price"',
-    'class="detail-price"'
-  ]) assert.ok(app.includes(fragment), "missing pricing feature: " + fragment);
+    '--page:#F4F6FA',
+    '--primary:#1769FF',
+    ':root[data-theme="dark"]',
+    ".discover-feed-toolbar",
+    ".discover-card",
+    "@media(max-width:859px)",
+    "@media(max-width:580px)",
+    "@media(prefers-reduced-motion:reduce)"
+  ]) assert.ok(identity.includes(fragment), "missing identity style: " + fragment);
+  assert.equal((identity.match(/{/g) || []).length, (identity.match(/}/g) || []).length,
+    "identity stylesheet braces must balance");
+  assert.match(app, /theme:localStorage\.getItem\("nd-theme"\)\|\|"light"/);
 });
 
-test("loading, failure retry and form processing have explicit feedback states", () => {
+test("search, loading, failure retry and submission processing have explicit feedback", () => {
   for (const fragment of [
     "function catalogSkeleton",
     "state-loading",
     "retry-detail",
     "button-spinner",
-    "formSubmitting"
-  ]) assert.ok(app.includes(fragment), "missing processing state: " + fragment);
+    "formSubmitting",
+    "searchSerial"
+  ]) assert.ok(app.includes(fragment), "missing interaction state: " + fragment);
 });
 
 test("catalogue and detail requests ignore stale asynchronous responses", () => {
@@ -55,18 +72,4 @@ test("catalogue and detail requests ignore stale asynchronous responses", () => 
     "requestId!==state.popularRequestId",
     "requestId!==state.detailRequestId"
   ]) assert.ok(app.includes(fragment), "missing request control: " + fragment);
-});
-
-test("storefront has light/dark themes, mobile breakpoints and reduced-motion support", () => {
-  for (const fragment of [
-    ':root[data-theme="dark"]',
-    ':root[data-theme="light"]',
-    "@media (max-width: 859px)",
-    "@media (max-width:580px)",
-    "@media (prefers-reduced-motion: reduce)",
-    ".discover-rail",
-    ".detail-app-header"
-  ]) assert.ok(css.includes(fragment), "missing storefront style: " + fragment);
-  assert.equal((css.match(/{/g) || []).length, (css.match(/}/g) || []).length,
-    "storefront stylesheet braces must balance");
 });

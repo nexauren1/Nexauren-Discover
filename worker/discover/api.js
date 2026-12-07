@@ -2138,21 +2138,80 @@ async function listAdminAudit(db,url) {
   return {items:resultRows(result).map(row=>({...row,metadata:parseJson(row.metadata_json,{})})),page,limit:50};
 }
 
+async function backfillAdminInboxEntries(db,userId) {
+  // Reconcile notifications on every inbox load so pending work is never hidden
+  // by a missed insert, a delayed deployment, or a previous API failure.
+  await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO admin_inbox_notifications
+      (id,event_key,user_id,event_type,related_type,related_id,title,body,target_url,created_at)
+      SELECT lower(hex(randomblob(16))),
+        COALESCE(me.id,'pending:'||d.id||':'||COALESCE(d.submitted_at,d.updated_at)),
+        membership.user_id,'new_discovery','discovery',d.id,
+        'Nova descoberta para revisão',
+        d.title||' aguarda avaliação da equipa.',
+        '/admin/review-queue',CURRENT_TIMESTAMP
+      FROM discoveries d
+      JOIN admin_memberships membership ON membership.user_id=? AND membership.is_active=1
+      LEFT JOIN moderation_events me ON me.id=(
+        SELECT event.id FROM moderation_events event
+        WHERE event.discovery_id=d.id AND event.decision='submit'
+          AND event.to_status='pending_review'
+        ORDER BY event.created_at DESC LIMIT 1
+      )
+      WHERE d.status='pending_review'
+      AND NOT EXISTS(
+        SELECT 1 FROM admin_inbox_notifications notification
+        WHERE notification.user_id=membership.user_id
+          AND notification.event_key=COALESCE(me.id,'pending:'||d.id||':'||COALESCE(d.submitted_at,d.updated_at))
+      )`).bind(userId),
+    db.prepare(`INSERT OR IGNORE INTO admin_inbox_notifications
+      (id,event_key,user_id,event_type,related_type,related_id,title,body,target_url,created_at)
+      SELECT lower(hex(randomblob(16))),
+        COALESCE(me.id,'pending-edit:'||edit.id||':'||COALESCE(edit.submitted_at,edit.updated_at)),
+        membership.user_id,'edit_submission','discovery',edit.discovery_id,
+        'Alteração enviada para revisão',
+        COALESCE(json_extract(edit.snapshot_json,'$.fields.title'),'Uma descoberta')||' foi atualizada e aguarda avaliação.',
+        '/admin/review-queue',CURRENT_TIMESTAMP
+      FROM discovery_edit_submissions edit
+      JOIN admin_memberships membership ON membership.user_id=? AND membership.is_active=1
+      LEFT JOIN moderation_events me ON me.id=(
+        SELECT event.id FROM moderation_events event
+        WHERE event.discovery_id=edit.discovery_id AND event.decision='submit_edit'
+          AND event.to_status='pending_review'
+        ORDER BY event.created_at DESC LIMIT 1
+      )
+      WHERE edit.status='pending_review'
+      AND NOT EXISTS(
+        SELECT 1 FROM admin_inbox_notifications notification
+        WHERE notification.user_id=membership.user_id
+          AND notification.event_key=COALESCE(me.id,'pending-edit:'||edit.id||':'||COALESCE(edit.submitted_at,edit.updated_at))
+      )`).bind(userId)
+  ]);
+}
+
 async function handleAdminRoutes(request,env,url,db,path) {
   const user=await requireDiscoverUser(request,env);
   const membership=await requireAdmin(db,user);
 
   if(request.method==="GET"&&path==="/admin/inbox") {
     requirePermission(membership,"read");
+    await backfillAdminInboxEntries(db,user.id);
     const limit=Math.max(1,Math.min(50,Number(url.searchParams.get("limit")||20)));
-    const [itemsResult,unreadResult]=await Promise.all([
+    const [itemsResult,unreadResult,pendingResult]=await Promise.all([
       db.prepare(`SELECT id,event_type,related_type,related_id,title,body,target_url,read_at,created_at
         FROM admin_inbox_notifications WHERE user_id=? ORDER BY created_at DESC LIMIT ?`)
         .bind(user.id,limit).all(),
       db.prepare("SELECT COUNT(*) AS total FROM admin_inbox_notifications WHERE user_id=? AND read_at IS NULL")
-        .bind(user.id).first()
+        .bind(user.id).first(),
+      db.prepare(`SELECT
+        (SELECT COUNT(*) FROM discoveries WHERE status='pending_review') +
+        (SELECT COUNT(*) FROM discovery_edit_submissions WHERE status='pending_review') AS total`).first()
     ]);
-    return response({items:resultRows(itemsResult),unread_count:Number(unreadResult?.total||0)});
+    return response({
+      items:resultRows(itemsResult),
+      unread_count:Number(unreadResult?.total||0),
+      pending_review_count:Number(pendingResult?.total||0)
+    });
   }
   const inboxReadMatch=path.match(/^\/admin\/inbox\/([a-f0-9]{32})\/read$/);
   if(request.method==="POST"&&inboxReadMatch) {

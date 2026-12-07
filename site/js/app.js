@@ -14,7 +14,7 @@ import { renderLegalPage } from "./legal.js";
 initLocale();
 
 const root=document.getElementById("app");
-const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,authReady:false,authError:"",creatorLoading:false,creatorLoadError:"",userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,feedRequestId:0,popularRequestId:0,detailRequestId:0,detail:null,detailLoading:false,detailError:"",detailSlug:"",savedLoading:false,drafts:[],draftsLoading:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false,adminRole:null,adminOverview:null,adminNotifications:null,adminLoading:false,adminError:"",pushEnabled:false,creatorAnalytics:null,editorStep:0,editorClientDraftId:null};
+const state={page:"discover",theme:localStorage.getItem("nd-theme")||"light",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,authReady:false,authError:"",creatorLoading:false,creatorLoadError:"",userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,feedRequestId:0,popularRequestId:0,detailRequestId:0,detail:null,detailLoading:false,detailError:"",detailSlug:"",savedLoading:false,drafts:[],draftsLoading:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false,adminRole:null,adminOverview:null,adminNotifications:null,adminLoading:false,adminError:"",pushEnabled:false,creatorAnalytics:null,editorStep:0,editorClientDraftId:null};
 const palette={software:["#20245C","#5742B8"],website:["#0D566B","#147FB2"],game:["#68265E","#B14483"],education_project:["#175F64","#179F9E"],digital_product:["#6B3BA7","#A64BBA"],physical_product:["#6B4B22","#B17B35"],music_audio:["#3F286D","#8952C9"],art_design:["#743B56","#C45A80"],business_service:["#174B65","#248EB0"],book_writing:["#4C4A30","#8E8A45"],video_film:["#3F365E","#7955A9"],other:["#263C69","#5376B8"]};
 const typeIcons={software:"▣",website:"⌘",game:"◈",education_project:"✦",digital_product:"◇",physical_product:"⬡",music_audio:"♫",art_design:"✧",business_service:"▤",book_writing:"▧",video_film:"▶",other:"✦"};
 const fallbackCategories=[{id:"software",slug:"software",name:"Aplicações e software",description:"Aplicações, programas e ferramentas"},{id:"website",slug:"website",name:"Websites",description:"Plataformas e experiências digitais"},{id:"game",slug:"game",name:"Jogos",description:"Jogos e entretenimento"},{id:"education",slug:"education",name:"Educação",description:"Descobertas e conteúdos educativos"},{id:"digital",slug:"digital",name:"Ferramentas e recursos",description:"Ferramentas, recursos e criações digitais"},{id:"design",slug:"design",name:"Arte e design",description:"Criações visuais e artísticas"},{id:"music",slug:"music",name:"Música e áudio",description:"Música, som e áudio"},{id:"services",slug:"services",name:"Serviços",description:"Serviços e negócios"}];
@@ -90,23 +90,6 @@ function mapCreation(s){
     favorites:Number(d.favorites_count||0),likes:Number(d.likes_count||0),comments:Number(d.comments_count||0),
     is_favorited:d.is_favorited===true,is_liked:d.is_liked===true,featured:d.is_featured===true,raw:d
   };
-}
-function listingPrice(item){
-  const amount=item?.priceAmountMinor;
-  if(amount!==null&&amount!==undefined&&Number.isFinite(Number(amount))){
-    const value=Number(amount)/100;
-    if(value===0)return t("free");
-    if(item.priceCurrency){
-      try{return new Intl.NumberFormat(document.documentElement.lang==="pt"?"pt-MZ":"en-US",{style:"currency",currency:item.priceCurrency,maximumFractionDigits:2}).format(value);}
-      catch{return value.toFixed(2)+" "+item.priceCurrency;}
-    }
-    return value.toFixed(2);
-  }
-  const labels={
-    free:t("free"),freemium:t("freemium"),one_time:t("oneTime"),
-    subscription:t("subscription"),quote:t("quote"),varies:t("varies")
-  };
-  return labels[item?.pricingModel]||"";
 }
 
 function smartSearchPrompts(){
@@ -192,7 +175,6 @@ function discoveryCard(x){
     ? '<img class="discover-image" src="'+esc(x.coverUrl)+'" alt="" loading="lazy" decoding="async">'
     : '<span class="discover-artwork-fallback">'+icon(x)+'</span>';
   const favored=x.is_favorited||state.saved.some(item=>item.id===x.id);
-  const price=listingPrice(x);
   return '<article class="discover-card" style="--card-gradient:'+gradient(x)+'">'+
     '<button class="discover-card-open" data-action="open-item" data-id="'+esc(x.id)+'" data-slug="'+esc(x.slug)+'">'+
       '<span class="discover-media">'+image+
@@ -203,7 +185,6 @@ function discoveryCard(x){
         '<span class="discover-type">'+icon(x)+' <span>'+esc(x.item_type.replace(/_/g," "))+'</span></span>'+
         '<strong class="discover-title">'+esc(x.name)+'</strong>'+
         '<span class="discover-description">'+esc(x.tagline||x.description||t("recentSub"))+'</span>'+
-        (price?'<span class="discover-price">'+esc(price)+'</span>':'')+
         '<span class="discover-creator"><span class="discover-creator-avatar">'+(x.creatorAvatar?'<img src="'+esc(x.creatorAvatar)+'" alt="" loading="lazy">':esc((x.creator||"N").trim().slice(0,1).toUpperCase()))+'</span>'+t("by")+' '+esc(x.creator)+'</span>'+
       '</span>'+
     '</button>'+
@@ -237,7 +218,7 @@ function renderCreatorsRail(){
     '<section class="rail-callout"><span>✦</span><strong>'+t("shareTalent")+'</strong><p>'+t("shareTalentSub")+'</p><button class="primary-button" data-action="creator-start">'+t("create")+' ↗</button></section></aside>';
 }
 function catalogSkeleton(){
-  return '<div class="discover-rail catalog-skeleton" aria-label="A carregar catálogo">'+Array.from({length:6},()=>'<article class="catalog-skeleton-card"><div class="skeleton-media"></div><div class="skeleton-content"><i class="skeleton-line short"></i><i class="skeleton-line"></i><i class="skeleton-line medium"></i><i class="skeleton-line tiny"></i></div></article>').join("")+'</div>';
+  return '<div class="discover-rail catalog-skeleton" aria-label="A carregar descobertas">'+Array.from({length:6},()=>'<article class="catalog-skeleton-card"><div class="skeleton-media"></div><div class="skeleton-content"><i class="skeleton-line short"></i><i class="skeleton-line"></i><i class="skeleton-line medium"></i><i class="skeleton-line tiny"></i></div></article>').join("")+'</div>';
 }
 function renderDiscover(){
   const categoryGlyphs={todos:"▦",software:"▣",website:"⌘",game:"◈",education:"✦",digital:"◇",design:"✧",music:"♫",services:"▤"};
@@ -279,12 +260,14 @@ function renderDiscover(){
     }
   }
   if(state.hasMore)content+='<div class="discover-more-wrap"><button class="outline-button" data-action="more" '+(state.loadingMore?"disabled":"")+'>'+(state.loadingMore?t("loadingMore"):t("loadMoreDiscoveries"))+'</button></div>';
-  const marketplaceTitle=category?.name||(document.documentElement.lang==="en"?"Explore the marketplace":"Explora o marketplace");
-  const marketplaceSub=state.category==="Todos"
-    ? (document.documentElement.lang==="en"?"Apps, tools, products and independent creations selected for discovery.":"Aplicações, ferramentas, produtos e criações independentes num só lugar.")
+  const feedTitle=category?.name||(document.documentElement.lang==="en"?"Explore discoveries":"Explora descobertas");
+  const feedDescription=state.category==="Todos"
+    ? (document.documentElement.lang==="en"
+      ?"Explore apps, websites, creative work, services and ideas shared by independent creators."
+      :"Explora aplicações, websites, criações, serviços e ideias partilhadas por criadores independentes.")
     : (category?.description||t("communityProjects"));
-  const storefrontToolbar='<section class="storefront-toolbar"><div class="storefront-heading"><span class="store-kicker">NEXAUREN MARKETPLACE</span><h2>'+esc(marketplaceTitle)+'</h2><p>'+esc(marketplaceSub)+'</p></div><div class="storefront-sort" role="group" aria-label="Ordenar catálogo"><button class="'+(state.feedSort==="newest"?"active":"")+'" data-action="feed-mode" data-mode="newest">'+(document.documentElement.lang==="en"?"Latest":"Recentes")+'</button><button class="'+(state.feedSort==="featured"?"active":"")+'" data-action="feed-mode" data-mode="featured">'+(document.documentElement.lang==="en"?"Featured":"Destaques")+'</button><button class="'+(state.feedSort==="popular"?"active":"")+'" data-action="feed-mode" data-mode="popular">'+(document.documentElement.lang==="en"?"Popular":"Populares")+'</button></div></section>';
-  return '<div class="home-layout"><main class="home-main">'+hero+storefrontToolbar+
+  const feedToolbar='<section class="discover-feed-toolbar"><div class="discover-feed-heading"><span class="discover-feed-kicker">'+(document.documentElement.lang==="en"?"DISCOVER FEED":"FLUXO DE DESCOBERTAS")+'</span><h2>'+esc(feedTitle)+'</h2><p>'+esc(feedDescription)+'</p></div><div class="discover-feed-sort" role="group" aria-label="'+(document.documentElement.lang==="en"?"Sort discoveries":"Ordenar descobertas")+'"><button class="'+(state.feedSort==="newest"?"active":"")+'" data-action="feed-mode" data-mode="newest">'+(document.documentElement.lang==="en"?"Latest":"Recentes")+'</button><button class="'+(state.feedSort==="featured"?"active":"")+'" data-action="feed-mode" data-mode="featured">'+(document.documentElement.lang==="en"?"Featured":"Em destaque")+'</button><button class="'+(state.feedSort==="popular"?"active":"")+'" data-action="feed-mode" data-mode="popular">'+(document.documentElement.lang==="en"?"Trending":"Em alta")+'</button></div></section>';
+  return '<div class="home-layout"><main class="home-main">'+hero+feedToolbar+
     '<section class="discover-intro-strip"><div class="category-strip">'+cats+'</div></section>'+content+
     '<footer class="app-footer">NEXAUREN DISCOVER &nbsp;•&nbsp; '+t("heroTitleA").toUpperCase()+' '+t("heroTitleB").toUpperCase()+' '+t("heroTitleC").toUpperCase()+'</footer></main>'+renderCreatorsRail()+'</div>';
 }
@@ -440,7 +423,6 @@ function renderDetail(){
     ? '<div class="discovery-language-notice" role="status">'+esc(localeNoticeText)+'</div>'
     : "";
   const projectType=t("projectType"+item.item_type)||item.item_type.replace(/_/g," ");
-  const detailPrice=listingPrice(item);
   const mainUrl=item.primaryUrl||(item.links||[])[0]?.url||"";
   const mainLink=(item.links||[]).find(link=>link.url===mainUrl)||((item.links||[])[0]||{});
   const mainActionType=item.details?.primary_action_type||mainLink.type||(
@@ -451,7 +433,7 @@ function renderDetail(){
   const otherLinks=(item.links||[]).filter(link=>link&&link.url&&link.url!==mainUrl);
   const secondaryLinks=otherLinks.map(link=>'<a class="outline-button detail-secondary-link" data-action="track-outbound" data-slug="'+esc(item.slug)+'" href="'+esc(link.url)+'" target="_blank" rel="noopener noreferrer">'+esc(link.label||editorDefaultAction(link.type||"other",item.item_type))+' ↗</a>').join("");
   return '<button class="outline-button detail-back" data-action="back">← '+t("detailBack")+'</button>'+localeNotice+
-    '<section class="detail-app-header"><div class="detail-app-icon" style="--card-gradient:'+gradient(item)+'">'+(coverUrl&&!state.dataSaver?'<img src="'+esc(coverUrl)+'" alt="">':'<span>'+icon(item)+'</span>')+'</div><div class="detail-app-copy"><span class="discover-eyebrow">'+esc(item.category||"NEXAUREN DISCOVER")+'</span><h1>'+esc(item.name)+'</h1><p>'+esc(item.creator)+(item.creatorHandle?" · "+esc(item.creatorHandle):"")+'</p><small>'+esc(projectType)+'</small>'+(detailPrice?'<span class="detail-price">'+esc(detailPrice)+'</span>':'')+'</div></section>'+
+    '<section class="detail-app-header"><div class="detail-app-icon" style="--card-gradient:'+gradient(item)+'">'+(coverUrl&&!state.dataSaver?'<img src="'+esc(coverUrl)+'" alt="">':'<span>'+icon(item)+'</span>')+'</div><div class="detail-app-copy"><span class="discover-eyebrow">'+esc(item.category||"NEXAUREN DISCOVER")+'</span><h1>'+esc(item.name)+'</h1><p>'+esc(item.creator)+(item.creatorHandle?" · "+esc(item.creatorHandle):"")+'</p><small>'+esc(projectType)+'</small>'+'</div></section>'+
     '<div class="detail-stat-strip"><div><strong>'+average+'</strong><span>★</span><small>'+count+' '+t("ratings")+'</small></div><i></i><div><strong>'+Number(item.likes||0)+'</strong><span>♥</span><small>'+t("likesMetric")+'</small></div><i></i><div><strong>'+esc(item.category||"—")+'</strong><span>▦</span><small>'+t("mainCategory")+'</small></div></div>'+
     '<div class="detail-actions">'+(mainUrl?'<a class="primary-button detail-primary-action" data-action="track-outbound" data-slug="'+esc(item.slug)+'" data-event="'+(mainActionType==="install"?"install":mainActionType==="download"?"download":"outbound_click")+'" href="'+esc(mainUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(mainActionLabel)+' ↗</a>':'<span class="outline-button" aria-disabled="true">'+t("unavailableLink")+'</span>')+secondaryLinks+'<button class="outline-button" data-action="toggle-save" data-id="'+esc(item.id)+'">'+(saved?"♥ "+t("removeSaved"):"♡ "+t("saveProject"))+'</button><button class="outline-button" data-action="toggle-like" data-id="'+esc(item.id)+'">'+(item.is_liked?"♥ "+t("liked"):"♡ "+t("like"))+'</button><button class="outline-button" data-action="share-discovery" data-slug="'+esc(item.slug)+'">'+(document.documentElement.lang==="en"?"↗ Share":"↗ Partilhar")+'</button></div>'+
     (coverUrl?'<section class="detail-gallery-section"><div class="detail-section-heading"><div><span class="discover-eyebrow">NEXAUREN DISCOVER</span><h2>'+(document.documentElement.lang==="en"?"Cover image":"Imagem de capa")+'</h2></div></div><div class="detail-gallery">'+(state.dataSaver?'<div class="detail-gallery-placeholder">'+t("dataSaverImages")+'</div>':'<figure class="detail-gallery-item"><img src="'+esc(coverUrl)+'" alt="'+esc(item.name)+'" loading="lazy" decoding="async"></figure>')+'</div></section>':"")+
@@ -625,7 +607,7 @@ function readSchemaDetails(form){
 }
 const EDITOR_LINK_TYPES=[
   ["website","Abrir site"],["demo","Ver demonstração"],["install","Instalar aplicação"],["download","Descarregar"],
-  ["purchase","Comprar"],["stream","Ouvir música / áudio"],["watch","Ver vídeo"],["read","Ler livro / conteúdo"],
+  ["purchase","Ver opções de aquisição"],["stream","Ouvir música / áudio"],["watch","Ver vídeo"],["read","Ler livro / conteúdo"],
   ["documentation","Documentação"],["source_code","Código-fonte"],["support","Suporte"],["contact","Contacto"],
   ["social","Rede social"],["other","Outro destino"]
 ];
@@ -635,7 +617,7 @@ function editorDefaultAction(type,itemType){
   if(type==="watch")return "Ver vídeo";
   if(type==="read")return itemType==="book_writing"?"Ler livro":"Ler conteúdo";
   if(type==="website")return "Abrir site";
-  const labels={demo:"Ver demonstração",download:"Descarregar ficheiro",purchase:"Comprar",
+  const labels={demo:"Ver demonstração",download:"Descarregar ficheiro",purchase:"Ver opções de aquisição",
     documentation:"Abrir documentação",source_code:"Ver código-fonte",support:"Obter suporte",
     contact:"Contactar",social:"Ver perfil",other:"Abrir ligação"};
   return labels[type]||"Abrir ligação";
@@ -934,7 +916,7 @@ function renderEditor(){
       '</section>'+
       '<section class="editor-panel" id="editor-links" data-editor-step="3" style="'+(activeStep===3?'':'display:none')+'"><div class="editor-panel-heading"><span class="editor-panel-number">04</span><div><h2>Ligações e botões</h2><p>Personaliza o que acontece quando alguém carrega no botão principal.</p></div><span class="editor-image-count">'+linkCount+'/8</span></div>'+
         '<div class="editor-primary-link-card"><div class="editor-primary-link-heading"><span>✦</span><div><strong>Destino principal</strong><small>A ligação mais importante do tua descoberta.</small></div></div>'+
-          '<div class="field"><label for="draft-url">URL principal</label><input id="draft-url" name="primary_url" type="url" inputmode="url" autocomplete="url" placeholder="https://..." value="'+esc(primaryUrl)+'"><small class="field-help">Link oficial para experimentar, ouvir, assistir, ler, instalar ou comprar.</small></div>'+
+          '<div class="field"><label for="draft-url">URL principal</label><input id="draft-url" name="primary_url" type="url" inputmode="url" autocomplete="url" placeholder="https://..." value="'+esc(primaryUrl)+'"><small class="field-help">Ligação oficial para explorar, experimentar, ouvir, assistir, ler ou instalar.</small></div>'+
           '<div class="editor-form-grid"><div class="field"><label for="draft-action-type">O que o visitante vai fazer?</label><select id="draft-action-type" name="primary_action_type">'+EDITOR_LINK_TYPES.map(([value,label])=>'<option value="'+value+'" '+(primaryType===value?"selected":"")+'>'+label+'</option>').join("")+'</select></div><div class="field"><label for="draft-action-label">Texto personalizado do botão</label><input id="draft-action-label" name="primary_action_label" maxlength="40" data-auto-label="'+esc(editorDefaultAction(primaryType,selectedType))+'" value="'+esc(primaryLabel)+'" placeholder="Ex.: Instalar aplicação"></div></div>'+
           '<small class="field-help">Sugestões: Instalar aplicação · Ouvir agora · Ver vídeo · Ler livro · Visitar site · Jogar agora.</small></div>'+
         '<div class="editor-links-heading"><div><strong>Outras ligações</strong><small>Até 8 ligações no total, incluindo a principal.</small></div><button type="button" class="editor-add-link" data-action="editor-add-link" '+(linkCount>=8?"disabled":"")+'>＋ Adicionar ligação</button></div>'+
@@ -945,7 +927,7 @@ function renderEditor(){
       '</section>'+
       '<section class="editor-panel" id="editor-seo" data-editor-step="4" style="'+(activeStep===4?'':'display:none')+'"><div class="editor-panel-heading"><span class="editor-panel-number">05</span><div><h2>Search Engine & Social SEO</h2><p>These fields are always published in English, regardless of the visitor interface language.</p></div></div>'+
         '<div class="editor-seo-note"><span>⌕</span><p>Search engines may generate their own snippets. Write accurate, useful English metadata that matches the discovery. Rankings are not guaranteed.</p></div>'+
-        '<div class="field"><label for="draft-seo-title">SEO title (English)</label><input id="draft-seo-title" name="seo_title_en" maxlength="90" value="'+esc(seoTitle)+'" placeholder="Product name | Main benefit"><small class="field-help"><span id="editor-seo-title-count">'+seoTitleCount+'</span>/90 · Use a clear, unique title.</small></div>'+
+        '<div class="field"><label for="draft-seo-title">SEO title (English)</label><input id="draft-seo-title" name="seo_title_en" maxlength="90" value="'+esc(seoTitle)+'" placeholder="Discovery name | Main benefit"><small class="field-help"><span id="editor-seo-title-count">'+seoTitleCount+'</span>/90 · Use a clear, unique title.</small></div>'+
         '<div class="field"><label for="draft-seo-description">SEO description (English)</label><textarea id="draft-seo-description" name="seo_description_en" maxlength="200" rows="3" placeholder="Explain the value of this discovery in clear English.">'+esc(seoDescription)+'</textarea><small class="field-help"><span id="editor-seo-description-count">'+seoDescriptionCount+'</span>/200 · Keep it specific and natural.</small></div>'+
         '<div class="field"><label for="draft-seo-keywords">Search topics (English)</label><input id="draft-seo-keywords" name="seo_keywords_en" maxlength="500" value="'+esc(seoKeywords)+'" placeholder="PDF editor, productivity, Android"><small class="field-help">Up to 10 relevant English topics. These are structured context, not Google meta keywords.</small></div>'+
         '<div class="field"><label for="draft-social-image-alt">Cover image description (English)</label><input id="draft-social-image-alt" name="social_image_alt_en" maxlength="160" value="'+esc(socialImageAlt)+'" placeholder="Describe the image in English"><small class="field-help">English alternative text for accessibility and sharing platforms.</small></div>'+
@@ -2002,7 +1984,7 @@ async function submitDraft(id){
 function friendly(e){
   const code=e?.code||"";
   const raw=String(e?.message||"");
-  const fieldLabels={title:"nome da descoberta",tagline:"frase de apresentação",short_description:"descrição curta",description_markdown:"descrição completa",primary_url:"ligação principal",store_links:"URLs oficiais da loja ou origem",listening_links:"URLs para ouvir",categories:"categoria",tags:"etiquetas",cover:"imagem de capa",creator_rights_confirmation:"confirmação de direitos"};
+  const fieldLabels={title:"nome da descoberta",tagline:"frase de apresentação",short_description:"descrição curta",description_markdown:"descrição completa",primary_url:"ligação principal",store_links:"URLs oficiais de instalação ou origem",listening_links:"URLs para ouvir",categories:"categoria",tags:"etiquetas",cover:"imagem de capa",creator_rights_confirmation:"confirmação de direitos"};
   if(code==="submission_incomplete"&&Array.isArray(e.details?.errors)){
     const missing=[...new Set(e.details.errors.map(item=>{
       const field=String(item.field||"");
@@ -2285,7 +2267,7 @@ async function searchInput(event){
         en?"Search is temporarily unavailable":"Pesquisa temporariamente indisponível",
         en?"Check your connection and try again.":"Verifica a ligação à internet e tenta novamente."
       );
-      console.warn("Marketplace search failed",{code:error?.code||"unknown",status:error?.status||0});
+      console.warn("Discover search failed",{code:error?.code||"unknown",status:error?.status||0});
     }
   },300);
 }

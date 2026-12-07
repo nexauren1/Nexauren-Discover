@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var contentHost: LinearLayout
     private val seenAdminInboxIds = linkedSetOf<String>()
     private var inboxBaselineLoaded = false
+    private var inboxPollFailureShown = false
 
     private val inboxRefreshRunnable = object : Runnable {
         override fun run() {
@@ -47,6 +48,7 @@ class MainActivity : Activity() {
                             items.optJSONObject(index)?.optString("id")?.takeIf { it.isNotBlank() }
                         }
                         main.post {
+                            inboxPollFailureShown = false
                             session = fresh
                             tokenStore.save(fresh.refreshToken, fresh.email)
                             val newCount = if (inboxBaselineLoaded) ids.count { it !in seenAdminInboxIds } else 0
@@ -62,7 +64,12 @@ class MainActivity : Activity() {
                             }
                         }
                     } catch (_: Exception) {
-                        // A próxima verificação tenta novamente sem interromper o trabalho do moderador.
+                        main.post {
+                            if (!inboxPollFailureShown && session != null) {
+                                inboxPollFailureShown = true
+                                toast("Não foi possível atualizar a caixa de entrada. Verifica a ligação ou tenta atualizar manualmente.")
+                            }
+                        }
                     }
                 }
             }
@@ -455,9 +462,46 @@ class MainActivity : Activity() {
     private fun renderInbox(data: JSONObject) {
         val items = data.optJSONArray("items") ?: JSONArray()
         val unread = data.optInt("unread_count")
-        contentHost.addView(section("Caixa de entrada", "$unread avisos por ler. Atualiza automaticamente enquanto esta aplicação estiver aberta."), full())
+        val pending = data.optInt("pending_review_count")
+        contentHost.addView(
+            section(
+                "Caixa de entrada",
+                "$unread avisos por ler · $pending submissões à espera de avaliação. Atualização automática a cada 15 segundos."
+            ),
+            full()
+        )
+        contentHost.addView(
+            button("Atualizar agora", false).apply {
+                setOnClickListener { loadCurrentTab() }
+            },
+            full()
+        )
+        if (pending > 0) {
+            contentHost.addView(
+                empty(
+                    "$pending submissões por avaliar",
+                    "A fila de revisão mostra as novas descobertas e alterações pendentes, mesmo quando um aviso não chegou à caixa de entrada."
+                ),
+                full().apply { topMargin = dp(8) }
+            )
+            contentHost.addView(
+                button("Abrir fila de revisão", true).apply {
+                    setOnClickListener {
+                        selectedTab = "review"
+                        showDashboard()
+                        loadCurrentTab()
+                    }
+                },
+                full().apply { topMargin = dp(8) }
+            )
+        }
         if (items.length() == 0) {
-            contentHost.addView(empty("Caixa de entrada vazia", "As submissões de novas descobertas e as alterações para revisão aparecerão aqui."), full())
+            if (pending == 0) {
+                contentHost.addView(
+                    empty("Caixa de entrada vazia", "As submissões e alterações para revisão aparecerão aqui."),
+                    full().apply { topMargin = dp(8) }
+                )
+            }
             return
         }
         for (index in 0 until items.length()) {
@@ -975,7 +1019,7 @@ class MainActivity : Activity() {
 
     private companion object {
         const val GOOGLE_SIGN_IN_REQUEST = 4102
-        const val ADMIN_INBOX_REFRESH_MS = 30_000L
+        const val ADMIN_INBOX_REFRESH_MS = 15_000L
         const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
         const val BG = 0xFF080A1B.toInt()
