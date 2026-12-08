@@ -2,7 +2,8 @@ import { appendFile, readFile, writeFile } from "node:fs/promises";
 
 const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
 const apiToken = process.env.CLOUDFLARE_API_TOKEN;
-const scriptName = "discover";
+const scriptName = process.env.CLOUDFLARE_WORKER_NAME || "discover";
+const configPath = process.env.WRANGLER_CONFIG || "wrangler.production.jsonc";
 const expectedBinding = "DB";
 if (!accountId || !apiToken) throw new Error("CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN são obrigatórios.");
 
@@ -31,8 +32,17 @@ async function queryD1(databaseId, sql) {
   return (Array.isArray(payload.result) ? payload.result : []).flatMap(result => Array.isArray(result.results) ? result.results : []);
 }
 
-// Descobre a base D1 já existente. Nunca cria uma base substituta.
+// Refuse a mismatched config before inspecting or modifying any remote resource.
+const config = JSON.parse(await readFile(configPath, "utf8"));
+if (config.name !== scriptName) throw new Error("Wrangler config name does not match the explicit Worker target; refusing to continue.");
+
+// Validate runtime binding names only; secret values are never requested or logged.
 const settings = await cloudflare("/accounts/" + accountId + "/workers/scripts/" + scriptName + "/settings");
+const runtimeBindings = new Set((settings.bindings || []).map(binding => binding.name).filter(Boolean));
+const requiredRuntimeValues = ["FIREBASE_API_KEY","FIREBASE_AUTH_DOMAIN","FIREBASE_PROJECT_ID","FIREBASE_WEB_APP_ID","FIREBASE_MESSAGING_SENDER_ID"];
+const requiredRuntimeSecrets = ["IMAGEKIT_PRIVATE_KEY","IMAGEKIT_PUBLIC_KEY","IMAGEKIT_URL_ENDPOINT"];
+const missingRuntime = [...requiredRuntimeValues,...requiredRuntimeSecrets].filter(name => !runtimeBindings.has(name));
+if (missingRuntime.length) throw new Error("Production Worker is missing required runtime binding names: "+missingRuntime.join(", ")+". No D1 changes or deployment were performed.");
 const bindings = (settings.bindings || []).filter(binding => binding.type === "d1" && (binding.database_id || binding.id));
 let databaseId = null;
 let databaseName = null;
@@ -66,6 +76,24 @@ const required = [
 const missing = required.filter(name => !tables.has(name));
 if (missing.length) throw new Error("A base D1 não tem as tabelas necessárias: " + missing.join(", ") + ". Migração interrompida para proteger os dados existentes.");
 
+// Add the Admin inbox table idempotently before deploying the API that reads it.
+await queryD1(databaseId, `CREATE TABLE IF NOT EXISTS admin_inbox_notifications (
+  id TEXT PRIMARY KEY,
+  event_key TEXT NOT NULL,
+  user_id TEXT NOT NULL REFERENCES discover_users(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL,
+  related_type TEXT NOT NULL DEFAULT '',
+  related_id TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  target_url TEXT NOT NULL DEFAULT '/admin/review-queue',
+  read_at TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(user_id,event_key)
+)`);
+await queryD1(databaseId, "CREATE INDEX IF NOT EXISTS idx_admin_inbox_user_unread ON admin_inbox_notifications(user_id,read_at,created_at DESC)");
+tables.add("admin_inbox_notifications");
+
 // Audit the exact columns used by the authenticated creator save/read path.
 // This is read-only and runs before deployment, preserving all existing data.
 const requiredColumns = {
@@ -77,7 +105,8 @@ const requiredColumns = {
   discovery_media: ["id","owner_type","owner_id","media_role","source_type","asset_url","storage_file_id","mime_type","byte_size","alt_text","position","moderation_status","created_at"],
   discovery_links: ["id","discovery_id","link_type","label","url","position"],
   discovery_edit_submissions: ["id","discovery_id","creator_user_id","snapshot_json","status","creator_message","submitted_at","updated_at","created_at","reviewed_by","reviewed_at","rights_confirmed_at","rights_declaration_version"],
-  moderation_events: ["id","discovery_id","actor_user_id","from_status","to_status","decision","creator_message","internal_note","created_at"]
+  moderation_events: ["id","discovery_id","actor_user_id","from_status","to_status","decision","creator_message","internal_note","created_at"],
+  admin_inbox_notifications: ["id","event_key","user_id","event_type","related_type","related_id","title","body","target_url","read_at","created_at"]
 };
 const columnErrors=[];
 for(const [table,expected] of Object.entries(requiredColumns)){
@@ -223,9 +252,8 @@ if (tables.has("d1_migrations")) {
   await queryD1(databaseId, "INSERT OR IGNORE INTO d1_migrations(name) VALUES ('0002_discovery_likes.sql')");
 }
 
-const config = JSON.parse(await readFile("wrangler.jsonc", "utf8"));
-config.d1_databases = [{ binding: expectedBinding, database_name: databaseName, database_id: databaseId }];
-await writeFile("wrangler.jsonc", JSON.stringify(config, null, 2) + "\n");
+config.d1_databases = [{ binding: expectedBinding, database_name: databaseName, database_id: databaseId, migrations_dir: "migrations" }];
+await writeFile(configPath, JSON.stringify(config, null, 2) + "\n");
 const output = process.env.GITHUB_OUTPUT;
 if (output) {
   await appendFile(output, "binding=" + expectedBinding + "\n");

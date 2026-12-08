@@ -67,8 +67,8 @@ jobs:
           const version = process.env.GITHUB_SHA || "dev";
           const indexPath = "site/index.html";
           let index = fs.readFileSync(indexPath, "utf8");
-          index = index.replace('href="/css/styles.css"', 'href="/css/styles.css?v=' + version + '"');
-          index = index.replace('src="/js/app.js"', 'src="/js/app.js?v=' + version + '"');
+          index = index.replace(/href="(\/css\/styles\.css)(?:\?[^"]*)?"/, 'href="$1?v=' + version + '"');
+          index = index.replace(/src="(\/js\/app\.js)(?:\?[^"]*)?"/, 'src="$1?v=' + version + '"');
           fs.writeFileSync(indexPath, index);
 
           const appPath = "site/js/app.js";
@@ -110,24 +110,33 @@ jobs:
       - name: Install Wrangler
         run: npm install --global wrangler@4
 
-      - name: Read and preserve the existing D1 binding
+      - name: Read and preserve the existing production D1 binding
         id: d1
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_WORKER_NAME: discover
+          WRANGLER_CONFIG: wrangler.production.jsonc
         run: node scripts/sync-d1-binding.mjs
 
       # Production D1 already contains Discover's live schema and records.
       # sync-d1-binding.mjs validates it and applies only additive, IF NOT EXISTS changes.
-      - name: Deploy static site and Worker
+      - name: Deploy static site and production Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_WORKER_NAME: discover
+          WRANGLER_CONFIG: wrangler.production.jsonc
         run: |
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
-          wrangler deploy --config wrangler.jsonc
+          test "$CLOUDFLARE_WORKER_NAME" = "discover"
+          grep -Fq '"name": "discover"' "$WRANGLER_CONFIG"
+          ! grep -Fq '"name": "nexauren-discover"' "$WRANGLER_CONFIG"
+          ! grep -Fq '"pattern": "test.nexaurenstory.com"' "$WRANGLER_CONFIG"
+          ! grep -Fq '"database_name": "discover-test-db"' "$WRANGLER_CONFIG"
+          wrangler deploy --config "$WRANGLER_CONFIG"
 
       - name: Test the deployed site in a real browser
         run: |
