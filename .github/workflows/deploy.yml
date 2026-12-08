@@ -294,6 +294,7 @@ jobs:
             const historyErrors = [];
             historyPage.on("pageerror", error => historyErrors.push(error.message));
             let tappedDiscoveryPath = "";
+            let browserBackPassed = false;
             try {
               await historyPage.goto(base, { waitUntil: "domcontentloaded", timeout: 30000 });
               await historyPage.waitForFunction(
@@ -329,8 +330,10 @@ jobs:
                 appShellVisible: !!document.querySelector("#app .app-shell, #app .standalone-app"),
                 seoFallbackVisible: !!document.querySelector("#app .seo-prerender")
               }));
-              console.log(JSON.stringify({ target: label, browserBackState: backResult }));
-              if (backResult.path !== "/" || !backResult.appShellVisible || backResult.seoFallbackVisible) failed = true;
+              browserBackPassed = backResult.path === "/" &&
+                backResult.appShellVisible && !backResult.seoFallbackVisible;
+              console.log(JSON.stringify({ target: label, browserBackState: backResult, browserBackPassed }));
+              if (!browserBackPassed) failed = true;
 
               // A direct URL load must replace the SEO-only HTML with the full application.
               await historyPage.goto(base + tappedDiscoveryPath, { waitUntil: "domcontentloaded", timeout: 30000 });
@@ -345,9 +348,7 @@ jobs:
             }
             console.log(JSON.stringify({
               target: label,
-              historyBackToHomePassed: await historyPage.evaluate(() =>
-                location.pathname === "/" && !!document.querySelector("#app .app-shell, #app .standalone-app") &&
-                !document.querySelector("#app .seo-prerender")),
+              historyBackToHomePassed: browserBackPassed,
               directDiscoveryHydrationPassed: await historyPage.evaluate(() =>
                 location.pathname.startsWith("/discovery/") &&
                 !!document.querySelector("#app .detail-app-copy h1") &&
