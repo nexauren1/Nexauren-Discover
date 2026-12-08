@@ -1214,10 +1214,9 @@ async function searchDiscoveries(term){
   return(result.items||[]).map(item=>mapCreation({id:item.id,data:()=>item}));
 }
 function loadDiscoveryGoogleAnalytics(measurementId,title){
-  const id=String(measurementId||"").trim().toUpperCase(),active=window.__ndActiveGaId||"";
+  const id=String(measurementId||"").trim().toUpperCase();
   // Multiple creator measurement IDs can coexist in one SPA session.
   if(!id||!/^G-[A-Z0-9]{6,20}$/.test(id))return;
-  window.__ndActiveGaId=id;
   window.dataLayer=window.dataLayer||[];
   window.gtag=window.gtag||function(){window.dataLayer.push(arguments);};
   if(!window.__ndGtagInitialized){window.gtag("js",new Date());window.__ndGtagInitialized=true;}
