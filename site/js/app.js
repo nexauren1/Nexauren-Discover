@@ -1066,8 +1066,39 @@ function render(force=false){
   document.documentElement.dataset.theme=state.theme;
   const wide=innerWidth>=860;
   const pageMarkup=pageContent();syncRouteSeo();
-  root.innerHTML='<div class="app-shell">'+(wide?renderNav(true):"")+'<div class="main-area">'+topbar()+'<div class="main-wrap">'+pageMarkup+'</div></div>'+(wide?"":renderNav(false))+'</div>'+modalContent();
-  root.innerHTML+=legalFooter();
+  const nextTopbar=topbar();
+  const nextNav=renderNav(wide);
+  const nextModalMarkup=modalContent();
+  const nextFooter=legalFooter();
+  const shell=root.querySelector(".app-shell");
+  if(!shell){
+    root.innerHTML='<div class="app-shell">'+(wide?nextNav:"")+'<div class="main-area">'+nextTopbar+'<div class="main-wrap">'+pageMarkup+'</div></div>'+(wide?"":nextNav)+'</div>'+nextModalMarkup+nextFooter;
+  }else{
+    const mainArea=shell.querySelector(".main-area");
+    const mainWrap=mainArea?.querySelector(".main-wrap");
+    if(mainWrap&&mainWrap.innerHTML!==pageMarkup)mainWrap.innerHTML=pageMarkup;
+    const currentTopbar=mainArea?.querySelector(".nd-topbar");
+    if(currentTopbar&&currentTopbar.outerHTML!==nextTopbar)currentTopbar.outerHTML=nextTopbar;
+    else if(mainArea&&!currentTopbar)mainArea.insertAdjacentHTML("afterbegin",nextTopbar);
+    const navSelector=wide?".nd-sidebar":".nd-bottom-nav";
+    const currentNav=shell.querySelector(navSelector);
+    if(wide){
+      if(currentNav&&currentNav.outerHTML!==nextNav)currentNav.outerHTML=nextNav;
+      else if(!currentNav)shell.insertAdjacentHTML("afterbegin",nextNav);
+    }else{
+      if(currentNav&&currentNav.outerHTML!==nextNav)currentNav.outerHTML=nextNav;
+      else if(!currentNav)shell.insertAdjacentHTML("beforeend",nextNav);
+    }
+    const currentModal=root.querySelector(".modal-backdrop");
+    const currentModalMarkup=currentModal?.outerHTML||"";
+    if(currentModalMarkup!==nextModalMarkup){
+      currentModal?.remove();
+      if(nextModalMarkup)root.insertAdjacentHTML("beforeend",nextModalMarkup);
+    }
+    const footer=root.querySelector(".site-legal-footer");
+    if(footer&&footer.outerHTML!==nextFooter)footer.outerHTML=nextFooter;
+    else if(!footer)root.insertAdjacentHTML("beforeend",nextFooter);
+  }
   const nextModal=root.querySelector(".modal");if(nextModal)nextModal.scrollTop=modalScroll;
   if(pendingFormKind){
     const nextForm=root.querySelector('form[data-form="'+pendingFormKind+'"]');
