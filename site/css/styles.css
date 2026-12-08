@@ -3880,3 +3880,10 @@ body{background:radial-gradient(ellipse at 80% -14%,rgba(32,102,255,.12),transpa
   .nd-category-results-grid .discover-title{font-size:12px}
   .nd-category-results-grid .discover-description{font-size:10px}
 }
+
+
+/* Connected Nexauren ecosystem links. */
+.nd-ecosystem-links{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.nd-ecosystem-link{display:inline-flex;min-height:34px;align-items:center;justify-content:center;padding:0 10px;border:1px solid var(--nd-line);border-radius:999px;color:var(--nd-text);background:var(--nd-surface-2);font-size:9px;font-weight:900;text-decoration:none;white-space:nowrap;transition:border-color .18s,background .18s,transform .18s}
+.nd-ecosystem-link:hover{border-color:var(--nd-cyan);background:var(--nd-surface);transform:translateY(-1px)}
+@media(max-width:760px){.nd-ecosystem-links{gap:4px}.nd-ecosystem-link{min-height:31px;padding:0 7px;font-size:8px}}

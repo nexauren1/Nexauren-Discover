@@ -1,6 +1,6 @@
 import { DiscoverAuthError, requireDiscoverUser } from "./auth.js";
 import { handleDiscoverUploadRoutes } from "./uploads.js";
-import { PushError, getAdminPushOverview, sendAdminPush, sendCreatorPublicationPush } from "./push.js";
+import { PushError, getAdminPushOverview, sendAdminPush } from "./push.js";
 import { DISCOVERY_LINK_TYPES, PRIMARY_ACTION_TYPES, normalizeDiscoveryLinkType } from "./link-types.js";
 
 const ITEM_TYPES = new Set([
@@ -1217,12 +1217,12 @@ async function decideDiscoveryEdit(db,user,membership,id,body) {
   return {id,status:nextStatus,submission_type:"edit"};
 }
 
-async function decideDiscovery(db,env,user,membership,id,body,origin) {
+async function decideDiscovery(db,user,membership,id,body) {
   if(body.submission_type==="edit")return decideDiscoveryEdit(db,user,membership,id,body);
   const decision = body.decision;
   if (!["request_changes","approve","publish","reject","archive","remove"].includes(decision)) fail(400,"invalid_moderation_decision");
   if (!canModerate(membership.role,decision)) fail(403,"permission_denied");
-  const item = await db.prepare("SELECT d.id,d.status,d.creator_id,d.slug,d.title,d.tagline,cp.public_name AS creator_name FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE d.id=? LIMIT 1").bind(id).first();
+  const item = await db.prepare("SELECT id,status FROM discoveries WHERE id=? LIMIT 1").bind(id).first();
   if (!item) fail(404,"discovery_not_found");
   const creatorMessage = cleanText(body.creator_message || "",1000);
   const internalNote = cleanText(body.internal_note || "",2000);
@@ -1265,22 +1265,7 @@ async function decideDiscovery(db,env,user,membership,id,body,origin) {
       WHERE owner_type='discovery' AND owner_id=? AND moderation_status='pending'`).bind(id));
   }
   await db.batch(statements);
-  let pushDelivery = null;
-  if (nextStatus === "published" && item.status !== "published") {
-    try {
-      pushDelivery = await sendCreatorPublicationPush(db,env,item,origin);
-    } catch (error) {
-      console.warn("Creator publication push failed",error?.code||error?.message||"unknown_error");
-      pushDelivery = {
-        configured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON),
-        recipient_count: 0,
-        accepted_count: 0,
-        failed_count: 0,
-        reason: "delivery_failed"
-      };
-    }
-  }
-  return {id,status:nextStatus,notifications:pushDelivery};
+  return {id,status:nextStatus};
 }
 
 async function handleCommunityRoutes(request,env,url,db,path) {
@@ -2418,7 +2403,7 @@ async function handleAdminRoutes(request,env,url,db,path) {
     } else {
       requirePermission(membership,"content");
     }
-    return response({discovery:await decideDiscovery(db,env,user,membership,decisionMatch[1],body,url.origin)});
+    return response({discovery:await decideDiscovery(db,user,membership,decisionMatch[1],body)});
   }
   return null;
 }

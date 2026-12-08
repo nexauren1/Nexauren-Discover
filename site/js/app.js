@@ -224,7 +224,8 @@ function topbar(){
  const profile='<button type="button" class="nd-avatar-button" data-action="tab" data-tab="4" aria-label="'+t("profile")+'">'+(avatar?'<img src="'+esc(avatar)+'" alt="">':'<span>'+esc(initials)+'</span>')+'</button>';
  const back=state.page==="editor"?"studio":"back",backLabel=state.page==="editor"?(document.documentElement.lang==="en"?"Back to Creator Studio":"Voltar ao Creator Studio"):t("backDiscover");
  const locale='<select class="nd-locale-select" data-action="language" aria-label="Language" title="Language">'+localeOptions+'</select>';
- return '<header class="nd-topbar '+(desktop?"nd-topbar-desktop":"")+(standalone?" nd-topbar-standalone":"")+'">'+(desktop&&!standalone?"":brand)+search+'<div class="nd-topbar-actions">'+locale+'<button type="button" class="nd-icon-button nd-saver-button" title="'+t("dataSaver")+'" aria-label="'+t("dataSaver")+'" data-action="saver">'+ndIcon("bolt")+'</button><button type="button" class="nd-icon-button nd-theme-button" title="'+t("theme")+'" aria-label="'+t("theme")+'" data-action="theme">'+ndIcon(state.theme==="dark"?"sun":"moon")+'</button>'+notifications+profile+(standalone?'<button type="button" class="nd-back-button" data-action="'+back+'">'+backLabel+'</button>':"")+'</div></header>';
+ const ecosystemLinks='<div class="nd-ecosystem-links"><a class="nd-ecosystem-link" href="https://tools.nexaurenstory.com/" rel="noopener">Tools ↗</a><a class="nd-ecosystem-link" href="https://www.nexaurenstory.com/" rel="noopener">Blog ↗</a></div>';
+ return '<header class="nd-topbar '+(desktop?"nd-topbar-desktop":"")+(standalone?" nd-topbar-standalone":"")+'">'+(desktop&&!standalone?"":brand)+search+'<div class="nd-topbar-actions">'+locale+ecosystemLinks+'<button type="button" class="nd-icon-button nd-saver-button" title="'+t("dataSaver")+'" aria-label="'+t("dataSaver")+'" data-action="saver">'+ndIcon("bolt")+'</button><button type="button" class="nd-icon-button nd-theme-button" title="'+t("theme")+'" aria-label="'+t("theme")+'" data-action="theme">'+ndIcon(state.theme==="dark"?"sun":"moon")+'</button>'+notifications+profile+(standalone?'<button type="button" class="nd-back-button" data-action="'+back+'">'+backLabel+'</button>':"")+'</div></header>';
 }
 function card(x){
  const image=!state.dataSaver&&x.coverUrl?'<img class="creation-cover" src="'+esc(x.coverUrl)+'" alt="" loading="lazy" decoding="async">':"";
@@ -2390,20 +2391,9 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
   catch(error){state.creatorLoadError=friendly(error);}
   finally{state.creatorLoading=false;render();}
  }else if(a==="creator-profile"){const handle=b.dataset.handle;if(handle)await loadCreatorProfile(handle);}else if(a==="open-item")await loadDetail(b.dataset.slug||b.dataset.id);else if(a==="toggle-save")await toggleSaved(b.dataset.id);else if(a==="toggle-like")await toggleLike(b.dataset.id);else if(a==="follow-creator"){
-  const handle=b.dataset.handle||"";
-  const profile=state.publicCreator?.handle===handle?state.publicCreator:state.creators.find(item=>item.handle===handle);
-  const wasFollowing=profile?.is_following===true;
-  const followed=await toggleFollow(handle);
+  await toggleFollow(b.dataset.handle);
   if(state.page==="creator-public"&&state.publicCreator)await loadCreatorProfile(state.publicCreator.handle,{history:false});
-  if(followed===true&&!wasFollowing&&state.user?.emailVerified){
-    if(typeof Notification!=="undefined"&&Notification.permission==="granted"&&messagingVapidKey){
-      try{await enablePushNotifications();}
-      catch(error){toast(error.message||"Não foi possível activar as notificações.","notice");}
-    }else if(typeof Notification!=="undefined"&&Notification.permission==="default"){
-      state.modal="notifications";render();
-    }
-  }
-}else if(a==="refresh-creators"){await loadCreators();render();}else if(a==="back"){if(state.page==="detail"&&history.state?.ndFrom)history.back();else showPage("discover");}else if(a==="more")await loadDiscoveries(false);else if(a==="retry-detail")await loadDetail(b.dataset.slug||state.detailSlug,null,{history:false});else if(a==="retry")await loadDiscoveries(true);else if(a==="saved")showPage("saved");else if(a==="creator-start"){if(!state.user){state.modal="auth";render();return;}if(!state.user.emailVerified)throw new Error("Confirma o teu email para ativar um perfil de criador.");if(state.creator)showPage("studio");else showPage("creator-setup");}else if(a==="studio")showPage("studio");else if(a==="enable-push")await enablePushNotifications();else if(a==="refresh-account")await loadAccount();else if(a==="discover-following")showPage("following");else if(a==="following-more")await loadFollowing(false);else if(a==="new-draft"){state.editingDraft=null;state.editorType="software";state.editorLinks=[];state.editorLinksDraftId="new";showPage("editor");}else if(a==="delete-discovery"){
+}else if(a==="refresh-creators"){else if(a==="refresh-creators"){await loadCreators();render();}else if(a==="back"){if(state.page==="detail"&&history.state?.ndFrom)history.back();else showPage("discover");}else if(a==="more")await loadDiscoveries(false);else if(a==="retry-detail")await loadDetail(b.dataset.slug||state.detailSlug,null,{history:false});else if(a==="retry")await loadDiscoveries(true);else if(a==="saved")showPage("saved");else if(a==="creator-start"){if(!state.user){state.modal="auth";render();return;}if(!state.user.emailVerified)throw new Error("Confirma o teu email para ativar um perfil de criador.");if(state.creator)showPage("studio");else showPage("creator-setup");}else if(a==="studio")showPage("studio");else if(a==="enable-push")await enablePushNotifications();else if(a==="refresh-account")await loadAccount();else if(a==="discover-following")showPage("following");else if(a==="following-more")await loadFollowing(false);else if(a==="new-draft"){state.editingDraft=null;state.editorType="software";state.editorLinks=[];state.editorLinksDraftId="new";showPage("editor");}else if(a==="delete-discovery"){
   const id=b.dataset.id;
   if(!id)throw new Error("Não foi possível identificar a descoberta.");
   if(!confirm("Eliminar definitivamente esta descoberta e os seus ficheiros? Esta ação não pode ser desfeita."))return;
@@ -2638,19 +2628,7 @@ async function enablePushNotifications(){
   if(!foregroundMessageListenerAttached){
     onForegroundMessage(messaging,payload=>{
       const data=payload?.data||{};
-      const title=String(data.title||"Nexauren Discover").slice(0,80);
-      const body=String(data.body||"Nova notificação").slice(0,240);
-      if(typeof Notification!=="undefined"&&Notification.permission==="granted"&&"serviceWorker" in navigator){
-        navigator.serviceWorker.ready.then(registration=>registration.showNotification(title,{
-          body,
-          icon:"/icons/Icon-192.png",
-          badge:"/icons/Icon-192.png",
-          tag:String(data.notificationId||"nexauren-discover"),
-          data:{link:String(data.link||"/")}
-        })).catch(()=>toast(title+" — "+body,"notice"));
-      }else{
-        toast(title+" — "+body,"notice");
-      }
+      toast((data.title||"Nexauren Discover")+" — "+(data.body||"Nova notificação"),"notice");
     });
     foregroundMessageListenerAttached=true;
   }
