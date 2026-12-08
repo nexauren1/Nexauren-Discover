@@ -64,6 +64,16 @@ class DiscoverAdminApi(private val baseUrl: String) {
         )
     }
 
+    fun setFeatured(session: AdminSession, id: String, isFeatured: Boolean, rank: Int = 1) {
+        require(rank in 1..9999) { "A posição em destaque deve estar entre 1 e 9999." }
+        request(
+            "/admin/discoveries/$id/featured",
+            session,
+            "POST",
+            JSONObject().put("is_featured", isFeatured).put("featured_rank", rank)
+        )
+    }
+
     fun verifyCreator(session: AdminSession, creatorId: String) {
         request(
             "/admin/creators/$creatorId/verification",

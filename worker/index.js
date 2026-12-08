@@ -78,7 +78,14 @@ async function sitemap(request, env, pathname) {
     }
 
     if (pathname === "/sitemap-categories.xml") {
-      const rows=await env.DB.prepare(`SELECT c.slug,c.updated_at FROM discover_categories c WHERE c.is_active=1 ORDER BY c.sort_order,c.name_en`).all();
+      const rows=await env.DB.prepare("SELECT c.slug,c.updated_at FROM discover_categories c " +
+        "WHERE c.is_active=1 AND EXISTS(" +
+          "SELECT 1 FROM discovery_categories dc " +
+          "JOIN discoveries d ON d.id=dc.discovery_id " +
+          "JOIN creator_profiles cp ON cp.id=d.creator_id " +
+          "WHERE dc.category_id=c.id AND d.status='published' " +
+          "AND d.visibility='public' AND cp.visibility='public'" +
+        ") ORDER BY c.sort_order,c.name_en").all();
       const entries=(rows.results||[]).map(row=>
         urlEntry(SITE_ORIGIN+"/category/"+encodeURIComponent(row.slug),row.updated_at)
       ).join("");
@@ -636,7 +643,7 @@ async function categorySeoPage(request,env,pathname) {
     };
     const projectList=projects.map(item=>'<li><a href="/discovery/'+encodeURIComponent(item.slug)+'">'+htmlEscape(item.title)+'</a><p>'+htmlEscape(item.tagline||"")+'</p></li>').join("");
     const markup='<main class="seo-prerender"><article><p>NEXAUREN DISCOVER · CATEGORY</p><h1>'+htmlEscape(category.name_en)+'</h1><p>'+htmlEscape(description)+'</p><h2>Explore '+htmlEscape(category.name_en)+'</h2><ul>'+projectList+'</ul></article></main>';
-    return await seoLandingResponse(request,env,{title,description,canonical,jsonLd,markup,robots:"index,follow"});
+    return await seoLandingResponse(request,env,{title,description,canonical,jsonLd,markup,robots:projects.length?"index,follow":"noindex,follow"});
   } catch(error) {
     console.warn("Category SEO rendering unavailable",error?.message||"unknown_error");
     return null;

@@ -87,6 +87,111 @@ async function getFcmAccessToken(env) {
   return { token: tokenPayload.access_token, projectId: credentials.project_id };
 }
 
+export async function sendCreatorPublicationPush(db, env, discovery, origin) {
+  const rows = await db.prepare(
+    "SELECT DISTINCT ps.installation_id FROM creator_follows f " +
+    "JOIN discover_push_subscriptions ps ON ps.user_id=f.follower_user_id " +
+    "WHERE f.creator_profile_id=? ORDER BY ps.updated_at DESC LIMIT 1000"
+  ).bind(discovery.creator_id).all();
+  const installationIds = (rows?.results || [])
+    .map(row => String(row.installation_id || ""))
+    .filter(Boolean);
+
+  if (!installationIds.length) {
+    return {
+      recipient_count: 0,
+      accepted_count: 0,
+      failed_count: 0,
+      configured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON),
+      reason: "no_followers_with_push"
+    };
+  }
+  if (!env.FCM_SERVICE_ACCOUNT_JSON) {
+    return {
+      recipient_count: installationIds.length,
+      accepted_count: 0,
+      failed_count: 0,
+      configured: false,
+      reason: "push_sender_not_configured"
+    };
+  }
+
+  const { token: accessToken, projectId } = await getFcmAccessToken(env);
+  const baseOrigin = String(origin || "https://discover.nexaurenstory.com");
+  const targetUrl = new URL("/discovery/" + encodeURIComponent(discovery.slug), baseOrigin).toString();
+  const notificationId = "discovery-" + String(discovery.id);
+  const title = ("Nova descoberta de " + String(discovery.creator_name || "um criador")).slice(0, 80);
+  const messageBody = String(discovery.title || discovery.tagline || "Uma nova descoberta foi publicada.").slice(0, 240);
+
+  let accepted = 0;
+  let failed = 0;
+  let stale = 0;
+
+  for (let index = 0; index < installationIds.length; index += 20) {
+    const batch = installationIds.slice(index, index + 20);
+    const outcomes = await Promise.all(batch.map(async installationId => {
+      try {
+        const result = await fetch(
+          "https://fcm.googleapis.com/v1/projects/" + encodeURIComponent(projectId) + "/messages:send",
+          {
+            method: "POST",
+            headers: {
+              authorization: "Bearer " + accessToken,
+              "content-type": "application/json"
+            },
+            body: JSON.stringify({
+              message: {
+                fid: installationId,
+                data: {
+                  title,
+                  body: messageBody,
+                  link: targetUrl,
+                  notificationId
+                },
+                webpush: {
+                  headers: { TTL: "86400", Urgency: "high" }
+                }
+              }
+            })
+          }
+        );
+        if (result.ok) return { ok: true };
+        const payload = await result.json().catch(() => ({}));
+        const errorText = JSON.stringify(payload).toUpperCase();
+        const invalidInstallation = result.status === 404 ||
+          errorText.includes("UNREGISTERED") ||
+          errorText.includes("FID_NOT_FOUND") ||
+          errorText.includes("REGISTRATION_TOKEN_NOT_REGISTERED");
+        if (invalidInstallation) {
+          await db.prepare("DELETE FROM discover_push_subscriptions WHERE installation_id=?")
+            .bind(installationId).run();
+          return { ok: false, stale: true };
+        }
+        return { ok: false };
+      } catch {
+        return { ok: false };
+      }
+    }));
+
+    for (const outcome of outcomes) {
+      if (outcome.ok) accepted++;
+      else {
+        failed++;
+        if (outcome.stale) stale++;
+      }
+    }
+  }
+
+  return {
+    recipient_count: installationIds.length,
+    accepted_count: accepted,
+    failed_count: failed,
+    removed_expired_tokens: stale,
+    configured: true,
+    target_url: targetUrl
+  };
+}
+
 export async function getAdminPushOverview(db, env) {
   const [count, history] = await Promise.all([
     db.prepare("SELECT COUNT(*) AS total FROM discover_push_subscriptions").first(),

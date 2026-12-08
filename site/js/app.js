@@ -1020,7 +1020,7 @@ function modalContent(){
     const title=english?"Discover notifications":"Notificações do Discover";
     const description=state.pushEnabled
       ?(english?"This browser is subscribed to Nexauren Discover updates.":"Este navegador está inscrito para receber novidades do Nexauren Discover.")
-      :(english?"Enable browser notifications to receive important updates from Discover.":"Ativa as notificações do navegador para receber novidades importantes do Discover.");
+      :(english?"Enable notifications to hear when creators you follow publish new discoveries.":"Ativa as notificações para receber um aviso quando os criadores que segues publicarem novas descobertas.");
     const action=!state.user
       ?'<button class="primary-button" data-action="auth">'+(english?"Sign in":"Iniciar sessão")+'</button>'
       :!state.user.emailVerified
@@ -1453,12 +1453,28 @@ async function toggleLike(id){
   }catch(error){toast(error.message||"Não foi possível registar o gosto.","error");}
 }
 async function toggleFollow(handle){
-  const creator=state.creators.find(item=>item.handle===handle);if(!creator)return;
-  if(!state.user||!state.user.emailVerified){state.modal="auth";render();toast("Inicia sessão e confirma o email para seguir criadores.","notice");return;}
+  const clean=String(handle||"").trim().toLowerCase();
+  const creator=state.creators.find(item=>item.handle===clean)||
+    (state.publicCreator?.handle===clean?state.publicCreator:null);
+  if(!creator)return null;
+  if(!state.user||!state.user.emailVerified){
+    state.modal="auth";render();
+    toast("Inicia sessão e confirma o email para seguir criadores.","notice");
+    return null;
+  }
   try{
-    const result=await apiRequest("/public/creators/"+encodeURIComponent(handle)+"/follow",{method:creator.is_following?"DELETE":"POST",body:{}});
-    creator.is_following=result.following===true;creator.follower_count=Number(result.follower_count||0);render();
-  }catch(error){toast(error.message||"Não foi possível actualizar o seguimento.","error");}
+    const result=await apiRequest("/public/creators/"+encodeURIComponent(clean)+"/follow",{
+      method:creator.is_following?"DELETE":"POST",
+      body:{}
+    });
+    creator.is_following=result.following===true;
+    creator.follower_count=Number(result.follower_count||0);
+    render();
+    return creator.is_following;
+  }catch(error){
+    toast(error.message||"Não foi possível actualizar o seguimento.","error");
+    return null;
+  }
 }
 async function syncAccount(user){
   if(!user||!configured||!user.emailVerified)return null;
@@ -2373,7 +2389,21 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
   try{await syncAccount(state.user);if(state.page==="studio"&&state.creator)await loadDrafts();}
   catch(error){state.creatorLoadError=friendly(error);}
   finally{state.creatorLoading=false;render();}
- }else if(a==="creator-profile"){const handle=b.dataset.handle;if(handle)await loadCreatorProfile(handle);}else if(a==="open-item")await loadDetail(b.dataset.slug||b.dataset.id);else if(a==="toggle-save")await toggleSaved(b.dataset.id);else if(a==="toggle-like")await toggleLike(b.dataset.id);else if(a==="follow-creator"){await toggleFollow(b.dataset.handle);if(state.page==="creator-public"&&state.publicCreator)await loadCreatorProfile(state.publicCreator.handle,{history:false});}else if(a==="refresh-creators"){await loadCreators();render();}else if(a==="back"){if(state.page==="detail"&&history.state?.ndFrom)history.back();else showPage("discover");}else if(a==="more")await loadDiscoveries(false);else if(a==="retry-detail")await loadDetail(b.dataset.slug||state.detailSlug,null,{history:false});else if(a==="retry")await loadDiscoveries(true);else if(a==="saved")showPage("saved");else if(a==="creator-start"){if(!state.user){state.modal="auth";render();return;}if(!state.user.emailVerified)throw new Error("Confirma o teu email para ativar um perfil de criador.");if(state.creator)showPage("studio");else showPage("creator-setup");}else if(a==="studio")showPage("studio");else if(a==="enable-push")await enablePushNotifications();else if(a==="refresh-account")await loadAccount();else if(a==="discover-following")showPage("following");else if(a==="following-more")await loadFollowing(false);else if(a==="new-draft"){state.editingDraft=null;state.editorType="software";state.editorLinks=[];state.editorLinksDraftId="new";showPage("editor");}else if(a==="delete-discovery"){
+ }else if(a==="creator-profile"){const handle=b.dataset.handle;if(handle)await loadCreatorProfile(handle);}else if(a==="open-item")await loadDetail(b.dataset.slug||b.dataset.id);else if(a==="toggle-save")await toggleSaved(b.dataset.id);else if(a==="toggle-like")await toggleLike(b.dataset.id);else if(a==="follow-creator"){
+  const handle=b.dataset.handle||"";
+  const profile=state.publicCreator?.handle===handle?state.publicCreator:state.creators.find(item=>item.handle===handle);
+  const wasFollowing=profile?.is_following===true;
+  const followed=await toggleFollow(handle);
+  if(state.page==="creator-public"&&state.publicCreator)await loadCreatorProfile(state.publicCreator.handle,{history:false});
+  if(followed===true&&!wasFollowing&&state.user?.emailVerified){
+    if(typeof Notification!=="undefined"&&Notification.permission==="granted"&&messagingVapidKey){
+      try{await enablePushNotifications();}
+      catch(error){toast(error.message||"Não foi possível activar as notificações.","notice");}
+    }else if(typeof Notification!=="undefined"&&Notification.permission==="default"){
+      state.modal="notifications";render();
+    }
+  }
+}else if(a==="refresh-creators"){await loadCreators();render();}else if(a==="back"){if(state.page==="detail"&&history.state?.ndFrom)history.back();else showPage("discover");}else if(a==="more")await loadDiscoveries(false);else if(a==="retry-detail")await loadDetail(b.dataset.slug||state.detailSlug,null,{history:false});else if(a==="retry")await loadDiscoveries(true);else if(a==="saved")showPage("saved");else if(a==="creator-start"){if(!state.user){state.modal="auth";render();return;}if(!state.user.emailVerified)throw new Error("Confirma o teu email para ativar um perfil de criador.");if(state.creator)showPage("studio");else showPage("creator-setup");}else if(a==="studio")showPage("studio");else if(a==="enable-push")await enablePushNotifications();else if(a==="refresh-account")await loadAccount();else if(a==="discover-following")showPage("following");else if(a==="following-more")await loadFollowing(false);else if(a==="new-draft"){state.editingDraft=null;state.editorType="software";state.editorLinks=[];state.editorLinksDraftId="new";showPage("editor");}else if(a==="delete-discovery"){
   const id=b.dataset.id;
   if(!id)throw new Error("Não foi possível identificar a descoberta.");
   if(!confirm("Eliminar definitivamente esta descoberta e os seus ficheiros? Esta ação não pode ser desfeita."))return;
@@ -2608,7 +2638,19 @@ async function enablePushNotifications(){
   if(!foregroundMessageListenerAttached){
     onForegroundMessage(messaging,payload=>{
       const data=payload?.data||{};
-      toast((data.title||"Nexauren Discover")+" — "+(data.body||"Nova notificação"),"notice");
+      const title=String(data.title||"Nexauren Discover").slice(0,80);
+      const body=String(data.body||"Nova notificação").slice(0,240);
+      if(typeof Notification!=="undefined"&&Notification.permission==="granted"&&"serviceWorker" in navigator){
+        navigator.serviceWorker.ready.then(registration=>registration.showNotification(title,{
+          body,
+          icon:"/icons/Icon-192.png",
+          badge:"/icons/Icon-192.png",
+          tag:String(data.notificationId||"nexauren-discover"),
+          data:{link:String(data.link||"/")}
+        })).catch(()=>toast(title+" — "+body,"notice"));
+      }else{
+        toast(title+" — "+body,"notice");
+      }
     });
     foregroundMessageListenerAttached=true;
   }
