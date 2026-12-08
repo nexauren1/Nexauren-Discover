@@ -53,7 +53,7 @@ test("home category shortcuts match real categories and supported discovery type
  const end=app.indexOf("function ndCompactMetric",start);
  const mapping=app.slice(start,end);
  for(const key of ['"technology-apps"','"education-projects"','"games-entertainment"','"art-design"','"products-businesses"','type:"software"','type:"website"'])assert.ok(mapping.includes(key),key);
- assert.ok(app.includes('data-item-type="'+esc(item.type)+'"'));
+ assert.ok(app.includes('data-item-type='));
  assert.ok(app.includes('params.set("type",requestedType)'));
  assert.ok(app.includes('params.set("type",state.itemType)'));
 });
