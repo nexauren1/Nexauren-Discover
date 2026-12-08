@@ -78,7 +78,7 @@ async function sitemap(request, env, pathname) {
     }
 
     if (pathname === "/sitemap-categories.xml") {
-      const rows=await env.DB.prepare(`SELECT c.slug,c.updated_at FROM discover_categories c WHERE c.is_active=1 AND EXISTS(SELECT 1 FROM discovery_categories dc JOIN discoveries d ON d.id=dc.discovery_id AND d.status='published' AND d.visibility='public' JOIN creator_profiles cp ON cp.id=d.creator_id AND cp.visibility='public' WHERE dc.category_id=c.id) ORDER BY c.sort_order,c.name_en`).all();
+      const rows=await env.DB.prepare(`SELECT c.slug,c.updated_at FROM discover_categories c WHERE c.is_active=1 ORDER BY c.sort_order,c.name_en`).all();
       const entries=(rows.results||[]).map(row=>
         urlEntry(SITE_ORIGIN+"/category/"+encodeURIComponent(row.slug),row.updated_at)
       ).join("");
