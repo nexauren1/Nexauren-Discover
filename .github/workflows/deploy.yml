@@ -201,6 +201,7 @@ jobs:
                 appShellVisible: !!document.querySelector("#app .app-shell, #app .standalone-app"),
                 privacyPromptVisible: !!document.querySelector(".privacy-consent"),
                 legalFooterVisible: !!document.querySelector(".site-legal-footer"),
+                seoPrerenderVisible: !!document.querySelector("#app .seo-prerender"),
                 appText: (document.querySelector("#app")?.innerText || "").slice(0, 500)
               }));
             } catch (error) {
@@ -218,7 +219,7 @@ jobs:
               failedRequests: failedRequests.slice(0, 12)
             }, null, 2));
 
-            if (navigationError || !rendered?.appShellVisible || rendered?.splashStillVisible || rendered?.privacyPromptVisible || pageErrors.length) {
+            if (navigationError || !rendered?.appShellVisible || rendered?.splashStillVisible || rendered?.seoPrerenderVisible || rendered?.privacyPromptVisible || pageErrors.length) {
               failed = true;
             }
             await page.close();
@@ -288,32 +289,62 @@ jobs:
             }
             await creatorPage.close();
 
-            const historyPage = await browser.newPage();
+            // Exercise real mobile card taps and direct deep-link hydration.
+            const historyPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
             const historyErrors = [];
             historyPage.on("pageerror", error => historyErrors.push(error.message));
+            let tappedDiscoveryPath = "";
             try {
               await historyPage.goto(base, { waitUntil: "domcontentloaded", timeout: 30000 });
               await historyPage.waitForFunction(
-                () => !!document.querySelector("#app .app-shell, #app .standalone-app"),
-                null, { timeout: 15000 }
+                () => !!document.querySelector("#app .app-shell, #app .standalone-app") &&
+                  !document.querySelector("#app .seo-prerender"),
+                null, { timeout: 20000 }
               );
-              await historyPage.evaluate(() => {
-                history.pushState({ page: "detail", slug: "audit-history-test" }, "", "/discovery/audit-history-test");
-                history.back();
-              });
+              const firstCard = historyPage.locator("#app a[data-action='open-item'][href*='/discovery/']").first();
+              await firstCard.waitFor({ state: "visible", timeout: 20000 });
+              tappedDiscoveryPath = await firstCard.getAttribute("href") || "";
+              await firstCard.click();
+              await historyPage.waitForFunction(
+                () => location.pathname.startsWith("/discovery/") &&
+                  !!document.querySelector("#app .detail-app-copy h1") &&
+                  !document.querySelector("#app .seo-prerender"),
+                null, { timeout: 20000 }
+              );
+              console.log(JSON.stringify({
+                target: label,
+                mobileCardTapPassed: true,
+                tappedDiscoveryPath,
+                detailHeading: await historyPage.locator("#app .detail-app-copy h1").textContent()
+              }));
+              await historyPage.goBack({ waitUntil: "domcontentloaded" });
               await historyPage.waitForFunction(
                 () => location.pathname === "/" &&
-                  !!document.querySelector("#app .app-shell, #app .standalone-app"),
+                  !!document.querySelector("#app .app-shell, #app .standalone-app") &&
+                  !document.querySelector("#app .seo-prerender"),
                 null, { timeout: 15000 }
               );
+
+              // A direct URL load must replace the SEO-only HTML with the full application.
+              await historyPage.goto(base + tappedDiscoveryPath, { waitUntil: "domcontentloaded", timeout: 30000 });
+              await historyPage.waitForFunction(
+                () => !!document.querySelector("#app .detail-app-copy h1") &&
+                  !document.querySelector("#app .seo-prerender"),
+                null, { timeout: 25000 }
+              );
             } catch (error) {
-              console.log(JSON.stringify({ target: label, historyNavigationError: error.message }));
+              console.log(JSON.stringify({ target: label, mobileCardOrDirectRouteError: error.message }));
               failed = true;
             }
             console.log(JSON.stringify({
               target: label,
               historyBackToHomePassed: await historyPage.evaluate(() =>
-                location.pathname === "/" && !!document.querySelector("#app .app-shell, #app .standalone-app")),
+                location.pathname === "/" && !!document.querySelector("#app .app-shell, #app .standalone-app") &&
+                !document.querySelector("#app .seo-prerender")),
+              directDiscoveryHydrationPassed: await historyPage.evaluate(() =>
+                location.pathname.startsWith("/discovery/") &&
+                !!document.querySelector("#app .detail-app-copy h1") &&
+                !document.querySelector("#app .seo-prerender")),
               historyErrors
             }));
             if (historyErrors.length) failed = true;
