@@ -2197,7 +2197,7 @@ async function copyTextValue(value){
   const copied=document.execCommand("copy");field.remove();
   if(!copied)throw new Error("Não foi possível copiar a ligação neste navegador.");
 }
-async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)return;const a=b.dataset.action;if(b.tagName==="A"&&a!=="track-outbound")e.preventDefault();try{}
+async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)return;const a=b.dataset.action;if(b.tagName==="A"&&a!=="track-outbound")e.preventDefault();try{
  if(a==="editor-step"){setEditorStep(Number(b.dataset.step));}
  else if(a==="editor-next"){setEditorStep(Math.min(4,(state.editorStep||0)+1));scheduleEditorAutosave();}
  else if(a==="editor-previous"){setEditorStep(Math.max(0,(state.editorStep||0)-1));}
