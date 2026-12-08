@@ -44,7 +44,7 @@ try {
   await back.waitFor({ state: "visible", timeout: 10000 });
   await back.click();
   await page.waitForURL(url => url.pathname === "/", { timeout: 20000 });
-  await page.waitForSelector("#app .home-layout .discover-card-open", { timeout: 30000 });
+  await page.waitForSelector("#app .nd-home .discover-card-open", { timeout: 30000 });
   await page.waitForFunction(expected => Math.abs(window.scrollY - expected) <= 36, feedScrollY, { timeout: 10000 });
   const restoredScrollY = await page.evaluate(() => Math.round(window.scrollY));
   if (Math.abs(restoredScrollY - feedScrollY) > 36) {
