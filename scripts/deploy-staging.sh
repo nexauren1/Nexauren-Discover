@@ -85,8 +85,8 @@ async function fetchText(path, accept = "application/javascript") {
 // Verify the deployed frontend shell, consolidated CSS and direct discovery refresh route.
 const homeResponse = await fetch(base + "/", { headers: { accept: "text/html" } });
 const homeHtml = await homeResponse.text();
-if (!homeResponse.ok || !homeHtml.includes('id="app"')) {
-  throw new Error("Staging homepage did not return the Discover application shell.");
+if (!homeResponse.ok || !homeHtml.includes('id="app"') || !homeHtml.includes('class="seo-prerender"')) {
+  throw new Error("Staging homepage did not return the English server-rendered Discover content.");
 }
 const cssPath = homeHtml.match(/href="([^"]*\/css\/styles\.css[^"]*)"/)?.[1];
 const appPath = homeHtml.match(/src="([^"]*\/js\/app\.js[^"]*)"/)?.[1];
@@ -108,6 +108,34 @@ if (!appSource.includes("function navigationSnapshot") || !appSource.includes("s
   throw new Error("Staging app does not contain the SPA route recovery changes.");
 }
 console.log("PASS consolidated frontend assets and route recovery");
+
+const robotsResponse = await fetch(base + "/robots.txt");
+const robotsText = await robotsResponse.text();
+if (!robotsResponse.ok || !robotsText.includes("Sitemap: https://discover.nexaurenstory.com/sitemap.xml") ||
+    !robotsText.includes("Disallow: /api/")) {
+  throw new Error("Staging robots.txt is missing the canonical sitemap or API crawl rule.");
+}
+console.log("PASS robots.txt");
+
+const sitemapResponse = await fetch(base + "/sitemap.xml");
+const sitemapText = await sitemapResponse.text();
+if (!sitemapResponse.ok || !sitemapText.includes("<sitemapindex") ||
+    !sitemapText.includes("sitemap-static.xml") || !sitemapText.includes("sitemap-categories.xml")) {
+  throw new Error("Staging sitemap index is missing static or category sitemaps.");
+}
+console.log("PASS sitemap index");
+
+for (const path of ["/categories", "/info"]) {
+  const response = await fetch(base + path, { headers: { accept: "text/html" } });
+  const source = await response.text();
+  if (!response.ok || !source.includes('class="seo-prerender"') ||
+      !source.includes('rel="canonical"') ||
+      !source.includes('name="robots" content="index,follow"') ||
+      !source.includes('name="googlebot" content="index,follow"')) {
+    throw new Error("Public SEO route did not return its English indexable pre-render: " + path);
+  }
+}
+console.log("PASS pre-rendered categories and information routes");
 
 const publicFeedResponse = await fetch(base + "/api/v1/discover/public/discoveries?limit=1");
 const publicFeed = await publicFeedResponse.json().catch(() => ({}));

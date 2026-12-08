@@ -15,6 +15,10 @@ try {
   await page.goto(base, { waitUntil: "domcontentloaded", timeout: 30000 });
   await page.waitForSelector("#app .app-shell", { timeout: 30000 });
   await page.waitForSelector("#app .discover-card-open[data-slug]", { timeout: 30000 });
+  await page.waitForSelector("#app .nd-bottom-nav", { timeout: 10000 });
+  if (await page.locator('#app a[href^="/discovery/"]').count() < 1) {
+    throw new Error("Homepage discovery cards do not expose crawlable links.");
+  }
 
   const card = page.locator("#app .discover-card-open[data-slug]").first();
   await card.scrollIntoViewIfNeeded();
@@ -25,6 +29,7 @@ try {
   await card.click();
   await page.waitForURL(url => url.pathname.startsWith("/discovery/"), { timeout: 20000 });
   await page.waitForSelector("#app .detail-app-header", { timeout: 30000 });
+  await page.waitForSelector("#app .nd-bottom-nav", { timeout: 10000 });
   const detailPath = new URL(page.url()).pathname;
   const detailTitle = (await page.locator(".detail-app-copy h1").textContent())?.trim() || "";
   if (!detailTitle) throw new Error("The discovery detail page has no visible title.");
@@ -52,6 +57,31 @@ try {
   }
   if (pageErrors.length) throw new Error("Browser runtime errors: " + pageErrors.join(" | "));
   console.log("PASS back restores discoveries and the feed scroll position");
+
+  await page.goto(base + "/categories", { waitUntil: "domcontentloaded", timeout: 30000 });
+  await page.waitForSelector("#app .category-grid-premium", { timeout: 30000 });
+  await page.waitForSelector("#app .nd-bottom-nav", { timeout: 10000 });
+  if (new URL(page.url()).pathname !== "/categories") throw new Error("Direct categories route changed its URL.");
+  console.log("PASS direct categories route and shared navigation");
+
+  await page.goto(base + "/info", { waitUntil: "domcontentloaded", timeout: 30000 });
+  await page.waitForSelector("#app .promo-panel, #app .page-title", { timeout: 30000 });
+  await page.waitForSelector("#app .nd-bottom-nav", { timeout: 10000 });
+  if (new URL(page.url()).pathname !== "/info") throw new Error("Direct information route changed its URL.");
+  console.log("PASS direct information route and shared navigation");
+
+  const mobileTabs = [
+    { tab: "2", selector: "#app .create-page" },
+    { tab: "3", selector: "#app .page-intro, #app .state-panel, #app .saved-list" },
+    { tab: "4", selector: "#app .account-welcome, #app .account-shell" }
+  ];
+  for (const entry of mobileTabs) {
+    await page.locator('#app .nd-bottom-nav [data-action="tab"][data-tab="'+entry.tab+'"]').click();
+    await page.waitForSelector(entry.selector, { timeout: 15000 });
+    await page.waitForSelector("#app .nd-bottom-nav", { timeout: 10000 });
+  }
+  if (pageErrors.length) throw new Error("Browser runtime errors: " + pageErrors.join(" | "));
+  console.log("PASS Create, Saved and Profile screens share mobile navigation");
 } finally {
   await browser.close();
 }

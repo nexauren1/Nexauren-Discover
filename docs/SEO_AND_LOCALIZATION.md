@@ -128,3 +128,14 @@ Do not let creators add hidden keyword lists, repeated city names or unsupported
 - Use locale-aware dates, number formats and currency displays.
 - Test Arabic and Urdu right-to-left layouts, Chinese fonts and long German/French strings.
 - Localize titles, descriptions, FAQs, legal pages, emails, error messages and validation—not only navigation labels.
+
+
+## Applied December 2026
+
+The current implementation keeps the primary SEO language English while allowing the interface to follow the browser's preferred locale. A manually chosen language takes priority over browser detection; older automatically stored locale values do not override a new browser's language preference.
+
+The Worker pre-renders the English homepage with links to published categories, discoveries and public creators. Public cards and category tiles also use real HTML anchors, enhanced by the single-page application for in-app navigation. The client keeps server-rendered content visible while the first public request resolves, instead of replacing it with a loading shell.
+
+The Creator Studio now builds a discovery URL from the actual discovery slug and provides a separate public creator-profile URL. Sitemap entries are limited to creators and categories that have public published content; empty public profiles and empty categories are marked noindex. Private account areas remain noindex.
+
+The staging workflow checks robots.txt, the sitemap index, the homepage pre-render, the public categories and information pages, and several mobile views. These fixes make the pages more crawlable and their canonical signals more consistent, but they cannot guarantee Google will index them. After production release, submit the sitemap in Google Search Console and use URL Inspection to confirm the canonical, crawl status and rendered page.
