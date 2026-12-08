@@ -67,7 +67,9 @@ test("mobile notification entry point reuses the existing push subscription",()=
 
 test("all Discover views share one responsive app shell",()=>{
  assert.ok(app.includes('root.innerHTML=\'<div class="app-shell"'));
- assert.ok(app.includes("state.seoEntryPending&&root.querySelector"));
+ assert.equal(app.includes("seoEntryPending"),false,"the SEO fallback must not block the interactive app");
+ assert.ok(index.includes('document.documentElement.classList.add("js")'));
+ assert.equal(index.includes('document.documentElement.classList.remove("js")'),false,"do not reveal raw SEO HTML after load");
  assert.ok(app.includes('root.innerHTML=\'<div class="app-shell"') && !app.includes('root.innerHTML=\'<div class="standalone-app"'));
  for(const token of [".detail-app-header",".studio-hero",".editor-hero",".public-creator-hero"])assert.ok(styles.includes(token),token);
 });
