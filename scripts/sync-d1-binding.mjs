@@ -39,7 +39,7 @@ if (config.name !== scriptName) throw new Error("Wrangler config name does not m
 // Validate runtime binding names only; secret values are never requested or logged.
 const settings = await cloudflare("/accounts/" + accountId + "/workers/scripts/" + scriptName + "/settings");
 const runtimeBindings = new Set((settings.bindings || []).map(binding => binding.name).filter(Boolean));
-const requiredRuntimeValues = ["FIREBASE_API_KEY","FIREBASE_AUTH_DOMAIN","FIREBASE_PROJECT_ID","FIREBASE_WEB_APP_ID","FIREBASE_MESSAGING_SENDER_ID"];
+const requiredRuntimeValues = ["FIREBASE_API_KEY","FIREBASE_AUTH_DOMAIN","FIREBASE_PROJECT_ID","FIREBASE_STORAGE_BUCKET","FIREBASE_WEB_APP_ID","FIREBASE_MESSAGING_SENDER_ID"];
 const requiredRuntimeSecrets = ["IMAGEKIT_PRIVATE_KEY","IMAGEKIT_PUBLIC_KEY","IMAGEKIT_URL_ENDPOINT"];
 const missingRuntime = [...requiredRuntimeValues,...requiredRuntimeSecrets].filter(name => !runtimeBindings.has(name));
 if (missingRuntime.length) throw new Error("Production Worker is missing required runtime binding names: "+missingRuntime.join(", ")+". No D1 changes or deployment were performed.");
