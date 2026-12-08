@@ -110,6 +110,6 @@ test("complete translated discoveries have locale URLs and reciprocal sitemap al
  assert.ok(languages.includes("isCompleteDiscoveryTranslation"));
  assert.ok(languages.includes("discoveryLanguageAlternates"));
  assert.ok(worker.includes("function languageAlternates(slug,sourceLocale,translations)"));
- assert.ok(worker.includes('hreflang="'+ '"'));
+ assert.match(worker,/hreflang="\\'+htmlEscape\\(item\\.locale\\)\\+'/);
  assert.ok(worker.includes("addHreflang(html,alternates)"));
 });
