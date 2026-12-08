@@ -89,7 +89,7 @@ async function getFcmAccessToken(env) {
 
 export async function sendCreatorPublicationPush(db, env, discovery, origin) {
   const rows = await db.prepare(
-    "SELECT DISTINCT ps.installation_id FROM creator_follows f " +
+    "SELECT ps.installation_id FROM creator_follows f " +
     "JOIN discover_push_subscriptions ps ON ps.user_id=f.follower_user_id " +
     "WHERE f.creator_profile_id=? ORDER BY ps.updated_at DESC LIMIT 1000"
   ).bind(discovery.creator_id).all();
