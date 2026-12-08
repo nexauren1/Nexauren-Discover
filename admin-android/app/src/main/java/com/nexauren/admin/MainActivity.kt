@@ -672,7 +672,7 @@ class MainActivity : Activity() {
         }
         val dialog = AlertDialog.Builder(this@MainActivity)
             .setTitle(if (isFeatured) "Posição do destaque" else "Colocar em destaque")
-            .setView(rankInput, dp(22), dp(8), dp(22), 0)
+            .setView(rankInput)
             .setNegativeButton("Cancelar", null)
             .setPositiveButton(if (isFeatured) "Guardar posição" else "Destacar") { _, _ ->
                 val rank = rankInput.text.toString().toIntOrNull()
