@@ -3,6 +3,7 @@ import { handleDiscoverApi } from "./discover/api.js";
 
 const SITE_ORIGIN = "https://discover.nexaurenstory.com";
 const SITEMAP_PAGE_SIZE = 45000;
+const DISCOVERY_SITEMAP_PAGE_SIZE = 4500;
 
 function xmlEscape(value) {
   return String(value ?? "").replace(/[<>&"']/g, char => ({
@@ -91,7 +92,7 @@ async function sitemap(request, env, pathname) {
       const countRow=await env.DB.prepare(`SELECT COUNT(*) AS total FROM discoveries d
         JOIN creator_profiles cp ON cp.id=d.creator_id
         WHERE ${publicFilter} AND NOT EXISTS(SELECT 1 FROM discovery_categories dc WHERE dc.discovery_id=d.id)`).first();
-      const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE));
+      const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/DISCOVERY_SITEMAP_PAGE_SIZE));
       if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Uncategorized sitemap page not found",{status:404});
       const rows=await env.DB.prepare(`SELECT d.slug,d.language_code,d.details_json,COALESCE(d.updated_at,d.published_at) AS lastmod,
         COALESCE(json_extract(d.details_json,'$.social_image_url'),
@@ -101,7 +102,7 @@ async function sitemap(request, env, pathname) {
         FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
         WHERE ${publicFilter} AND NOT EXISTS(SELECT 1 FROM discovery_categories dc WHERE dc.discovery_id=d.id)
         ORDER BY d.published_at DESC LIMIT ? OFFSET ?`)
-        .bind(SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
+        .bind(DISCOVERY_SITEMAP_PAGE_SIZE,(page-1)*DISCOVERY_SITEMAP_PAGE_SIZE).all();
       const entries=(rows.results||[]).map(discoveryUrlEntries).join("");
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">' + entries + '</urlset>');
@@ -113,7 +114,7 @@ async function sitemap(request, env, pathname) {
       const countRow=await env.DB.prepare(
         "SELECT COUNT(*) AS total FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE "+publicFilter
       ).first();
-      const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE));
+      const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/DISCOVERY_SITEMAP_PAGE_SIZE));
       if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Sitemap page not found",{status:404});
       const rows=await env.DB.prepare(
         `SELECT d.slug,d.language_code,d.details_json,COALESCE(d.updated_at,d.published_at) AS lastmod,
@@ -123,7 +124,7 @@ async function sitemap(request, env, pathname) {
             ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1)) AS image_url
         FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
         WHERE ${publicFilter} ORDER BY d.published_at DESC LIMIT ? OFFSET ?`
-      ).bind(SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
+      ).bind(DISCOVERY_SITEMAP_PAGE_SIZE,(page-1)*DISCOVERY_SITEMAP_PAGE_SIZE).all();
       const entries=(rows.results||[]).map(discoveryUrlEntries).join("");
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">' + entries + '</urlset>');
@@ -139,7 +140,7 @@ async function sitemap(request, env, pathname) {
         FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
         JOIN discovery_categories dc ON dc.discovery_id=d.id
         WHERE ${publicFilter} AND dc.category_id=?`).bind(category.id).first();
-      const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE));
+      const pages=Math.max(1,Math.ceil(Number(countRow?.total||0)/DISCOVERY_SITEMAP_PAGE_SIZE));
       if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Category sitemap page not found",{status:404});
       const rows=await env.DB.prepare(`SELECT DISTINCT d.slug,d.language_code,d.details_json,COALESCE(d.updated_at,d.published_at) AS lastmod,
         COALESCE(json_extract(d.details_json,'$.social_image_url'),
@@ -150,17 +151,16 @@ async function sitemap(request, env, pathname) {
         JOIN discovery_categories dc ON dc.discovery_id=d.id
         WHERE ${publicFilter} AND dc.category_id=?
         ORDER BY d.published_at DESC LIMIT ? OFFSET ?`)
-        .bind(category.id,SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
+        .bind(category.id,DISCOVERY_SITEMAP_PAGE_SIZE,(page-1)*DISCOVERY_SITEMAP_PAGE_SIZE).all();
       const entries=(rows.results||[]).map(discoveryUrlEntries).join("");
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">' + entries + '</urlset>');
     }
 
     if (pathname === "/sitemap.xml") {
-      const [creatorCount,uncategorizedCount,categoryRows]=await Promise.all([
+      const [creatorCount,discoveryCount,categoryRows]=await Promise.all([
         env.DB.prepare("SELECT COUNT(*) AS total FROM creator_profiles cp WHERE cp.visibility='public' AND EXISTS(SELECT 1 FROM discoveries d WHERE d.creator_id=cp.id AND d.status='published' AND d.visibility='public')").first(),
-        env.DB.prepare(`SELECT COUNT(*) AS total FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
-          WHERE ${publicFilter} AND NOT EXISTS(SELECT 1 FROM discovery_categories dc WHERE dc.discovery_id=d.id)`).first(),
+        env.DB.prepare("SELECT COUNT(*) AS total FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id WHERE "+publicFilter).first(),
         env.DB.prepare(`SELECT c.id,c.slug,COUNT(DISTINCT d.id) AS total
           FROM discover_categories c
           LEFT JOIN discovery_categories dc ON dc.category_id=c.id
@@ -168,7 +168,8 @@ async function sitemap(request, env, pathname) {
           LEFT JOIN creator_profiles cp ON cp.id=d.creator_id AND cp.visibility='public'
           WHERE c.is_active=1 GROUP BY c.id,c.slug HAVING COUNT(DISTINCT CASE WHEN cp.id IS NOT NULL THEN d.id END)>0 ORDER BY c.sort_order,c.name_en`).all()
       ]);
-      const creatorPages=Math.max(1,Math.ceil(Number(creatorCount?.total||0)/SITEMAP_PAGE_SIZE));
+      const creatorPages=Math.ceil(Number(creatorCount?.total||0)/SITEMAP_PAGE_SIZE);
+      const discoveryPages=Math.ceil(Number(discoveryCount?.total||0)/DISCOVERY_SITEMAP_PAGE_SIZE);
       const children=[
         "<sitemap><loc>"+SITE_ORIGIN+"/sitemap-static.xml</loc></sitemap>",
         "<sitemap><loc>"+SITE_ORIGIN+"/sitemap-categories.xml</loc></sitemap>"
@@ -176,17 +177,8 @@ async function sitemap(request, env, pathname) {
       for(let page=1;page<=creatorPages;page++){
         children.push("<sitemap><loc>"+SITE_ORIGIN+"/sitemap-creators-"+page+".xml</loc></sitemap>");
       }
-      for(const category of (categoryRows.results||[])){
-        const total=Number(category.total||0);
-        if(total===0)continue;
-        const pages=Math.ceil(total/SITEMAP_PAGE_SIZE);
-        for(let page=1;page<=pages;page++){
-          children.push("<sitemap><loc>"+SITE_ORIGIN+"/sitemap-category-"+encodeURIComponent(category.slug)+"-"+page+".xml</loc></sitemap>");
-        }
-      }
-      const uncategorizedPages=Math.ceil(Number(uncategorizedCount?.total||0)/SITEMAP_PAGE_SIZE);
-      for(let page=1;page<=uncategorizedPages;page++){
-        children.push("<sitemap><loc>"+SITE_ORIGIN+"/sitemap-uncategorized-"+page+".xml</loc></sitemap>");
+      for(let page=1;page<=discoveryPages;page++){
+        children.push("<sitemap><loc>"+SITE_ORIGIN+"/sitemap-discoveries-"+page+".xml</loc></sitemap>");
       }
       return xmlResponse('<?xml version="1.0" encoding="UTF-8"?>' +
         '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
