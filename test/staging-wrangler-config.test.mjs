@@ -69,7 +69,7 @@ test("production deployment uses a dedicated Worker config, separate from stagin
 });
 test("production D1 preflight prepares the persistent Admin inbox before deployment",()=>{
  const sync=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
- for(const token of ["admin_inbox_notifications","idx_admin_inbox_user_unread","event_key","target_url","requiredRuntimeValues","FIREBASE_WEB_APP_ID","IMAGEKIT_PRIVATE_KEY"])assert.ok(sync.includes(token),token);
+ for(const token of ["admin_inbox_notifications","idx_admin_inbox_user_unread","event_key","target_url","requiredFirebaseValues","FIREBASE_WEB_APP_ID","IMAGEKIT_PRIVATE_KEY"])assert.ok(sync.includes(token),token);
 });
 test("automatic discovery sitemap is global, dynamic and translation-safe",()=>{
  const worker=readFileSync(new URL("../worker/index.js",import.meta.url),"utf8");
