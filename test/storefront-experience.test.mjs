@@ -4,10 +4,12 @@ import { readFileSync } from "node:fs";
 const index=readFileSync(new URL("../site/index.html",import.meta.url),"utf8");
 const app=readFileSync(new URL("../site/js/app.js",import.meta.url),"utf8");
 const styles=readFileSync(new URL("../site/css/styles.css",import.meta.url),"utf8");
+const worker=readFileSync(new URL("../worker/index.js",import.meta.url),"utf8");
+const locale=readFileSync(new URL("../site/js/i18n.js",import.meta.url),"utf8");
 test("Discover loads one consolidated stylesheet instead of stacked CSS files",()=>{
  assert.equal((index.match(/rel="stylesheet"/g)||[]).length,1);
- assert.match(index,/\/css\/styles\.css\?v=20261208-reference-balanced-2/);
- assert.match(index,/\/js\/app\.js\?v=20261208-reference-balanced-2/);
+ assert.match(index,/\/css\/styles\.css\?v=20261208-all-screens-seo-v3/);
+ assert.match(index,/\/js\/app\.js\?v=20261208-all-screens-seo-v3/);
   assert.ok(index.includes('document.documentElement.classList.add("js")'));
   assert.ok(styles.includes("html.js .seo-prerender"));
  for(const old of ["/css/nexauren-refresh.css","/css/storefront-2026.css","/css/discover-identity.css","/css/nexauren-experience.css"])assert.equal(index.includes(old),false);
@@ -61,4 +63,43 @@ test("mobile notification entry point reuses the existing push subscription",()=
  assert.ok(app.includes('data-action="notifications"'));
  assert.ok(app.includes('state.modal==="notifications"'));
  assert.ok(app.includes('data-action="enable-push"'));
+});
+
+test("all Discover views share one responsive app shell",()=>{
+ assert.ok(app.includes('root.innerHTML=\'<div class="app-shell"'));
+ assert.ok(app.includes("state.seoEntryPending&&root.querySelector"));
+ assert.ok(app.includes('root.innerHTML=\'<div class="app-shell"') && !app.includes('root.innerHTML=\'<div class="standalone-app"'));
+ for(const token of [".detail-app-header",".studio-hero",".editor-hero",".public-creator-hero"])assert.ok(styles.includes(token),token);
+});
+test("public discovery, category and creator cards expose crawlable links",()=>{
+ for(const token of ['href="/discovery/','href="/category/','href="/creator/','data-action="creator-profile"'])assert.ok(app.includes(token),token);
+ assert.ok(app.includes('new URL("/discovery/"+encodeURIComponent(slug),location.origin).toString()'));
+ assert.ok(app.includes('new URL("/creator/"+encodeURIComponent(handle),location.origin).toString()'));
+});
+test("Creator Studio provides and copies correct public URLs",()=>{
+ assert.ok(app.includes('data-action="copy-discovery-link"'));
+ assert.ok(app.includes('data-action="copy-creator-profile"'));
+ assert.ok(app.includes('const publicUrl=new URL("/discovery/"+encodeURIComponent(slug),location.origin).toString()'));
+ assert.ok(app.includes('const profileUrl=new URL("/creator/"+encodeURIComponent(handle),location.origin).toString()'));
+});
+test("homepage and public SEO routes are pre-rendered in English",()=>{
+ assert.ok(worker.includes('if(pathname==="/")'));
+ assert.ok(worker.includes("Discover useful apps, websites, tools and creative projects"));
+ assert.ok(worker.includes('class="seo-prerender"'));
+ assert.ok(worker.includes('setMeta(html,"name","googlebot",robots)'));
+ assert.ok(worker.includes('robots:projects.length?"index,follow":"noindex,follow"'));
+ assert.ok(worker.includes('HAVING COUNT(DISTINCT CASE WHEN cp.id IS NOT NULL THEN d.id END)>0'));
+});
+test("browser language is detected unless a visitor manually selected a language",()=>{
+ assert.ok(locale.includes("navigator.languages"));
+ assert.ok(locale.includes("navigator.language"));
+ assert.ok(locale.includes('localStorage.getItem("nd-language-choice")'));
+ assert.equal(locale.includes('localStorage.getItem("nd-language-choice") || localStorage.getItem("nd-language")'),false);
+ assert.ok(app.includes('meta.content="Discover apps, websites, creative projects and independent creators.'));
+ assert.ok(app.includes('canonical="https://discover.nexaurenstory.com"+location.pathname'));
+});
+test("categories and information pages are recognised on direct visits",()=>{
+ assert.ok(app.includes("info|categories|privacy|terms|community-guidelines|copyright"));
+ assert.ok(app.includes('else if(page==="categories"||page==="info")target="/"+page'));
+ assert.ok(app.includes('initialPage==="categories"||initialPage==="info"'));
 });
