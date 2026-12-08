@@ -3706,7 +3706,7 @@ body{background:radial-gradient(ellipse at 80% -14%,rgba(32,102,255,.12),transpa
 .nd-feature-open,.nd-trend-open,.nd-latest-open,.discover-card-open,.card-open{color:inherit;text-decoration:none}
 .category-card,.following-card>a{color:inherit;text-decoration:none}
 @keyframes nd-page-arrive{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-.main-wrap>*{animation:nd-page-arrive .24s ease-out both}
+.main-wrap>*{animation:none!important}
 @media(max-width:859px){
  .main-wrap{padding:9px 13px calc(132px + env(safe-area-inset-bottom))}
  .nd-sidebar{display:none}
