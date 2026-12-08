@@ -636,7 +636,7 @@ async function categorySeoPage(request,env,pathname) {
     };
     const projectList=projects.map(item=>'<li><a href="/discovery/'+encodeURIComponent(item.slug)+'">'+htmlEscape(item.title)+'</a><p>'+htmlEscape(item.tagline||"")+'</p></li>').join("");
     const markup='<main class="seo-prerender"><article><p>NEXAUREN DISCOVER · CATEGORY</p><h1>'+htmlEscape(category.name_en)+'</h1><p>'+htmlEscape(description)+'</p><h2>Explore '+htmlEscape(category.name_en)+'</h2><ul>'+projectList+'</ul></article></main>';
-    return await seoLandingResponse(request,env,{title,description,canonical,jsonLd,markup,robots:projects.length?"index,follow":"noindex,follow"});
+    return await seoLandingResponse(request,env,{title,description,canonical,jsonLd,markup,robots:"index,follow"});
   } catch(error) {
     console.warn("Category SEO rendering unavailable",error?.message||"unknown_error");
     return null;
