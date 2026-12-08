@@ -10,6 +10,10 @@ val googleWebClientId = providers.gradleProperty("GOOGLE_WEB_CLIENT_ID")
     .orElse(providers.environmentVariable("GOOGLE_WEB_CLIENT_ID"))
     .getOrElse("")
 
+val adminApiBaseUrl = providers.gradleProperty("ADMIN_API_BASE_URL")
+    .orElse(providers.environmentVariable("ADMIN_API_BASE_URL"))
+    .getOrElse("https://discover.nexaurenstory.com/api/v1/discover")
+
 val releaseStorePath = providers.gradleProperty("NEXAUREN_ADMIN_KEYSTORE_FILE")
     .orElse(providers.environmentVariable("NEXAUREN_ADMIN_KEYSTORE_FILE")).orNull
 val releaseStorePassword = providers.gradleProperty("NEXAUREN_ADMIN_KEYSTORE_PASSWORD")
@@ -40,7 +44,7 @@ android {
         versionName = "1.0.0"
         buildConfigField("String", "FIREBASE_API_KEY", "\"$firebaseApiKey\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
-        buildConfigField("String", "ADMIN_API_BASE_URL", "\"https://discover.nexaurenstory.com/api/v1/discover\"")
+        buildConfigField("String", "ADMIN_API_BASE_URL", "\"$adminApiBaseUrl\"")
     }
 
     buildFeatures {
@@ -70,6 +74,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".staging"
+            versionNameSuffix = "-staging"
+        }
         release {
             isMinifyEnabled = false
             signingConfig = if (hasCompleteReleaseSigning) {

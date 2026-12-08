@@ -20,6 +20,14 @@ class DiscoverAdminApi(private val baseUrl: String) {
     fun getReviewQueue(session: AdminSession): JSONArray =
         request("/admin/review-queue?limit=40", session).optJSONArray("items") ?: JSONArray()
 
+    fun getInbox(session: AdminSession): JSONObject =
+        request("/admin/inbox?limit=30", session)
+
+    fun markInboxRead(session: AdminSession, id: String) {
+        require(id.matches(Regex("^[a-f0-9]{32}$"))) { "Identificador de aviso inválido." }
+        request("/admin/inbox/$id/read", session, "POST", JSONObject())
+    }
+
     fun getDiscoveries(session: AdminSession, status: String): JSONArray =
         request("/admin/discoveries?status=$status&limit=40", session).optJSONArray("items") ?: JSONArray()
 

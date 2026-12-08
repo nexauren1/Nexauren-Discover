@@ -3,28 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#F4F6FC">
-  <meta name="description" content="Discover useful apps, tools, games, websites and digital projects on Nexauren Discover. Explore new ideas, learn about creators and find your next useful resource.">
-  <meta name="robots" content="index,follow">
+  <script>
+    document.documentElement.classList.add("js");
+    window.addEventListener("load",()=>{
+      if(document.querySelector("#app .seo-prerender"))document.documentElement.classList.remove("js");
+    },{once:true});
+  </script>
+  <meta name="theme-color" content="#050918">
+  <meta name="description" content="Discover ideas, creative projects, apps, websites and independent creators. Explore useful tools, meet the people behind them and share your work on Nexauren Discover.">
+  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+  <meta name="googlebot" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
   <link rel="canonical" href="https://discover.nexaurenstory.com/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Nexauren Discover">
   <meta property="og:locale" content="en_US">
-  <meta property="og:title" content="Nexauren Discover — Apps, Tools & Digital Projects">
-  <meta property="og:description" content="Explore useful apps, tools, websites, games and digital projects. Discover useful ideas and meet independent creators.">
+  <meta property="og:title" content="Nexauren Discover — Ideas, Projects & Creators">
+  <meta property="og:description" content="Discover ideas, creative projects, apps, websites and independent creators. Explore useful tools, meet the people behind them and share your work.">
+  <meta property="og:image:alt" content="Nexauren Discover — Discover. Create. Share.">
   <meta property="og:image" content="https://discover.nexaurenstory.com/icons/Icon-512.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Nexauren Discover | Apps, Tools & Digital Projects">
-  <meta name="twitter:description" content="Explore useful apps, tools, websites, games and digital projects. Discover useful ideas and meet independent creators.">
+  <meta name="twitter:title" content="Nexauren Discover | Ideas, Projects & Creators">
+  <meta name="twitter:description" content="Explore ideas, creative projects, apps, websites and work shared by independent creators. Discover new perspectives and meet the people behind them.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.json">
-  <title>Nexauren Discover | Apps, Tools & Digital Projects</title>
-  <meta name="color-scheme" content="light dark">
-  <link rel="stylesheet" href="/css/styles.css?v=20261206">
-  <link rel="stylesheet" href="/css/nexauren-refresh.css?v=20261206-2">
+  <title>Nexauren Discover | Discover Ideas, Projects, Apps & Creators</title>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Nexauren Discover","url":"https://discover.nexaurenstory.com/","description":"Discover ideas, creative projects, apps, websites and independent creators. Explore useful tools, meet the people behind them and share your work.","publisher":{"@type":"Organization","name":"Nexauren","url":"https://www.nexaurenstory.com/"}}</script>
+  <meta name="color-scheme" content="dark light">
+  <link rel="stylesheet" href="/css/styles.css?v=20261208-all-screens-seo-v3">
 </head>
 <body>
   <div id="app"><div class="startup"><div class="brand-mark">N</div><strong>Nexauren</strong><span>DISCOVER</span><div class="startup-line"></div></div></div>
-  <script type="module" src="/js/app.js"></script>
+  <script type="module" src="/js/app.js?v=20261208-all-screens-seo-v3"></script>
 </body>
 </html>

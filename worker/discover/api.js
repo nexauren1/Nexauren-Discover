@@ -95,6 +95,29 @@ function slugify(value) {
   return slug || "discovery";
 }
 
+function normalizePublicSlug(value) {
+  const raw=String(value||"").trim();
+  if(!raw)return "";
+  const slug=slugify(raw).slice(0,48).replace(/-+$/g,"");
+  if(slug.length<3)fail(422,"custom_slug_too_short");
+  return slug;
+}
+
+async function resolveDiscoverySlug(db,details,title,id) {
+  const custom=normalizePublicSlug(details?.public_slug);
+  const slug=custom || (slugify(details?.seo_title_en||title).slice(0,48)+"-"+String(id).slice(0,8));
+  const conflict=await db.prepare("SELECT id FROM discoveries WHERE slug=? AND id<>? LIMIT 1").bind(slug,id).first();
+  if(conflict)fail(409,"discovery_slug_taken");
+  return slug;
+}
+
+function retainDiscoverySlugAlias(details,previousSlug,nextSlug) {
+  if(!previousSlug||previousSlug===nextSlug)return details;
+  const existing=Array.isArray(details.slug_aliases)?details.slug_aliases:[];
+  details.slug_aliases=[...new Set([...existing,previousSlug])].slice(-20);
+  return details;
+}
+
 function parseTag(value) {
   const name = cleanText(value, 32, true);
   const slug = slugify(name).slice(0, 32);
@@ -204,7 +227,7 @@ function publicDiscoverySelect() {
     d.language_code,d.pricing_model,d.price_amount_minor,d.price_currency,d.country_code,d.published_at,
     (SELECT c.name_pt FROM discovery_categories dc JOIN discover_categories c ON c.id=dc.category_id WHERE dc.discovery_id=d.id AND dc.is_primary=1 AND c.is_active=1 LIMIT 1) AS primary_category,
     (SELECT c.name_en FROM discovery_categories dc JOIN discover_categories c ON c.id=dc.category_id WHERE dc.discovery_id=d.id AND dc.is_primary=1 AND c.is_active=1 LIMIT 1) AS primary_category_en,
-    cp.handle AS creator_handle,cp.public_name AS creator_name,cp.avatar_url AS creator_avatar,
+    cp.handle AS creator_handle,COALESCE(NULLIF(json_extract(d.details_json,'$.created_by_name'),''),cp.public_name) AS creator_name,cp.avatar_url AS creator_avatar,
     cp.google_analytics_id AS creator_google_analytics_id,
     (SELECT m.asset_url FROM discovery_media m
       WHERE m.owner_type='discovery' AND m.owner_id=d.id
@@ -284,8 +307,12 @@ async function listPublicDiscoveries(db,url,user=null) {
 
 async function getPublicDiscovery(db, slug) {
   const item = await db.prepare(
-    publicDiscoverySelect() + " AND d.slug = ? LIMIT 1"
-  ).bind(slug).first();
+    publicDiscoverySelect() + ` AND (d.slug = ? OR EXISTS(
+      SELECT 1 FROM json_each(CASE WHEN json_valid(d.details_json)
+        THEN COALESCE(json_extract(d.details_json,'$.slug_aliases'),'[]') ELSE '[]' END) alias
+      WHERE alias.value=?
+    )) LIMIT 1`
+  ).bind(slug,slug).first();
   if (!item) return null;
 
   const [categoriesResult, tagsResult, linksResult, mediaResult] = await Promise.all([
@@ -499,6 +526,14 @@ function normalizeCreatorDetails(input){
   if(!input||typeof input!=="object"||Array.isArray(input))fail(422,"invalid_details");
   const details={...input};
   if(details.primary_action_label!==undefined)details.primary_action_label=cleanText(details.primary_action_label,40);
+  if(details.public_slug!==undefined)details.public_slug=normalizePublicSlug(details.public_slug);
+  if(details.created_by_name!==undefined){
+    const displayName=cleanText(details.created_by_name,80);
+    if(displayName)details.created_by_name=displayName;
+    else delete details.created_by_name;
+  }
+  // Previous slugs are maintained by the server, not supplied by the client.
+  delete details.slug_aliases;
   if(details.primary_action_type!==undefined){
     const action=String(details.primary_action_type||"");
     if(!PRIMARY_ACTION_TYPES.has(action))fail(422,"invalid_primary_action_type");
@@ -593,7 +628,7 @@ async function createDiscoveryDraft(db, user, body) {
     // of creating a duplicate discovery.
     return updateDiscoveryDraft(db,user,id,body);
   }
-  const slug = slugify(details.seo_title_en || title) + "-" + id.slice(0,8);
+  const slug = await resolveDiscoverySlug(db,details,title,id);
   await db.prepare(`INSERT INTO discoveries
     (id,creator_id,slug,item_type,title,tagline,short_description,description_markdown,
      primary_url,language_code,pricing_model,price_amount_minor,price_currency,details_json,status,visibility)
@@ -655,11 +690,14 @@ async function updateDiscoveryDraft(db, user, id, body) {
   const details = body.details === undefined
     ? parseJson(current.details_json,{})
     : normalizeCreatorDetails(body.details);
+  const existingDetails=parseJson(current.details_json,{});
+  details.slug_aliases=Array.isArray(existingDetails.slug_aliases)?existingDetails.slug_aliases:[];
   const countryCode = body.country_code === undefined ? current.country_code :
     (body.country_code ? String(body.country_code).toUpperCase() : null);
   if (countryCode && !/^[A-Z]{2}$/.test(countryCode)) fail(422, "invalid_country_code");
 
 async function savePublishedDiscoveryEdit(db,user,current,id,body,values) {
+  await resolveDiscoverySlug(db,values.details,values.title,id);
   const existing=await db.prepare("SELECT id,status FROM discovery_edit_submissions WHERE discovery_id=? AND status IN ('draft','pending_review','changes_requested') ORDER BY created_at DESC LIMIT 1").bind(id).first();
   if(existing?.status==="pending_review") fail(409,"published_edit_pending_review");
   const owned=await getOwnedDiscovery(db,user,id);
@@ -758,12 +796,26 @@ async function submitPublishedEdit(db,env,request,user,id,body) {
   if(errors.length)fail(422,"submission_incomplete",{errors});
   await db.prepare("UPDATE discovery_edit_submissions SET status='pending_review',submitted_at=CURRENT_TIMESTAMP,creator_message='',rights_confirmed_at=CURRENT_TIMESTAMP,rights_declaration_version='2026-12-02-v1',updated_at=CURRENT_TIMESTAMP WHERE id=?")
     .bind(edit.id).run();
-  return {id,edit_id:edit.id,status:"pending_review",published_version_remains_live:true};
+  const eventId=crypto.randomUUID();
+  await db.prepare(`INSERT INTO moderation_events
+    (id,discovery_id,actor_user_id,from_status,to_status,decision,creator_message)
+    VALUES (?,?,?,'published','pending_review','submit_edit','')`)
+    .bind(eventId,id,user.id).run();
+  await createAdminInboxEntries(db,{
+    eventKey:eventId,eventType:"edit_submission",relatedType:"discovery",relatedId:id,
+    title:"Alteração enviada para revisão",
+    body:String(fields.title||"Uma descoberta")+" foi atualizada pelo criador."
+  });
+  return {id,edit_id:edit.id,status:"pending_review",published_version_remains_live:true,admin_notified:true};
 }
 
-  if(current.status==="published") return savePublishedDiscoveryEdit(db,user,current,id,body,{itemType,title,tagline,shortDescription,description,primaryUrl,language,pricingModel,price,currency,countryCode,details});
+  if(current.status==="published"){
+    await resolveDiscoverySlug(db,details,title,id);
+    return savePublishedDiscoveryEdit(db,user,current,id,body,{itemType,title,tagline,shortDescription,description,primaryUrl,language,pricingModel,price,currency,countryCode,details});
+  }
 
-  const nextSlug=slugify(details.seo_title_en || title) + "-" + id.slice(0,8);
+  const nextSlug=await resolveDiscoverySlug(db,details,title,id);
+  retainDiscoverySlugAlias(details,current.slug,nextSlug);
   await db.prepare(`UPDATE discoveries SET
     slug=?, item_type=?, title=?, tagline=?, short_description=?, description_markdown=?,
     primary_url=?, language_code=?, pricing_model=?, price_amount_minor=?, price_currency=?,
@@ -903,6 +955,27 @@ function validateSchemaField(field,value) {
   return null;
 }
 
+async function createAdminInboxEntries(db, {
+  eventKey, eventType, relatedType, relatedId, title, body, targetUrl = "/admin/review-queue"
+}) {
+  await db.prepare(`INSERT OR IGNORE INTO admin_inbox_notifications
+    (id,event_key,user_id,event_type,related_type,related_id,title,body,target_url,created_at)
+    SELECT lower(hex(randomblob(16))),?,user_id,?,?,?,?,?,?,CURRENT_TIMESTAMP
+    FROM admin_memberships WHERE is_active=1`)
+    .bind(eventKey,eventType,relatedType,relatedId,title,body,targetUrl).run();
+}
+
+async function ensureSubmissionInboxEntries(db,id,title,eventType="new_discovery",decision="submit") {
+  const event=await db.prepare(`SELECT id FROM moderation_events
+    WHERE discovery_id=? AND decision=? AND to_status='pending_review'
+    ORDER BY created_at DESC LIMIT 1`).bind(id,decision).first();
+  if(!event?.id)return;
+  await createAdminInboxEntries(db,{
+    eventKey:event.id,eventType,relatedType:"discovery",relatedId:id,
+    title,body:String(title==="Nova descoberta para revisão"?"Uma nova descoberta aguarda avaliação.":"Uma atualização aguarda avaliação.")
+  });
+}
+
 async function submitDiscovery(db, env, request, user, id, body) {
   const creator = await ensureCreator(db,user.id);
   const item = await db.prepare("SELECT * FROM discoveries WHERE id=? AND creator_id=? LIMIT 1").bind(id,creator.id).first();
@@ -911,6 +984,7 @@ async function submitDiscovery(db, env, request, user, id, body) {
   // A repeated click or a lost HTTP response after a successful submit must
   // return the existing review state, not create another rate-limit hit.
   if (item.status === "pending_review") {
+    await ensureSubmissionInboxEntries(db,id,"Nova descoberta para revisão");
     return {id,slug:item.slug,status:"pending_review",already_submitted:true};
   }
   if (!["draft","changes_requested"].includes(item.status)) fail(409,"discovery_not_submittable");
@@ -981,11 +1055,17 @@ async function submitDiscovery(db, env, request, user, id, body) {
     fail(409,"discovery_not_submittable");
   }
 
+  const submissionEventId=crypto.randomUUID();
   await db.prepare(`INSERT INTO moderation_events
     (id,discovery_id,actor_user_id,from_status,to_status,decision,creator_message)
     VALUES (?,?,? ,?,'pending_review','submit','')`)
-    .bind(crypto.randomUUID(),id,user.id,item.status).run();
-  return { id, slug:item.slug, status:"pending_review" };
+    .bind(submissionEventId,id,user.id,item.status).run();
+  await createAdminInboxEntries(db,{
+    eventKey:submissionEventId,eventType:"new_discovery",relatedType:"discovery",relatedId:id,
+    title:"Nova descoberta para revisão",
+    body:item.title+" foi enviada por "+(creator.public_name||"um criador")+"."
+  });
+  return { id, slug:item.slug, status:"pending_review", admin_notified:true };
 }
 
 async function adminMembership(db,userId) {
@@ -1084,6 +1164,9 @@ async function decideDiscoveryEdit(db,user,membership,id,body) {
     const categories=snapshot.categories||[];
     const tags=(snapshot.tags||[]).map(tag=>parseTag(typeof tag==="string"?tag:(tag.name_en||tag.name_pt||tag.slug||"")));
     const media=snapshot.media||[];
+    const nextDetails=fields.details&&typeof fields.details==="object"?fields.details:{};
+    const nextSlug=await resolveDiscoverySlug(db,nextDetails,fields.title,id);
+    retainDiscoverySlugAlias(nextDetails,item.slug,nextSlug);
     const links=snapshot.links||[];
     if(!categories.length||!tags.length||!media.some(entry=>["cover","logo"].includes(entry.role)))fail(422,"invalid_edit_snapshot");
     if(media.length>8||links.length>8)fail(422,"invalid_edit_snapshot");
@@ -1092,10 +1175,10 @@ async function decideDiscoveryEdit(db,user,membership,id,body) {
         VALUES (?,?,?,?,?)`).bind(crypto.randomUUID(),id,Number(revisionRow?.next_number||1),JSON.stringify(before),user.id),
       db.prepare(`UPDATE discoveries SET slug=?,item_type=?,title=?,tagline=?,short_description=?,description_markdown=?,
         primary_url=?,language_code=?,pricing_model=?,price_amount_minor=?,price_currency=?,country_code=?,details_json=?,updated_at=CURRENT_TIMESTAMP
-        WHERE id=?`).bind(slugify((fields.details||{}).seo_title_en || fields.title) + "-" + id.slice(0,8),
+        WHERE id=?`).bind(nextSlug,
           fields.item_type,fields.title,fields.tagline,fields.short_description,fields.description_markdown,
           fields.primary_url,fields.language_code,fields.pricing_model,fields.price_amount_minor,fields.price_currency,
-          fields.country_code,JSON.stringify(fields.details||{}),id),
+          fields.country_code,JSON.stringify(nextDetails),id),
       db.prepare("DELETE FROM discovery_categories WHERE discovery_id=?").bind(id),
       ...categories.map(category=>db.prepare("INSERT INTO discovery_categories(discovery_id,category_id,is_primary) VALUES (?,?,?)")
         .bind(id,category.id,category.is_primary?1:0)),
@@ -1978,10 +2061,11 @@ async function editAdminDiscovery(db,user,id,body) {
   const seoTitle=body.seo_title===undefined?item.seo_title:cleanText(body.seo_title,90);
   const seoDescription=body.seo_description===undefined?item.seo_description:cleanText(body.seo_description,200);
   const currentDetails=parseJson(item.details_json,{});
-  const slug=slugify(currentDetails.seo_title_en || title)+"-"+id.slice(0,8);
+  const slug=await resolveDiscoverySlug(db,currentDetails,title,id);
+  retainDiscoverySlugAlias(currentDetails,item.slug,slug);
   await db.prepare(`UPDATE discoveries SET slug=?,title=?,tagline=?,short_description=?,description_markdown=?,
-    primary_url=?,seo_title=?,seo_description=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
-    .bind(slug,title,tagline,shortDescription,description,primaryUrl,seoTitle,seoDescription,id).run();
+    primary_url=?,details_json=?,seo_title=?,seo_description=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
+    .bind(slug,title,tagline,shortDescription,description,primaryUrl,JSON.stringify(currentDetails),seoTitle,seoDescription,id).run();
   await auditAdmin(db,user,"discover.discovery.edit","discovery",id,{fields:Object.keys(body)});
   return {id,slug,title,tagline,status:item.status};
 }
@@ -2100,9 +2184,88 @@ async function listAdminAudit(db,url) {
   return {items:resultRows(result).map(row=>({...row,metadata:parseJson(row.metadata_json,{})})),page,limit:50};
 }
 
+async function backfillAdminInboxEntries(db,userId) {
+  // Reconcile notifications on every inbox load so pending work is never hidden
+  // by a missed insert, a delayed deployment, or a previous API failure.
+  await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO admin_inbox_notifications
+      (id,event_key,user_id,event_type,related_type,related_id,title,body,target_url,created_at)
+      SELECT lower(hex(randomblob(16))),
+        COALESCE(me.id,'pending:'||d.id||':'||COALESCE(d.submitted_at,d.updated_at)),
+        membership.user_id,'new_discovery','discovery',d.id,
+        'Nova descoberta para revisão',
+        d.title||' aguarda avaliação da equipa.',
+        '/admin/review-queue',CURRENT_TIMESTAMP
+      FROM discoveries d
+      JOIN admin_memberships membership ON membership.user_id=? AND membership.is_active=1
+      LEFT JOIN moderation_events me ON me.id=(
+        SELECT event.id FROM moderation_events event
+        WHERE event.discovery_id=d.id AND event.decision='submit'
+          AND event.to_status='pending_review'
+        ORDER BY event.created_at DESC LIMIT 1
+      )
+      WHERE d.status='pending_review'
+      AND NOT EXISTS(
+        SELECT 1 FROM admin_inbox_notifications notification
+        WHERE notification.user_id=membership.user_id
+          AND notification.event_key=COALESCE(me.id,'pending:'||d.id||':'||COALESCE(d.submitted_at,d.updated_at))
+      )`).bind(userId),
+    db.prepare(`INSERT OR IGNORE INTO admin_inbox_notifications
+      (id,event_key,user_id,event_type,related_type,related_id,title,body,target_url,created_at)
+      SELECT lower(hex(randomblob(16))),
+        COALESCE(me.id,'pending-edit:'||edit.id||':'||COALESCE(edit.submitted_at,edit.updated_at)),
+        membership.user_id,'edit_submission','discovery',edit.discovery_id,
+        'Alteração enviada para revisão',
+        COALESCE(json_extract(edit.snapshot_json,'$.fields.title'),'Uma descoberta')||' foi atualizada e aguarda avaliação.',
+        '/admin/review-queue',CURRENT_TIMESTAMP
+      FROM discovery_edit_submissions edit
+      JOIN admin_memberships membership ON membership.user_id=? AND membership.is_active=1
+      LEFT JOIN moderation_events me ON me.id=(
+        SELECT event.id FROM moderation_events event
+        WHERE event.discovery_id=edit.discovery_id AND event.decision='submit_edit'
+          AND event.to_status='pending_review'
+        ORDER BY event.created_at DESC LIMIT 1
+      )
+      WHERE edit.status='pending_review'
+      AND NOT EXISTS(
+        SELECT 1 FROM admin_inbox_notifications notification
+        WHERE notification.user_id=membership.user_id
+          AND notification.event_key=COALESCE(me.id,'pending-edit:'||edit.id||':'||COALESCE(edit.submitted_at,edit.updated_at))
+      )`).bind(userId)
+  ]);
+}
+
 async function handleAdminRoutes(request,env,url,db,path) {
   const user=await requireDiscoverUser(request,env);
   const membership=await requireAdmin(db,user);
+
+  if(request.method==="GET"&&path==="/admin/inbox") {
+    requirePermission(membership,"read");
+    await backfillAdminInboxEntries(db,user.id);
+    const limit=Math.max(1,Math.min(50,Number(url.searchParams.get("limit")||20)));
+    const [itemsResult,unreadResult,pendingResult]=await Promise.all([
+      db.prepare(`SELECT id,event_type,related_type,related_id,title,body,target_url,read_at,created_at
+        FROM admin_inbox_notifications WHERE user_id=? ORDER BY created_at DESC LIMIT ?`)
+        .bind(user.id,limit).all(),
+      db.prepare("SELECT COUNT(*) AS total FROM admin_inbox_notifications WHERE user_id=? AND read_at IS NULL")
+        .bind(user.id).first(),
+      db.prepare(`SELECT
+        (SELECT COUNT(*) FROM discoveries WHERE status='pending_review') +
+        (SELECT COUNT(*) FROM discovery_edit_submissions WHERE status='pending_review') AS total`).first()
+    ]);
+    return response({
+      items:resultRows(itemsResult),
+      unread_count:Number(unreadResult?.total||0),
+      pending_review_count:Number(pendingResult?.total||0)
+    });
+  }
+  const inboxReadMatch=path.match(/^\/admin\/inbox\/([a-f0-9]{32})\/read$/);
+  if(request.method==="POST"&&inboxReadMatch) {
+    requirePermission(membership,"read");
+    await db.prepare("UPDATE admin_inbox_notifications SET read_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?")
+      .bind(inboxReadMatch[1],user.id).run();
+    return response({id:inboxReadMatch[1],read:true});
+  }
 
   if(request.method==="GET"&&path==="/admin/members") {
     if(membership.role!=="owner")fail(403,"owner_access_required");

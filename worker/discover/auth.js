@@ -173,5 +173,18 @@ export async function requireDiscoverUser(request, env) {
   if (!user || user.account_status !== "active") {
     throw new DiscoverAuthError(403, "account_not_active");
   }
+
+  // Bootstrap the verified platform owner account on sign-in. The exact email
+  // match is checked only after Firebase ID-token verification and email verification.
+  if (email === "nexaurenstore@gmail.com" && user.email_verified === 1) {
+    await env.DB.prepare(
+      `INSERT INTO admin_memberships
+        (user_id, role, permissions_json, is_active, granted_by, granted_at, updated_at)
+       VALUES (?, 'owner', '[]', 1, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+       ON CONFLICT(user_id) DO UPDATE SET
+         role='owner', is_active=1, updated_at=CURRENT_TIMESTAMP`
+    ).bind(user.id).run();
+  }
+
   return user;
 }

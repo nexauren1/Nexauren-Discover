@@ -1,0 +1,67 @@
+name: Nexauren Admin Android — Staging
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - "admin-android/**"
+      - ".github/workflows/admin-android-staging.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexauren-admin-android-staging
+  cancel-in-progress: true
+
+jobs:
+  build-staging-admin:
+    name: Build Admin APK for test.nexaurenstory.com
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+      GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+    steps:
+      - name: Checkout staging branch
+        uses: actions/checkout@v4
+        with:
+          ref: develop
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Validate staging build configuration
+        run: |
+          set -euo pipefail
+          test -n "$FIREBASE_API_KEY" || { echo "::error::Missing FIREBASE_API_KEY repository variable"; exit 1; }
+          test -n "$GOOGLE_WEB_CLIENT_ID" || { echo "::error::Missing GOOGLE_WEB_CLIENT_ID repository variable"; exit 1; }
+          grep -Fq 'applicationIdSuffix = ".staging"' admin-android/app/build.gradle.kts
+
+      - name: Build staging debug APK
+        run: |
+          gradle --no-daemon -p admin-android :app:assembleDebug \
+            -PFIREBASE_API_KEY="$FIREBASE_API_KEY" \
+            -PGOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID" \
+            -PADMIN_API_BASE_URL="https://test.nexaurenstory.com/api/v1/discover"
+
+      - name: Upload staging Admin APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexauren-admin-staging-apk
+          path: admin-android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

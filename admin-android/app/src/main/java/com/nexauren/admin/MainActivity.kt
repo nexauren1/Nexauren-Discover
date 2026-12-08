@@ -32,9 +32,54 @@ class MainActivity : Activity() {
     private var adminRole = "owner"
     private lateinit var root: LinearLayout
     private lateinit var contentHost: LinearLayout
+    private val seenAdminInboxIds = linkedSetOf<String>()
+    private var inboxBaselineLoaded = false
+    private var inboxPollFailureShown = false
+
+    private val inboxRefreshRunnable = object : Runnable {
+        override fun run() {
+            if (session != null) {
+                io.execute {
+                    try {
+                        val fresh = freshSession()
+                        val inbox = api.getInbox(fresh)
+                        val items = inbox.optJSONArray("items") ?: JSONArray()
+                        val ids = (0 until items.length()).mapNotNull { index ->
+                            items.optJSONObject(index)?.optString("id")?.takeIf { it.isNotBlank() }
+                        }
+                        main.post {
+                            inboxPollFailureShown = false
+                            session = fresh
+                            tokenStore.save(fresh.refreshToken, fresh.email)
+                            val newCount = if (inboxBaselineLoaded) ids.count { it !in seenAdminInboxIds } else 0
+                            seenAdminInboxIds.clear()
+                            seenAdminInboxIds.addAll(ids)
+                            inboxBaselineLoaded = true
+                            if (newCount > 0) {
+                                toast(if (newCount == 1) "Nova submissão recebida para revisão." else "$newCount novas submissões recebidas para revisão.")
+                                when (selectedTab) {
+                                    "inbox" -> renderTabData("inbox", inbox)
+                                    "overview", "review" -> loadCurrentTab()
+                                }
+                            }
+                        }
+                    } catch (_: Exception) {
+                        main.post {
+                            if (!inboxPollFailureShown && session != null) {
+                                inboxPollFailureShown = true
+                                toast("Não foi possível atualizar a caixa de entrada. Verifica a ligação ou tenta atualizar manualmente.")
+                            }
+                        }
+                    }
+                }
+            }
+            if (!isFinishing) main.postDelayed(this, ADMIN_INBOX_REFRESH_MS)
+        }
+    }
 
     private val tabs = listOf(
         "overview" to "Visão geral",
+        "inbox" to "Caixa de entrada",
         "review" to "Revisão",
         "publications" to "Publicações",
         "creators" to "Criadores",
@@ -55,6 +100,17 @@ class MainActivity : Activity() {
         tokenStore = SecureTokenStore(this)
         showSplash()
         restoreSession()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        main.removeCallbacks(inboxRefreshRunnable)
+        main.postDelayed(inboxRefreshRunnable, ADMIN_INBOX_REFRESH_MS)
+    }
+
+    override fun onStop() {
+        main.removeCallbacks(inboxRefreshRunnable)
+        super.onStop()
     }
 
     private fun restoreSession() {
@@ -207,8 +263,8 @@ class MainActivity : Activity() {
         val visibleTabs = when(adminRole) {
             "owner" -> tabs
             "administrator" -> tabs.filter { it.first != "roles" }
-            "editor" -> tabs.filter { it.first in setOf("overview","review","publications","catalog","categories","analytics","audit") }
-            "moderator" -> tabs.filter { it.first in setOf("overview","review","publications","reports","rights","analytics","audit") }
+            "editor" -> tabs.filter { it.first in setOf("overview","inbox","review","publications","catalog","categories","analytics","audit") }
+            "moderator" -> tabs.filter { it.first in setOf("overview","inbox","review","publications","reports","rights","analytics","audit") }
             "analyst" -> tabs.filter { it.first in setOf("overview","analytics","audit") }
             else -> listOf("overview" to "Visão geral")
         }
@@ -258,7 +314,8 @@ class MainActivity : Activity() {
             try {
                 val fresh = freshSession()
                 val data: Any = when (tab) {
-                    "overview" -> OverviewData(api.getOverview(fresh), api.getReviewQueue(fresh))
+                    "overview" -> OverviewData(api.getOverview(fresh), api.getReviewQueue(fresh), api.getInbox(fresh))
+                    "inbox" -> api.getInbox(fresh)
                     "review" -> api.getReviewQueue(fresh)
                     "publications" -> PublicationData(api.getDiscoveries(fresh, "approved"), api.getDiscoveries(fresh, "published"))
                     "creators" -> api.getCreators(fresh)
@@ -323,7 +380,16 @@ class MainActivity : Activity() {
     private fun renderTabData(tab: String, data: Any) {
         contentHost.removeAllViews()
         when (tab) {
-            "overview" -> renderOverview(data as OverviewData)
+            "overview" -> {
+                val overviewData = data as OverviewData
+                rememberInbox(overviewData.inbox)
+                renderOverview(overviewData)
+            }
+            "inbox" -> {
+                val inbox = data as JSONObject
+                rememberInbox(inbox)
+                renderInbox(inbox)
+            }
             "review" -> renderReviewQueue(data as JSONArray)
             "publications" -> renderPublications(data as PublicationData)
             "creators" -> renderCreators(data as JSONArray)
@@ -351,6 +417,7 @@ class MainActivity : Activity() {
         second.addView(metric("Denúncias", data.overview.optLong("openReports"), RED), LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(6) })
         grid.addView(first, full()); grid.addView(second, full())
         contentHost.addView(grid, full())
+        renderInboxPreview(data.inbox)
         contentHost.addView(section("Submissões recentes", "Projetos à espera de revisão."), full())
         if (data.queue.length() == 0) {
             contentHost.addView(empty("Tudo em dia", "Não existem submissões pendentes."), full())
@@ -361,6 +428,115 @@ class MainActivity : Activity() {
             contentHost.addView(button("Abrir fila de revisão", false).apply {
                 setOnClickListener { selectedTab = "review"; showDashboard(); loadCurrentTab() }
             }, full().apply { topMargin = dp(8) })
+        }
+    }
+
+    private fun rememberInbox(data: JSONObject) {
+        val items = data.optJSONArray("items") ?: JSONArray()
+        seenAdminInboxIds.clear()
+        for (index in 0 until items.length()) {
+            val id = items.optJSONObject(index)?.optString("id").orEmpty()
+            if (id.isNotBlank()) seenAdminInboxIds.add(id)
+        }
+        inboxBaselineLoaded = true
+    }
+
+    private fun renderInboxPreview(data: JSONObject) {
+        val items = data.optJSONArray("items") ?: JSONArray()
+        val unread = data.optInt("unread_count")
+        contentHost.addView(section("Caixa de entrada", "$unread avisos por ler · novas submissões e alterações."), full())
+        if (items.length() == 0) {
+            contentHost.addView(empty("Sem avisos novos", "Quando um criador enviar uma descoberta, o aviso aparecerá aqui."), full())
+        } else {
+            for (index in 0 until minOf(items.length(), 3)) {
+                val item = items.optJSONObject(index) ?: continue
+                val card = itemCard(item.optString("title"), item.optString("body"))
+                contentHost.addView(card, full())
+            }
+        }
+        contentHost.addView(button("Abrir caixa de entrada", false).apply {
+            setOnClickListener { selectedTab = "inbox"; showDashboard(); loadCurrentTab() }
+        }, full().apply { topMargin = dp(8) })
+    }
+
+    private fun renderInbox(data: JSONObject) {
+        val items = data.optJSONArray("items") ?: JSONArray()
+        val unread = data.optInt("unread_count")
+        val pending = data.optInt("pending_review_count")
+        contentHost.addView(
+            section(
+                "Caixa de entrada",
+                "$unread avisos por ler · $pending submissões à espera de avaliação. Atualização automática a cada 15 segundos."
+            ),
+            full()
+        )
+        contentHost.addView(
+            button("Atualizar agora", false).apply {
+                setOnClickListener { loadCurrentTab() }
+            },
+            full()
+        )
+        if (pending > 0) {
+            contentHost.addView(
+                empty(
+                    "$pending submissões por avaliar",
+                    "A fila de revisão mostra as novas descobertas e alterações pendentes, mesmo quando um aviso não chegou à caixa de entrada."
+                ),
+                full().apply { topMargin = dp(8) }
+            )
+            contentHost.addView(
+                button("Abrir fila de revisão", true).apply {
+                    setOnClickListener {
+                        selectedTab = "review"
+                        showDashboard()
+                        loadCurrentTab()
+                    }
+                },
+                full().apply { topMargin = dp(8) }
+            )
+        }
+        if (items.length() == 0) {
+            if (pending == 0) {
+                contentHost.addView(
+                    empty("Caixa de entrada vazia", "As submissões e alterações para revisão aparecerão aqui."),
+                    full().apply { topMargin = dp(8) }
+                )
+            }
+            return
+        }
+        for (index in 0 until items.length()) {
+            val item = items.optJSONObject(index) ?: continue
+            val panel = column(SURFACE).apply {
+                background = rounded(SURFACE, 16)
+                setPadding(dp(14), dp(13), dp(14), dp(13))
+            }
+            val isRead = !item.isNull("read_at") && item.optString("read_at").isNotBlank()
+            panel.addView(txt(if (isRead) "AVISO LIDO" else "NOVO AVISO", 8, if (isRead) MUTED else CYAN, true), full())
+            panel.addView(txt(item.optString("title", "Nova atividade"), 14, WHITE, true).apply {
+                setPadding(0, dp(5), 0, dp(4))
+            }, full())
+            panel.addView(txt(item.optString("body"), 11, BODY, false), full())
+            panel.addView(txt(item.optString("created_at"), 9, MUTED, false).apply {
+                setPadding(0, dp(7), 0, dp(7))
+            }, full())
+            val actions = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            actions.addView(button("Abrir revisão", true).apply {
+                textSize = 10f
+                setOnClickListener { selectedTab = "review"; showDashboard(); loadCurrentTab() }
+            }, LinearLayout.LayoutParams(0, dp(39), 1f).apply { rightMargin = dp(5) })
+            if (!isRead) {
+                actions.addView(button("Marcar lido", false).apply {
+                    textSize = 10f
+                    setOnClickListener {
+                        perform("A atualizar a caixa de entrada…") { fresh ->
+                            api.markInboxRead(fresh, item.optString("id"))
+                        }
+                    }
+                }, LinearLayout.LayoutParams(0, dp(39), 1f).apply { leftMargin = dp(5) })
+            }
+            panel.addView(actions, full().apply { topMargin = dp(8) })
+            contentHost.addView(panel, full())
+            contentHost.addView(View(this), LinearLayout.LayoutParams(1, dp(9)))
         }
     }
 
@@ -838,11 +1014,12 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    private data class OverviewData(val overview: JSONObject, val queue: JSONArray)
+    private data class OverviewData(val overview: JSONObject, val queue: JSONArray, val inbox: JSONObject)
     private data class PublicationData(val approved: JSONArray, val published: JSONArray)
 
     private companion object {
         const val GOOGLE_SIGN_IN_REQUEST = 4102
+        const val ADMIN_INBOX_REFRESH_MS = 15_000L
         const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
         const val BG = 0xFF080A1B.toInt()

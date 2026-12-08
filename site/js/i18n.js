@@ -128,7 +128,7 @@ export function t(key) {
 export function initLocale() {
   let saved = "";
   try {
-    saved = localStorage.getItem("nd-language-choice") || localStorage.getItem("nd-language") || "";
+    saved = localStorage.getItem("nd-language-choice") || "";
   } catch (_) {}
   if (!saved) {
     const preferred = (Array.isArray(navigator.languages) ? navigator.languages : [])

@@ -1,14 +1,36 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "discover",
+  "name": "nexauren-discover",
   "main": "./worker/index.js",
-  "compatibility_date": "2026-12-04",
+  "compatibility_date": "2026-12-07",
   "assets": {
     "directory": "./site",
     "binding": "ASSETS",
     "run_worker_first": true,
     "not_found_handling": "single-page-application"
   },
+  "vars": {
+    "FIREBASE_API_KEY": "AIzaSyDCsPCeNVaxUUg5OtDHOcp5PrQUn8v1kXQ",
+    "FIREBASE_AUTH_DOMAIN": "studio-5739835328-3b0c7.firebaseapp.com",
+    "FIREBASE_PROJECT_ID": "studio-5739835328-3b0c7",
+    "FIREBASE_STORAGE_BUCKET": "studio-5739835328-3b0c7.firebasestorage.app",
+    "FIREBASE_MESSAGING_SENDER_ID": "905571797091",
+    "FIREBASE_WEB_APP_ID": "1:905571797091:web:ae41bfedcea8bd0363d056"
+  },
+  "routes": [
+    {
+      "pattern": "test.nexaurenstory.com",
+      "custom_domain": true
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "discover-test-db",
+      "database_id": "6a17feac-47fb-40f5-a4e2-d8c171a16954",
+      "migrations_dir": "migrations"
+    }
+  ],
   "observability": {
     "enabled": true
   },
@@ -23,5 +45,7 @@
     "crons": [
       "0 3 * * *"
     ]
-  }
+  },
+  "workers_dev": false,
+  "preview_urls": false
 }

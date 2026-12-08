@@ -100,10 +100,10 @@ Do not let creators add hidden keyword lists, repeated city names or unsupported
    - `/discovery/{slug}` — permanent public discovery page.
    - `/creator/{handle}` — public creator profile.
    - `/info`, `/privacy`, `/terms`, `/community-guidelines`, `/copyright` — information and policy pages.
-   Language-prefixed paths such as `/pt/` and `/en/` are a later release, not current routes.
-3. **Language alternates:** add reciprocal `hreflang` only when separate, reviewed language URLs actually exist. The current interface language selector does not create a separate indexable URL, so do not fabricate language alternates.
+   Complete, reviewed discovery translations have their own URLs in the form `/{locale}/discovery/{slug}` (for example `/pt/discovery/example`); the source-language version stays at `/discovery/{slug}`. Only complete translations are emitted as reciprocal `hreflang` links and sitemap URL entries. A language-selector preference by itself does not create a translated URL.
+3. **Language alternates:** the Worker emits reciprocal `hreflang` links for the source URL and each complete translated discovery URL. A translation is considered complete only when title, tagline, short description and long description meet the server-side completeness checks. Incomplete translations are not added to canonical metadata or sitemap alternates.
 4. **Canonical URLs:** every public detail, creator and category route returns its own canonical URL. The home, information and policy routes also use self-referencing canonicals.
-5. **Sitemaps:** submit only `/sitemap.xml` in Search Console. The index dynamically includes `/sitemap-static.xml`, `/sitemap-categories.xml`, paginated `/sitemap-creators-{page}.xml` files, and paginated `/sitemap-category-{slug}-{page}.xml` files only for active categories that contain public discoveries. Public discoveries without a category are placed in `/sitemap-uncategorized-{page}.xml`. Creator pages are split at 45,000 URLs per file; category and uncategorized discovery files use the same limit. The older `/sitemap-creators.xml` and `/sitemap-discoveries-{page}.xml` routes remain available for compatibility, but the new index avoids a redundant all-discoveries copy.
+5. **Sitemaps:** submit only `https://discover.nexaurenstory.com/sitemap.xml` in the verified Search Console property. The index dynamically includes `/sitemap-static.xml`, `/sitemap-categories.xml`, paginated `/sitemap-creators-{page}.xml` files and paginated global `/sitemap-discoveries-{page}.xml` files. Global discovery sitemaps include every published, public discovery regardless of category, so uncategorized discoveries are included and multi-category items are not duplicated across category child files. Creator files allow up to 45,000 URLs. Discovery files are limited to 4,500 source records per page to leave room for up to 10 complete language-alternate URLs per discovery while staying below the 50,000-URL sitemap protocol limit.
 6. **Robots:** `/robots.txt` references the sitemap index and blocks API endpoints. The Creator Studio and admin shell routes return `noindex`; do not use robots.txt as a substitute for access control.
 7. **Metadata:** page-specific English titles/descriptions and social metadata are generated for discovery, creator, category and public information pages. Do not reuse the home description across all pages.
 8. **Structured data:** discovery pages use a type that matches the item where possible; creator pages use `ProfilePage`/Person; category pages use `CollectionPage`/ItemList. Never fabricate aggregate ratings, reviews, prices or availability.
@@ -128,3 +128,23 @@ Do not let creators add hidden keyword lists, repeated city names or unsupported
 - Use locale-aware dates, number formats and currency displays.
 - Test Arabic and Urdu right-to-left layouts, Chinese fonts and long German/French strings.
 - Localize titles, descriptions, FAQs, legal pages, emails, error messages and validation—not only navigation labels.
+
+
+## Applied December 2026
+
+The current implementation keeps the primary SEO language English while allowing the interface to follow the browser's preferred locale. A manually chosen language takes priority over browser detection; older automatically stored locale values do not override a new browser's language preference.
+
+The Worker pre-renders the English homepage with links to published categories, discoveries and public creators. Public cards and category tiles also use real HTML anchors, enhanced by the single-page application for in-app navigation. The client keeps server-rendered content visible while the first public request resolves, instead of replacing it with a loading shell.
+
+The Creator Studio now builds a discovery URL from the actual discovery slug and provides a separate public creator-profile URL. Sitemap entries are limited to creators and categories that have public published content; empty public profiles and empty categories are marked noindex. Private account areas remain noindex.
+
+The staging workflow checks robots.txt, the sitemap index, the homepage pre-render, the public categories and information pages, and several mobile views. These fixes make the pages more crawlable and their canonical signals more consistent, but they cannot guarantee Google will index them. After production release, submit the sitemap in Google Search Console and use URL Inspection to confirm the canonical, crawl status and rendered page.
+
+
+### Google Search Console submission checklist
+
+1. Verify ownership of the production URL-prefix property `https://discover.nexaurenstory.com/`.
+2. Open **Indexing → Sitemaps** and submit only `https://discover.nexaurenstory.com/sitemap.xml`.
+3. Confirm the sitemap index reports **Success**, then inspect one published discovery URL and one category URL using **URL Inspection**.
+4. After a discovery is approved and published, inspect its URL and confirm it appears in a child sitemap referenced by the index. No manual sitemap edit is needed.
+5. Review indexing and crawl reports over time. A sitemap is a discovery hint, not a guarantee of indexing.
