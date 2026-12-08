@@ -34,6 +34,7 @@ class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
   String? _categoryId;
   String _itemType = 'software';
   String _language = 'pt';
+  String _pricingModel = 'not_applicable';
   bool _loading = true;
   bool _saving = false;
   String? _error;
@@ -53,6 +54,59 @@ class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
     ('other', 'Outro'),
   ];
 
+  static const _pricingOptions = <(String, String)>[
+    ('not_applicable', 'Não aplicável'),
+    ('free', 'Gratuito'),
+    ('freemium', 'Gratuito com opções pagas'),
+    ('paid', 'Pago uma vez'),
+    ('subscription', 'Subscrição'),
+    ('open_source', 'Código aberto'),
+  ];
+
+  String get _primaryUrlLabel {
+    const labels = <String, String>{
+      'software': 'Página da aplicação ou download',
+      'website': 'Endereço do website',
+      'game': 'Página do jogo ou link para jogar',
+      'education_project': 'Página do curso ou recurso',
+      'music_audio': 'Ouvir música / abrir perfil',
+      'video_film': 'Ver vídeo ou canal oficial',
+      'book_writing': 'Comprar ou ler o livro',
+      'digital_product': 'Página do produto digital',
+      'physical_product': 'Página do produto ou loja',
+      'business_service': 'Página do serviço ou contacto',
+      'art_design': 'Portefólio ou galeria',
+    };
+    return labels[_itemType] ?? 'Ligação principal do projeto';
+  }
+
+  String get _primaryUrlHint {
+    const hints = <String, String>{
+      'software': 'https://... página oficial ou download',
+      'website': 'https://oseusite.com',
+      'game': 'https://... página do jogo',
+      'education_project': 'https://... curso ou material',
+      'music_audio': 'https://... plataforma de música',
+      'video_film': 'https://... vídeo ou canal',
+      'book_writing': 'https://... página do livro',
+      'digital_product': 'https://... página de compra ou acesso',
+      'physical_product': 'https://... loja ou catálogo',
+      'business_service': 'https://... página do serviço',
+      'art_design': 'https://... portefólio',
+    };
+    return hints[_itemType] ?? 'https://...';
+  }
+
+  String get _primaryLinkType {
+    const types = <String, String>{
+      'software': 'download', 'website': 'website', 'game': 'play',
+      'education_project': 'course', 'music_audio': 'listen',
+      'video_film': 'watch', 'book_writing': 'read',
+      'digital_product': 'purchase', 'physical_product': 'product',
+      'business_service': 'service', 'art_design': 'portfolio',
+    };
+    return types[_itemType] ?? 'website';
+  }
   @override
   void initState() {
     super.initState();
@@ -110,6 +164,10 @@ class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
             : (categories.isEmpty ? null : categories.first.id);
         _itemType = (draft['item_type'] as String?) ?? 'other';
         _language = (draft['language_code'] as String?) ?? 'pt';
+        final savedPricing = draft['pricing_model'] as String?;
+        _pricingModel = _pricingOptions.any((item) => item.$1 == savedPricing)
+            ? savedPricing!
+            : 'not_applicable';
         _loading = false;
       });
     } catch (error) {
@@ -141,6 +199,7 @@ class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
       'description_markdown': _description.text.trim(),
       'primary_url': primaryUrl.isEmpty ? null : primaryUrl,
       'language_code': _language,
+      'pricing_model': _pricingModel,
       'item_type': _itemType,
       'category_id': _categoryId,
       'primary_category': selectedCategory?.name ?? 'Outros',
@@ -164,8 +223,8 @@ class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
           ? const <Map<String, dynamic>>[]
           : [
               {
-                'type': 'website',
-                'label': 'Website oficial',
+                'type': _primaryLinkType,
+                'label': _primaryUrlLabel,
                 'url': primaryUrl,
                 'position': 0,
               },
@@ -566,6 +625,23 @@ class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
+                        initialValue: _pricingModel,
+                        decoration: const InputDecoration(
+                          labelText: 'Modelo de acesso ou preço',
+                          helperText: 'Indica como as pessoas podem usar ou adquirir este projeto.',
+                        ),
+                        items: _pricingOptions
+                            .map((option) => DropdownMenuItem(
+                                  value: option.$1,
+                                  child: Text(option.$2),
+                                ))
+                            .toList(),
+                        onChanged: _saving
+                            ? null
+                            : (value) => setState(() => _pricingModel = value ?? 'not_applicable'),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
                         initialValue: _categoryId,
                         decoration: const InputDecoration(labelText: 'Categoria principal'),
                         items: _categories
@@ -608,8 +684,8 @@ class _CreatorDraftEditorPageState extends State<CreatorDraftEditorPage> {
                         controller: _primaryUrl,
                         keyboardType: TextInputType.url,
                         decoration: const InputDecoration(
-                          labelText: 'Ligação oficial (HTTPS)',
-                          hintText: 'https://exemplo.com',
+                          labelText: _primaryUrlLabel,
+                          hintText: _primaryUrlHint,
                           prefixIcon: Icon(Icons.link_rounded),
                         ),
                         validator: (value) {
