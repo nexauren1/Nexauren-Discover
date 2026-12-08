@@ -337,7 +337,7 @@ async function discoverySeoPage(request,env,pathname) {
   try{
     const select = `SELECT d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,d.description_markdown,
         d.primary_url,d.language_code,d.details_json,d.seo_title,d.seo_description,d.price_amount_minor,d.price_currency,
-        d.published_at,cp.public_name AS creator_name,cp.handle AS creator_handle,
+        d.published_at,COALESCE(NULLIF(json_extract(d.details_json,'$.created_by_name'),''),cp.public_name) AS creator_name,cp.handle AS creator_handle,
         (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
           AND m.moderation_status='approved' AND m.media_role IN ('cover','logo')
           ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1) AS cover_url
@@ -345,6 +345,13 @@ async function discoverySeoPage(request,env,pathname) {
     const visibility=`d.status='published' AND d.visibility='public' AND cp.visibility='public'`;
     let item=await env.DB.prepare(select+` WHERE d.slug=? AND ${visibility} LIMIT 1`)
       .bind(requestedSlug).first();
+    if(!item){
+      item=await env.DB.prepare(select+` WHERE EXISTS(
+        SELECT 1 FROM json_each(CASE WHEN json_valid(d.details_json)
+          THEN COALESCE(json_extract(d.details_json,'$.slug_aliases'),'[]') ELSE '[]' END) alias
+        WHERE alias.value=?
+      ) AND ${visibility} LIMIT 1`).bind(requestedSlug).first();
+    }
     if(!item){
       const legacyId=requestedSlug.match(/-([a-f0-9]{8})$/i)?.[1];
       if(legacyId){
@@ -362,7 +369,9 @@ async function discoverySeoPage(request,env,pathname) {
       (/^(untitled discovery|draft|new discovery)$/i.test(String(item.title||"").trim())
         ? (item.short_description||item.tagline||"digital-discovery")
         : item.title);
-    const canonicalSlug=slugify(titleForSlug)+"-"+String(item.id).slice(0,8);
+    const canonicalSlug=String(details.public_slug||"").trim()
+      ? slugify(details.public_slug).slice(0,48)
+      : slugify(titleForSlug).slice(0,48)+"-"+String(item.id).slice(0,8);
     if(item.slug!==canonicalSlug){
       try{
         await env.DB.prepare("UPDATE discoveries SET slug=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND slug=?")

@@ -95,6 +95,29 @@ function slugify(value) {
   return slug || "discovery";
 }
 
+function normalizePublicSlug(value) {
+  const raw=String(value||"").trim();
+  if(!raw)return "";
+  const slug=slugify(raw).slice(0,48).replace(/-+$/g,"");
+  if(slug.length<3)fail(422,"custom_slug_too_short");
+  return slug;
+}
+
+async function resolveDiscoverySlug(db,details,title,id) {
+  const custom=normalizePublicSlug(details?.public_slug);
+  const slug=custom || (slugify(details?.seo_title_en||title).slice(0,48)+"-"+String(id).slice(0,8));
+  const conflict=await db.prepare("SELECT id FROM discoveries WHERE slug=? AND id<>? LIMIT 1").bind(slug,id).first();
+  if(conflict)fail(409,"discovery_slug_taken");
+  return slug;
+}
+
+function retainDiscoverySlugAlias(details,previousSlug,nextSlug) {
+  if(!previousSlug||previousSlug===nextSlug)return details;
+  const existing=Array.isArray(details.slug_aliases)?details.slug_aliases:[];
+  details.slug_aliases=[...new Set([...existing,previousSlug])].slice(-20);
+  return details;
+}
+
 function parseTag(value) {
   const name = cleanText(value, 32, true);
   const slug = slugify(name).slice(0, 32);
@@ -204,7 +227,7 @@ function publicDiscoverySelect() {
     d.language_code,d.pricing_model,d.price_amount_minor,d.price_currency,d.country_code,d.published_at,
     (SELECT c.name_pt FROM discovery_categories dc JOIN discover_categories c ON c.id=dc.category_id WHERE dc.discovery_id=d.id AND dc.is_primary=1 AND c.is_active=1 LIMIT 1) AS primary_category,
     (SELECT c.name_en FROM discovery_categories dc JOIN discover_categories c ON c.id=dc.category_id WHERE dc.discovery_id=d.id AND dc.is_primary=1 AND c.is_active=1 LIMIT 1) AS primary_category_en,
-    cp.handle AS creator_handle,cp.public_name AS creator_name,cp.avatar_url AS creator_avatar,
+    cp.handle AS creator_handle,COALESCE(NULLIF(json_extract(d.details_json,'$.created_by_name'),''),cp.public_name) AS creator_name,cp.avatar_url AS creator_avatar,
     cp.google_analytics_id AS creator_google_analytics_id,
     (SELECT m.asset_url FROM discovery_media m
       WHERE m.owner_type='discovery' AND m.owner_id=d.id
@@ -499,6 +522,14 @@ function normalizeCreatorDetails(input){
   if(!input||typeof input!=="object"||Array.isArray(input))fail(422,"invalid_details");
   const details={...input};
   if(details.primary_action_label!==undefined)details.primary_action_label=cleanText(details.primary_action_label,40);
+  if(details.public_slug!==undefined)details.public_slug=normalizePublicSlug(details.public_slug);
+  if(details.created_by_name!==undefined){
+    const displayName=cleanText(details.created_by_name,80);
+    if(displayName)details.created_by_name=displayName;
+    else delete details.created_by_name;
+  }
+  // Previous slugs are maintained by the server, not supplied by the client.
+  delete details.slug_aliases;
   if(details.primary_action_type!==undefined){
     const action=String(details.primary_action_type||"");
     if(!PRIMARY_ACTION_TYPES.has(action))fail(422,"invalid_primary_action_type");
@@ -593,7 +624,7 @@ async function createDiscoveryDraft(db, user, body) {
     // of creating a duplicate discovery.
     return updateDiscoveryDraft(db,user,id,body);
   }
-  const slug = slugify(details.seo_title_en || title) + "-" + id.slice(0,8);
+  const slug = await resolveDiscoverySlug(db,details,title,id);
   await db.prepare(`INSERT INTO discoveries
     (id,creator_id,slug,item_type,title,tagline,short_description,description_markdown,
      primary_url,language_code,pricing_model,price_amount_minor,price_currency,details_json,status,visibility)
@@ -655,11 +686,14 @@ async function updateDiscoveryDraft(db, user, id, body) {
   const details = body.details === undefined
     ? parseJson(current.details_json,{})
     : normalizeCreatorDetails(body.details);
+  const existingDetails=parseJson(current.details_json,{});
+  details.slug_aliases=Array.isArray(existingDetails.slug_aliases)?existingDetails.slug_aliases:[];
   const countryCode = body.country_code === undefined ? current.country_code :
     (body.country_code ? String(body.country_code).toUpperCase() : null);
   if (countryCode && !/^[A-Z]{2}$/.test(countryCode)) fail(422, "invalid_country_code");
 
 async function savePublishedDiscoveryEdit(db,user,current,id,body,values) {
+  await resolveDiscoverySlug(db,values.details,values.title,id);
   const existing=await db.prepare("SELECT id,status FROM discovery_edit_submissions WHERE discovery_id=? AND status IN ('draft','pending_review','changes_requested') ORDER BY created_at DESC LIMIT 1").bind(id).first();
   if(existing?.status==="pending_review") fail(409,"published_edit_pending_review");
   const owned=await getOwnedDiscovery(db,user,id);
@@ -771,9 +805,13 @@ async function submitPublishedEdit(db,env,request,user,id,body) {
   return {id,edit_id:edit.id,status:"pending_review",published_version_remains_live:true,admin_notified:true};
 }
 
-  if(current.status==="published") return savePublishedDiscoveryEdit(db,user,current,id,body,{itemType,title,tagline,shortDescription,description,primaryUrl,language,pricingModel,price,currency,countryCode,details});
+  if(current.status==="published"){
+    await resolveDiscoverySlug(db,details,title,id);
+    return savePublishedDiscoveryEdit(db,user,current,id,body,{itemType,title,tagline,shortDescription,description,primaryUrl,language,pricingModel,price,currency,countryCode,details});
+  }
 
-  const nextSlug=slugify(details.seo_title_en || title) + "-" + id.slice(0,8);
+  const nextSlug=await resolveDiscoverySlug(db,details,title,id);
+  retainDiscoverySlugAlias(details,current.slug,nextSlug);
   await db.prepare(`UPDATE discoveries SET
     slug=?, item_type=?, title=?, tagline=?, short_description=?, description_markdown=?,
     primary_url=?, language_code=?, pricing_model=?, price_amount_minor=?, price_currency=?,
@@ -1122,6 +1160,9 @@ async function decideDiscoveryEdit(db,user,membership,id,body) {
     const categories=snapshot.categories||[];
     const tags=(snapshot.tags||[]).map(tag=>parseTag(typeof tag==="string"?tag:(tag.name_en||tag.name_pt||tag.slug||"")));
     const media=snapshot.media||[];
+    const nextDetails=fields.details&&typeof fields.details==="object"?fields.details:{};
+    const nextSlug=await resolveDiscoverySlug(db,nextDetails,fields.title,id);
+    retainDiscoverySlugAlias(nextDetails,item.slug,nextSlug);
     const links=snapshot.links||[];
     if(!categories.length||!tags.length||!media.some(entry=>["cover","logo"].includes(entry.role)))fail(422,"invalid_edit_snapshot");
     if(media.length>8||links.length>8)fail(422,"invalid_edit_snapshot");
@@ -1130,10 +1171,10 @@ async function decideDiscoveryEdit(db,user,membership,id,body) {
         VALUES (?,?,?,?,?)`).bind(crypto.randomUUID(),id,Number(revisionRow?.next_number||1),JSON.stringify(before),user.id),
       db.prepare(`UPDATE discoveries SET slug=?,item_type=?,title=?,tagline=?,short_description=?,description_markdown=?,
         primary_url=?,language_code=?,pricing_model=?,price_amount_minor=?,price_currency=?,country_code=?,details_json=?,updated_at=CURRENT_TIMESTAMP
-        WHERE id=?`).bind(slugify((fields.details||{}).seo_title_en || fields.title) + "-" + id.slice(0,8),
+        WHERE id=?`).bind(nextSlug,
           fields.item_type,fields.title,fields.tagline,fields.short_description,fields.description_markdown,
           fields.primary_url,fields.language_code,fields.pricing_model,fields.price_amount_minor,fields.price_currency,
-          fields.country_code,JSON.stringify(fields.details||{}),id),
+          fields.country_code,JSON.stringify(nextDetails),id),
       db.prepare("DELETE FROM discovery_categories WHERE discovery_id=?").bind(id),
       ...categories.map(category=>db.prepare("INSERT INTO discovery_categories(discovery_id,category_id,is_primary) VALUES (?,?,?)")
         .bind(id,category.id,category.is_primary?1:0)),
@@ -2016,10 +2057,11 @@ async function editAdminDiscovery(db,user,id,body) {
   const seoTitle=body.seo_title===undefined?item.seo_title:cleanText(body.seo_title,90);
   const seoDescription=body.seo_description===undefined?item.seo_description:cleanText(body.seo_description,200);
   const currentDetails=parseJson(item.details_json,{});
-  const slug=slugify(currentDetails.seo_title_en || title)+"-"+id.slice(0,8);
+  const slug=await resolveDiscoverySlug(db,currentDetails,title,id);
+  retainDiscoverySlugAlias(currentDetails,item.slug,slug);
   await db.prepare(`UPDATE discoveries SET slug=?,title=?,tagline=?,short_description=?,description_markdown=?,
-    primary_url=?,seo_title=?,seo_description=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
-    .bind(slug,title,tagline,shortDescription,description,primaryUrl,seoTitle,seoDescription,id).run();
+    primary_url=?,details_json=?,seo_title=?,seo_description=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
+    .bind(slug,title,tagline,shortDescription,description,primaryUrl,JSON.stringify(currentDetails),seoTitle,seoDescription,id).run();
   await auditAdmin(db,user,"discover.discovery.edit","discovery",id,{fields:Object.keys(body)});
   return {id,slug,title,tagline,status:item.status};
 }
