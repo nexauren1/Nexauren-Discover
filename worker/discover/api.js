@@ -2074,7 +2074,9 @@ async function setFeatured(db,user,id,body) {
   const item=await db.prepare("SELECT id,status FROM discoveries WHERE id=?").bind(id).first();
   if(!item)fail(404,"discovery_not_found");
   if(featured&&item.status!=="published")fail(409,"only_published_discoveries_can_be_featured");
-  const rank=featured?Math.max(0,Math.min(9999,Number.isInteger(body.featured_rank)?body.featured_rank:100)):null;
+  const requestedRank=body.featured_rank===undefined?100:Number(body.featured_rank);
+  if(featured&&(!Number.isInteger(requestedRank)||requestedRank<1||requestedRank>9999))fail(422,"invalid_featured_rank");
+  const rank=featured?requestedRank:null;
   await db.prepare("UPDATE discoveries SET is_featured=?,featured_rank=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
     .bind(featured?1:0,rank,id).run();
   await auditAdmin(db,user,"discover.discovery.feature","discovery",id,{is_featured:featured,featured_rank:rank});

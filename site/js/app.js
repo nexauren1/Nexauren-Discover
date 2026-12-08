@@ -224,7 +224,8 @@ function topbar(){
  const profile='<button type="button" class="nd-avatar-button" data-action="tab" data-tab="4" aria-label="'+t("profile")+'">'+(avatar?'<img src="'+esc(avatar)+'" alt="">':'<span>'+esc(initials)+'</span>')+'</button>';
  const back=state.page==="editor"?"studio":"back",backLabel=state.page==="editor"?(document.documentElement.lang==="en"?"Back to Creator Studio":"Voltar ao Creator Studio"):t("backDiscover");
  const locale='<select class="nd-locale-select" data-action="language" aria-label="Language" title="Language">'+localeOptions+'</select>';
- return '<header class="nd-topbar '+(desktop?"nd-topbar-desktop":"")+(standalone?" nd-topbar-standalone":"")+'">'+(desktop&&!standalone?"":brand)+search+'<div class="nd-topbar-actions">'+locale+'<button type="button" class="nd-icon-button nd-saver-button" title="'+t("dataSaver")+'" aria-label="'+t("dataSaver")+'" data-action="saver">'+ndIcon("bolt")+'</button><button type="button" class="nd-icon-button nd-theme-button" title="'+t("theme")+'" aria-label="'+t("theme")+'" data-action="theme">'+ndIcon(state.theme==="dark"?"sun":"moon")+'</button>'+notifications+profile+(standalone?'<button type="button" class="nd-back-button" data-action="'+back+'">'+backLabel+'</button>':"")+'</div></header>';
+ const ecosystemLinks='<div class="nd-ecosystem-links"><a class="nd-ecosystem-link" href="https://tools.nexaurenstory.com/" rel="noopener">Tools ↗</a><a class="nd-ecosystem-link" href="https://www.nexaurenstory.com/" rel="noopener">Blog ↗</a></div>';
+ return '<header class="nd-topbar '+(desktop?"nd-topbar-desktop":"")+(standalone?" nd-topbar-standalone":"")+'">'+(desktop&&!standalone?"":brand)+search+'<div class="nd-topbar-actions">'+locale+ecosystemLinks+'<button type="button" class="nd-icon-button nd-saver-button" title="'+t("dataSaver")+'" aria-label="'+t("dataSaver")+'" data-action="saver">'+ndIcon("bolt")+'</button><button type="button" class="nd-icon-button nd-theme-button" title="'+t("theme")+'" aria-label="'+t("theme")+'" data-action="theme">'+ndIcon(state.theme==="dark"?"sun":"moon")+'</button>'+notifications+profile+(standalone?'<button type="button" class="nd-back-button" data-action="'+back+'">'+backLabel+'</button>':"")+'</div></header>';
 }
 function card(x){
  const image=!state.dataSaver&&x.coverUrl?'<img class="creation-cover" src="'+esc(x.coverUrl)+'" alt="" loading="lazy" decoding="async">':"";
@@ -1020,7 +1021,7 @@ function modalContent(){
     const title=english?"Discover notifications":"Notificações do Discover";
     const description=state.pushEnabled
       ?(english?"This browser is subscribed to Nexauren Discover updates.":"Este navegador está inscrito para receber novidades do Nexauren Discover.")
-      :(english?"Enable browser notifications to receive important updates from Discover.":"Ativa as notificações do navegador para receber novidades importantes do Discover.");
+      :(english?"Enable notifications to hear when creators you follow publish new discoveries.":"Ativa as notificações para receber um aviso quando os criadores que segues publicarem novas descobertas.");
     const action=!state.user
       ?'<button class="primary-button" data-action="auth">'+(english?"Sign in":"Iniciar sessão")+'</button>'
       :!state.user.emailVerified
@@ -1453,12 +1454,28 @@ async function toggleLike(id){
   }catch(error){toast(error.message||"Não foi possível registar o gosto.","error");}
 }
 async function toggleFollow(handle){
-  const creator=state.creators.find(item=>item.handle===handle);if(!creator)return;
-  if(!state.user||!state.user.emailVerified){state.modal="auth";render();toast("Inicia sessão e confirma o email para seguir criadores.","notice");return;}
+  const clean=String(handle||"").trim().toLowerCase();
+  const creator=state.creators.find(item=>item.handle===clean)||
+    (state.publicCreator?.handle===clean?state.publicCreator:null);
+  if(!creator)return null;
+  if(!state.user||!state.user.emailVerified){
+    state.modal="auth";render();
+    toast("Inicia sessão e confirma o email para seguir criadores.","notice");
+    return null;
+  }
   try{
-    const result=await apiRequest("/public/creators/"+encodeURIComponent(handle)+"/follow",{method:creator.is_following?"DELETE":"POST",body:{}});
-    creator.is_following=result.following===true;creator.follower_count=Number(result.follower_count||0);render();
-  }catch(error){toast(error.message||"Não foi possível actualizar o seguimento.","error");}
+    const result=await apiRequest("/public/creators/"+encodeURIComponent(clean)+"/follow",{
+      method:creator.is_following?"DELETE":"POST",
+      body:{}
+    });
+    creator.is_following=result.following===true;
+    creator.follower_count=Number(result.follower_count||0);
+    render();
+    return creator.is_following;
+  }catch(error){
+    toast(error.message||"Não foi possível actualizar o seguimento.","error");
+    return null;
+  }
 }
 async function syncAccount(user){
   if(!user||!configured||!user.emailVerified)return null;
@@ -2373,7 +2390,10 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
   try{await syncAccount(state.user);if(state.page==="studio"&&state.creator)await loadDrafts();}
   catch(error){state.creatorLoadError=friendly(error);}
   finally{state.creatorLoading=false;render();}
- }else if(a==="creator-profile"){const handle=b.dataset.handle;if(handle)await loadCreatorProfile(handle);}else if(a==="open-item")await loadDetail(b.dataset.slug||b.dataset.id);else if(a==="toggle-save")await toggleSaved(b.dataset.id);else if(a==="toggle-like")await toggleLike(b.dataset.id);else if(a==="follow-creator"){await toggleFollow(b.dataset.handle);if(state.page==="creator-public"&&state.publicCreator)await loadCreatorProfile(state.publicCreator.handle,{history:false});}else if(a==="refresh-creators"){await loadCreators();render();}else if(a==="back"){if(state.page==="detail"&&history.state?.ndFrom)history.back();else showPage("discover");}else if(a==="more")await loadDiscoveries(false);else if(a==="retry-detail")await loadDetail(b.dataset.slug||state.detailSlug,null,{history:false});else if(a==="retry")await loadDiscoveries(true);else if(a==="saved")showPage("saved");else if(a==="creator-start"){if(!state.user){state.modal="auth";render();return;}if(!state.user.emailVerified)throw new Error("Confirma o teu email para ativar um perfil de criador.");if(state.creator)showPage("studio");else showPage("creator-setup");}else if(a==="studio")showPage("studio");else if(a==="enable-push")await enablePushNotifications();else if(a==="refresh-account")await loadAccount();else if(a==="discover-following")showPage("following");else if(a==="following-more")await loadFollowing(false);else if(a==="new-draft"){state.editingDraft=null;state.editorType="software";state.editorLinks=[];state.editorLinksDraftId="new";showPage("editor");}else if(a==="delete-discovery"){
+ }else if(a==="creator-profile"){const handle=b.dataset.handle;if(handle)await loadCreatorProfile(handle);}else if(a==="open-item")await loadDetail(b.dataset.slug||b.dataset.id);else if(a==="toggle-save")await toggleSaved(b.dataset.id);else if(a==="toggle-like")await toggleLike(b.dataset.id);else if(a==="follow-creator"){
+  await toggleFollow(b.dataset.handle);
+  if(state.page==="creator-public"&&state.publicCreator)await loadCreatorProfile(state.publicCreator.handle,{history:false});
+}else if(a==="refresh-creators"){await loadCreators();render();}else if(a==="back"){if(state.page==="detail"&&history.state?.ndFrom)history.back();else showPage("discover");}else if(a==="more")await loadDiscoveries(false);else if(a==="retry-detail")await loadDetail(b.dataset.slug||state.detailSlug,null,{history:false});else if(a==="retry")await loadDiscoveries(true);else if(a==="saved")showPage("saved");else if(a==="creator-start"){if(!state.user){state.modal="auth";render();return;}if(!state.user.emailVerified)throw new Error("Confirma o teu email para ativar um perfil de criador.");if(state.creator)showPage("studio");else showPage("creator-setup");}else if(a==="studio")showPage("studio");else if(a==="enable-push")await enablePushNotifications();else if(a==="refresh-account")await loadAccount();else if(a==="discover-following")showPage("following");else if(a==="following-more")await loadFollowing(false);else if(a==="new-draft"){state.editingDraft=null;state.editorType="software";state.editorLinks=[];state.editorLinksDraftId="new";showPage("editor");}else if(a==="delete-discovery"){
   const id=b.dataset.id;
   if(!id)throw new Error("Não foi possível identificar a descoberta.");
   if(!confirm("Eliminar definitivamente esta descoberta e os seus ficheiros? Esta ação não pode ser desfeita."))return;

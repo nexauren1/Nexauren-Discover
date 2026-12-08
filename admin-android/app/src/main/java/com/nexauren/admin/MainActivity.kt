@@ -635,9 +635,63 @@ class MainActivity : Activity() {
         if (data.published.length() == 0) contentHost.addView(empty("Ainda sem publicações", "Os projetos publicados serão apresentados aqui."), full())
         for (i in 0 until minOf(data.published.length(), 20)) {
             val item = data.published.getJSONObject(i)
-            contentHost.addView(itemCard(item.optString("title"), "@${item.optString("creator_handle")}  •  Publicado"), full())
+            val isFeatured = item.optInt("is_featured") == 1
+            val storedRank = item.optInt("featured_rank", 100).let { if (it in 1..9999) it else 1 }
+            val subtitle = "@" + item.optString("creator_handle") + "  •  Publicado" +
+                (if (isFeatured) "  •  ★ Destaque #" + storedRank else "")
+            val panel = itemCard(item.optString("title"), subtitle)
+            if (adminRole in setOf("owner", "administrator", "editor")) {
+                panel.addView(button(if (isFeatured) "Editar posição" else "Colocar em destaque", true).apply {
+                    setOnClickListener { featuredDialog(item) }
+                }, full().apply { topMargin = dp(10) })
+                if (isFeatured) {
+                    panel.addView(button("Remover destaque", false).apply {
+                        setOnClickListener {
+                            perform("A remover destaque…") { fresh ->
+                                api.setFeatured(fresh, item.optString("id"), false, 1)
+                            }
+                        }
+                    }, full().apply { topMargin = dp(7) })
+                }
+            }
+            contentHost.addView(panel, full())
             contentHost.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
         }
+    }
+
+    private fun featuredDialog(item: JSONObject) {
+        val isFeatured = item.optInt("is_featured") == 1
+        val currentRank = item.optInt("featured_rank", 1).let { if (it in 1..9999) it else 1 }
+        val rankInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            setText(currentRank.toString())
+            hint = "Posição: 1 = primeiro lugar"
+            setTextColor(WHITE)
+            setHintTextColor(MUTED)
+        }
+        val dialog = AlertDialog.Builder(this@MainActivity)
+            .setTitle(if (isFeatured) "Posição do destaque" else "Colocar em destaque")
+            .setView(rankInput)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton(if (isFeatured) "Guardar posição" else "Destacar") { _, _ ->
+                val rank = rankInput.text.toString().toIntOrNull()
+                if (rank == null || rank !in 1..9999) {
+                    Toast.makeText(this@MainActivity, "Usa uma posição entre 1 e 9999.", Toast.LENGTH_SHORT).show()
+                } else {
+                    perform("A actualizar destaque…") { fresh ->
+                        api.setFeatured(fresh, item.optString("id"), true, rank)
+                    }
+                }
+            }
+        if (isFeatured) {
+            dialog.setNeutralButton("Remover destaque") { _, _ ->
+                perform("A remover destaque…") { fresh ->
+                    api.setFeatured(fresh, item.optString("id"), false, 1)
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun renderCreators(items: JSONArray) {

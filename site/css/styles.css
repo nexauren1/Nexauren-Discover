@@ -3825,3 +3825,65 @@ body{background:radial-gradient(ellipse at 80% -14%,rgba(32,102,255,.12),transpa
  .nd-category-results-grid .discover-card:only-child{max-width:none}
  .nd-category-results-grid .discover-card:only-child .discover-media{height:190px}
 }
+
+
+/* Category page refinement: clear hierarchy and rectangular project artwork. */
+.nd-category-page{max-width:1120px;padding:4px 0 34px}
+.nd-category-hero{
+  min-height:205px;
+  padding:30px 32px;
+  border-radius:24px;
+  border-color:color-mix(in srgb,var(--nd-category-accent) 48%,var(--outline));
+  background:
+    radial-gradient(ellipse at 90% 8%,color-mix(in srgb,var(--nd-category-accent) 30%,transparent),transparent 38%),
+    linear-gradient(118deg,#07152F 0%,#10234D 58%,#1A174C 100%);
+}
+.nd-category-hero-copy{max-width:760px}
+.nd-category-hero h1{font-size:clamp(30px,4.5vw,46px);letter-spacing:-1.5px}
+.nd-category-hero p{font-size:14px;line-height:1.65}
+.nd-category-icon-bubble{
+  width:88px;height:88px;flex-basis:88px;
+  border-radius:20px;
+  clip-path:none;
+  box-shadow:0 14px 34px color-mix(in srgb,var(--nd-category-accent) 18%,transparent);
+}
+.nd-category-results{margin-top:30px}
+.nd-category-results-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.nd-category-results-grid .discover-card{overflow:hidden;border-radius:18px}
+.nd-category-results-grid .discover-media{
+  width:100%;height:auto !important;min-height:0;
+  aspect-ratio:16/9;border-radius:0;overflow:hidden;
+}
+.nd-category-results-grid .discover-image,
+.nd-category-results-grid .discover-media img{
+  display:block;width:100%;height:100%;
+  border-radius:0 !important;clip-path:none;mask:none;object-fit:cover;
+}
+.nd-category-results-grid .discover-artwork-fallback{border-radius:0 !important;clip-path:none}
+.nd-category-results-grid .discover-card-body{min-height:145px;padding:14px}
+.nd-category-results-grid .discover-title{font-size:14px;line-height:1.35}
+.nd-category-results-grid .discover-description{font-size:11px;line-height:1.5}
+@media(max-width:860px){
+  .nd-category-results-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+}
+@media(max-width:580px){
+  .nd-category-page{padding:0 0 25px}
+  .nd-category-hero{min-height:155px;padding:18px;border-radius:19px;gap:12px}
+  .nd-category-hero h1{font-size:26px;letter-spacing:-.7px}
+  .nd-category-hero p{font-size:11px;line-height:1.5}
+  .nd-category-icon-bubble{width:56px;height:56px;flex-basis:56px;border-radius:15px}
+  .nd-category-icon-bubble .nd-svg{width:30px;height:30px}
+  .nd-category-results{margin-top:22px}
+  .nd-category-results-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .nd-category-results-grid .discover-card{border-radius:14px}
+  .nd-category-results-grid .discover-card-body{min-height:132px;padding:10px}
+  .nd-category-results-grid .discover-title{font-size:12px}
+  .nd-category-results-grid .discover-description{font-size:10px}
+}
+
+
+/* Connected Nexauren ecosystem links. */
+.nd-ecosystem-links{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.nd-ecosystem-link{display:inline-flex;min-height:34px;align-items:center;justify-content:center;padding:0 10px;border:1px solid var(--nd-line);border-radius:999px;color:var(--nd-text);background:var(--nd-surface-2);font-size:9px;font-weight:900;text-decoration:none;white-space:nowrap;transition:border-color .18s,background .18s,transform .18s}
+.nd-ecosystem-link:hover{border-color:var(--nd-cyan);background:var(--nd-surface);transform:translateY(-1px)}
+@media(max-width:760px){.nd-ecosystem-links{gap:4px}.nd-ecosystem-link{min-height:31px;padding:0 7px;font-size:8px}}
