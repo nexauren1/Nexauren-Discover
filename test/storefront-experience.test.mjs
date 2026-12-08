@@ -6,7 +6,8 @@ const app=readFileSync(new URL("../site/js/app.js",import.meta.url),"utf8");
 const styles=readFileSync(new URL("../site/css/styles.css",import.meta.url),"utf8");
 test("Discover loads one consolidated stylesheet instead of stacked CSS files",()=>{
  assert.equal((index.match(/rel="stylesheet"/g)||[]).length,1);
- assert.match(index,/\/css\/styles\.css\?v=20261207-discover-mobile-pro-1/);
+ assert.match(index,/\/css\/styles\.css\?v=20261208-reference-balanced-2/);
+ assert.match(index,/\/js\/app\.js\?v=20261208-reference-balanced-2/);
   assert.ok(index.includes('document.documentElement.classList.add("js")'));
   assert.ok(styles.includes("html.js .seo-prerender"));
  for(const old of ["/css/nexauren-refresh.css","/css/storefront-2026.css","/css/discover-identity.css","/css/nexauren-experience.css"])assert.equal(index.includes(old),false);
@@ -45,4 +46,19 @@ test("mobile homepage follows the reference composition in a single SPA page",()
  assert.match(app,/else if\(a==="home-scroll"\)/);
  assert.equal((app.match(/function renderDiscover\(\)\{/g)||[]).length,1);
  assert.match(styles,/\.nd-bottom-nav \.nd-nav-create/);
+});
+
+test("home category shortcuts match real categories and supported discovery types",()=>{
+ const start=app.indexOf("function ndHomeCategories()");
+ const end=app.indexOf("function ndCompactMetric",start);
+ const mapping=app.slice(start,end);
+ for(const key of ['"technology-apps"','"education-projects"','"games-entertainment"','"art-design"','"products-businesses"','type:"software"','type:"website"'])assert.ok(mapping.includes(key),key);
+ assert.ok(app.includes('data-item-type="'+esc(item.type)+'"'));
+ assert.ok(app.includes('params.set("type",requestedType)'));
+ assert.ok(app.includes('params.set("type",state.itemType)'));
+});
+test("mobile notification entry point reuses the existing push subscription",()=>{
+ assert.ok(app.includes('data-action="notifications"'));
+ assert.ok(app.includes('state.modal==="notifications"'));
+ assert.ok(app.includes('data-action="enable-push"'));
 });
