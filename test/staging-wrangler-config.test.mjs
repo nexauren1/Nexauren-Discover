@@ -72,7 +72,7 @@ test("automatic discovery sitemap is global, dynamic and translation-safe",()=>{
  const worker=readFileSync(new URL("../worker/index.js",import.meta.url),"utf8");
  const deployment=readFileSync(new URL("../scripts/deploy-staging.sh",import.meta.url),"utf8");
  assert.ok(worker.includes("const DISCOVERY_SITEMAP_PAGE_SIZE = 4500;"));
- assert.ok(worker.includes('SITE_ORIGIN+"/sitemap-discoveries-"+page+".xml"'));
+ assert.ok(worker.includes('SITE_ORIGIN+"/sitemap-discoveries-"+page+".xml</loc></sitemap>"'));
  assert.ok(worker.includes("DISCOVERY_SITEMAP_PAGE_SIZE"));
  assert.ok(deployment.includes("automatic published-discoveries sitemap"));
 });
