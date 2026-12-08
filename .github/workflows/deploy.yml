@@ -317,13 +317,20 @@ jobs:
                 tappedDiscoveryPath,
                 detailHeading: await historyPage.locator("#app .detail-app-copy h1").textContent()
               }));
-              await historyPage.goBack({ waitUntil: "domcontentloaded" });
+              await historyPage.evaluate(() => history.back());
               await historyPage.waitForFunction(
                 () => location.pathname === "/" &&
                   !!document.querySelector("#app .app-shell, #app .standalone-app") &&
                   !document.querySelector("#app .seo-prerender"),
                 null, { timeout: 15000 }
               );
+              const backResult = await historyPage.evaluate(() => ({
+                path: location.pathname,
+                appShellVisible: !!document.querySelector("#app .app-shell, #app .standalone-app"),
+                seoFallbackVisible: !!document.querySelector("#app .seo-prerender")
+              }));
+              console.log(JSON.stringify({ target: label, browserBackState: backResult }));
+              if (backResult.path !== "/" || !backResult.appShellVisible || backResult.seoFallbackVisible) failed = true;
 
               // A direct URL load must replace the SEO-only HTML with the full application.
               await historyPage.goto(base + tappedDiscoveryPath, { waitUntil: "domcontentloaded", timeout: 30000 });
