@@ -115,3 +115,21 @@ test("complete translated discoveries have locale URLs and reciprocal sitemap al
  assert.ok(worker.includes("hreflang="));
  assert.ok(worker.includes("addHreflang(html,alternates)"));
 });
+
+test("Creator Studio exposes and saves a short custom URL and a custom Created by label",()=>{
+ const api=readFileSync(new URL("../worker/discover/api.js",import.meta.url),"utf8");
+ assert.ok(app.includes('name="public_slug"'));
+ assert.ok(app.includes('name="created_by_name"'));
+ assert.ok(app.includes("details.public_slug=publicSlug"));
+ assert.ok(app.includes("details.created_by_name=createdByName"));
+ assert.ok(api.includes("function normalizePublicSlug(value)"));
+ assert.ok(api.includes("discovery_slug_taken"));
+ assert.ok(api.includes("created_by_name"));
+ assert.ok(api.includes("slug_aliases"));
+});
+test("public discovery canonical URLs keep a custom slug and old slugs redirect",()=>{
+ const worker=readFileSync(new URL("../worker/index.js",import.meta.url),"utf8");
+ assert.ok(worker.includes("details.public_slug"));
+ assert.ok(worker.includes("$.slug_aliases"));
+ assert.ok(worker.includes("$.created_by_name"));
+});

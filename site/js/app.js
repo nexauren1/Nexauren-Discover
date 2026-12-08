@@ -813,6 +813,17 @@ function updateEditorLivePreview(event){
     const social=document.getElementById("editor-preview-social-title");if(social&& !document.getElementById("draft-seo-title")?.value.trim())social.textContent=value||"O tua descoberta";
   }
   if(target?.id==="draft-tagline")setText("editor-preview-tagline",value||"A tua frase de apresentação");
+  if(target?.id==="draft-public-slug"||target?.id==="draft-title"){
+    const custom=document.getElementById("draft-public-slug")?.value.trim();
+    const title=document.getElementById("draft-seo-title")?.value.trim()||document.getElementById("draft-title")?.value.trim()||"discovery";
+    const slug=custom?slugify(custom).slice(0,48):"automatico";
+    setText("editor-public-url-preview","discover.nexaurenstory.com/discovery/"+slug);
+  }
+  if(target?.id==="draft-seo-title"){
+    const custom=document.getElementById("draft-public-slug")?.value.trim();
+    const title=document.getElementById("draft-seo-title")?.value.trim()||document.getElementById("draft-title")?.value.trim()||"discovery";
+    setText("editor-public-url-preview","discover.nexaurenstory.com/discovery/"+(custom?slugify(custom).slice(0,48):"automatico"));
+  }
   if(target?.id==="draft-short")setText("editor-short-count",String(value.length));
   if(target?.id==="draft-description")setText("editor-description-count",String(value.length));
   if(target?.id==="draft-action-label")setText("editor-preview-action",value||editorDefaultAction(document.getElementById("draft-action-type")?.value||"website",state.editorType||"other"));
@@ -921,6 +932,7 @@ function renderEditor(){
       '<section class="editor-panel" id="editor-basics" data-editor-step="0" style="'+(activeStep===0?'':'display:none')+'"><div class="editor-panel-heading"><span class="editor-panel-number">01</span><div><h2>Apresentação da descoberta</h2><p>Primeiro, ajuda as pessoas a perceber o que estás a lançar.</p></div></div>'+
         '<div class="field"><label for="draft-title">Nome da descoberta</label><input id="draft-title" name="title" required minlength="3" maxlength="80" autocomplete="off" value="'+esc(d.title||"")+'" placeholder="Ex.: Image Tools"></div>'+
         '<div class="field"><label for="draft-tagline">Frase de apresentação</label><input id="draft-tagline" name="tagline" required minlength="5" maxlength="100" value="'+esc(d.tagline||"")+'" placeholder="O que faz o tua descoberta, numa frase?"></div>'+
+        '<div class="editor-form-grid"><div class="field"><label for="draft-public-slug">Endereço curto personalizado (opcional)</label><input id="draft-public-slug" name="public_slug" maxlength="48" value="'+esc(details.public_slug||"")+'" placeholder="ex.: image-tools"><small class="field-help">Personaliza o link público com um nome curto. Letras, números e hífen; até 48 caracteres. Deixa vazio para gerar automaticamente.</small><small class="field-help">Pré-visualização: <span id="editor-public-url-preview">'+esc("discover.nexaurenstory.com/discovery/"+(details.public_slug||"o-teu-link"))+'</span></small></div><div class="field"><label for="draft-created-by-name">Nome apresentado em “Criado por” (opcional)</label><input id="draft-created-by-name" name="created_by_name" maxlength="80" value="'+esc(details.created_by_name||"")+'" placeholder="Ex.: Nexauren Studio"><small class="field-help">Podes usar o teu nome artístico, o nome de uma equipa ou de uma marca. Se deixares vazio, usamos o nome público do teu perfil de criador.</small></div></div>'+
         '<div class="editor-form-grid"><div class="field"><label for="draft-short">Descrição curta</label><textarea id="draft-short" name="short_description" required minlength="20" maxlength="280" rows="4" placeholder="Uma apresentação clara para cartões e resultados de pesquisa.">'+esc(d.short_description||"")+'</textarea><small class="field-help"><span id="editor-short-count">'+String(d.short_description||"").length+'</span>/280 · Aparece nos cartões.</small></div>'+
         '<div class="field editor-description-field"><label for="draft-description">Descrição completa</label>'+
           '<div class="editor-rich-toolbar" role="toolbar" aria-label="Formatação da descrição">'+
@@ -1963,6 +1975,12 @@ async function saveDraft(f,{silent=false}={}){
     primary_action_type:f.primary_action_type||"website",
     primary_action_label:(f.primary_action_label||"").trim()
   };
+  const publicSlug=String(f.public_slug||"").trim();
+  if(publicSlug)details.public_slug=publicSlug;
+  else delete details.public_slug;
+  const createdByName=String(f.created_by_name||"").trim();
+  if(createdByName)details.created_by_name=createdByName;
+  else delete details.created_by_name;
   delete details.social_image_url;
   if(data.cover_image_url)details.cover_image_url=data.cover_image_url;
   else delete details.cover_image_url;
