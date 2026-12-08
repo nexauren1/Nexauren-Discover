@@ -374,9 +374,12 @@ async function discoverySeoPage(request,env,pathname) {
       : slugify(titleForSlug).slice(0,48)+"-"+String(item.id).slice(0,8);
     if(item.slug!==canonicalSlug){
       try{
-        await env.DB.prepare("UPDATE discoveries SET slug=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND slug=?")
-          .bind(canonicalSlug,item.id,item.slug).run();
+        const aliases=Array.isArray(details.slug_aliases)?details.slug_aliases:[];
+        details.slug_aliases=[...new Set([...aliases,item.slug])].slice(-20);
+        await env.DB.prepare("UPDATE discoveries SET slug=?,details_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND slug=?")
+          .bind(canonicalSlug,JSON.stringify(details),item.id,item.slug).run();
         item.slug=canonicalSlug;
+        item.details_json=JSON.stringify(details);
       }catch(error){
         console.warn("Could not normalize legacy discovery slug",error?.message||"unknown_error");
       }
