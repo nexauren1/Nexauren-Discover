@@ -307,8 +307,12 @@ async function listPublicDiscoveries(db,url,user=null) {
 
 async function getPublicDiscovery(db, slug) {
   const item = await db.prepare(
-    publicDiscoverySelect() + " AND d.slug = ? LIMIT 1"
-  ).bind(slug).first();
+    publicDiscoverySelect() + ` AND (d.slug = ? OR EXISTS(
+      SELECT 1 FROM json_each(CASE WHEN json_valid(d.details_json)
+        THEN COALESCE(json_extract(d.details_json,'$.slug_aliases'),'[]') ELSE '[]' END) alias
+      WHERE alias.value=?
+    )) LIMIT 1`
+  ).bind(slug,slug).first();
   if (!item) return null;
 
   const [categoriesResult, tagsResult, linksResult, mediaResult] = await Promise.all([

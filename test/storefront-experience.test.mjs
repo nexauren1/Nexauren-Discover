@@ -126,6 +126,8 @@ test("Creator Studio exposes and saves a short custom URL and a custom Created b
  assert.ok(api.includes("discovery_slug_taken"));
  assert.ok(api.includes("created_by_name"));
  assert.ok(api.includes("slug_aliases"));
+ assert.ok(api.includes("WHERE alias.value=?"));
+ assert.ok(api.includes(".bind(slug,slug).first()"));
 });
 test("public discovery canonical URLs keep a custom slug and old slugs redirect",()=>{
  const worker=readFileSync(new URL("../worker/index.js",import.meta.url),"utf8");
