@@ -1070,7 +1070,7 @@ function showPage(page){
   if(page!=="detail")state.detailRequestId+=1;
   if(page==="editor"&&state.page!=="editor")state.editorStep=0;
   state.page=page;
-  
+
   if(page==="discover"){
     state.detail=null;
     state.detailLoading=false;
@@ -1349,7 +1349,7 @@ async function loadDetail(id,seed=null,options={}){
   }finally{
     if(requestId===state.detailRequestId){
       state.detailLoading=false;
-      
+
       render();
     }
   }
