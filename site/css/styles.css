@@ -3807,3 +3807,21 @@ body{background:radial-gradient(ellipse at 80% -14%,rgba(32,102,255,.12),transpa
  .nd-category-results-grid .discover-creator{font-size:8px}
  .nd-category-results-grid .discover-card-actions{padding:0 8px 8px}
 }
+
+/* Category page: balanced mobile header and full-width single result */
+.nd-category-results-grid .discover-card:only-child{grid-column:1/-1;width:100%;max-width:640px}
+.nd-category-results-grid .discover-card:only-child .discover-media{height:clamp(190px,34vw,260px)}
+@media(max-width:859px){
+ .nd-topbar-standalone .nd-locale-select,
+ .nd-topbar-standalone .nd-saver-button,
+ .nd-topbar-standalone .nd-theme-button{display:none!important}
+ .nd-topbar-standalone .nd-brand{flex:0 1 auto;min-width:0}
+ .nd-topbar-standalone .nd-brand-copy{min-width:0}
+ .nd-topbar-standalone .nd-brand-copy strong{white-space:nowrap;font-size:13px}
+ .nd-topbar-standalone .nd-topbar-actions{flex:0 0 auto;gap:6px}
+ .nd-topbar-standalone .nd-back-button{min-width:0;padding:0 12px;white-space:nowrap;font-size:10px}
+}
+@media(max-width:580px){
+ .nd-category-results-grid .discover-card:only-child{max-width:none}
+ .nd-category-results-grid .discover-card:only-child .discover-media{height:190px}
+}
