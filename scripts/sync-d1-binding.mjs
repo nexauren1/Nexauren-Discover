@@ -36,13 +36,38 @@ async function queryD1(databaseId, sql) {
 const config = JSON.parse(await readFile(configPath, "utf8"));
 if (config.name !== scriptName) throw new Error("Wrangler config name does not match the explicit Worker target; refusing to continue.");
 
-// Validate runtime binding names only; secret values are never requested or logged.
+// Firebase client identifiers are public configuration. Read them from protected
+// GitHub Actions variables and write them into this deployment's Wrangler config.
+// This lets wrangler deploy the runtime variables instead of requiring stale Worker
+// bindings to exist before deployment. Never print or log these values.
+const requiredFirebaseValues = [
+  "FIREBASE_API_KEY",
+  "FIREBASE_AUTH_DOMAIN",
+  "FIREBASE_PROJECT_ID",
+  "FIREBASE_STORAGE_BUCKET",
+  "FIREBASE_WEB_APP_ID",
+  "FIREBASE_MESSAGING_SENDER_ID"
+];
+const missingFirebaseValues = requiredFirebaseValues.filter(name => !String(process.env[name] || "").trim());
+if (missingFirebaseValues.length) {
+  throw new Error("Missing production Firebase GitHub Actions variables: " + missingFirebaseValues.join(", ") + ". No D1 changes or deployment were performed.");
+}
+if (process.env.FIREBASE_PROJECT_ID !== "studio-5739835328-3b0c7") {
+  throw new Error("FIREBASE_PROJECT_ID does not match Nexauren-Discover production.");
+}
+const firebaseRuntimeVars = Object.fromEntries(requiredFirebaseValues.map(name => [name, process.env[name]]));
+firebaseRuntimeVars.FIREBASE_WEB_PUSH_CERTIFICATE_KEY = process.env.FIREBASE_WEB_PUSH_CERTIFICATE_KEY || "";
+config.vars = { ...(config.vars || {}), ...firebaseRuntimeVars };
+
+// Only private ImageKit secrets must already exist as Cloudflare Worker secrets.
+// Their values are never requested or logged by this preflight.
 const settings = await cloudflare("/accounts/" + accountId + "/workers/scripts/" + scriptName + "/settings");
 const runtimeBindings = new Set((settings.bindings || []).map(binding => binding.name).filter(Boolean));
-const requiredRuntimeValues = ["FIREBASE_API_KEY","FIREBASE_AUTH_DOMAIN","FIREBASE_PROJECT_ID","FIREBASE_STORAGE_BUCKET","FIREBASE_WEB_APP_ID","FIREBASE_MESSAGING_SENDER_ID"];
 const requiredRuntimeSecrets = ["IMAGEKIT_PRIVATE_KEY","IMAGEKIT_PUBLIC_KEY","IMAGEKIT_URL_ENDPOINT"];
-const missingRuntime = [...requiredRuntimeValues,...requiredRuntimeSecrets].filter(name => !runtimeBindings.has(name));
-if (missingRuntime.length) throw new Error("Production Worker is missing required runtime binding names: "+missingRuntime.join(", ")+". No D1 changes or deployment were performed.");
+const missingRuntimeSecrets = requiredRuntimeSecrets.filter(name => !runtimeBindings.has(name));
+if (missingRuntimeSecrets.length) {
+  throw new Error("Production Worker is missing required secret binding names: " + missingRuntimeSecrets.join(", ") + ". No D1 changes or deployment were performed.");
+}
 const bindings = (settings.bindings || []).filter(binding => binding.type === "d1" && (binding.database_id || binding.id));
 let databaseId = null;
 let databaseName = null;

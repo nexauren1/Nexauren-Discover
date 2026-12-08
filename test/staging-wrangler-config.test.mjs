@@ -63,6 +63,9 @@ test("production deployment uses a dedicated Worker config, separate from stagin
  assert.ok(sync.includes("process.env.CLOUDFLARE_WORKER_NAME"));
  assert.ok(sync.includes("process.env.WRANGLER_CONFIG"));
  assert.ok(sync.includes("requiredRuntimeSecrets"));
+ assert.ok(sync.includes("firebaseRuntimeVars"));
+ assert.ok(sync.includes('config.vars = { ...(config.vars || {}), ...firebaseRuntimeVars }'));
+ assert.match(productionWorkflow,/FIREBASE_WEB_APP_ID:\s*\$\{\{ vars\.FIREBASE_WEB_APP_ID \}\}/);
 });
 test("production D1 preflight prepares the persistent Admin inbox before deployment",()=>{
  const sync=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
