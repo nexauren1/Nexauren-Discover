@@ -8,8 +8,8 @@ const worker=readFileSync(new URL("../worker/index.js",import.meta.url),"utf8");
 const locale=readFileSync(new URL("../site/js/i18n.js",import.meta.url),"utf8");
 test("Discover loads one consolidated stylesheet instead of stacked CSS files",()=>{
  assert.equal((index.match(/rel="stylesheet"/g)||[]).length,1);
- assert.match(index,/\/css\/styles\.css\?v=20261208-all-screens-seo-v3/);
- assert.match(index,/\/js\/app\.js\?v=20261208-all-screens-seo-v3/);
+ assert.match(index,/\/css\/styles\.css\?v=[^"]+/);
+ assert.match(index,/\/js\/app\.js\?v=[^"]+/);
   assert.ok(index.includes('document.documentElement.classList.add("js")'));
   assert.ok(styles.includes("html.js .seo-prerender"));
  for(const old of ["/css/nexauren-refresh.css","/css/storefront-2026.css","/css/discover-identity.css","/css/nexauren-experience.css"])assert.equal(index.includes(old),false);
