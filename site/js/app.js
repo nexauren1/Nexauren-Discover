@@ -14,7 +14,7 @@ import { renderLegalPage } from "./legal.js";
 initLocale();
 
 const root=document.getElementById("app");
-const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",itemType:"",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,authReady:false,authError:"",creatorLoading:false,creatorLoadError:"",userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,feedRequestId:0,popularRequestId:0,detailRequestId:0,detail:null,detailLoading:false,detailError:"",detailSlug:"",savedLoading:false,drafts:[],draftsLoading:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false,adminRole:null,adminOverview:null,adminNotifications:null,adminLoading:false,adminError:"",pushEnabled:false,creatorAnalytics:null,editorStep:0,editorClientDraftId:null};
+const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",itemType:"",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,authReady:false,authError:"",creatorLoading:false,creatorLoadError:"",userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,seoEntryPending:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,feedRequestId:0,popularRequestId:0,detailRequestId:0,detail:null,detailLoading:false,detailError:"",detailSlug:"",savedLoading:false,drafts:[],draftsLoading:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false,adminRole:null,adminOverview:null,adminNotifications:null,adminLoading:false,adminError:"",pushEnabled:false,creatorAnalytics:null,editorStep:0,editorClientDraftId:null};
 const palette={software:["#20245C","#5742B8"],website:["#0D566B","#147FB2"],game:["#68265E","#B14483"],education_project:["#175F64","#179F9E"],digital_product:["#6B3BA7","#A64BBA"],physical_product:["#6B4B22","#B17B35"],music_audio:["#3F286D","#8952C9"],art_design:["#743B56","#C45A80"],business_service:["#174B65","#248EB0"],book_writing:["#4C4A30","#8E8A45"],video_film:["#3F365E","#7955A9"],other:["#263C69","#5376B8"]};
 const typeIcons={software:"▣",website:"⌘",game:"◈",education_project:"✦",digital_product:"◇",physical_product:"⬡",music_audio:"♫",art_design:"✧",business_service:"▤",book_writing:"▧",video_film:"▶",other:"✦"};
 const fallbackCategories=[{id:"software",slug:"software",name:"Aplicações e software",description:"Aplicações, programas e ferramentas"},{id:"website",slug:"website",name:"Websites",description:"Plataformas e experiências digitais"},{id:"game",slug:"game",name:"Jogos",description:"Jogos e entretenimento"},{id:"education",slug:"education",name:"Educação",description:"Descobertas e conteúdos educativos"},{id:"digital",slug:"digital",name:"Ferramentas e recursos",description:"Ferramentas, recursos e criações digitais"},{id:"design",slug:"design",name:"Arte e design",description:"Criações visuais e artísticas"},{id:"music",slug:"music",name:"Música e áudio",description:"Música, som e áudio"},{id:"services",slug:"services",name:"Serviços",description:"Serviços e negócios"}];
@@ -205,8 +205,8 @@ function ndHomeCategories(){
 }
 function ndCompactMetric(value){const amount=Number(value)||0;try{return new Intl.NumberFormat(document.documentElement.lang==="en"?"en":"pt",{notation:"compact",maximumFractionDigits:1}).format(amount);}catch{return String(amount);}}
 function navButton(index,label,glyph){
- const pages=["discover","categories","create","saved","profile"],active=state.page===pages[index],icons=["home","grid","plus","bookmark","user"];
- return '<button type="button" class="nd-nav-item '+(active?"is-active ":"")+(index===2?"nd-nav-create":"")+'" data-action="tab" data-tab="'+index+'" '+(active?'aria-current="page"':"")+'><span class="nd-nav-icon">'+ndIcon(icons[index])+'</span><span class="nd-nav-label">'+label+'</span></button>';
+ const pages=["discover","categories","create","saved","profile"],active=state.page===pages[index]||(index===0&&["detail","creator-public","following","info","privacy","terms","community-guidelines","copyright"].includes(state.page))||(index===2&&["creator-setup","studio","editor"].includes(state.page)),icons=["home","grid","plus","bookmark","user"];
+ return '<button type="button" class="nd-nav-item '+(active?"is-active ":"")+(index===2?"nd-nav-create":"")+'" data-action="tab" data-tab="'+index+'" '+(active?'aria-current="page"':"")+'><span class="nd-nav-icon">'+ndIcon(icons[index])+'</span><span class="nd-nav-label">'+label+'</span></a>';
 }
 function renderNav(wide){
  const home=navButton(0,t("start")||"Início","home"),explore='<button type="button" class="nd-nav-item" data-action="home-scroll" data-target="nd-featured"><span class="nd-nav-icon">'+ndIcon("compass")+'</span><span class="nd-nav-label">'+(document.documentElement.lang==="en"?"Explore":"Descobrir")+'</span></button>',create=navButton(2,t("create"),"plus"),saved=navButton(3,t("saved"),"bookmark"),profile=navButton(4,t("profile"),"user");
@@ -225,32 +225,17 @@ function topbar(){
  const locale='<select class="nd-locale-select" data-action="language" aria-label="Language" title="Language">'+localeOptions+'</select>';
  return '<header class="nd-topbar '+(desktop?"nd-topbar-desktop":"")+(standalone?" nd-topbar-standalone":"")+'">'+(desktop&&!standalone?"":brand)+search+'<div class="nd-topbar-actions">'+locale+'<button type="button" class="nd-icon-button nd-saver-button" title="'+t("dataSaver")+'" aria-label="'+t("dataSaver")+'" data-action="saver">'+ndIcon("bolt")+'</button><button type="button" class="nd-icon-button nd-theme-button" title="'+t("theme")+'" aria-label="'+t("theme")+'" data-action="theme">'+ndIcon(state.theme==="dark"?"sun":"moon")+'</button>'+notifications+profile+(standalone?'<button type="button" class="nd-back-button" data-action="'+back+'">'+backLabel+'</button>':"")+'</div></header>';
 }
-function card(x){const image=!state.dataSaver&&x.coverUrl?'<img class="creation-cover" src="'+esc(x.coverUrl)+'" alt="" loading="lazy" decoding="async">':"";const favored=x.is_favorited||state.saved.some(item=>item.id===x.id);return'<article class="creation-card" style="--card-gradient:'+gradient(x)+'">'+image+'<span class="creation-watermark">'+icon(x)+'</span><button class="card-open" data-action="open-item" data-id="'+esc(x.id)+'" data-slug="'+esc(x.slug)+'"><span class="card-top"><span class="glass-pill">'+esc(x.category)+'</span><span class="card-arrow">↗</span></span><span class="card-copy"><span class="card-icon">'+icon(x)+'</span><strong class="card-title">'+esc(x.name)+'</strong><span class="card-subtitle">'+esc(x.tagline)+'</span><span class="card-creator">por '+esc(x.creator)+'</span></span></button><div class="card-reactions"><button class="reaction-button '+(x.is_liked?"active":"")+'" data-action="toggle-like" data-id="'+esc(x.id)+'" aria-label="Gostar">♥ <span>'+Number(x.likes||0)+'</span></button><button class="reaction-button '+(favored?"active":"")+'" data-action="toggle-save" data-id="'+esc(x.id)+'" aria-label="'+t("saved")+'">♡</button></div></article>';}
+function card(x){
+ const image=!state.dataSaver&&x.coverUrl?'<img class="creation-cover" src="'+esc(x.coverUrl)+'" alt="" loading="lazy" decoding="async">':"";
+ const favored=x.is_favorited||state.saved.some(item=>item.id===x.id);
+ return '<article class="creation-card" style="--card-gradient:'+gradient(x)+'">'+image+'<span class="creation-watermark">'+icon(x)+'</span><a class="card-open" href="/discovery/'+encodeURIComponent(x.slug)+'" data-action="open-item" data-id="'+esc(x.id)+'" data-slug="'+esc(x.slug)+'"><span class="card-top"><span class="glass-pill">'+esc(x.category)+'</span><span class="card-arrow">↗</span></span><span class="card-copy"><span class="card-icon">'+icon(x)+'</span><strong class="card-title">'+esc(x.name)+'</strong><span class="card-subtitle">'+esc(x.tagline)+'</span><span class="card-creator">'+(document.documentElement.lang==="en"?"by ":"por ")+esc(x.creator)+'</span></span></a><div class="card-reactions"><button class="reaction-button '+(x.is_liked?"active":"")+'" data-action="toggle-like" data-id="'+esc(x.id)+'" aria-label="'+(document.documentElement.lang==="en"?"Like":"Gostar")+'">♥ <span>'+Number(x.likes||0)+'</span></button><button class="reaction-button '+(favored?"active":"")+'" data-action="toggle-save" data-id="'+esc(x.id)+'" aria-label="'+t("saved")+'">♡</button></div></article>';
+}
 function cards(rows){return'<div class="creation-grid">'+rows.map(card).join("")+'</div>';}
 
 function discoveryCard(x){
-  const image=!state.dataSaver&&x.coverUrl
-    ? '<img class="discover-image" src="'+esc(x.coverUrl)+'" alt="" loading="lazy" decoding="async">'
-    : '<span class="discover-artwork-fallback">'+icon(x)+'</span>';
-  const favored=x.is_favorited||state.saved.some(item=>item.id===x.id);
-  return '<article class="discover-card" style="--card-gradient:'+gradient(x)+'">'+
-    '<button class="discover-card-open" data-action="open-item" data-id="'+esc(x.id)+'" data-slug="'+esc(x.slug)+'">'+
-      '<span class="discover-media">'+image+
-        '<span class="discover-category">'+esc(x.category)+'</span>'+
-        '<span class="discover-open-glyph">↗</span>'+
-      '</span>'+
-      '<span class="discover-card-body">'+
-        '<span class="discover-type">'+icon(x)+' <span>'+esc(x.item_type.replace(/_/g," "))+'</span></span>'+
-        '<strong class="discover-title">'+esc(x.name)+'</strong>'+
-        '<span class="discover-description">'+esc(x.tagline||x.description||t("recentSub"))+'</span>'+
-        '<span class="discover-creator"><span class="discover-creator-avatar">'+(x.creatorAvatar?'<img src="'+esc(x.creatorAvatar)+'" alt="" loading="lazy">':esc((x.creator||"N").trim().slice(0,1).toUpperCase()))+'</span>'+t("by")+' '+esc(x.creator)+'</span>'+
-      '</span>'+
-    '</button>'+
-    '<div class="discover-card-actions">'+
-      '<button class="reaction-button '+(x.is_liked?"active":"")+'" data-action="toggle-like" data-id="'+esc(x.id)+'" aria-label="Gostar">♥ <span>'+Number(x.likes||0)+'</span></button>'+
-      '<button class="reaction-button '+(favored?"active":"")+'" data-action="toggle-save" data-id="'+esc(x.id)+'" aria-label="'+t("saved")+'">♡</button>'+
-    '</div>'+
-  '</article>';
+ const image=!state.dataSaver&&x.coverUrl?'<img class="discover-image" src="'+esc(x.coverUrl)+'" alt="" loading="lazy" decoding="async">':'<span class="discover-artwork-fallback">'+icon(x)+'</span>';
+ const favored=x.is_favorited||state.saved.some(item=>item.id===x.id);
+ return '<article class="discover-card" style="--card-gradient:'+gradient(x)+'"><a class="discover-card-open" href="/discovery/'+encodeURIComponent(x.slug)+'" data-action="open-item" data-id="'+esc(x.id)+'" data-slug="'+esc(x.slug)+'"><span class="discover-media">'+image+'<span class="discover-category">'+esc(x.category)+'</span><span class="discover-open-glyph">↗</span></span><span class="discover-card-body"><span class="discover-type">'+icon(x)+' <span>'+esc(x.item_type.replace(/_/g," "))+'</span></span><strong class="discover-title">'+esc(x.name)+'</strong><span class="discover-description">'+esc(x.tagline||x.description||t("recentSub"))+'</span><span class="discover-creator"><span class="discover-creator-avatar">'+(x.creatorAvatar?'<img src="'+esc(x.creatorAvatar)+'" alt="" loading="lazy">':esc((x.creator||"N").trim().slice(0,1).toUpperCase()))+'</span>'+(document.documentElement.lang==="en"?"by ":"por ")+esc(x.creator)+'</span></span></a><div class="discover-card-actions"><button class="reaction-button '+(x.is_liked?"active":"")+'" data-action="toggle-like" data-id="'+esc(x.id)+'" aria-label="'+(document.documentElement.lang==="en"?"Like":"Gostar")+'">♥ <span>'+Number(x.likes||0)+'</span></button><button class="reaction-button '+(favored?"active":"")+'" data-action="toggle-save" data-id="'+esc(x.id)+'" aria-label="'+t("saved")+'">♡</button></div></article>';
 }
 function discoverySection(title,subtitle,rows,extraClass="",action=""){
   if(!rows.length)return "";
@@ -266,8 +251,9 @@ function discoverySection(title,subtitle,rows,extraClass="",action=""){
 function renderCreatorsRail(){
  const rows=state.creators.slice(0,3);if(!rows.length)return "";
  return '<section class="nd-home-section nd-creators-section" aria-labelledby="nd-creators-title"><div class="nd-section-heading"><div class="nd-section-heading-copy"><span class="nd-section-kicker">NEXAUREN COMMUNITY</span><h2 id="nd-creators-title">'+(document.documentElement.lang==="en"?"Creators to follow":"Criadores para seguir")+'</h2></div><button type="button" class="nd-view-all" data-action="refresh-creators">'+t("viewAll")+' '+ndIcon("arrow")+'</button></div><div class="nd-creators-grid">'+rows.map(creator=>{
+  const handle=String(creator.handle||"").trim();
   const avatar=creator.avatar_url?'<img src="'+esc(creator.avatar_url)+'" alt="" loading="lazy" decoding="async">':'<span>'+esc((creator.public_name||"N").trim().slice(0,1).toUpperCase())+'</span>';
-  return '<article class="nd-creator-card"><span class="nd-creator-avatar">'+avatar+'</span><span class="nd-creator-copy"><strong>'+esc(creator.public_name||"Creator")+'</strong><small>@'+esc(creator.handle||"creator")+' · '+Number(creator.follower_count||0).toLocaleString()+'</small></span><button type="button" class="nd-follow-button '+(creator.is_following?"is-following":"")+'" data-action="follow-creator" data-handle="'+esc(creator.handle)+'">'+(creator.is_following?t("following"):t("follow"))+'</button></article>';
+  return '<article class="nd-creator-card"><a class="nd-creator-profile-link" href="/creator/'+encodeURIComponent(handle)+'" data-action="creator-profile" data-handle="'+esc(handle)+'"><span class="nd-creator-avatar">'+avatar+'</span><span class="nd-creator-copy"><strong>'+esc(creator.public_name||"Creator")+'</strong><small>@'+esc(handle)+' · '+Number(creator.follower_count||0).toLocaleString()+'</small></span></a><button type="button" class="nd-follow-button '+(creator.is_following?"is-following":"")+'" data-action="follow-creator" data-handle="'+esc(handle)+'">'+(creator.is_following?t("following"):t("follow"))+'</button></article>';
  }).join("")+'</div></section>';
 }
 function catalogSkeleton(){
@@ -284,18 +270,18 @@ function renderDiscover(){
  const labels=english?{welcome:"Welcome to Nexauren Discover",explore:"Explore now",categories:"Popular categories",featured:"Featured discovery",trending:"Trending now",latest:"Latest discoveries",by:"by",save:"Save",empty:"Fresh discoveries are on the way.",description:"Discover apps, websites, creative projects and independent creators. Explore useful ideas and meet the people behind them."}:{welcome:"Bem-vindo ao Nexauren Discover",explore:"Explorar agora",categories:"Categorias populares",featured:"Descoberta em destaque",trending:"Em alta agora",latest:"Descobertas recentes",by:"por",save:"Guardar",empty:"Novas descobertas estarão disponíveis em breve.",description:"Descobre aplicações, websites, projetos criativos e criadores independentes. Explora ideias úteis e conhece quem está por trás delas."};
  document.title="Nexauren Discover | Discover. Create. Share.";
  const meta=document.querySelector('meta[name="description"]');if(meta)meta.content=english?"Discover apps, websites, creative projects and independent creators. Explore useful ideas and meet the people behind them on Nexauren Discover.":"Descobre aplicações, websites, projetos criativos e criadores independentes no Nexauren Discover.";
- const categoryMarkup=categories.map(item=>'<button type="button" class="nd-category-tile" style="--nd-category-accent:'+item.color+'" data-action="category" data-category="'+esc(item.category.name)+'" data-item-type="'+esc(item.type)+'"><span class="nd-category-icon">'+ndIcon(item.icon)+'</span><span class="nd-category-label">'+esc(item.label)+'</span></button>').join("");
+ const categoryMarkup=categories.map(item=>'<a class="nd-category-tile" href="/category/'+encodeURIComponent(item.category.slug)+'?type='+encodeURIComponent(item.type)+'" style="--nd-category-accent:'+item.color+'" data-action="category" data-category="'+esc(item.category.name)+'" data-item-type="'+esc(item.type)+'"><span class="nd-category-icon">'+ndIcon(item.icon)+'</span><span class="nd-category-label">'+esc(item.label)+'</span></a>').join("");
  const featuredMarkup=featured
-  ?'<article class="nd-feature-card"><button type="button" class="nd-feature-open discover-card-open" data-action="open-item" data-id="'+esc(featured.id)+'" data-slug="'+esc(featured.slug)+'"><span class="nd-feature-art">'+(featured.coverUrl&&!state.dataSaver?'<img src="'+esc(featured.coverUrl)+'" alt="" loading="eager" decoding="async">':'<span class="nd-feature-art-fallback" style="--nd-feature-gradient:'+gradient(featured)+'">'+ndIcon(ndCategoryIcon(featured.item_type))+'</span>')+'<span class="nd-feature-badge">'+ndIcon("star")+(english?"Featured":"Em destaque")+'</span></span><span class="nd-feature-copy"><span class="nd-feature-head"><span class="nd-feature-app-mark" style="--nd-feature-gradient:'+gradient(featured)+'">'+ndIcon(ndCategoryIcon(featured.item_type))+'</span><strong>'+esc(featured.name)+'</strong><span class="nd-feature-open-arrow">'+ndIcon("arrow")+'</span></span><span class="nd-feature-description">'+esc(featured.tagline||featured.description||labels.description)+'</span><span class="nd-feature-creator">'+(featured.creatorAvatar?'<img src="'+esc(featured.creatorAvatar)+'" alt="" loading="lazy">':'<span>'+esc((featured.creator||"N").trim().slice(0,1).toUpperCase())+'</span>')+'<span>'+labels.by+' '+esc(featured.creator)+'</span></span></span></button><div class="nd-feature-actions"><button type="button" class="nd-metric-action '+(featured.is_liked?"is-active":"")+'" data-action="toggle-like" data-id="'+esc(featured.id)+'" aria-label="'+(english?"Like":"Gostar")+'">'+ndIcon("heart")+'<span>'+ndCompactMetric(featured.likes)+'</span></button><button type="button" class="nd-metric-action '+((featured.is_favorited||state.saved.some(item=>item.id===featured.id))?"is-active":"")+'" data-action="toggle-save" data-id="'+esc(featured.id)+'" aria-label="'+t("saved")+'">'+ndIcon("bookmark")+'<span>'+labels.save+'</span></button></div></article>'
+  ?'<article class="nd-feature-card"><a class="nd-feature-open discover-card-open" href="/discovery/'+encodeURIComponent(featured.slug)+'" data-action="open-item" data-id="'+esc(featured.id)+'" data-slug="'+esc(featured.slug)+'"><span class="nd-feature-art">'+(featured.coverUrl&&!state.dataSaver?'<img src="'+esc(featured.coverUrl)+'" alt="" loading="eager" decoding="async">':'<span class="nd-feature-art-fallback" style="--nd-feature-gradient:'+gradient(featured)+'">'+ndIcon(ndCategoryIcon(featured.item_type))+'</span>')+'<span class="nd-feature-badge">'+ndIcon("star")+(english?"Featured":"Em destaque")+'</span></span><span class="nd-feature-copy"><span class="nd-feature-head"><span class="nd-feature-app-mark" style="--nd-feature-gradient:'+gradient(featured)+'">'+ndIcon(ndCategoryIcon(featured.item_type))+'</span><strong>'+esc(featured.name)+'</strong><span class="nd-feature-open-arrow">'+ndIcon("arrow")+'</span></span><span class="nd-feature-description">'+esc(featured.tagline||featured.description||labels.description)+'</span><span class="nd-feature-creator">'+(featured.creatorAvatar?'<img src="'+esc(featured.creatorAvatar)+'" alt="" loading="lazy">':'<span>'+esc((featured.creator||"N").trim().slice(0,1).toUpperCase())+'</span>')+'<span>'+labels.by+' '+esc(featured.creator)+'</span></span></span></a><div class="nd-feature-actions"><button type="button" class="nd-metric-action '+(featured.is_liked?"is-active":"")+'" data-action="toggle-like" data-id="'+esc(featured.id)+'" aria-label="'+(english?"Like":"Gostar")+'">'+ndIcon("heart")+'<span>'+ndCompactMetric(featured.likes)+'</span></button><button type="button" class="nd-metric-action '+((featured.is_favorited||state.saved.some(item=>item.id===featured.id))?"is-active":"")+'" data-action="toggle-save" data-id="'+esc(featured.id)+'" aria-label="'+t("saved")+'">'+ndIcon("bookmark")+'<span>'+labels.save+'</span></button></div></article>'
   :state.loading?'<div class="nd-feature-skeleton"><span></span><span><i></i><i></i><i></i></span></div>':panel(t("noDiscoveries"),t("categoryWaiting"),"✦");
  const trendingMarkup=trending.length
   ?'<div class="nd-trending-grid">'+trending.map((item,index)=>{
     const cover=item.coverUrl&&!state.dataSaver?'<img src="'+esc(item.coverUrl)+'" alt="" loading="lazy" decoding="async">':'<span class="nd-trend-fallback" style="--nd-feature-gradient:'+gradient(item)+'">'+ndIcon(ndCategoryIcon(item.item_type))+'</span>';
-    return '<article class="nd-trend-card"><button type="button" class="nd-trend-open discover-card-open" data-action="open-item" data-id="'+esc(item.id)+'" data-slug="'+esc(item.slug)+'"><span class="nd-trend-rank">'+(index+1)+'</span><span class="nd-trend-cover">'+cover+'</span><span class="nd-trend-copy"><strong>'+esc(item.name)+'</strong><small>'+esc(item.category)+'</small><span class="nd-trend-likes">'+ndIcon("heart")+' '+ndCompactMetric(item.likes)+'</span></span></button></article>';
+    return '<article class="nd-trend-card"><a class="nd-trend-open discover-card-open" href="/discovery/'+encodeURIComponent(item.slug)+'" data-action="open-item" data-id="'+esc(item.id)+'" data-slug="'+esc(item.slug)+'"><span class="nd-trend-rank">'+(index+1)+'</span><span class="nd-trend-cover">'+cover+'</span><span class="nd-trend-copy"><strong>'+esc(item.name)+'</strong><small>'+esc(item.category)+'</small><span class="nd-trend-likes">'+ndIcon("heart")+' '+ndCompactMetric(item.likes)+'</span></span></a></article>';
   }).join("")+'</div>'
   :state.loading?'<div class="nd-trending-skeleton"><i></i><i></i><i></i></div>':'<div class="nd-empty-inline">'+labels.empty+'</div>';
  const latestMarkup=latest.length
-  ?'<div class="nd-latest-grid">'+latest.map(item=>'<article class="nd-latest-card"><button type="button" class="nd-latest-open discover-card-open" data-action="open-item" data-id="'+esc(item.id)+'" data-slug="'+esc(item.slug)+'"><span class="nd-latest-cover">'+(item.coverUrl&&!state.dataSaver?'<img src="'+esc(item.coverUrl)+'" alt="" loading="lazy" decoding="async">':'<span style="--nd-feature-gradient:'+gradient(item)+'">'+ndIcon(ndCategoryIcon(item.item_type))+'</span>')+'</span><span class="nd-latest-copy"><small>'+esc(item.category)+'</small><strong>'+esc(item.name)+'</strong><span>'+esc(item.tagline||item.description||"")+'</span><em>'+labels.by+' '+esc(item.creator)+'</em></span></button></article>').join("")+'</div>'
+  ?'<div class="nd-latest-grid">'+latest.map(item=>'<article class="nd-latest-card"><a class="nd-latest-open discover-card-open" href="/discovery/'+encodeURIComponent(item.slug)+'" data-action="open-item" data-id="'+esc(item.id)+'" data-slug="'+esc(item.slug)+'"><span class="nd-latest-cover">'+(item.coverUrl&&!state.dataSaver?'<img src="'+esc(item.coverUrl)+'" alt="" loading="lazy" decoding="async">':'<span style="--nd-feature-gradient:'+gradient(item)+'">'+ndIcon(ndCategoryIcon(item.item_type))+'</span>')+'</span><span class="nd-latest-copy"><small>'+esc(item.category)+'</small><strong>'+esc(item.name)+'</strong><span>'+esc(item.tagline||item.description||"")+'</span><em>'+labels.by+' '+esc(item.creator)+'</em></span></a></article>').join("")+'</div>'
   :"";
  const hero='<section class="nd-hero" aria-labelledby="nd-hero-title"><div class="nd-hero-copy"><span class="nd-hero-pill"><span class="nd-hero-pill-star">'+ndIcon("star")+'</span>'+labels.welcome+'</span><h1 id="nd-hero-title"><span>Discover.</span><span class="nd-hero-gradient">Create. Share.</span></h1><p>'+labels.description+'</p><button type="button" class="nd-hero-cta" data-action="home-scroll" data-target="nd-featured">'+labels.explore+' '+ndIcon("arrow")+'</button></div><img class="nd-hero-art" src="/images/discover-rocket.svg" alt="" loading="eager" decoding="async"><span class="nd-hero-glow" aria-hidden="true"></span></section>';
  const viewCategories='<button type="button" class="nd-view-all" data-action="tab" data-tab="1">'+t("viewAll")+' '+ndIcon("arrow")+'</button>';
@@ -318,7 +304,7 @@ function renderCategories(){
   const colors=["#7545EA","#0B9EC9","#0D9188","#DB4DAD","#466DD4","#B56B2A"];
   return '<section class="page-intro"><span class="eyebrow">NEXAUREN DISCOVER</span><h1 class="page-title">'+t("categoriesTitle")+'</h1><p class="page-subtitle">'+t("categoriesSub")+'</p></section><div class="category-grid category-grid-premium">'+rows.map((category,index)=>{
     const key=String(category.slug||category.id||"").toLowerCase();
-    return '<button class="category-card" data-action="category" data-category="'+esc(category.name)+'"><span class="category-icon" style="--category-color:'+colors[index%colors.length]+'">'+(glyphs[key]||"✧")+'</span><span class="category-card-title">'+esc(category.name)+'</span><span class="category-card-subtitle">'+t("exploreCreations")+' <span>↗</span></span></button>';
+    return '<a class="category-card" href="/category/'+encodeURIComponent(category.slug)+'" data-action="category" data-category="'+esc(category.name)+'"><span class="category-icon" style="--category-color:'+colors[index%colors.length]+'">'+(glyphs[key]||"✧")+'</span><span class="category-card-title">'+esc(category.name)+'</span><span class="category-card-subtitle">'+t("exploreCreations")+' <span>↗</span></span></button>';
   }).join("")+'</div>';
 }
 function renderCreate(){
@@ -340,7 +326,7 @@ function renderSaved(){
 
 function renderFollowing(){
   const creators=state.followingCreators||[];
-  const content=creators.length?'<div class="following-grid">'+creators.map(creator=>'<article class="following-card"><div class="following-avatar">'+(creator.avatar_url?'<img src="'+esc(creator.avatar_url)+'" alt="">':esc((creator.public_name||"N").trim().slice(0,1).toUpperCase()))+'</div><div class="following-copy"><strong>'+esc(creator.public_name||"Creator")+'</strong><small>@'+esc(creator.handle||"")+'</small><span>'+esc(creator.headline||"Nexauren Creator")+'</span><small>'+Number(creator.published_count||0)+' '+t("projects").toLowerCase()+' · '+Number(creator.follower_count||0)+' '+t("followers").toLowerCase()+'</small></div><button class="outline-button" data-action="creator-profile" data-handle="'+esc(creator.handle||"")+'">'+t("viewCreatorProfile")+'</button></article>').join("")+'</div>':panel(t("noFollowing"),t("followingHint"),"♟");
+  const content=creators.length?'<div class="following-grid">'+creators.map(creator=>'<article class="following-card"><div class="following-avatar">'+(creator.avatar_url?'<img src="'+esc(creator.avatar_url)+'" alt="">':esc((creator.public_name||"N").trim().slice(0,1).toUpperCase()))+'</div><div class="following-copy"><strong>'+esc(creator.public_name||"Creator")+'</strong><small>@'+esc(creator.handle||"")+'</small><span>'+esc(creator.headline||"Nexauren Creator")+'</span><small>'+Number(creator.published_count||0)+' '+t("projects").toLowerCase()+' · '+Number(creator.follower_count||0)+' '+t("followers").toLowerCase()+'</small></div><a class="outline-button" href="/creator/'+encodeURIComponent(creator.handle||"")+'" data-action="creator-profile" data-handle="'+esc(creator.handle||"")+'">'+t("viewCreatorProfile")+'</a></article>').join("")+'</div>':panel(t("noFollowing"),t("followingHint"),"♟");
   return '<section class="page-intro"><span class="eyebrow">NEXAUREN DISCOVER</span><h1 class="page-title">'+t("followingTitle")+'</h1><p class="page-subtitle">'+t("followingSub")+'</p></section>'+(state.followingLoading?loading(t("loadingFollowing")):content)+(state.followingHasMore?'<div class="discover-more-wrap"><button class="outline-button" data-action="following-more">'+t("loadMoreFollowing")+'</button></div>':"");
 }
 
@@ -478,7 +464,7 @@ function renderDetail(){
     (coverUrl?'<section class="detail-gallery-section"><div class="detail-section-heading"><div><span class="discover-eyebrow">NEXAUREN DISCOVER</span><h2>'+(document.documentElement.lang==="en"?"Cover image":"Imagem de capa")+'</h2></div></div><div class="detail-gallery">'+(state.dataSaver?'<div class="detail-gallery-placeholder">'+t("dataSaverImages")+'</div>':'<figure class="detail-gallery-item"><img src="'+esc(coverUrl)+'" alt="'+esc(item.name)+'" loading="lazy" decoding="async"></figure>')+'</div></section>':"")+
     '<section class="detail-info-panel"><div class="detail-section-heading"><div><span class="discover-eyebrow">'+t("aboutCreator").toUpperCase()+'</span><h2>'+t("aboutProject")+'</h2></div></div><p class="detail-description">'+description+'</p><div class="detail-tags">'+tags+'</div></section>'+
     detailInfo+
-    '<section class="detail-creator-panel"><div class="detail-creator-mark">N</div><div><small>'+t("createdBy")+'</small><strong>'+esc(item.creator)+'</strong><span>'+esc(item.creatorHandle||t("communityName"))+'</span></div></section>'+
+    '<section class="detail-creator-panel"><div class="detail-creator-mark">N</div><div><small>'+t("createdBy")+'</small>'+(item.creatorHandle?'<a href="/creator/'+encodeURIComponent(item.creatorHandle.replace(/^@/,""))+'" data-action="creator-profile" data-handle="'+esc(item.creatorHandle.replace(/^@/,""))+'"><strong>'+esc(item.creator)+'</strong><span>'+esc(item.creatorHandle)+'</span></a>:'<strong>'+esc(item.creator)+'</strong><span>'+t("communityName")+'</span>')+'</div></section>'+
     ratingPanel;
 }
 
@@ -540,6 +526,7 @@ function renderStudio(){
     [analytics.new_followers,"New followers","Novos seguidores"]
   ].map(([value,enLabel,ptLabel])=>'<div class="creator-analytics-stat"><strong>'+Number(value||0).toLocaleString()+'</strong><small>'+(en?enLabel:ptLabel)+'</small></div>').join("")+'</div>'+topDiscoveriesMarkup+'<div class="creator-ga-settings"><div><strong>Google Analytics 4</strong><small>'+(en?"Connect your own property to measure visits to your creator profile and every published discovery.":"Liga a tua propriedade para medir visitas ao teu perfil e a todas as tuas descobertas publicadas.")+'</small></div><label class="creator-ga-input"><span>Measurement ID</span><input id="creator-ga4-id" type="text" maxlength="24" autocapitalize="characters" spellcheck="false" placeholder="G-XXXXXXXXXX" value="'+esc(creatorGaId)+'"></label><button class="outline-button" data-action="save-creator-analytics">'+(en?"Save analytics ID":"Guardar ID de análise")+'</button></div></section>';
   return '<section class="studio-page"><div class="studio-hero"><span class="eyebrow">'+t("studioEyebrow")+'</span><h1>'+t("studioTitle")+'</h1><p>'+t("studioSub")+'</p><div class="studio-metrics"><div><strong>'+docs.length+'</strong><small>'+t("projects")+'</small></div><div><strong>'+drafts+'</strong><small>'+t("drafts")+'</small></div><div><strong>'+pending+'</strong><small>'+t("underReview")+'</small></div><div><strong>'+published+'</strong><small>'+t("published")+'</small></div></div></div>'+
+    '<div class="studio-profile-actions"><a class="outline-button" href="/creator/'+encodeURIComponent(state.creator.handle)+'" data-action="creator-profile" data-handle="'+esc(state.creator.handle)+'">'+(en?"Open public profile ↗":"Abrir perfil público ↗")+'</a><button class="outline-button" type="button" data-action="copy-creator-profile" data-handle="'+esc(state.creator.handle)+'">'+(en?"Copy profile link":"Copiar ligação do perfil")+'</button></div>'+
     '<section class="creator-avatar-settings"><div class="creator-avatar-large">'+(creatorAvatar?'<img src="'+esc(creatorAvatar)+'" alt="">':'<span>'+esc(creatorInitial)+'</span>')+'</div><div class="creator-avatar-copy"><strong>'+t("profilePhoto")+'</strong><small>'+t("profilePhotoSub")+'</small></div><label class="avatar-upload-button">'+t("changePhoto")+'<input id="creator-avatar-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label></section>'+
     analyticsPanel+
     '<div class="studio-heading"><div><h2>'+t("yourProjects")+'</h2><p>'+t("projectStatusHelp")+'</p></div><button class="primary-button" data-action="new-draft">＋ '+t("newProject")+'</button></div>'+
@@ -1041,12 +1028,9 @@ function render(force=false){
   document.documentElement.dataset.theme=state.theme;
   const standalone=["detail","info","privacy","terms","community-guidelines","copyright","creator-setup","studio","editor","admin"].includes(state.page);
   const wide=innerWidth>=860;
-  const pageMarkup=pageContent();syncRouteSeo();const body='<main class="main-area"><div class="main-wrap">'+pageMarkup+'</div></main>';
-  if(standalone){
-    root.innerHTML='<div class="standalone-app">'+topbar()+body+'</div>'+modalContent();
-  }else{
-    root.innerHTML='<div class="app-shell">'+(wide?renderNav(true):"")+'<div class="main-area">'+topbar()+'<div class="main-wrap">'+pageContent()+'</div></div>'+(wide?"":renderNav(false))+'</div>'+modalContent();
-  }
+  if(state.seoEntryPending&&root.querySelector(".seo-prerender")){renderToast();return;}
+  const pageMarkup=pageContent();syncRouteSeo();
+  root.innerHTML='<div class="app-shell">'+(wide?renderNav(true):"")+'<div class="main-area">'+topbar()+'<div class="main-wrap">'+pageMarkup+'</div></div>'+(wide?"":renderNav(false))+'</div>'+modalContent();
   root.innerHTML+=legalFooter();
   const nextModal=root.querySelector(".modal");if(nextModal)nextModal.scrollTop=modalScroll;
   if(pendingFormKind){
@@ -1075,6 +1059,7 @@ function showPage(page){
   if(page!=="detail")state.detailRequestId+=1;
   if(page==="editor"&&state.page!=="editor")state.editorStep=0;
   state.page=page;
+  state.seoEntryPending=false;
   if(page==="discover"){
     state.detail=null;
     state.detailLoading=false;
@@ -1085,6 +1070,7 @@ function showPage(page){
   let target=null;
   if(["studio","editor","creator-setup"].includes(page))target="/creator";
   else if(page==="admin")target="/admin";
+  else if(page==="categories"||page==="info")target="/"+page;
   else if(["privacy","terms","community-guidelines","copyright"].includes(page))target="/"+page;
   else if(page!=="detail"&&page!=="creator-public")target="/";
 
@@ -1179,6 +1165,7 @@ async function loadDiscoveries(reset,options={}){
     if(requestId===state.feedRequestId){
       state.loading=false;
       state.loadingMore=false;
+      if(state.seoEntryPending&&state.page==="discover")state.seoEntryPending=false;
       render();
       const pendingScrollY=state.page==="discover"?state.pendingScrollRestoreY:null;
       if(Number.isFinite(pendingScrollY)){
@@ -1352,6 +1339,7 @@ async function loadDetail(id,seed=null,options={}){
   }finally{
     if(requestId===state.detailRequestId){
       state.detailLoading=false;
+      state.seoEntryPending=false;
       render();
     }
   }
@@ -1432,7 +1420,7 @@ async function loadCreatorProfile(handle,options={}){
     }
     if(!state.publicCreator)throw new Error("Perfil de criador não encontrado.");
   }catch(error){state.publicCreator=null;toast(error.message||"Não foi possível abrir o perfil do criador.","error");}
-  state.publicCreatorLoading=false;render();window.scrollTo({top:0,behavior:"smooth"});
+  state.publicCreatorLoading=false;state.seoEntryPending=false;render();window.scrollTo({top:0,behavior:"smooth"});
 }
 async function loadDrafts(){
   if(!state.user||!state.user.emailVerified||!state.creator){state.drafts=[];state.creatorAnalytics=null;state.draftsLoading=false;return;}
@@ -2208,7 +2196,7 @@ async function copyTextValue(value){
   const copied=document.execCommand("copy");field.remove();
   if(!copied)throw new Error("Não foi possível copiar a ligação neste navegador.");
 }
-async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)return;const a=b.dataset.action;try{
+async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)return;const a=b.dataset.action;if(b.tagName==="A"&&a!=="track-outbound")e.preventDefault();try{}
  if(a==="editor-step"){setEditorStep(Number(b.dataset.step));}
  else if(a==="editor-next"){setEditorStep(Math.min(4,(state.editorStep||0)+1));scheduleEditorAutosave();}
  else if(a==="editor-previous"){setEditorStep(Math.max(0,(state.editorStep||0)-1));}
@@ -2246,8 +2234,15 @@ async function clickAction(e){const b=e.target.closest("[data-action]");if(!b)re
 }else if(a==="google"){if(!configured)throw new Error("O Firebase ainda não está configurado.");const r=await signInWithPopup(auth,new GoogleAuthProvider());await syncAccount(r.user);state.modal="";await loadAccount();toast("Sessão iniciada com Google.","success");}else if(a==="reset-password"){const email=document.querySelector('form[data-form="auth"] input[name="email"]')?.value||"";if(!email.includes("@"))throw new Error("Escreve primeiro o teu endereço de email.");await sendPasswordResetEmail(auth,email.trim());document.getElementById("auth-message").innerHTML='<div class="success">Enviámos uma ligação para redefinir a palavra-passe.</div>';}else if(a==="logout"){await signOut(auth);state.creator=null;state.saved=[];showPage("discover");toast("Sessão terminada.","success"); }else if(a==="copy-discovery-link"){
    const slug=String(b.dataset.slug||"").trim();
    if(!slug)throw new Error("Esta descoberta ainda não tem uma ligação pública.");
-   await copyTextValue(location.origin+location.pathname);
+   const publicUrl=new URL("/discovery/"+encodeURIComponent(slug),location.origin).toString();
+   await copyTextValue(publicUrl);
    toast(document.documentElement.lang==="en"?"Public discovery link copied.":"Ligação pública copiada.","success");
+  }else if(a==="copy-creator-profile"){
+   const handle=String(b.dataset.handle||state.creator?.handle||"").trim().toLowerCase();
+   if(!/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(handle))throw new Error("Este perfil ainda não tem uma ligação pública válida.");
+   const profileUrl=new URL("/creator/"+encodeURIComponent(handle),location.origin).toString();
+   await copyTextValue(profileUrl);
+   toast(document.documentElement.lang==="en"?"Public creator profile link copied.":"Ligação do perfil público copiada.","success");
   }else if(a==="save-creator-analytics"){
    const field=document.getElementById("creator-ga4-id");
    const measurementId=String(field?.value||"").trim().toUpperCase();
@@ -2628,7 +2623,7 @@ function directCreatorHandle(){
 function directCreatorApp(){
   return location.pathname.replace(/\/+$/,"")==="/creator";
 }
-function directLegalPage(){const match=location.pathname.match(/^\/(privacy|terms|community-guidelines|copyright)\/?$/i);return match?match[1].toLowerCase():"";}
+function directLegalPage(){const match=location.pathname.match(/^\/(info|categories|privacy|terms|community-guidelines|copyright)\/?$/i);return match?match[1].toLowerCase():"";}
 function directAdminPage(){return false;}
 function restoreNavigationState(navState={}){
   const page=navState.ndPage||"discover";
@@ -2700,6 +2695,7 @@ function boot(){
   const creatorHandle=directCreatorHandle();
   const legalPage=directLegalPage();
   const initialPage=direct?"detail":creatorHandle?"creator-public":directCreatorApp()?"studio":legalPage||"discover";
+  state.seoEntryPending=Boolean(root.querySelector(".seo-prerender")&&(direct||creatorHandle||categorySlug||location.pathname==="/"||initialPage==="categories"||initialPage==="info"));
   if(location.pathname.replace(/\/+$/,"")==="/admin")history.replaceState({page:"discover"},"","/");
 
   // A direct discovery URL starts on its own loading state, not on the homepage.
@@ -2731,6 +2727,7 @@ function boot(){
         const category=state.categories.find(item=>item.slug===categorySlug);
         state.category=category?.name||"Todos";
       }
+      if(initialPage==="categories"||initialPage==="info")state.seoEntryPending=false;
       render();
       if(direct)await loadDetail(direct,null,{history:false});
       else if(creatorHandle)await loadCreatorProfile(creatorHandle,{history:false});
