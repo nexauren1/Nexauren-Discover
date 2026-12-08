@@ -14,7 +14,7 @@ import { renderLegalPage } from "./legal.js";
 initLocale();
 
 const root=document.getElementById("app");
-const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",itemType:"",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,authReady:false,authError:"",creatorLoading:false,creatorLoadError:"",userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,seoEntryPending:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,feedRequestId:0,popularRequestId:0,detailRequestId:0,detail:null,detailLoading:false,detailError:"",detailSlug:"",savedLoading:false,drafts:[],draftsLoading:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false,adminRole:null,adminOverview:null,adminNotifications:null,adminLoading:false,adminError:"",pushEnabled:false,creatorAnalytics:null,editorStep:0,editorClientDraftId:null};
+const state={page:"discover",theme:localStorage.getItem("nd-theme")||"dark",dataSaver:localStorage.getItem("nd-saver")==="true",category:"Todos",itemType:"",feedSort:"newest",categories:[],items:[],popularItems:[],saved:[],creators:[],formSchemas:null,editorType:null,editorLinks:[],editorLinksDraftId:null,user:null,creator:null,authReady:false,authError:"",creatorLoading:false,creatorLoadError:"",userSummary:null,followingCreators:[],followingLoading:false,followingHasMore:false,followingPage:1,publicCreator:null,publicCreatorLoading:false,loading:true,loadingMore:false,hasMore:false,pageNumber:1,feedRequestId:0,popularRequestId:0,detailRequestId:0,detail:null,detailLoading:false,detailError:"",detailSlug:"",savedLoading:false,drafts:[],draftsLoading:false,message:"",messageType:"notice",modal:"",editingDraft:null,searchResults:[],searchTimer:null,searchSerial:0,authMode:"login",accountLoading:false,showPassword:false,adminRole:null,adminOverview:null,adminNotifications:null,adminLoading:false,adminError:"",pushEnabled:false,creatorAnalytics:null,editorStep:0,editorClientDraftId:null};
 const palette={software:["#20245C","#5742B8"],website:["#0D566B","#147FB2"],game:["#68265E","#B14483"],education_project:["#175F64","#179F9E"],digital_product:["#6B3BA7","#A64BBA"],physical_product:["#6B4B22","#B17B35"],music_audio:["#3F286D","#8952C9"],art_design:["#743B56","#C45A80"],business_service:["#174B65","#248EB0"],book_writing:["#4C4A30","#8E8A45"],video_film:["#3F365E","#7955A9"],other:["#263C69","#5376B8"]};
 const typeIcons={software:"▣",website:"⌘",game:"◈",education_project:"✦",digital_product:"◇",physical_product:"⬡",music_audio:"♫",art_design:"✧",business_service:"▤",book_writing:"▧",video_film:"▶",other:"✦"};
 const fallbackCategories=[{id:"software",slug:"software",name:"Aplicações e software",description:"Aplicações, programas e ferramentas"},{id:"website",slug:"website",name:"Websites",description:"Plataformas e experiências digitais"},{id:"game",slug:"game",name:"Jogos",description:"Jogos e entretenimento"},{id:"education",slug:"education",name:"Educação",description:"Descobertas e conteúdos educativos"},{id:"digital",slug:"digital",name:"Ferramentas e recursos",description:"Ferramentas, recursos e criações digitais"},{id:"design",slug:"design",name:"Arte e design",description:"Criações visuais e artísticas"},{id:"music",slug:"music",name:"Música e áudio",description:"Música, som e áudio"},{id:"services",slug:"services",name:"Serviços",description:"Serviços e negócios"}];
@@ -1039,9 +1039,7 @@ function render(force=false){
   const oldAuthMessage=oldForm?.querySelector("#auth-message")?.innerHTML||"";
   const modal=root.querySelector(".modal"),modalScroll=modal?modal.scrollTop:0;
   document.documentElement.dataset.theme=state.theme;
-  const standalone=["detail","info","privacy","terms","community-guidelines","copyright","creator-setup","studio","editor","admin"].includes(state.page);
   const wide=innerWidth>=860;
-  if(state.seoEntryPending&&root.querySelector(".seo-prerender")){renderToast();return;}
   const pageMarkup=pageContent();syncRouteSeo();
   root.innerHTML='<div class="app-shell">'+(wide?renderNav(true):"")+'<div class="main-area">'+topbar()+'<div class="main-wrap">'+pageMarkup+'</div></div>'+(wide?"":renderNav(false))+'</div>'+modalContent();
   root.innerHTML+=legalFooter();
@@ -1072,7 +1070,7 @@ function showPage(page){
   if(page!=="detail")state.detailRequestId+=1;
   if(page==="editor"&&state.page!=="editor")state.editorStep=0;
   state.page=page;
-  state.seoEntryPending=false;
+  
   if(page==="discover"){
     state.detail=null;
     state.detailLoading=false;
@@ -1178,7 +1176,7 @@ async function loadDiscoveries(reset,options={}){
     if(requestId===state.feedRequestId){
       state.loading=false;
       state.loadingMore=false;
-      if(state.seoEntryPending&&state.page==="discover")state.seoEntryPending=false;
+
       render();
       const pendingScrollY=state.page==="discover"?state.pendingScrollRestoreY:null;
       if(Number.isFinite(pendingScrollY)){
@@ -1351,7 +1349,7 @@ async function loadDetail(id,seed=null,options={}){
   }finally{
     if(requestId===state.detailRequestId){
       state.detailLoading=false;
-      state.seoEntryPending=false;
+      
       render();
     }
   }
@@ -1432,7 +1430,7 @@ async function loadCreatorProfile(handle,options={}){
     }
     if(!state.publicCreator)throw new Error("Perfil de criador não encontrado.");
   }catch(error){state.publicCreator=null;toast(error.message||"Não foi possível abrir o perfil do criador.","error");}
-  state.publicCreatorLoading=false;state.seoEntryPending=false;render();window.scrollTo({top:0,behavior:"smooth"});
+  state.publicCreatorLoading=false;render();window.scrollTo({top:0,behavior:"smooth"});
 }
 async function loadDrafts(){
   if(!state.user||!state.user.emailVerified||!state.creator){state.drafts=[];state.creatorAnalytics=null;state.draftsLoading=false;return;}
@@ -2713,7 +2711,7 @@ function boot(){
   const creatorHandle=directCreatorHandle();
   const legalPage=directLegalPage();
   const initialPage=direct?"detail":creatorHandle?"creator-public":directCreatorApp()?"studio":legalPage||"discover";
-  state.seoEntryPending=Boolean(root.querySelector(".seo-prerender")&&(direct||creatorHandle||categorySlug||location.pathname==="/"||initialPage==="categories"||initialPage==="info"));
+
   if(location.pathname.replace(/\/+$/,"")==="/admin")history.replaceState({page:"discover"},"","/");
 
   // A direct discovery URL starts on its own loading state, not on the homepage.
@@ -2745,7 +2743,7 @@ function boot(){
         const category=state.categories.find(item=>item.slug===categorySlug);
         state.category=category?.name||"Todos";
       }
-      if(initialPage==="categories"||initialPage==="info")state.seoEntryPending=false;
+      if(initialPage==="categories"||initialPage==="info")
       render();
       if(direct)await loadDetail(direct,null,{history:false});
       else if(creatorHandle)await loadCreatorProfile(creatorHandle,{history:false});
