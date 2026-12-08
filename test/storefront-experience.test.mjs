@@ -103,3 +103,13 @@ test("categories and information pages are recognised on direct visits",()=>{
  assert.ok(app.includes('else if(page==="categories"||page==="info")target="/"+page'));
  assert.ok(app.includes('initialPage==="categories"||initialPage==="info"'));
 });
+
+test("complete translated discoveries have locale URLs and reciprocal sitemap alternates",()=>{
+ const languages=readFileSync(new URL("../site/js/discovery-languages.js",import.meta.url),"utf8");
+ assert.ok(languages.includes('"/" + encodeURIComponent(target) + "/discovery/"'));
+ assert.ok(languages.includes("isCompleteDiscoveryTranslation"));
+ assert.ok(languages.includes("discoveryLanguageAlternates"));
+ assert.ok(worker.includes("function languageAlternates(slug,sourceLocale,translations)"));
+ assert.ok(worker.includes('hreflang="'+ '"'));
+ assert.ok(worker.includes("addHreflang(html,alternates)"));
+});
