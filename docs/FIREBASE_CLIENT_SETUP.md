@@ -50,17 +50,13 @@ That guarded script checks the exact staging Worker and D1 IDs, applies the vers
 
 Never add a Firebase service-account JSON, Cloudflare token or private key to public client variables or the repository.
 
-### Automatic Firestore deployment from main
+### Firestore status in the current web release
 
-Under **Settings → Secrets and variables → Actions → Secrets**, add:
+The current Discover web/API backend uses Firebase Authentication for identity and Cloudflare D1 for account, creator, discovery, moderation, analytics and admin data. The production `.github/workflows/deploy.yml` workflow validates Firebase client configuration, synchronizes the existing production D1 binding and deploys the Cloudflare Worker. It does **not** run `firebase deploy`, deploy Firestore rules/indexes, or seed Firestore category documents.
 
-- `FIREBASE_SERVICE_ACCOUNT_JSON` — the full JSON for a dedicated service account in the existing `studio-5739835328-3b0c7` project. Give it only the permissions required to deploy Firestore rules/indexes and manage the category/tag documents.
+The repository contains Firestore rules and indexes for a separate Firebase data model, but do not assume those files are active in the current D1-backed web API. A dedicated service-account deployment should only be added after the product explicitly chooses a defined Firestore data path and that path has its own access-control tests.
 
-On pushes to `main`, GitHub Actions will authenticate with this secret, deploy `firestore.rules` and `firestore.indexes.json`, and seed the public categories/tags. The seed uses merge writes and touches only `discoverCategories` and `discoverTags`.
-
-The workflow also verifies that the public client variables `FIREBASE_API_KEY`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_ANDROID_APP_ID`, `FIREBASE_WEB_APP_ID` and `GOOGLE_WEB_CLIENT_ID` are present. The Cloudflare Worker deployment is gated behind that Firebase step. If the service-account secret, any required client variable or the Firestore deployment is missing/fails, the workflow will not switch the production site to the Firebase-only app. Pull requests never deploy production.
-
-Do not use a personal account password or commit the service-account file. Keep the JSON only in the GitHub Actions secret.
+The web client uses Firebase public configuration values and Firebase Authentication; the Worker runtime also needs the corresponding Firebase variables. The Worker validates Firebase ID tokens and applies D1-backed user and admin membership checks. Never add a Firebase service-account JSON, Cloudflare token or private key to public client variables or the repository.
 
 For local builds, pass the same values using `--dart-define`, for example:
 

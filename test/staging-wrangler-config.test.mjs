@@ -49,3 +49,30 @@ test("staging workflow includes a mobile browser verification for SPA navigation
   assert.match(workflow,/node scripts\/verify-staging-browser\.mjs/);
   for(const token of ["card.click()","page.reload(","page.waitForURL","restores discoveries"])assert.ok(browserTest.includes(token),token);
 });
+
+test("production deployment uses a dedicated Worker config, separate from staging",()=>{
+ const production=JSON.parse(readFileSync(new URL("../wrangler.production.jsonc",import.meta.url),"utf8"));
+ const productionWorkflow=readFileSync(new URL("../.github/workflows/deploy.yml",import.meta.url),"utf8");
+ const sync=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
+ assert.equal(production.name,"discover");
+ assert.equal(config.name,"nexauren-discover");
+ assert.ok(!production.routes?.some(route=>route.pattern==="test.nexaurenstory.com"));
+ assert.ok(!production.d1_databases?.some(database=>database.database_name==="discover-test-db"));
+ assert.match(productionWorkflow,/WRANGLER_CONFIG:\s*wrangler\.production\.jsonc/);
+ assert.match(productionWorkflow,/wrangler deploy --config "\$WRANGLER_CONFIG"/);
+ assert.ok(sync.includes("process.env.CLOUDFLARE_WORKER_NAME"));
+ assert.ok(sync.includes("process.env.WRANGLER_CONFIG"));
+ assert.ok(sync.includes("requiredRuntimeSecrets"));
+});
+test("production D1 preflight prepares the persistent Admin inbox before deployment",()=>{
+ const sync=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
+ for(const token of ["admin_inbox_notifications","idx_admin_inbox_user_unread","event_key","target_url","requiredRuntimeValues","FIREBASE_WEB_APP_ID","IMAGEKIT_PRIVATE_KEY"])assert.ok(sync.includes(token),token);
+});
+test("automatic discovery sitemap is global, dynamic and translation-safe",()=>{
+ const worker=readFileSync(new URL("../worker/index.js",import.meta.url),"utf8");
+ const deployment=readFileSync(new URL("../scripts/deploy-staging.sh",import.meta.url),"utf8");
+ assert.ok(worker.includes("const DISCOVERY_SITEMAP_PAGE_SIZE = 4500;"));
+ assert.ok(worker.includes('"/sitemap-discoveries-"+page+".xml"'));
+ assert.ok(worker.includes("DISCOVERY_SITEMAP_PAGE_SIZE"));
+ assert.ok(deployment.includes("automatic published-discoveries sitemap"));
+});

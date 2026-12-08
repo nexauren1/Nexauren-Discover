@@ -124,6 +124,22 @@ if (!sitemapResponse.ok || !sitemapText.includes("<sitemapindex") ||
   throw new Error("Staging sitemap index is missing static or category sitemaps.");
 }
 console.log("PASS sitemap index");
+const sitemapLocations=[...sitemapText.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match=>match[1]).filter(url=>url.includes("/sitemap-"));
+const publicFeedForSitemap=await fetch(base+"/api/v1/discover/public/discoveries?limit=1");
+const publicFeedData=await publicFeedForSitemap.json().catch(()=>({}));
+const hasPublishedDiscovery=Array.isArray(publicFeedData.items)&&publicFeedData.items.length>0;
+if(hasPublishedDiscovery&&!sitemapLocations.some(url=>url.includes("/sitemap-discoveries-"))) {
+  throw new Error("Sitemap index omits the automatic published-discoveries sitemap.");
+}
+for(const sitemapUrl of sitemapLocations.slice(0,8)) {
+  const childPath=new URL(sitemapUrl).pathname;
+  const childResponse=await fetch(base+childPath);
+  const childText=await childResponse.text();
+  if(!childResponse.ok||!childText.includes("<urlset")||!childText.includes("</urlset>")) {
+    throw new Error("Invalid child sitemap: "+childPath);
+  }
+}
+console.log("PASS dynamic sitemap child documents ("+sitemapLocations.length+" referenced)");
 
 for (const path of ["/categories", "/info"]) {
   const response = await fetch(base + path, { headers: { accept: "text/html" } });
