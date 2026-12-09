@@ -468,7 +468,9 @@ async function seoLandingResponse(request,env,{title,description,canonical,image
   const page=await env.ASSETS.fetch(new Request(new URL("/",request.url)));
   if(!page.ok)return null;
   let html=await page.text();
-  html=html.replace(/<title>[\\s\\S]*?<\\/title>/i,"<title>"+htmlEscape(title)+"</title>");
+  const titleOpen=html.indexOf("<title>");
+  const titleClose=titleOpen>=0?html.indexOf("</title>",titleOpen):-1;
+  if(titleOpen>=0&&titleClose>=0)html=html.slice(0,titleOpen)+"<title>"+htmlEscape(title)+"</title>"+html.slice(titleClose+8);
   html=setMeta(html,"name","description",description);
   html=setMeta(html,"name","robots",robots);
   html=setMeta(html,"name","googlebot",robots);
