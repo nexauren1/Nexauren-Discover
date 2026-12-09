@@ -425,7 +425,9 @@ async function discoverySeoPage(request,env,pathname) {
     const page=await env.ASSETS.fetch(new Request(new URL("/",request.url),{method:"GET"}));
     if(!page.ok)return null;
     let html=await page.text();
-    html=html.replace(/<title>[\s\S]*?<\/title>/i,"<title>"+htmlEscape(title)+"</title>");
+  const titleOpen=html.indexOf("<title>");
+  const titleClose=titleOpen>=0?html.indexOf("</title>",titleOpen):-1;
+  if(titleOpen>=0&&titleClose>=0)html=html.slice(0,titleOpen)+"<title>"+htmlEscape(title)+"</title>"+html.slice(titleClose+8);
     html=setMeta(html,"name","description",description);
     html=setMeta(html,"name","robots","index,follow");
     html=setMeta(html,"property","og:type","website");
@@ -439,7 +441,6 @@ async function discoverySeoPage(request,env,pathname) {
     html=setMeta(html,"name","twitter:description",description);
     if(image){html=setMeta(html,"name","twitter:image",image);html=setMeta(html,"name","twitter:image:alt",imageAlt);}
     html=setCanonical(html,canonical);
-    html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="'+htmlEscape(requestedLocale||sourceLocale)+'"');
     if(["ar","ur"].includes(requestedLocale||sourceLocale))html=html.replace(/dir=["']ltr["']/i,'dir="rtl"');
     const alternates=languageAlternates(item.slug,sourceLocale,translations);
     html=addHreflang(html,alternates);
@@ -486,7 +487,6 @@ async function seoLandingResponse(request,env,{title,description,canonical,image
   html=setMeta(html,"name","twitter:image",socialImage);
   html=setMeta(html,"name","twitter:image:alt",socialAlt);
   html=setCanonical(html,canonical);
-  html=html.replace(/<html\\s+lang=["'][^"']*["']/i,'<html lang="en"');
   if(jsonLd) {
     const safeJson=JSON.stringify(jsonLd).replace(/</g,String.fromCharCode(92)+"u003c");
     html=html.replace("</head>",'<script type="application/ld+json">'+safeJson+'</script>\\n</head>');
