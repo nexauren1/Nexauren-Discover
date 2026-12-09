@@ -86,7 +86,7 @@ test("Creator Studio provides and copies correct public URLs",()=>{
 });
 test("homepage and public SEO routes are pre-rendered in English",()=>{
  assert.ok(worker.includes('if(pathname==="/")'));
- assert.ok(worker.includes("Discover useful apps, websites, tools and creative projects"));
+ assert.ok(worker.includes("Discover useful apps, websites, games and creative projects"));
  assert.ok(worker.includes('class="seo-prerender"'));
  assert.ok(worker.includes('setMeta(html,"name","googlebot",robots)'));
  assert.ok(worker.includes('robots:projects.length?"index,follow":"noindex,follow"'));
