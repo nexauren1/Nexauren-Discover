@@ -425,7 +425,9 @@ async function discoverySeoPage(request,env,pathname) {
     const page=await env.ASSETS.fetch(new Request(new URL("/",request.url),{method:"GET"}));
     if(!page.ok)return null;
     let html=await page.text();
-    html=html.replace(/<title>[\s\S]*?<\/title>/i,"<title>"+htmlEscape(title)+"</title>");
+  const titleOpen=html.indexOf("<title>");
+  const titleClose=titleOpen>=0?html.indexOf("</title>",titleOpen):-1;
+  if(titleOpen>=0&&titleClose>=0)html=html.slice(0,titleOpen)+"<title>"+htmlEscape(title)+"</title>"+html.slice(titleClose+8);
     html=setMeta(html,"name","description",description);
     html=setMeta(html,"name","robots","index,follow");
     html=setMeta(html,"property","og:type","website");
@@ -439,7 +441,6 @@ async function discoverySeoPage(request,env,pathname) {
     html=setMeta(html,"name","twitter:description",description);
     if(image){html=setMeta(html,"name","twitter:image",image);html=setMeta(html,"name","twitter:image:alt",imageAlt);}
     html=setCanonical(html,canonical);
-    html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="'+htmlEscape(requestedLocale||sourceLocale)+'"');
     if(["ar","ur"].includes(requestedLocale||sourceLocale))html=html.replace(/dir=["']ltr["']/i,'dir="rtl"');
     const alternates=languageAlternates(item.slug,sourceLocale,translations);
     html=addHreflang(html,alternates);
@@ -467,7 +468,9 @@ async function seoLandingResponse(request,env,{title,description,canonical,image
   const page=await env.ASSETS.fetch(new Request(new URL("/",request.url)));
   if(!page.ok)return null;
   let html=await page.text();
-  html=html.replace(/<title>[\s\S]*?<\/title>/i,"<title>"+htmlEscape(title)+"</title>");
+  const titleOpen=html.indexOf("<title>");
+  const titleClose=titleOpen>=0?html.indexOf("</title>",titleOpen):-1;
+  if(titleOpen>=0&&titleClose>=0)html=html.slice(0,titleOpen)+"<title>"+htmlEscape(title)+"</title>"+html.slice(titleClose+8);
   html=setMeta(html,"name","description",description);
   html=setMeta(html,"name","robots",robots);
   html=setMeta(html,"name","googlebot",robots);
@@ -476,19 +479,19 @@ async function seoLandingResponse(request,env,{title,description,canonical,image
   html=setMeta(html,"property","og:title",title);
   html=setMeta(html,"property","og:description",description);
   html=setMeta(html,"property","og:url",canonical);
-  if(image) {
-    html=setMeta(html,"property","og:image",image);
-    html=setMeta(html,"property","og:image:alt",imageAlt||title);
-  }
-  html=setMeta(html,"name","twitter:card",image?"summary_large_image":"summary");
+  const socialImage=safeHttps(image)||SITE_ORIGIN+"/social-preview.svg";
+  const socialAlt=String(imageAlt||title||"Nexauren Discover — Discover. Create. Share.").trim().slice(0,160);
+  html=setMeta(html,"property","og:image",socialImage);
+  html=setMeta(html,"property","og:image:alt",socialAlt);
+  html=setMeta(html,"name","twitter:card","summary_large_image");
   html=setMeta(html,"name","twitter:title",title);
   html=setMeta(html,"name","twitter:description",description);
-  if(image)html=setMeta(html,"name","twitter:image",image);
+  html=setMeta(html,"name","twitter:image",socialImage);
+  html=setMeta(html,"name","twitter:image:alt",socialAlt);
   html=setCanonical(html,canonical);
-  html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="en"');
   if(jsonLd) {
     const safeJson=JSON.stringify(jsonLd).replace(/</g,String.fromCharCode(92)+"u003c");
-    html=html.replace("</head>",'<script type="application/ld+json">'+safeJson+'</script>\n</head>');
+    html=html.replace("</head>",'<script type="application/ld+json">'+safeJson+'</script>\\n</head>');
   }
   html=injectPrerender(html,markup);
   const headers=new Headers(page.headers);
@@ -507,11 +510,11 @@ async function staticSeoPage(request,env,pathname) {
     ]);
     const discoveries=Array.isArray(discoveryResult.results)?discoveryResult.results:[];
     const categories=Array.isArray(categoryResult.results)?categoryResult.results:[];
-    const title="Discover Apps, Websites, Tools and Creative Projects | Nexauren Discover";
-    const description="Discover useful apps, websites, online tools, games and creative projects. Explore independent work, meet the creators and find your next useful idea.";
+    const title="Discover Apps, Websites, Games & Tools | Nexauren Discover";
+    const description="Explore useful apps, websites, online tools, indie games and creative projects. Find fresh ideas, meet independent creators and share your own discoveries.";
     const categoryLinks=categories.map(row=>'<li><a href="/category/'+encodeURIComponent(row.slug)+'">'+htmlEscape(row.name_en)+'</a><p>'+htmlEscape(row.description_en||"")+'</p></li>').join("");
     const discoveryLinks=discoveries.map(row=>'<li><article><h2><a href="/discovery/'+encodeURIComponent(row.slug)+'">'+htmlEscape(row.title)+'</a></h2><p>'+htmlEscape(row.tagline||row.short_description||"")+'</p>'+(row.creator_handle?'<p>Created by <a href="/creator/'+encodeURIComponent(row.creator_handle)+'">'+htmlEscape(row.creator_name||"Independent creator")+'</a></p>':"")+'</article></li>').join("");
-    const markup='<main class="seo-prerender"><article><p>NEXAUREN DISCOVER · DISCOVER. CREATE. SHARE.</p><h1>Discover useful apps, websites, tools and creative projects</h1><p>'+htmlEscape(description)+'</p><section><h2>Explore categories</h2><ul>'+categoryLinks+'</ul></section><section><h2>Recently published discoveries</h2><ul>'+discoveryLinks+'</ul></section></article></main>';
+    const markup='<main class="seo-prerender"><article><p>NEXAUREN DISCOVER · DISCOVER. CREATE. SHARE.</p><h1>Discover useful apps, websites, games and creative projects</h1><p>'+htmlEscape(description)+'</p><section><h2>Explore categories</h2><ul>'+categoryLinks+'</ul></section><section><h2>Recently published discoveries</h2><ul>'+discoveryLinks+'</ul></section></article></main>';
     const jsonLd={"@context":"https://schema.org","@type":"WebSite","name":"Nexauren Discover","url":SITE_ORIGIN+"/","description":description,"publisher":{"@type":"Organization","name":"Nexauren","url":"https://www.nexaurenstory.com/"}};
     return await seoLandingResponse(request,env,{title,description,canonical:SITE_ORIGIN+"/",jsonLd,markup});
   }
