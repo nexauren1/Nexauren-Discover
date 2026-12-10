@@ -891,6 +891,8 @@ function suspendedDiscoverResponse(request, url) {
 
 export default {
   async scheduled(controller, env) {
+    // Do not run cleanup jobs while the production platform is suspended.
+    if (String(env.DISCOVER_SUSPENDED || "").toLowerCase() === "true") return;
     if (!env.DB) return;
     try {
       await env.DB.prepare("DELETE FROM discover_search_interests WHERE expires_at <= datetime('now')").run();
