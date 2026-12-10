@@ -75,5 +75,19 @@ test("the production switch does not leak into the staging Worker configuration"
   const staging = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 
   assert.equal(production.vars?.DISCOVER_SUSPENDED, "true");
+  assert.equal(production.triggers, undefined);
   assert.notEqual(staging.vars?.DISCOVER_SUSPENDED, "true");
+});
+
+test("scheduled cleanup does not touch production resources while Discover is suspended", async () => {
+  let databaseAccessed = false;
+  const DB = new Proxy({}, {
+    get() {
+      databaseAccessed = true;
+      throw new Error("Suspended scheduled job accessed the database.");
+    }
+  });
+
+  await worker.scheduled({}, { DISCOVER_SUSPENDED: "true", DB });
+  assert.equal(databaseAccessed, false);
 });
