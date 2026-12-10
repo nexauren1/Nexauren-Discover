@@ -172,7 +172,7 @@ jobs:
               heading: document.querySelector("h1")?.textContent || "",
               robots: document.querySelector('meta[name="robots"]')?.content || "",
               toolsLink: document.querySelector('a[href="https://tools.nexaurenstory.com/tools/"]') !== null,
-              appBundleLoaded: [...document.scripts].some(script => /\\/js\\/app\\.js/.test(script.src))
+              appBundleLoaded: [...document.scripts].some(script => script.src.includes("/js/app.js"))
             }));
 
             console.log(JSON.stringify({ target: label, page: "/", status: rootResponse?.status(), root, pageErrors }));
