@@ -75,6 +75,7 @@ test("the production switch does not leak into the staging Worker configuration"
   const staging = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 
   assert.equal(production.vars?.DISCOVER_SUSPENDED, "true");
+  assert.deepEqual(production.routes, [{ pattern: "discover.nexaurenstory.com", custom_domain: true }]);
   assert.equal(production.triggers, undefined);
   assert.notEqual(staging.vars?.DISCOVER_SUSPENDED, "true");
 });
