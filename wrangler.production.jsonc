@@ -3,6 +3,9 @@
   "name": "discover",
   "main": "./worker/index.js",
   "compatibility_date": "2026-12-07",
+  "vars": {
+    "DISCOVER_SUSPENDED": "true"
+  },
   "assets": {
     "directory": "./site",
     "binding": "ASSETS",
