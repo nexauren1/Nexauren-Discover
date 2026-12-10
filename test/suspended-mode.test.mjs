@@ -1,0 +1,79 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import worker from "../worker/index.js";
+
+const env = { DISCOVER_SUSPENDED: "true" };
+const site = "https://discover.nexaurenstory.com";
+
+async function request(path, options = {}) {
+  return worker.fetch(new Request(site + path, options), env);
+}
+
+test("production Discover serves a Portuguese suspension page without loading the app", async () => {
+  const response = await request("/pt/");
+  const html = await response.text();
+
+  assert.equal(response.status, 503);
+  assert.match(response.headers.get("content-type") || "", /text\/html/);
+  assert.match(response.headers.get("x-robots-tag") || "", /noindex/);
+  assert.match(html, /O Discover está temporariamente suspenso\./);
+  assert.match(html, /Os perfis, publicações e conteúdos existentes não foram eliminados/);
+  assert.match(html, /https:\/\/tools\.nexaurenstory\.com\/tools\//);
+  assert.doesNotMatch(html, /\/js\/app\.js|firebase-config\.js|id="app"/);
+});
+
+test("production Discover serves an English suspension page on direct public routes", async () => {
+  const response = await request("/discovery/example-item", {
+    headers: { "accept-language": "en-US,en;q=0.9" }
+  });
+  const html = await response.text();
+
+  assert.equal(response.status, 503);
+  assert.match(html, /Discover is temporarily suspended\./);
+  assert.match(response.headers.get("cache-control") || "", /no-store/);
+});
+
+test("Discover application APIs are unavailable while the service is suspended", async () => {
+  const response = await request("/api/v1/discover/public/categories");
+  const body = await response.json();
+
+  assert.equal(response.status, 503);
+  assert.equal(body.error, "service_temporarily_suspended");
+  assert.equal(body.service, "nexauren-discover");
+});
+
+test("the health endpoint reports the intentional suspended state", async () => {
+  const response = await request("/api/v1/health");
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.ok, true);
+  assert.equal(body.state, "suspended");
+});
+
+test("robots.txt remains crawlable so search engines can see page-level noindex", async () => {
+  const response = await request("/robots.txt");
+  const body = await response.text();
+
+  assert.equal(response.status, 200);
+  assert.match(body, /User-agent: \*/);
+  assert.match(body, /Allow: \//);
+  assert.match(body, /Disallow: \/api\//);
+  assert.doesNotMatch(body, /Sitemap:/i);
+});
+
+test("sitemap endpoints are temporarily unavailable during suspension", async () => {
+  const response = await request("/sitemap.xml");
+
+  assert.equal(response.status, 503);
+  assert.match(response.headers.get("x-robots-tag") || "", /noindex/);
+});
+
+test("the production switch does not leak into the staging Worker configuration", () => {
+  const production = JSON.parse(readFileSync(new URL("../wrangler.production.jsonc", import.meta.url), "utf8"));
+  const staging = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
+
+  assert.equal(production.vars?.DISCOVER_SUSPENDED, "true");
+  assert.notEqual(staging.vars?.DISCOVER_SUSPENDED, "true");
+});
