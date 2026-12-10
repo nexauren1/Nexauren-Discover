@@ -21,5 +21,11 @@
       "IMAGEKIT_PUBLIC_KEY",
       "IMAGEKIT_URL_ENDPOINT"
     ]
-  }
+  },
+  "routes": [
+    {
+      "pattern": "discover.nexaurenstory.com",
+      "custom_domain": true
+    }
+  ]
 }
