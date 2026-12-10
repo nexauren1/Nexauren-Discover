@@ -145,7 +145,7 @@ jobs:
           ! grep -Fq '"database_name": "discover-test-db"' "$WRANGLER_CONFIG"
           wrangler deploy --config "$WRANGLER_CONFIG"
 
-      - name: Test the deployed site in a real browser
+      - name: Verify intentional Discover suspension on production
         run: |
           set -euo pipefail
           npm install --no-save --package-lock=false playwright
@@ -157,239 +157,69 @@ jobs:
             ["Cloudflare Worker", "https://discover.nexaurenstore.workers.dev"],
             ["Custom domain", "https://discover.nexaurenstory.com"]
           ];
-
           const browser = await chromium.launch({ headless: true });
           let failed = false;
 
           for (const [label, base] of targets) {
-            const page = await browser.newPage();
+            const context = await browser.newContext({ locale: "en-US" });
+            const page = await context.newPage();
             const pageErrors = [];
-            const consoleErrors = [];
-            const failedRequests = [];
-            const assetResponses = [];
-
             page.on("pageerror", error => pageErrors.push(error.message));
-            page.on("console", message => {
-              if (message.type() === "error") consoleErrors.push(message.text());
-            });
-            page.on("requestfailed", request => {
-              failedRequests.push({
-                url: request.url(),
-                error: request.failure()?.errorText || "request_failed"
-              });
-            });
-            page.on("response", response => {
-              const url = response.url();
-              if (/\/js\/(app|i18n|firebase)(\.js)?/.test(url) || /\/css\/[^/?]+\.css/.test(url)) {
-                assetResponses.push({ url, status: response.status(), contentType: response.headers()["content-type"] || "" });
-              }
-            });
 
-            let navigationError = null;
-            try {
-              await page.goto(base, { waitUntil: "domcontentloaded", timeout: 30000 });
-              await page.waitForTimeout(6000);
-            } catch (error) {
-              navigationError = error.message;
-            }
-
-            let rendered = null;
-            try {
-              rendered = await page.evaluate(() => ({
-                title: document.title,
-                splashStillVisible: !!document.querySelector("#app .startup"),
-                appShellVisible: !!document.querySelector("#app .app-shell, #app .standalone-app"),
-                privacyPromptVisible: !!document.querySelector(".privacy-consent"),
-                legalFooterVisible: !!document.querySelector(".site-legal-footer"),
-                seoPrerenderVisible: !!document.querySelector("#app .seo-prerender"),
-                appText: (document.querySelector("#app")?.innerText || "").slice(0, 500)
-              }));
-            } catch (error) {
-              rendered = { evaluationError: error.message };
-            }
-
-            console.log(JSON.stringify({
-              target: label,
-              base,
-              navigationError,
-              rendered,
-              assetResponses,
-              pageErrors,
-              consoleErrors: consoleErrors.slice(0, 12),
-              failedRequests: failedRequests.slice(0, 12)
-            }, null, 2));
-
-            if (navigationError || !rendered?.appShellVisible || rendered?.splashStillVisible || rendered?.seoPrerenderVisible || rendered?.privacyPromptVisible || pageErrors.length) {
-              failed = true;
-            }
-            await page.close();
-
-            for (const legalPath of ["/privacy", "/terms", "/community-guidelines", "/copyright"]) {
-              const legalPage = await browser.newPage();
-              const legalErrors = [];
-              legalPage.on("pageerror", error => legalErrors.push(error.message));
-              let legalNavigationError = null;
-              try {
-                await legalPage.goto(base + legalPath, { waitUntil: "domcontentloaded", timeout: 30000 });
-                await legalPage.waitForTimeout(2500);
-              } catch (error) {
-                legalNavigationError = error.message;
-              }
-              const legalRendered = await legalPage.evaluate(() => ({
-                appShellVisible: !!document.querySelector("#app .app-shell, #app .standalone-app"),
-                legalPageVisible: !!document.querySelector("#app .legal-page h1"),
-                heading: document.querySelector("#app .legal-page h1")?.textContent || "",
-                language: document.documentElement.lang
-              })).catch(error => ({ evaluationError: error.message }));
-              console.log(JSON.stringify({
-                target: label,
-                legalPath,
-                legalNavigationError,
-                legalRendered,
-                legalErrors
-              }, null, 2));
-              if (legalNavigationError || !legalRendered?.appShellVisible || !legalRendered?.legalPageVisible || legalErrors.length) {
-                failed = true;
-              }
-              await legalPage.close();
-            }
-
-            // Signed-out Creator Studio must wait for Firebase to finish restoring auth.
-            const creatorPage = await browser.newPage();
-            const creatorErrors = [];
-            creatorPage.on("pageerror", error => creatorErrors.push(error.message));
-            let creatorNavigationError = null;
-            try {
-              await creatorPage.goto(base + "/creator", { waitUntil: "domcontentloaded", timeout: 30000 });
-              await creatorPage.waitForFunction(
-                () => !document.querySelector(".creator-session-loading") &&
-                  !!document.querySelector(".creator-gate [data-action='auth']"),
-                { timeout: 20000 }
-              );
-            } catch (error) {
-              creatorNavigationError = error.message;
-            }
-            const creatorRendered = await creatorPage.evaluate(() => ({
-              shell: !!document.querySelector("#app .standalone-app, #app .app-shell"),
-              sessionLoading: !!document.querySelector(".creator-session-loading"),
-              signInGate: !!document.querySelector(".creator-gate [data-action='auth']"),
-              authInitializationErrorVisible: !!document.querySelector(".auth-initialization-error"),
-              gateText: document.querySelector(".creator-gate")?.innerText || ""
-            })).catch(error => ({ evaluationError: error.message }));
-            console.log(JSON.stringify({
-              target: label,
-              creatorPath: "/creator",
-              creatorNavigationError,
-              creatorRendered,
-              creatorErrors
-            }, null, 2));
-            if (creatorNavigationError || !creatorRendered?.shell || creatorRendered?.sessionLoading ||
-                creatorRendered?.authInitializationErrorVisible || !creatorRendered?.signInGate || creatorErrors.length) {
-              failed = true;
-            }
-            await creatorPage.close();
-
-            // Exercise real mobile card taps and direct deep-link hydration.
-            const historyPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
-            const historyErrors = [];
-            historyPage.on("pageerror", error => historyErrors.push(error.message));
-            let tappedDiscoveryPath = "";
-            let browserBackPassed = false;
-            try {
-              await historyPage.goto(base, { waitUntil: "domcontentloaded", timeout: 30000 });
-              await historyPage.waitForFunction(
-                () => !!document.querySelector("#app .app-shell, #app .standalone-app") &&
-                  !document.querySelector("#app .seo-prerender"),
-                null, { timeout: 20000 }
-              );
-              const firstCard = historyPage.locator("#app a[data-action='open-item'][href*='/discovery/']").first();
-              await firstCard.waitFor({ state: "visible", timeout: 20000 });
-              tappedDiscoveryPath = await firstCard.getAttribute("href") || "";
-              await firstCard.click();
-              await historyPage.waitForFunction(
-                () => location.pathname.startsWith("/discovery/") &&
-                  !!document.querySelector("#app .detail-app-copy h1") &&
-                  !document.querySelector("#app .seo-prerender"),
-                null, { timeout: 20000 }
-              );
-              console.log(JSON.stringify({
-                target: label,
-                mobileCardTapPassed: true,
-                tappedDiscoveryPath,
-                detailHeading: await historyPage.locator("#app .detail-app-copy h1").textContent()
-              }));
-              await historyPage.evaluate(() => history.back());
-              await historyPage.waitForFunction(
-                () => location.pathname === "/" &&
-                  !!document.querySelector("#app .app-shell, #app .standalone-app") &&
-                  !document.querySelector("#app .seo-prerender"),
-                null, { timeout: 15000 }
-              );
-              const backResult = await historyPage.evaluate(() => ({
-                path: location.pathname,
-                appShellVisible: !!document.querySelector("#app .app-shell, #app .standalone-app"),
-                seoFallbackVisible: !!document.querySelector("#app .seo-prerender")
-              }));
-              browserBackPassed = backResult.path === "/" &&
-                backResult.appShellVisible && !backResult.seoFallbackVisible;
-              console.log(JSON.stringify({ target: label, browserBackState: backResult, browserBackPassed }));
-              if (!browserBackPassed) failed = true;
-
-              // A direct URL load must replace the SEO-only HTML with the full application.
-              await historyPage.goto(base + tappedDiscoveryPath, { waitUntil: "domcontentloaded", timeout: 30000 });
-              await historyPage.waitForFunction(
-                () => !!document.querySelector("#app .detail-app-copy h1") &&
-                  !document.querySelector("#app .seo-prerender"),
-                null, { timeout: 25000 }
-              );
-            } catch (error) {
-              console.log(JSON.stringify({ target: label, mobileCardOrDirectRouteError: error.message }));
-              failed = true;
-            }
-            console.log(JSON.stringify({
-              target: label,
-              historyBackToHomePassed: browserBackPassed,
-              directDiscoveryHydrationPassed: await historyPage.evaluate(() =>
-                location.pathname.startsWith("/discovery/") &&
-                !!document.querySelector("#app .detail-app-copy h1") &&
-                !document.querySelector("#app .seo-prerender")),
-              historyErrors
+            const rootResponse = await page.goto(base + "/", { waitUntil: "domcontentloaded", timeout: 30000 });
+            const root = await page.evaluate(() => ({
+              title: document.title,
+              heading: document.querySelector("h1")?.textContent || "",
+              robots: document.querySelector('meta[name="robots"]')?.content || "",
+              toolsLink: document.querySelector('a[href="https://tools.nexaurenstory.com/tools/"]') !== null,
+              appBundleLoaded: [...document.scripts].some(script => /\\/js\\/app\\.js/.test(script.src))
             }));
-            if (historyErrors.length) failed = true;
-            await historyPage.close();
 
-            // Public service should be available; private creator/admin APIs must reject guests.
-            const apiChecks = [
-              ["health", "GET", "/api/v1/discover/health", 200],
-              ["categories", "GET", "/api/v1/discover/public/categories", 200],
-              ["discoveries", "GET", "/api/v1/discover/public/discoveries?limit=8", 200],
-              ["creators", "GET", "/api/v1/discover/public/creators?limit=5", 200],
-              ["creator profile", "GET", "/api/v1/discover/me", 401],
-              ["creator discoveries", "GET", "/api/v1/discover/me/discoveries", 401],
-              ["GA4 settings", "PATCH", "/api/v1/discover/me/discoveries/00000000-0000-4000-8000-000000000000/analytics", 401],
-              ["admin overview", "GET", "/api/v1/discover/admin/overview", 401],
-              ["admin review queue", "GET", "/api/v1/discover/admin/review-queue?limit=5", 401]
-            ];
-            for (const [name, method, path, expectedStatus] of apiChecks) {
-              let actualStatus = 0;
-              let apiError = null;
-              try {
-                const apiContext = await browser.newContext();
-                const response = await apiContext.request.fetch(base + path, {
-                  method,
-                  data: method === "PATCH" ? { measurement_id: "G-ABCDEF1234" } : undefined,
-                  headers: { "content-type": "application/json" }
-                });
-                actualStatus = response.status();
-                await apiContext.close();
-              } catch (error) {
-                apiError = error.message;
-              }
-              console.log(JSON.stringify({ target: label, apiCheck: name, expectedStatus, actualStatus, apiError }));
-              if (apiError || actualStatus !== expectedStatus) failed = true;
-            }
+            console.log(JSON.stringify({ target: label, page: "/", status: rootResponse?.status(), root, pageErrors }));
+            if (rootResponse?.status() !== 503 ||
+                !root.heading.toLowerCase().includes("temporarily suspended") ||
+                !root.robots.includes("noindex") ||
+                !root.toolsLink ||
+                root.appBundleLoaded ||
+                pageErrors.length) failed = true;
+
+            await page.setExtraHTTPHeaders({ "Accept-Language": "pt-PT,pt;q=0.9" });
+            const ptResponse = await page.goto(base + "/pt/", { waitUntil: "domcontentloaded", timeout: 30000 });
+            const ptHeading = await page.locator("h1").textContent().catch(() => "");
+            console.log(JSON.stringify({ target: label, page: "/pt/", status: ptResponse?.status(), heading: ptHeading }));
+            if (ptResponse?.status() !== 503 || !String(ptHeading).toLowerCase().includes("temporariamente suspenso")) failed = true;
+
+            const directResponse = await page.goto(base + "/discovery/suspension-check", { waitUntil: "domcontentloaded", timeout: 30000 });
+            const directHeading = await page.locator("h1").textContent().catch(() => "");
+            if (directResponse?.status() !== 503 || !String(directHeading).toLowerCase().includes("temporarily suspended")) failed = true;
+
+            const healthResponse = await context.request.get(base + "/api/v1/health");
+            const health = await healthResponse.json().catch(() => ({}));
+            console.log(JSON.stringify({ target: label, api: "health", status: healthResponse.status(), state: health.state }));
+            if (healthResponse.status() !== 200 || health.state !== "suspended") failed = true;
+
+            const apiResponse = await context.request.get(base + "/api/v1/discover/public/categories");
+            const api = await apiResponse.json().catch(() => ({}));
+            console.log(JSON.stringify({ target: label, api: "public categories", status: apiResponse.status(), error: api.error }));
+            if (apiResponse.status() !== 503 || api.error !== "service_temporarily_suspended") failed = true;
+
+            const robotsResponse = await context.request.get(base + "/robots.txt");
+            const robots = await robotsResponse.text();
+            if (robotsResponse.status() !== 200 || !robots.includes("Allow: /") || !robots.includes("Disallow: /api/") || /Sitemap:/i.test(robots)) failed = true;
+
+            const sitemapResponse = await context.request.get(base + "/sitemap.xml");
+            if (sitemapResponse.status() !== 503 || !(sitemapResponse.headers()["x-robots-tag"] || "").includes("noindex")) failed = true;
+
+            console.log(JSON.stringify({
+              target: label,
+              robotsStatus: robotsResponse.status(),
+              sitemapStatus: sitemapResponse.status(),
+              pageErrors
+            }));
+            await context.close();
           }
 
           await browser.close();
           if (failed) process.exit(1);
+          console.log("Production Discover suspension verified on the Worker and custom domain.");
           NODE
