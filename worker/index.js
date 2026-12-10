@@ -784,6 +784,111 @@ async function health(env) {
   }
 }
 
+
+function suspendedDiscoverPage(request, url) {
+  const acceptLanguage = request.headers.get("accept-language") || "";
+  const portuguese = /^\/pt(?:\/|$)/i.test(url.pathname) || /^pt(?:-|,|;|$)/i.test(acceptLanguage);
+  const copy = portuguese ? {
+    title: "Nexauren Discover está temporariamente suspenso",
+    heading: "O Discover está temporariamente suspenso.",
+    message: "Estamos a reorganizar os recursos e a infraestrutura antes de voltar a disponibilizar esta plataforma.",
+    note: "Os perfis, publicações e conteúdos existentes não foram eliminados. A suspensão não apaga os dados guardados.",
+    next: "Enquanto isso, podes continuar a utilizar as ferramentas online da Nexauren.",
+    tools: "Explorar ferramentas",
+    story: "Visitar Nexauren Story",
+    status: "SUSPENSÃO TEMPORÁRIA",
+    footer: "Obrigado pela compreensão."
+  } : {
+    title: "Nexauren Discover is temporarily suspended",
+    heading: "Discover is temporarily suspended.",
+    message: "We are reorganising the resources and infrastructure before making this platform available again.",
+    note: "Existing profiles, listings and content have not been deleted. This suspension does not erase stored data.",
+    next: "In the meantime, you can continue using Nexauren's online tools.",
+    tools: "Explore online tools",
+    story: "Visit Nexauren Story",
+    status: "TEMPORARY SUSPENSION",
+    footer: "Thank you for your understanding."
+  };
+  const html = '<!doctype html><html lang="' + (portuguese ? "pt" : "en") + '"><head>' +
+    '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<meta name="theme-color" content="#080D1B"><meta name="robots" content="noindex,nofollow,noarchive">' +
+    '<meta name="googlebot" content="noindex,nofollow,noarchive">' +
+    '<meta name="description" content="' + copy.message + '">' +
+    '<title>' + copy.title + ' | Nexauren</title>' +
+    '<style>' +
+    '*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:28px;background:radial-gradient(ellipse at 12% 0%,rgba(78,125,255,.19),transparent 42%),radial-gradient(ellipse at 100% 90%,rgba(45,205,213,.10),transparent 40%),#080d1b;color:#edf3ff;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}' +
+    '.wrap{width:min(100%,720px);padding:clamp(28px,6vw,58px);border:1px solid rgba(166,190,255,.16);border-radius:28px;background:linear-gradient(145deg,rgba(20,31,54,.97),rgba(11,18,33,.98));box-shadow:0 32px 100px rgba(0,0,0,.38)}' +
+    '.brand{display:flex;align-items:center;gap:12px;margin-bottom:40px}.mark{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;background:linear-gradient(135deg,#6a91ff,#51d8dc);color:#071225;font-size:25px;font-weight:900}.brand strong{display:block;font-size:13px;letter-spacing:.16em}.brand small{display:block;margin-top:4px;color:#9ab6f4;font-size:10px;letter-spacing:.24em}' +
+    '.eyebrow{display:inline-flex;padding:8px 12px;border:1px solid rgba(100,153,255,.27);border-radius:999px;background:rgba(94,143,255,.09);color:#a9c4ff;font-size:10px;font-weight:800;letter-spacing:.14em}h1{max-width:580px;margin:22px 0 15px;font-size:clamp(34px,6vw,54px);line-height:1.04;letter-spacing:-.045em}p{color:#aebbd3;font-size:15px;line-height:1.8}.note{margin:25px 0;padding:17px 19px;border:1px solid rgba(109,216,190,.2);border-radius:16px;background:rgba(74,193,160,.07);color:#c9e9df;font-size:13px;line-height:1.7}.next{margin-top:28px;color:#d9e4f8;font-size:13px}.actions{display:flex;flex-wrap:wrap;gap:11px;margin-top:16px}.actions a{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 17px;border-radius:12px;text-decoration:none;font-size:13px;font-weight:800}.primary{background:linear-gradient(110deg,#6f99ff,#59d3dc);color:#071225}.secondary{border:1px solid rgba(166,190,255,.2);background:rgba(143,169,220,.08);color:#e7efff}.bottom{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;align-items:center;margin-top:38px;padding-top:19px;border-top:1px solid rgba(166,190,255,.12);color:#8494b1;font-size:11px}.languages{display:flex;gap:14px}.languages a{color:#a9c4ff;text-decoration:none;font-weight:700}@media(max-width:520px){body{padding:14px}.wrap{border-radius:22px}.brand{margin-bottom:30px}.actions a{width:100%}}' +
+    '</style></head><body><main class="wrap" aria-labelledby="page-title">' +
+    '<div class="brand"><span class="mark" aria-hidden="true">N</span><span><strong>NEXAUREN</strong><small>DISCOVER</small></span></div>' +
+    '<span class="eyebrow">' + copy.status + '</span><h1 id="page-title">' + copy.heading + '</h1>' +
+    '<p>' + copy.message + '</p><div class="note">' + copy.note + '</div>' +
+    '<p class="next">' + copy.next + '</p><div class="actions">' +
+    '<a class="primary" href="https://tools.nexaurenstory.com/tools/">' + copy.tools + ' ↗</a>' +
+    '<a class="secondary" href="https://www.nexaurenstory.com/">' + copy.story + ' ↗</a>' +
+    '</div><div class="bottom"><span>© 2026 Nexauren. ' + copy.footer + '</span>' +
+    '<nav class="languages" aria-label="Language"><a href="/">English</a><a href="/pt/">Português</a></nav>' +
+    '</div></main></body></html>';
+  return new Response(request.method === "HEAD" ? null : html, {
+    status: 503,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store, no-cache, must-revalidate",
+      "x-robots-tag": "noindex, nofollow, noarchive",
+      "vary": "Accept-Language"
+    }
+  });
+}
+
+function suspendedDiscoverResponse(request, url) {
+  if (url.pathname === "/robots.txt") {
+    const body = "User-agent: *\nAllow: /\nDisallow: /api/\n";
+    return new Response(request.method === "HEAD" ? null : body, {
+      status: 200,
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store",
+        "x-robots-tag": "noindex"
+      }
+    });
+  }
+  if (url.pathname.startsWith("/sitemap")) {
+    return new Response(request.method === "HEAD" ? null : "Sitemap temporarily unavailable while Discover is suspended.", {
+      status: 503,
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store",
+        "x-robots-tag": "noindex, nofollow, noarchive"
+      }
+    });
+  }
+  if (url.pathname === "/api/v1/health" || url.pathname === "/api/v1/health/") {
+    const body = JSON.stringify({ ok: true, service: "nexauren-discover", state: "suspended" });
+    return new Response(request.method === "HEAD" ? null : body, {
+      status: 200,
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store"
+      }
+    });
+  }
+  if (url.pathname.startsWith("/api/")) {
+    const body = JSON.stringify({
+      error: "service_temporarily_suspended",
+      service: "nexauren-discover"
+    });
+    return new Response(request.method === "HEAD" ? null : body, {
+      status: 503,
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store"
+      }
+    });
+  }
+  return suspendedDiscoverPage(request, url);
+}
+
 export default {
   async scheduled(controller, env) {
     if (!env.DB) return;
@@ -825,6 +930,12 @@ export default {
   },
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    // Production-only maintenance switch. The production Wrangler config sets
+    // DISCOVER_SUSPENDED=true; staging deliberately leaves it unset.
+    if (String(env.DISCOVER_SUSPENDED || "").toLowerCase() === "true") {
+      return secure(suspendedDiscoverResponse(request, url), url);
+    }
 
     // Firebase configuration is injected at request time from Worker runtime
     // variables. This keeps one source of truth in Cloudflare's upper settings
