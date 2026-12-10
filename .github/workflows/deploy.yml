@@ -189,6 +189,7 @@ jobs:
             console.log(JSON.stringify({ target: label, page: "/pt/", status: ptResponse?.status(), heading: ptHeading }));
             if (ptResponse?.status() !== 503 || !String(ptHeading).toLowerCase().includes("temporariamente suspenso")) failed = true;
 
+            await page.setExtraHTTPHeaders({ "Accept-Language": "en-US,en;q=0.9" });
             const directResponse = await page.goto(base + "/discovery/suspension-check", { waitUntil: "domcontentloaded", timeout: 30000 });
             const directHeading = await page.locator("h1").textContent().catch(() => "");
             if (directResponse?.status() !== 503 || !String(directHeading).toLowerCase().includes("temporarily suspended")) failed = true;
