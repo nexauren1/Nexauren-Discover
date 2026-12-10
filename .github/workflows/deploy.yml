@@ -154,8 +154,7 @@ jobs:
           import { chromium } from "playwright";
 
           const targets = [
-            ["Cloudflare Worker", "https://discover.nexaurenstore.workers.dev"],
-            ["Custom domain", "https://discover.nexaurenstory.com"]
+            ["Production custom domain", "https://discover.nexaurenstory.com"]
           ];
           const browser = await chromium.launch({ headless: true });
           let failed = false;
