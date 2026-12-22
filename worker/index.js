@@ -809,6 +809,22 @@ function suspendedDiscoverPage(request, url) {
     status: "TEMPORARY SUSPENSION",
     footer: "Thank you for your understanding."
   };
+  const networkTitle = portuguese ? "ECOSSISTEMA NEXAUREN" : "NEXAUREN NETWORK";
+  const networkLabels = portuguese
+    ? ["Hub Nexauren","Ferramentas","Business Studio","Nexauren Artist","Marketplace","Blog PT","Blog EN"]
+    : ["Nexauren Hub","Online Tools","Business Studio","Nexauren Artist","Marketplace","Portuguese Blog","English Blog"];
+  const networkUrls = [
+    "https://nexaurenstory.com/",
+    "https://tools.nexaurenstory.com/",
+    "https://business.nexaurenstory.com/",
+    "https://artist.nexaurenstory.com/",
+    "https://marketplace.nexaurenstory.com/",
+    "https://pt.nexaurenstory.com/",
+    "https://en.nexaurenstory.com/"
+  ];
+  const networkMenu = '<nav class="network" aria-label="' + networkTitle + '"><span>' + networkTitle + '</span>' +
+    networkUrls.map((href,index) => '<a href="' + href + '" target="_blank" rel="noopener noreferrer">' + networkLabels[index] + ' ↗</a>').join("") +
+    '</nav>';
   const html = '<!doctype html><html lang="' + (portuguese ? "pt" : "en") + '"><head>' +
     '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<meta name="theme-color" content="#080D1B"><meta name="robots" content="noindex,nofollow,noarchive">' +
@@ -820,13 +836,15 @@ function suspendedDiscoverPage(request, url) {
     '.wrap{width:min(100%,720px);padding:clamp(28px,6vw,58px);border:1px solid rgba(166,190,255,.16);border-radius:28px;background:linear-gradient(145deg,rgba(20,31,54,.97),rgba(11,18,33,.98));box-shadow:0 32px 100px rgba(0,0,0,.38)}' +
     '.brand{display:flex;align-items:center;gap:12px;margin-bottom:40px}.mark{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;background:linear-gradient(135deg,#6a91ff,#51d8dc);color:#071225;font-size:25px;font-weight:900}.brand strong{display:block;font-size:13px;letter-spacing:.16em}.brand small{display:block;margin-top:4px;color:#9ab6f4;font-size:10px;letter-spacing:.24em}' +
     '.eyebrow{display:inline-flex;padding:8px 12px;border:1px solid rgba(100,153,255,.27);border-radius:999px;background:rgba(94,143,255,.09);color:#a9c4ff;font-size:10px;font-weight:800;letter-spacing:.14em}h1{max-width:580px;margin:22px 0 15px;font-size:clamp(34px,6vw,54px);line-height:1.04;letter-spacing:-.045em}p{color:#aebbd3;font-size:15px;line-height:1.8}.note{margin:25px 0;padding:17px 19px;border:1px solid rgba(109,216,190,.2);border-radius:16px;background:rgba(74,193,160,.07);color:#c9e9df;font-size:13px;line-height:1.7}.next{margin-top:28px;color:#d9e4f8;font-size:13px}.actions{display:flex;flex-wrap:wrap;gap:11px;margin-top:16px}.actions a{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 17px;border-radius:12px;text-decoration:none;font-size:13px;font-weight:800}.primary{background:linear-gradient(110deg,#6f99ff,#59d3dc);color:#071225}.secondary{border:1px solid rgba(166,190,255,.2);background:rgba(143,169,220,.08);color:#e7efff}.bottom{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;align-items:center;margin-top:38px;padding-top:19px;border-top:1px solid rgba(166,190,255,.12);color:#8494b1;font-size:11px}.languages{display:flex;gap:14px}.languages a{color:#a9c4ff;text-decoration:none;font-weight:700}@media(max-width:520px){body{padding:14px}.wrap{border-radius:22px}.brand{margin-bottom:30px}.actions a{width:100%}}' +
+    '.network{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 30px;padding-bottom:20px;border-bottom:1px solid rgba(166,190,255,.12)}.network span{width:100%;color:#8fa9d9;font-size:9px;font-weight:850;letter-spacing:.16em}.network a{display:inline-flex;align-items:center;padding:8px 10px;border:1px solid rgba(166,190,255,.15);border-radius:9px;background:rgba(143,169,220,.06);color:#dce7fb;text-decoration:none;font-size:10px;font-weight:750}.network a:hover{border-color:rgba(89,211,220,.5);color:#fff;background:rgba(89,211,220,.1)}@media(max-width:520px){.network{gap:6px;margin-bottom:22px}.network a{font-size:9px;padding:7px 8px}}' +
     '</style></head><body><main class="wrap" aria-labelledby="page-title">' +
+    networkMenu +
     '<div class="brand"><span class="mark" aria-hidden="true">N</span><span><strong>NEXAUREN</strong><small>DISCOVER</small></span></div>' +
     '<span class="eyebrow">' + copy.status + '</span><h1 id="page-title">' + copy.heading + '</h1>' +
     '<p>' + copy.message + '</p><div class="note">' + copy.note + '</div>' +
     '<p class="next">' + copy.next + '</p><div class="actions">' +
     '<a class="primary" href="https://tools.nexaurenstory.com/tools/">' + copy.tools + ' ↗</a>' +
-    '<a class="secondary" href="https://www.nexaurenstory.com/">' + copy.story + ' ↗</a>' +
+    '<a class="secondary" href="https://nexaurenstory.com/">' + copy.story + ' ↗</a>' +
     '</div><div class="bottom"><span>© 2026 Nexauren. ' + copy.footer + '</span>' +
     '<nav class="languages" aria-label="Language"><a href="/">English</a><a href="/pt/">Português</a></nav>' +
     '</div></main></body></html>';
