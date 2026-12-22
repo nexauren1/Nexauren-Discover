@@ -20,6 +20,15 @@ test("production Discover serves a Portuguese suspension page without loading th
   assert.match(html, /O Discover está temporariamente suspenso\./);
   assert.match(html, /Os perfis, publicações e conteúdos existentes não foram eliminados/);
   assert.match(html, /https:\/\/tools\.nexaurenstory\.com\/tools\//);
+  for (const domain of [
+    "https://nexaurenstory.com/",
+    "https://tools.nexaurenstory.com/",
+    "https://business.nexaurenstory.com/",
+    "https://artist.nexaurenstory.com/",
+    "https://marketplace.nexaurenstory.com/",
+    "https://pt.nexaurenstory.com/",
+    "https://en.nexaurenstory.com/"
+  ]) assert.ok(html.includes(domain), "Suspension menu is missing " + domain);
   assert.doesNotMatch(html, /\/js\/app\.js|firebase-config\.js|id="app"/);
 });
 
@@ -32,6 +41,8 @@ test("production Discover serves an English suspension page on direct public rou
   assert.equal(response.status, 503);
   assert.match(html, /Discover is temporarily suspended\./);
   assert.match(response.headers.get("cache-control") || "", /no-store/);
+  assert.match(html, /NEXAUREN NETWORK/);
+  assert.match(html, /https:\/\/marketplace\.nexaurenstory\.com\//);
 });
 
 test("Discover application APIs are unavailable while the service is suspended", async () => {
@@ -91,4 +102,18 @@ test("scheduled cleanup does not touch production resources while Discover is su
 
   await worker.scheduled({}, { DISCOVER_SUSPENDED: "true", DB });
   assert.equal(databaseAccessed, false);
+});
+
+test("the re-enabled Discover shell has the same links to the other Nexauren sites", () => {
+  const html = readFileSync(new URL("../site/index.html", import.meta.url), "utf8");
+  for (const domain of [
+    "https://nexaurenstory.com/",
+    "https://tools.nexaurenstory.com/",
+    "https://business.nexaurenstory.com/",
+    "https://artist.nexaurenstory.com/",
+    "https://marketplace.nexaurenstory.com/",
+    "https://pt.nexaurenstory.com/",
+    "https://en.nexaurenstory.com/"
+  ]) assert.ok(html.includes(domain), "Discover shell is missing " + domain);
+  assert.match(html, /OTHER NEXAUREN SITES/);
 });
