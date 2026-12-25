@@ -672,7 +672,7 @@ export async function handleDirectoryRequest(request,env) {
     ["image-tools-for-android-edit-resize-and-convert--774cb173","image-tools-android"],
     ["image-tools-for-android-edit-resize-and-convert-images-774cb173","image-tools-android"]
   ]);
-  const legacyListingMatch=url.pathname.match(/^\\/discovery\\/([^/]+)\\/?$/);
+  const legacyListingMatch=url.pathname.match(/^\/discovery\/([^/]+)\/?$/);
   if(legacyListingMatch) {
     let oldSlug="";
     try { oldSlug=decodeURIComponent(legacyListingMatch[1]); } catch {}
@@ -682,7 +682,6 @@ export async function handleDirectoryRequest(request,env) {
       "cache-control":"public, max-age=86400"
     }});
   }
-  const url=new URL(request.url);
   if(url.pathname.startsWith("/api/v1/discover/")) {
     return json({error:"legacy_api_retired",message:"This Discover build is now a website directory."},410);
   }
