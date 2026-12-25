@@ -39,6 +39,7 @@ jobs:
           node --check worker/discover/uploads.js
           node --check worker/discover/push.js
           node --check worker/directory/api.js
+          node --check worker/directory/validation.js
           node --input-type=module --check < directory-site/js/app.js
           node --check scripts/build-cloudflare-staging.mjs
           node --input-type=module --check < site/js/firebase-config.js
