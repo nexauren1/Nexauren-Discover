@@ -32,6 +32,18 @@ function json(data,status=200,headers={}) {
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 }
+function descriptionHtml(value) {
+  const text=String(value||"").replace(/\r/g,"").trim();
+  if(!text)return "";
+  let paragraphs=text.split(/\n{2,}/).map(part=>part.replace(/\s+/g," ").trim()).filter(Boolean);
+  if(paragraphs.length===1 && paragraphs[0].length>420) {
+    const sentences=paragraphs[0].match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g)||[paragraphs[0]];
+    paragraphs=[];let group="";
+    for(const sentence of sentences){const next=(group+" "+sentence.trim()).trim();if(group&&next.length>420){paragraphs.push(group);group=sentence.trim();}else group=next;}
+    if(group)paragraphs.push(group);
+  }
+  return paragraphs.map(part=>"<p>"+escapeHtml(part)+"</p>").join("");
+}
 function shortHost(value) {
   try { return new URL(value).hostname.replace(/^www\./,""); } catch { return ""; }
 }
@@ -140,7 +152,13 @@ async function fetchWebsiteMetadata(websiteUrl) {
     const metaDescription=(metaValue(html,"description","name")||metaValue(html,"og:description")||metaValue(html,"twitter:description","name")).replace(/\s+/g," ").trim().slice(0,600);
     const contentRoot=html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1]||html;
     const cleanContent=contentRoot.replace(/<(script|style|noscript|svg|nav|footer|header)\b[\s\S]*?<\/\1>/gi," ");
-    const bodyText=decodeHtml(cleanContent.replace(/<[^>]+>/g," ").replace(/&nbsp;/gi," ")).replace(/\s+/g," ").trim().slice(0,2400);
+    const bodyText=decodeHtml(cleanContent.replace(/<[^>]+>/g," ").replace(/&nbsp;/gi," ")).replace(/\s+/g," ").trim().slice(0,4000);
+    const sourceParagraphs=[...cleanContent.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)]
+      .map(match=>decodeHtml(match[1].replace(/<[^>]+>/g," ").replace(/&nbsp;/gi," ")).replace(/\s+/g," ").trim())
+      .filter(value=>value.length>=45&&value.length<=700)
+      .filter((value,index,array)=>array.indexOf(value)===index)
+      .slice(0,7);
+    const structuredLongDescription=(sourceParagraphs.length?sourceParagraphs.join("\n\n"):bodyText).slice(0,4000);
     const declaredLanguage=(html.match(/<html\b[^>]*\blang\s*=\s*['"]([^'"]+)['"]/i)?.[1]||
       response.headers.get("content-language")||metaValue(html,"og:locale")||"").toLowerCase().slice(0,12).replace("_","-");
     const textLanguage=detectTextLanguage([title,h1,heroParagraph,metaDescription,bodyText].join(" "));
@@ -151,9 +169,14 @@ async function fetchWebsiteMetadata(websiteUrl) {
     const favicon=await verifyImageUrl(rawFavicon,target);
     const tags=metaValue(html,"keywords","name").split(",").map(value=>value.trim()).filter(Boolean).slice(0,5);
     const canonical=resolveExternalUrl(linkValue(html,["canonical"]),target);
-    const features=[...cleanContent.matchAll(/<(?:h2|h3)\b[^>]*>([\s\S]*?)<\/(?:h2|h3)>/gi)]
+    const listFeatures=[...cleanContent.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)]
+      .map(match=>decodeHtml(match[1].replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim()))
+      .filter(value=>value.length>8&&value.length<180)
+      .filter((value,index,array)=>array.indexOf(value)===index).slice(0,5);
+    const headingFeatures=[...cleanContent.matchAll(/<(?:h2|h3)\b[^>]*>([\s\S]*?)<\/(?:h2|h3)>/gi)]
       .map(match=>decodeHtml(match[1].replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim()))
       .filter(value=>value.length>8&&value.length<120).slice(0,5);
+    const features=listFeatures.length?listFeatures:headingFeatures;
     const shortDescription=heroParagraph.length>=40?heroParagraph:(metaDescription||bodyText.slice(0,600));
     return {
       title:h1||title,
@@ -161,7 +184,7 @@ async function fetchWebsiteMetadata(websiteUrl) {
       tagline:heroParagraph.slice(0,100),
       description:metaDescription||shortDescription,
       short_description:shortDescription,
-      long_description:bodyText.slice(0,2400),
+      long_description:structuredLongDescription,
       image_url:image,favicon_url:favicon,gallery_urls:image?[image]:[],tags,features,
       language_code:language,declared_language:declaredLanguage||null,canonical_url:canonical,source_url:target.toString()
     };
@@ -188,7 +211,7 @@ async function sendDirectoryEmail(env,{to,subject,text,html,idempotencyKey}) {
 
 function iconUrl(websiteUrl) { try{return new URL("/favicon.ico",websiteUrl).toString();}catch{return "";} }
 function jsonArray(value) { try{const parsed=JSON.parse(value||"[]");return Array.isArray(parsed)?parsed:[];}catch{return [];} }
-function pricingLabel(value) { return ({free:"Gratuito",freemium:"Freemium",paid:"Pago","open-source":"Código aberto",unknown:"Preço não informado"})[value]||"Preço não informado"; }
+function pricingLabel(value) { return ({free:"Free",freemium:"Freemium",paid:"Paid","open-source":"Open source",unknown:"Pricing not specified"})[value]||"Pricing not specified"; }
 function card(site) {
   const name=escapeHtml(site.website_name),tagline=escapeHtml(site.tagline||""),description=escapeHtml(site.short_description||site.description||"");
   const category=escapeHtml(CATEGORY_MAP.get(site.category_slug)?.name||"Independent product");
@@ -336,7 +359,7 @@ function validOwnerEmail(value) {
 async function submitWebsite(request,env) {
   if(request.method!=="POST")return json({error:"method_not_allowed"},405,{allow:"POST"});
   if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
-  const length=Number(request.headers.get("content-length")||0);if(length>16000)return json({error:"payload_too_large"},413);
+  const length=Number(request.headers.get("content-length")||0);if(length>8000)return json({error:"payload_too_large"},413);
   let input;try{input=await request.json();}catch{return json({error:"invalid_json"},400);}
   const checked=validateDirectorySubmission(input);
   if(!checked.ok)return json({error:"validation_error",field:checked.field||null,message:checked.error},422);
@@ -347,27 +370,40 @@ async function submitWebsite(request,env) {
     if(duplicate||published)return json({error:"already_submitted",message:"This website has already been submitted."},409);
     const recent=await env.DB.prepare("SELECT COUNT(*) AS total FROM directory_submissions WHERE lower(contact_email)=? AND submitted_at>=datetime('now','-24 hours')").bind(value.contact_email).first();
     if(Number(recent?.total||0)>=3)return json({error:"submission_limit",message:"You have reached the submission limit. Please try again later."},429);
-    const metadata=await fetchWebsiteMetadata(value.website_url);
-    if(!metadata||!metadata.source_url)return json({error:"website_unavailable",message:"We could not read this website. Check the URL and try again."},422);
+    const rawMetadata=await fetchWebsiteMetadata(value.website_url);
+    if(!rawMetadata||!rawMetadata.source_url)return json({error:"website_unavailable",message:"We could not read this website. Check the URL and try again."},422);
+    const metadata=await prepareEnglishListingMetadata(env.AI,rawMetadata);
+    if(!metadata.image_url){
+      const screenshotUrl=await captureAndStoreWebsiteScreenshot(env.BROWSER,env,value.website_url,nameFromUrl(value.website_url));
+      if(screenshotUrl){metadata.image_url=screenshotUrl;metadata.gallery_urls=[screenshotUrl,...(metadata.gallery_urls||[])].slice(0,5);}
+    }
+    const websiteName=listingNameFromTitle(metadata.title,value.website_url);
+    const shortDescription=String(metadata.short_description||metadata.description||"").trim().slice(0,600);
+    const longDescription=String(metadata.long_description||shortDescription).trim().slice(0,4000);
+    if(shortDescription.length<40||detectTextLanguage(shortDescription)!=="en")return json({error:"english_listing_required",message:"We could not prepare a reliable English description from this website. No submission was saved."},422);
+    const category=guessCategory(metadata);
+    const tags=JSON.stringify((metadata.tags||[]).slice(0,5));
+    const features=JSON.stringify((metadata.features||[]).slice(0,5));
     const id=crypto.randomUUID();
-    const shortDescription=value.short_description;
-    const submittedTags=JSON.parse(value.tags_json||"[]");
-    const tags=JSON.stringify(submittedTags);
-    await env.DB.prepare("INSERT INTO directory_submissions (id,website_url,url_key,website_name,category_slug,description,contact_email,status,consent_at,metadata_json,metadata_fetched_at,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,source_type,owner_approval_status,detected_language,features_json) VALUES (?,?,?,?,?,?,?,'pending',CURRENT_TIMESTAMP,?,CURRENT_TIMESTAMP,?,?,?,?,?,?,?,?,?,?,?,?,?,'not_sent','en','[]')")
-      .bind(id,value.website_url,value.url_key,value.website_name,value.category_slug,shortDescription,value.contact_email,JSON.stringify(metadata),
-        value.tagline,shortDescription,value.long_description||"",tags,value.pricing_model,value.platforms_json,
+    await env.DB.prepare("INSERT INTO directory_submissions (id,website_url,url_key,website_name,category_slug,description,contact_email,status,consent_at,metadata_json,metadata_fetched_at,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,source_type,owner_approval_status,detected_language,features_json) VALUES (?,?,?,?,?,?,?,'pending',CURRENT_TIMESTAMP,?,CURRENT_TIMESTAMP,?,?,?,?,?,?,?,?,?,?,?,?,?,'submitter','not_sent','en',?)")
+      .bind(id,value.website_url,value.url_key,websiteName,category,shortDescription,value.contact_email,JSON.stringify(metadata),
+        String(metadata.tagline||shortDescription.slice(0,100)).slice(0,100),shortDescription,longDescription,tags,"unknown",JSON.stringify(metadata.platforms||["Web"]),
         metadata.favicon_url||iconUrl(value.website_url),metadata.image_url||null,JSON.stringify(metadata.gallery_urls||[]),
-        value.github_url,value.documentation_url,value.social_url,"submitter").run();
+        metadata.github_url||null,metadata.documentation_url||null,metadata.social_url||null,features).run();
     const receipt=await sendDirectoryEmail(env,{
       to:value.contact_email,idempotencyKey:"discover-submission-received-"+id,
       subject:"We received your Nexauren Discover submission",
-      text:"Hello,\\n\\nThank you for submitting "+value.website_name+" to Nexauren Discover. Your English-language listing is now in our editorial review queue. Your official website may be in another language; the directory listing itself must be in English.\\n\\nWhat happens next:\\n1. Our team checks that the website is accessible and that the listing information is accurate and written in English.\\n2. We review the product name, category, tagline, description, logo and preview image.\\n3. If the listing is ready, we email you a private preview link. Nothing is published until you open that link and approve it.\\n\\nPlease keep this email. If you have questions or need to correct your contact details, reply to this message.\\n\\nNexauren Discover Editorial Team",
-      html:"<p>Hello,</p><p>Thank you for submitting <strong>"+escapeHtml(value.website_name)+"</strong> to Nexauren Discover. Your English-language listing is now in our editorial review queue.</p><p>Your official website may be in another language; the directory listing itself must be in English.</p><h3>What happens next?</h3><ol><li>Our team checks that the website is accessible and that the listing information is accurate and written in English.</li><li>We review the product name, category, tagline, description, logo and preview image.</li><li>If the listing is ready, we email you a private preview link. <strong>Nothing is published until you open that link and approve it.</strong></li></ol><p>Please keep this email. Reply to this message if you have questions or need to correct your contact details.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"
+      text:"Hello,\n\nThank you for submitting "+websiteName+" to Nexauren Discover. We have collected the public product information and added it to our private editorial queue.\n\nWhat happens next:\n1. Our team reviews the product details, image and English copy.\n2. We email you a private draft to review.\n3. Your product is published only after you approve that draft.\n4. After publication, you receive a public share link and a separate private link to edit your page.\n\nNo account is required. Your email is used for the private review and owner links. The listing is free.\n\nPlease reply to this email if you have questions.\n\nNexauren Discover Editorial Team",
+      html:"<p>Hello,</p><p>Thank you for submitting <strong>"+escapeHtml(websiteName)+"</strong> to Nexauren Discover. We have collected the public product information and added it to our private editorial queue.</p><h3>What happens next?</h3><ol><li>Our team reviews the product details, image and English copy.</li><li>We email you a private draft to review.</li><li>Your product is published only after you approve that draft.</li><li>After publication, you receive a public share link and a separate private link to edit your page.</li></ol><p><strong>No account is required.</strong> Your email is used for the private review and owner links. The listing is free.</p><p>Please reply to this email if you have questions.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"
     });
     await env.DB.prepare("UPDATE directory_submissions SET receipt_email_status=? WHERE id=?").bind(receipt,id).run();
-    return json({ok:true,status:"pending",email_status:receipt,message:"Your submission has been received. We will email you after the editorial review."},201);
+    return json({ok:true,status:"pending",email_status:receipt,message:"Your website has been received. We will email you when its private draft is ready for approval."},201);
   }catch(error){
     if(String(error?.message||"").toLowerCase().includes("unique"))return json({error:"already_submitted",message:"This website has already been submitted."},409);
+    const code=String(error?.message||"");
+    if(code==="english_translation_unavailable")return json({error:code,message:"English translation is temporarily unavailable. Please try again later."},503);
+    if(code==="source_language_unknown")return json({error:code,message:"We could not safely identify the language of this website."},422);
+    if(code==="english_translation_failed")return json({error:code,message:"We could not prepare a reliable English draft. No submission was saved."},422);
     return json({error:"submission_failed",message:"We could not submit your website right now. Please try again."},500);
   }
 }
