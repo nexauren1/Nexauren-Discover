@@ -22,7 +22,7 @@
     "DIRECTORY_ROBOTS": "index,follow,max-image-preview:large",
     "DIRECTORY_CANONICAL_ORIGIN": "https://discover.nexaurenstory.com",
     "DIRECTORY_FROM_EMAIL": "Nexauren Discover <discover@mail.nexaurenstory.com>",
-    "DIRECTORY_REPLY_TO_EMAIL": "nexaurenstore@gmail.com",
+    "DIRECTORY_REPLY_TO_EMAIL": "nexaurenstore@gmail.com",\n    "DIRECTORY_ADMIN_EMAIL": "nexaurenstore@gmail.com",
     "DISCOVER_SUSPENDED": "false"
   },
   "observability": {
@@ -36,7 +36,7 @@
       "RESEND_API_KEY"
     ]
   },
-  "triggers": { "crons": ["0 7 * * *"] },
+  "triggers": { "crons": ["0 7 * * *", "*/5 * * * *"] },
   "workers_dev": false,
   "preview_urls": false,
   "routes": [
