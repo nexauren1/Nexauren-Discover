@@ -28,5 +28,12 @@ jobs:
           node --check worker/index.js
           node --check worker/discover/api.js
           node --check worker/discover/uploads.js
-      - name: Run language and editor tests
+          node --check worker/directory/api.js
+          node --check worker/directory/validation.js
+          node --check worker/directory/translation.js
+          node --check worker/directory/screenshot.js
+          node --input-type=module --check < directory-site/js/app.js
+      - name: Run application tests
         run: node --test test/*.test.mjs
+      - name: Validate additive production migrations
+        run: python scripts/test_production_directory_migration.py
