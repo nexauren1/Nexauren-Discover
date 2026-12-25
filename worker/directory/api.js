@@ -290,6 +290,7 @@ function updateMeta(html,{title,description,canonical,image,type="website",jsonL
   html=set(html,/<meta\s+name=["']twitter:description["'][^>]*>/i,tag("twitter:description",description));
   if(image) {
     html=set(html,/<meta\s+property=["']og:image["'][^>]*>/i,property("og:image",image));
+    html=set(html,/<meta\s+property=["']og:image:secure_url["'][^>]*>/i,property("og:image:secure_url",image));
     html=set(html,/<meta\s+name=["']twitter:image["'][^>]*>/i,tag("twitter:image",image));
     html=set(html,/<meta\s+property=["']og:image:alt["'][^>]*>/i,property("og:image:alt",title));
     html=set(html,/<meta\s+name=["']twitter:image:alt["'][^>]*>/i,tag("twitter:image:alt",title));
@@ -303,7 +304,10 @@ function updateMeta(html,{title,description,canonical,image,type="website",jsonL
     } catch {}
     html=set(html,/<meta\s+property=["']og:image:type["'][^>]*>/i,property("og:image:type",imageType));
   }
-  if(jsonLd) html=html.replace("</head>",'<script type="application/ld+json">'+JSON.stringify(jsonLd).replace(/</g,"\\u003c")+'</script>\n</head>');
+  if(jsonLd) {
+    html=html.replace(/<script\s+type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi,"");
+    html=html.replace("</head>",'<script type="application/ld+json">'+JSON.stringify(jsonLd).replace(/</g,"\\u003c")+'</script>\n</head>');
+  }
   return html;
 }
 async function htmlResponse(env,url,{title,description,content,canonical,robots,jsonLd,image}={}) {
@@ -635,15 +639,15 @@ async function renderPublicPage(request,env,url) {
   let description="Submit your website. We prepare a polished English draft, send it privately for your approval and publish only after you approve.";
   let canonical=siteOrigin(env,url)+path;
   let robots="index,follow";
-  let jsonLd={"@context":"https://schema.org","@type":"WebSite","name":"Nexauren Discover","url":siteOrigin(env,url)+"/","description":description,"publisher":{"@type":"Organization","name":"Nexauren","url":"https://www.nexaurenstory.com/"}};
+  let jsonLd={"@context":"https://schema.org","@type":"WebPage","name":title,"url":canonical,"description":description,"isPartOf":{"@type":"WebSite","name":"Nexauren Discover","url":siteOrigin(env,url)+"/"}};
   if(path==="/") {
     title="Nexauren Discover — Your product deserves a polished page";
     description="Submit one website URL. Nexauren Discover prepares a private English draft for the owner to review and approve before publication.";
     content='<section class="hero hero-waitlist"><div class="hero-copy"><p class="eyebrow">A BETTER WAY TO SHARE YOUR PRODUCT</p><h1>Your product deserves a <span>clear, polished page.</span></h1><p class="hero-text">Share your website with Nexauren Discover. We collect the key public information, prepare a well-structured English product page and send it to you privately for approval.</p><div class="hero-actions"><a class="button button-primary" href="/submit">Submit your product <span aria-hidden="true">↗</span></a><a class="button button-quiet" href="/about">How it works</a></div><div class="hero-note"><span class="status-dot"></span>Free to submit · No account required · Nothing public before approval</div></div><div class="hero-visual" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit-center"><span>N</span><small>DISCOVER</small></div><div class="orbit-node node-one">SUBMIT</div><div class="orbit-node node-two">APPROVE</div><div class="orbit-node node-three">SHARE</div></div></section><section class="section-block workflow-section"><div class="section-heading"><div><p class="eyebrow">SIMPLE OWNER-APPROVAL FLOW</p><h2>From website URL to a page you can share.</h2></div></div><div class="workflow-steps"><article class="workflow-step"><span>01</span><h3>Submit your website</h3><p>Provide your product website and an email address where we can reach the owner. No account is needed.</p></article><article class="workflow-step"><span>02</span><h3>Review your private draft</h3><p>We gather the available details, organise the description in English and send you a private preview. Nothing is published yet.</p></article><article class="workflow-step"><span>03</span><h3>Approve, publish and share</h3><p>Approve the draft when it is accurate. We publish your page and email you a public share link and a separate private edit link.</p></article></div></section><section class="submit-banner"><div><p class="eyebrow">READY TO INTRODUCE YOUR PROJECT?</p><h2>Start with one website address.</h2><p>You can review and approve the page before anyone else can see it.</p></div><a class="button button-primary" href="/submit">Submit your website <span aria-hidden="true">↗</span></a></section>';
-    jsonLd={"@context":"https://schema.org","@type":"WebSite","name":"Nexauren Discover","url":siteOrigin(env,url)+"/","description":description};
+    jsonLd={"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":siteOrigin(env,url)+"/#organization","name":"Nexauren","url":"https://www.nexaurenstory.com/","logo":{"@type":"ImageObject","url":siteOrigin(env,url)+"/brand-icon.png","width":96,"height":96}},{"@type":"WebSite","@id":siteOrigin(env,url)+"/#website","name":"Nexauren Discover","url":siteOrigin(env,url)+"/","description":description,"publisher":{"@id":siteOrigin(env,url)+"/#organization"}}]};
   } else if(path.startsWith("/website/")) {
     const slug=decodeURIComponent(path.slice("/website/".length));
-    const site=await env.DB.prepare("SELECT id,slug,website_url,website_name,description,tagline,short_description,long_description,tags_json,features_json,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,published_at,updated_at FROM directory_sites WHERE slug=? AND status='published' LIMIT 1").bind(slug).first();
+    const site=await env.DB.prepare("SELECT s.id,s.slug,s.website_url,s.website_name,s.description,s.tagline,s.short_description,s.long_description,s.tags_json,s.features_json,s.platforms_json,s.favicon_url,s.image_url,s.gallery_json,s.github_url,s.documentation_url,s.social_url,s.language_code,s.published_at,s.updated_at FROM directory_sites s INNER JOIN directory_submissions source ON source.id=s.source_submission_id AND source.status='published' AND source.owner_approval_status='approved' WHERE s.slug=? AND s.status='published' LIMIT 1").bind(slug).first();
     if(!site)return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>Product page unavailable | Nexauren Discover</title></head><body><main><h1>Product page unavailable</h1><p>This page may have been removed or its address may have changed.</p><a href="/">Nexauren Discover</a></main></body></html>',{status:404,headers:{"content-type":"text/html; charset=utf-8","x-robots-tag":"noindex,nofollow","cache-control":"no-store","referrer-policy":"no-referrer"}});
     title=site.website_name+" | Nexauren Discover";
     description=site.short_description||site.description||"An independent product page on Nexauren Discover.";
@@ -679,7 +683,7 @@ async function renderPublicPage(request,env,url) {
       '<label class="checkbox-row"><input id="confirmation" name="confirmation" type="checkbox" required><span>I own this product or am authorised to represent it, and I agree to receive product-review emails from Nexauren Discover.</span></label>'+
       '<p class="form-message" id="form-message" role="status" aria-live="polite"></p><button class="button button-primary button-submit" type="submit">Submit website <span aria-hidden="true">↗</span></button>'+
       '<p class="form-smallprint">Free to submit. No account is required. Your page is not published until you approve the private draft.</p></form>'+
-      '<aside class="form-aside"><div class="aside-mark">N</div><h2>We prepare the draft for you.</h2><p>Our team gathers available public information and organises it into a clear English product page.</p><ul><li>Product name and summary</li><li>Product logo and preview image</li><li>Structured description and key features</li><li>Private owner approval link</li></ul><div class="auto-detect-note">After approval, you receive a public share link and a separate private link to edit your page. No account is required.</div></aside></div>';
+      '<aside class="form-aside"><img class="aside-mark" src="/brand-icon.png" alt="" width="42" height="42" loading="lazy"><h2>We prepare the draft for you.</h2><p>Our team gathers available public information and organises it into a clear English product page.</p><ul><li>Product name and summary</li><li>Product logo and preview image</li><li>Structured description and key features</li><li>Private owner approval link</li></ul><div class="auto-detect-note">After approval, you receive a public share link and a separate private link to edit your page. No account is required.</div></aside></div>';
   } else if(path==="/about") {
     title="How Nexauren Discover works";
     description="A submission-first workflow for creating useful product pages with owner approval.";
@@ -769,11 +773,43 @@ export async function handleDirectoryRequest(request,env) {
     const body="User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /review/\nDisallow: /manage/\nSitemap: "+siteOrigin(env,url)+"/sitemap.xml\n";
     return new Response(body,{headers:{"content-type":"text/plain; charset=utf-8","cache-control":"public, max-age=300"}});
   }
+  const SITEMAP_PAGE_SIZE = 45000;
+  const sitemapHeaders={"content-type":"application/xml; charset=utf-8","cache-control":"public, max-age=300, s-maxage=900"};
+  const approvedListingFilter="s.status='published' AND source.status='published' AND source.owner_approval_status='approved'";
   if(url.pathname==="/sitemap.xml") {
+    try {
+      const origin=siteOrigin(env,url);
+      const countRow=await env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites s INNER JOIN directory_submissions source ON source.id=s.source_submission_id WHERE "+approvedListingFilter).first();
+      const productPages=Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE);
+      const children=["/sitemap-static.xml",...Array.from({length:productPages},(_,index)=>"/sitemap-products-"+(index+1)+".xml")];
+      const entries=children.map(path=>"<sitemap><loc>"+escapeHtml(origin+path)+"</loc></sitemap>").join("");
+      return new Response('<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+entries+"</sitemapindex>",{headers:sitemapHeaders});
+    } catch(error) {
+      console.warn("Discover sitemap index failed",error?.message||"unknown_error");
+      return new Response("Sitemap unavailable",{status:503,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
+    }
+  }
+  if(url.pathname==="/sitemap-static.xml") {
     const origin=siteOrigin(env,url);
     const paths=["/","/submit","/about","/privacy","/terms"];
-    const urls=paths.map(path=>"<url><loc>"+escapeHtml(origin+path)+"</loc></url>").join("");
-    return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls+"</urlset>",{headers:{"content-type":"application/xml; charset=utf-8","cache-control":"public, max-age=300, s-maxage=900"}});
+    const entries=paths.map(path=>"<url><loc>"+escapeHtml(origin+path)+"</loc></url>").join("");
+    return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+entries+"</urlset>",{headers:sitemapHeaders});
+  }
+  const productSitemapMatch=url.pathname.match(/^\/sitemap-products-(\d+)\.xml$/);
+  if(productSitemapMatch) {
+    try {
+      const origin=siteOrigin(env,url),page=Number(productSitemapMatch[1]);
+      const countRow=await env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites s INNER JOIN directory_submissions source ON source.id=s.source_submission_id WHERE "+approvedListingFilter).first();
+      const total=Number(countRow?.total||0),pages=Math.ceil(total/SITEMAP_PAGE_SIZE);
+      if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Sitemap page not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","x-robots-tag":"noindex,nofollow"}});
+      const rows=await env.DB.prepare("SELECT s.slug,s.image_url,COALESCE(s.updated_at,s.published_at) AS lastmod FROM directory_sites s INNER JOIN directory_submissions source ON source.id=s.source_submission_id WHERE "+approvedListingFilter+" ORDER BY s.published_at DESC LIMIT ? OFFSET ?")
+        .bind(SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
+      const entries=(rows.results||[]).map(row=>"<url><loc>"+escapeHtml(origin+"/website/"+encodeURIComponent(row.slug))+"</loc>"+(row.lastmod?"<lastmod>"+escapeHtml(String(row.lastmod).slice(0,10))+"</lastmod>":"")+(row.image_url?'<image:image><image:loc>'+escapeHtml(row.image_url)+'</image:loc></image:image>':"")+"</url>").join("");
+      return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'+entries+"</urlset>",{headers:sitemapHeaders});
+    } catch(error) {
+      console.warn("Discover product sitemap failed",error?.message||"unknown_error");
+      return new Response("Product sitemap unavailable",{status:503,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
+    }
   }
   if(url.pathname.includes(".") && !url.pathname.endsWith("/")) {
     return env.ASSETS ? env.ASSETS.fetch(request) : new Response("Assets unavailable",{status:503});
