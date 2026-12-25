@@ -318,13 +318,14 @@ async function htmlResponse(env,url,{title,description,content,canonical,robots,
     robots:robotsValue,
     jsonLd,image
   }).replace("<!--APP_CONTENT-->",content||"");
+  const privatePage=url.pathname==="/admin"||url.pathname.startsWith("/review/")||url.pathname.startsWith("/manage/");
   return new Response(html,{
     status:200,
     headers:{
       "content-type":"text/html; charset=utf-8",
-      "cache-control":url.pathname==="/admin"||url.pathname.startsWith("/review/")?"no-store":"public, max-age=60, s-maxage=300, stale-while-revalidate=900",
+      "cache-control":privatePage?"no-store":"public, max-age=60, s-maxage=300, stale-while-revalidate=900",
       "x-content-type-options":"nosniff",
-      "referrer-policy":"strict-origin-when-cross-origin",
+      "referrer-policy":privatePage?"no-referrer":"strict-origin-when-cross-origin",
       "x-robots-tag":robotsValue
     }
   });
