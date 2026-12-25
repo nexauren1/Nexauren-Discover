@@ -248,11 +248,12 @@ async function htmlResponse(env,url,{title,description,content,canonical,robots,
   const origin=siteOrigin(env,url);
   const source=await shell(env,url);
   if(!source) return new Response("Directory site assets are unavailable.",{status:503});
+  const robotsValue=robots==="noindex,nofollow"?robots:(env.DIRECTORY_ROBOTS||robots||"index,follow");
   const html=updateMeta(source,{
     title:title||"Nexauren Discover",
     description:description||"Discover useful websites and independent projects.",
     canonical:canonical||origin+url.pathname,
-    robots:robots==="noindex,nofollow"?robots:(env.DIRECTORY_ROBOTS||robots||"index,follow"),
+    robots:robotsValue,
     jsonLd,image
   }).replace("<!--APP_CONTENT-->",content||"");
   return new Response(html,{
@@ -262,7 +263,7 @@ async function htmlResponse(env,url,{title,description,content,canonical,robots,
       "cache-control":url.pathname==="/admin"||url.pathname.startsWith("/review/")?"no-store":"public, max-age=60, s-maxage=300, stale-while-revalidate=900",
       "x-content-type-options":"nosniff",
       "referrer-policy":"strict-origin-when-cross-origin",
-      ...(env.DIRECTORY_ROBOTS?{"x-robots-tag":env.DIRECTORY_ROBOTS}:{})
+      "x-robots-tag":robotsValue
     }
   });
 }
