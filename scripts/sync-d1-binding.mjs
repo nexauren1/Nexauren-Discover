@@ -277,7 +277,7 @@ if (tables.has("d1_migrations")) {
   await queryD1(databaseId, "INSERT OR IGNORE INTO d1_migrations(name) VALUES ('0002_discovery_likes.sql')");
 }
 
-config.d1_databases = [{ binding: expectedBinding, database_name: databaseName, database_id: databaseId, migrations_dir: "migrations" }];
+config.d1_databases = [{ binding: expectedBinding, database_name: databaseName, database_id: databaseId, migrations_dir: "migrations/production-directory" }];
 await writeFile(configPath, JSON.stringify(config, null, 2) + "\n");
 const output = process.env.GITHUB_OUTPUT;
 if (output) {
