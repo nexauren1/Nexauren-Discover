@@ -15,7 +15,7 @@ const validInput = () => ({
 test("normalizes HTTPS website URLs and produces a stable duplicate key", () => {
   const result = normalizeWebsiteUrl("https://www.Example.com/blog/?utm_source=directory#section");
   assert.ok(result);
-  assert.equal(result.url, "https://www.example.com/blog/?utm_source=directory");
+  assert.equal(result.url, "https://www.example.com/blog?utm_source=directory");
   assert.equal(result.key, "https://example.com/blog");
 });
 
