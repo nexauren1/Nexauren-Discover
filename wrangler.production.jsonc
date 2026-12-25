@@ -19,7 +19,7 @@
   },
   "vars": {
     "DIRECTORY_V1": "true",
-    "DIRECTORY_ROBOTS": "index,follow",
+    "DIRECTORY_ROBOTS": "index,follow,max-image-preview:large",
     "DIRECTORY_CANONICAL_ORIGIN": "https://discover.nexaurenstory.com",
     "DIRECTORY_FROM_EMAIL": "Nexauren Discover <discover@mail.nexaurenstory.com>",
     "DIRECTORY_REPLY_TO_EMAIL": "nexaurenstore@gmail.com"
