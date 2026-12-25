@@ -63,7 +63,7 @@ async function getSites(db,{query="",category="",limit=12,offset=0}={}) {
   if(category){where.push("category_slug=?");values.push(category);}
   if(query){
     where.push("(website_name LIKE ? OR description LIKE ? OR website_url LIKE ?)");
-    const term="%"+query.replace(/[\\%_]/g,"\\$&")+"%";
+    const term="%"+query.replace(/[\\%_]/g,"")+"%";
     values.push(term,term,term);
   }
   const clause=where.join(" AND ");
@@ -231,8 +231,9 @@ async function apiRequest(request,env,url) {
     try {
       await adminUser(request,env);
       const body=await request.json().catch(()=>({}));
-      await env.DB.prepare("UPDATE directory_submissions SET status='rejected',review_note=?,reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'")
+      const updated=await env.DB.prepare("UPDATE directory_submissions SET status='rejected',review_note=?,reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'")
         .bind(String(body.note||"").slice(0,500),rejectMatch[1]).run();
+      if(!updated?.meta?.changes) return json({error:"pending_submission_not_found"},404);
       return json({ok:true});
     } catch(error) { return json({error:error.message||"reject_failed"},error.status||500); }
   }
@@ -274,6 +275,7 @@ async function renderPublicPage(request,env,url) {
     const feed=await getSites(env.DB,{category:slug,limit:48});
     title=category.name+" websites and projects | Nexauren Discover";
     description=category.description+" Discover independent projects in "+category.name+".";
+    robots=feed.total?"index,follow":"noindex,follow";
     content=pageIntro("CATEGORY",escapeHtml(category.name),category.description)+'<div class="section-heading"><span class="result-count">'+feed.total+' '+(feed.total===1?"project":"projects")+'</span><a class="text-link" href="/categories">All categories ↗</a></div>'+siteGrid(feed.items,"No projects in this category yet","Have something useful to share? Submit the first website in this category.");
     jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical};
   } else if(path.startsWith("/website/")) {
@@ -284,7 +286,7 @@ async function renderPublicPage(request,env,url) {
     description=site.description;
     const categoryName=CATEGORY_MAP.get(site.category_slug)?.name||"Independent project";
     const host=shortHost(site.website_url);
-    content='<article class="website-detail"><a class="back-link" href="/">← Back to Discover</a><div class="detail-heading"><div class="site-icon site-icon-large">'+(site.favicon_url?'<img src="'+escapeHtml(site.favicon_url)+'" alt="" referrerpolicy="no-referrer" onerror="this.hidden=true">':"")+'<span>'+escapeHtml(site.website_name.slice(0,1).toUpperCase())+'</span></div><div><span class="category-pill">'+escapeHtml(categoryName)+'</span><p class="site-host">'+escapeHtml(host)+'</p></div></div><h1>'+escapeHtml(site.website_name)+'</h1><p class="detail-description">'+escapeHtml(site.description)+'</p><a class="button button-primary" href="'+escapeHtml(site.website_url)+'" target="_blank" rel="noopener noreferrer nofollow">Visit official website <span aria-hidden="true">↗</span></a><p class="detail-footnote">Listed on Nexauren Discover. Visit the official website to learn more.</p></article>';
+    content='<article class="website-detail"><a class="back-link" href="/">← Back to Discover</a><div class="detail-heading"><div class="site-icon site-icon-large">'+(site.favicon_url?'<img src="'+escapeHtml(site.favicon_url)+'" alt="" referrerpolicy="no-referrer" onerror="this.hidden=true">':"")+'<span>'+escapeHtml(site.website_name.slice(0,1).toUpperCase())+'</span></div><div><span class="category-pill">'+escapeHtml(categoryName)+'</span><p class="site-host">'+escapeHtml(host)+'</p></div></div><h1>'+escapeHtml(site.website_name)+'</h1><p class="detail-description">'+escapeHtml(site.description)+'</p><a class="button button-primary" href="'+escapeHtml(site.website_url)+'" target="_blank" rel="noopener noreferrer">Visit official website <span aria-hidden="true">↗</span></a><p class="detail-footnote">Listed on Nexauren Discover. Visit the official website to learn more.</p></article>';
     jsonLd={"@context":"https://schema.org","@type":"WebSite","name":site.website_name,"url":site.website_url,"description":site.description,"isPartOf":{"@type":"WebSite","name":"Nexauren Discover","url":siteOrigin(env,url)}};
     if(site.favicon_url) jsonLd.image=site.favicon_url;
     if(site.favicon_url) image=site.favicon_url;
