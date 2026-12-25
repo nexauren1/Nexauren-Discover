@@ -1,6 +1,5 @@
 import { requireDiscoverUser } from "../discover/auth.js";
-import { handleDiscoverApi } from "../discover/api.js";
-import { normalizeWebsiteUrl, validateDirectorySubmission } from "./validation.js";
+import { validateDirectorySubmission } from "./validation.js";
 
 function siteOrigin(env,url) { try { return new URL(env.DIRECTORY_CANONICAL_ORIGIN || url.origin).origin; } catch { return url.origin; } }
 const CATEGORIES = [
@@ -319,7 +318,7 @@ async function renderPublicPage(request,env,url) {
 export async function handleDirectoryRequest(request,env) {
   const url=new URL(request.url);
   if(url.pathname.startsWith("/api/v1/discover/")) {
-    return handleDiscoverApi(request,env);
+    return json({error:"legacy_api_retired",message:"This Discover build is now a website directory."},410);
   }
   if(url.pathname.startsWith("/api/v2/directory/")) {
     try { return await apiRequest(request,env,url); }
