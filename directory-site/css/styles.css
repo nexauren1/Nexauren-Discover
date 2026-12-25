@@ -216,3 +216,16 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
   .footer-bottom div{gap:15px;flex-wrap:wrap}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+.sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.hero-search{display:flex;align-items:center;gap:8px;max-width:510px;margin-top:27px;padding:5px;border:1px solid var(--line-strong);border-radius:13px;background:rgba(18,28,46,.86);box-shadow:0 12px 40px rgba(0,0,0,.16)}
+.hero-search:focus-within{border-color:rgba(121,101,245,.75);box-shadow:0 0 0 3px rgba(121,101,245,.12)}
+.hero-search input{min-width:0;flex:1;background:transparent;border:0;outline:0;color:var(--text);padding:10px 12px;font-size:12px}
+.hero-search input::placeholder{color:#7d8ba0}
+.hero-search button{min-height:39px;padding:8px 14px;border:0;border-radius:9px;background:var(--violet);color:#fff;font-size:11px;font-weight:800;cursor:pointer}
+.hero-search button:hover{background:#8978ff}
+.hero-search button:disabled{opacity:.55;cursor:wait}
+#search-results[hidden]{display:none}
+#search-results{scroll-margin-top:85px}
+.button:disabled{opacity:.6;cursor:wait;transform:none}
+@media(max-width:650px){.hero-search{margin-top:22px;gap:4px}.hero-search input{padding:9px 8px;font-size:11px}.hero-search button{padding-inline:11px}}
