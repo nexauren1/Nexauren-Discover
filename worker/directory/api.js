@@ -1,6 +1,7 @@
 import { requireDiscoverUser } from "../discover/auth.js";
 import { normalizeWebsiteUrl, validateDirectorySubmission, detectTextLanguage } from "./validation.js";
 import { prepareEnglishListingMetadata } from "./translation.js";
+import { captureAndStoreWebsiteScreenshot } from "./screenshot.js";
 
 function siteOrigin(env,url) { try { return new URL(env.DIRECTORY_CANONICAL_ORIGIN || url.origin).origin; } catch { return url.origin; } }
 const CATEGORIES = [
@@ -106,6 +107,10 @@ async function verifyImageUrl(value,base) {
     }
   }
   return null;
+}
+function nameFromUrl(value){
+  try{return new URL(value).hostname.replace(/^www\\./,"").replace(/[^a-z0-9.-]+/gi,"-").slice(0,80)||"website";}
+  catch{return "website";}
 }
 async function fetchWebsiteMetadata(websiteUrl) {
   let target=new URL(websiteUrl);
@@ -400,6 +405,13 @@ async function apiRequest(request,env,url) {
       const rawMetadata=await fetchWebsiteMetadata(normalized.url);
       if(!rawMetadata||!rawMetadata.source_url)return json({error:"website_unavailable",message:"We could not read this website. Check the URL and try again."},422);
       const metadata=await prepareEnglishListingMetadata(env.AI,rawMetadata);
+      if(!metadata.image_url){
+        const screenshotUrl=await captureAndStoreWebsiteScreenshot(env.BROWSER,env,normalized.url,nameFromUrl(normalized.url));
+        if(screenshotUrl){
+          metadata.image_url=screenshotUrl;
+          metadata.gallery_urls=[screenshotUrl,...(metadata.gallery_urls||[])].slice(0,5);
+        }
+      }
       const name=listingNameFromTitle(metadata.title,normalized.url);
       const description=String(metadata.short_description||metadata.description||"").trim().slice(0,600);
       if(description.length<40||detectTextLanguage(description)!=="en")return json({error:"english_listing_required",message:"We could not prepare a reliable English description from this website. The draft was not saved."},422);

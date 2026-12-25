@@ -8,6 +8,8 @@ test("staging Wrangler config can only target the dedicated test Worker and D1",
   assert.equal(config.name, "nexauren-discover");
   assert.equal(config.main, "./worker/index.js");
   assert.equal(config.assets?.binding, "ASSETS");
+  assert.equal(config.browser?.binding, "BROWSER");
+  assert.equal(config.browser?.remote, true);
   assert.equal(config.ai?.binding, "AI");
   assert.equal(config.ai?.remote, true);
   assert.equal(config.assets?.directory, "./directory-site");
