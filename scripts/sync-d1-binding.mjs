@@ -63,7 +63,7 @@ config.vars = { ...(config.vars || {}), ...firebaseRuntimeVars };
 // Their values are never requested or logged by this preflight.
 const settings = await cloudflare("/accounts/" + accountId + "/workers/scripts/" + scriptName + "/settings");
 const runtimeBindings = new Set((settings.bindings || []).map(binding => binding.name).filter(Boolean));
-const requiredRuntimeSecrets = ["IMAGEKIT_PRIVATE_KEY","IMAGEKIT_PUBLIC_KEY","IMAGEKIT_URL_ENDPOINT"];
+const requiredRuntimeSecrets = ["IMAGEKIT_PRIVATE_KEY","IMAGEKIT_PUBLIC_KEY","IMAGEKIT_URL_ENDPOINT","RESEND_API_KEY"];
 const missingRuntimeSecrets = requiredRuntimeSecrets.filter(name => !runtimeBindings.has(name));
 if (missingRuntimeSecrets.length) {
   throw new Error("Production Worker is missing required secret binding names: " + missingRuntimeSecrets.join(", ") + ". No D1 changes or deployment were performed.");
