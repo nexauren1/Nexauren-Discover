@@ -1,4 +1,4 @@
-name: Build and deploy Discover
+name: Build and deploy Nexauren Discover directory
 
 on:
   push:
@@ -10,11 +10,12 @@ permissions:
 
 concurrency:
   group: discover-production
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -24,94 +25,29 @@ jobs:
         with:
           node-version: 22
 
-      - name: Validate Firebase Web configuration and prepare static site
-        env:
-          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
-          FIREBASE_WEB_APP_ID: ${{ vars.FIREBASE_WEB_APP_ID }}
-          FIREBASE_AUTH_DOMAIN: ${{ vars.FIREBASE_AUTH_DOMAIN }}
-          FIREBASE_STORAGE_BUCKET: ${{ vars.FIREBASE_STORAGE_BUCKET }}
-          FIREBASE_WEB_PUSH_CERTIFICATE_KEY: ${{ vars.FIREBASE_WEB_PUSH_CERTIFICATE_KEY }}
+      - name: Validate directory assets, Worker and tests
         run: |
           set -euo pipefail
-          for key in FIREBASE_API_KEY FIREBASE_PROJECT_ID FIREBASE_MESSAGING_SENDER_ID FIREBASE_WEB_APP_ID FIREBASE_AUTH_DOMAIN; do
-            if [ -z "${!key}" ]; then
-              echo "::error::Missing GitHub Actions variable: $key"
-              exit 1
-            fi
-          done
-          if [ "$FIREBASE_PROJECT_ID" != "studio-5739835328-3b0c7" ]; then
-            echo "::error::FIREBASE_PROJECT_ID does not match Nexauren-Discover."
-            exit 1
-          fi
-          node <<'NODE'
-          const fs = require("node:fs");
-          const config = {
-            apiKey: process.env.FIREBASE_API_KEY,
-            authDomain: process.env.FIREBASE_AUTH_DOMAIN,
-            projectId: process.env.FIREBASE_PROJECT_ID,
-            messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
-            appId: process.env.FIREBASE_WEB_APP_ID
-          };
-          if (process.env.FIREBASE_STORAGE_BUCKET) config.storageBucket = process.env.FIREBASE_STORAGE_BUCKET;
-          config.messagingVapidKey = process.env.FIREBASE_WEB_PUSH_CERTIFICATE_KEY || "";
-          fs.writeFileSync("site/js/firebase-config.js", "export const firebaseConfig = " + JSON.stringify(config, null, 2) + ";\n");
-
-          const swPath = "site/firebase-messaging-sw.js";
-          let sw = fs.readFileSync(swPath, "utf8");
-          sw = sw.replace("__FIREBASE_CONFIG__", JSON.stringify(config));
-          fs.writeFileSync(swPath, sw);
-
-          // Give each deployment fresh URLs so mobile browsers cannot keep stale UI assets.
-          const version = process.env.GITHUB_SHA || "dev";
-          const indexPath = "site/index.html";
-          let index = fs.readFileSync(indexPath, "utf8");
-          index = index.replace(/href="(\/css\/styles\.css)(?:\?[^"]*)?"/, 'href="$1?v=' + version + '"');
-          index = index.replace(/src="(\/js\/app\.js)(?:\?[^"]*)?"/, 'src="$1?v=' + version + '"');
-          fs.writeFileSync(indexPath, index);
-
-          const appPath = "site/js/app.js";
-          let app = fs.readFileSync(appPath, "utf8");
-          app = app.replace('"./firebase.js"', '"./firebase.js?v=' + version + '"');
-          app = app.replace('"./i18n.js"', '"./i18n.js?v=' + version + '"');
-          app = app.replace('"./legal.js"', '"./legal.js?v=' + version + '"');
-          app = app.replace('"./creator-draft.js"', '"./creator-draft.js?v=' + version + '"');
-          fs.writeFileSync(appPath, app);
-
-          const firebasePath = "site/js/firebase.js";
-          let firebase = fs.readFileSync(firebasePath, "utf8");
-          firebase = firebase.replace('"./firebase-config.js"', '"./firebase-config.js?v=' + version + '"');
-          fs.writeFileSync(firebasePath, firebase);
-          NODE
-          mkdir -p site/data/discover
-          cp web/data/discover/*.json site/data/discover/
-          test -s site/index.html
-          test -s site/css/styles.css
-          test -s site/js/app.js
-          test -s site/js/i18n.js
-          test -s site/js/firebase-config.js
-          test -s site/firebase-messaging-sw.js
-          test -s site/data/discover/form-schemas.json
-          node --input-type=module --check < site/js/app.js
-          node --input-type=module --check < site/js/creator-draft.js
-          node --test test/*.test.mjs
-          node --input-type=module --check < site/js/firebase.js
-          node --check site/firebase-messaging-sw.js
-          node --input-type=module --check < site/js/i18n.js
+          test -s directory-site/index.html
+          test -s directory-site/favicon.svg
+          test -s directory-site/social-preview.svg
+          test -s directory-site/css/styles.css
+          test -s directory-site/js/app.js
+          node --input-type=module --check < directory-site/js/app.js
           node --check worker/index.js
           node --check worker/discover/api.js
           node --check worker/discover/auth.js
-          node --check worker/discover/uploads.js
-          node --check worker/discover/push.js
-          node --check scripts/sync-d1-binding.mjs
-          echo "Frontend, Worker API, authentication and D1 preparation scripts validated."
+          node --check worker/directory/api.js
+          node --check worker/directory/validation.js
+          node --check worker/directory/translation.js
+          node --check worker/directory/screenshot.js
+          node --test test/*.test.mjs
+          python scripts/test_production_directory_migration.py
 
       - name: Install Wrangler
         run: npm install --global wrangler@4
 
-      - name: Read and preserve the existing production D1 binding
-        id: d1
+      - name: Validate and preserve the existing production D1 database
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -126,100 +62,121 @@ jobs:
           FIREBASE_WEB_PUSH_CERTIFICATE_KEY: ${{ vars.FIREBASE_WEB_PUSH_CERTIFICATE_KEY }}
         run: node scripts/sync-d1-binding.mjs
 
-      # Production D1 already contains Discover's live schema and records.
-      # sync-d1-binding.mjs validates it and applies only additive, IF NOT EXISTS changes.
-      - name: Deploy static site and production Worker
+      - name: Apply additive directory migrations to the existing production database
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_WORKER_NAME: discover
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          wrangler d1 migrations apply nexauren-discover --remote --config wrangler.production.jsonc
+
+      - name: Deploy directory assets and production Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_CONFIG: wrangler.production.jsonc
         run: |
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
-          test "$CLOUDFLARE_WORKER_NAME" = "discover"
-          grep -Fq '"name": "discover"' "$WRANGLER_CONFIG"
-          ! grep -Fq '"name": "nexauren-discover"' "$WRANGLER_CONFIG"
-          ! grep -Fq '"pattern": "test.nexaurenstory.com"' "$WRANGLER_CONFIG"
-          ! grep -Fq '"database_name": "discover-test-db"' "$WRANGLER_CONFIG"
+          grep -Fq '"name": "discover"' wrangler.production.jsonc
+          grep -Fq '"directory": "./directory-site"' wrangler.production.jsonc
+          grep -Fq '"DIRECTORY_V1": "true"' wrangler.production.jsonc
+          ! grep -Fq '"pattern": "test.nexaurenstory.com"' wrangler.production.jsonc
+          ! grep -Fq '"database_name": "discover-test-db"' wrangler.production.jsonc
+          grep -Fq '"migrations_dir": "migrations/production-directory"' wrangler.production.jsonc
           wrangler deploy --config "$WRANGLER_CONFIG"
 
-      - name: Verify intentional Discover suspension on production
+      - name: Verify production directory, existing products and SEO
         run: |
-          set -euo pipefail
-          npm install --no-save --package-lock=false playwright
-          npx playwright install chromium
           node --input-type=module <<'NODE'
-          import { chromium } from "playwright";
-
-          const targets = [
-            ["Production custom domain", "https://discover.nexaurenstory.com"]
-          ];
-          const browser = await chromium.launch({ headless: true });
-          let failed = false;
-
-          for (const [label, base] of targets) {
-            const context = await browser.newContext({ locale: "en-US" });
-            const page = await context.newPage();
-            const pageErrors = [];
-            page.on("pageerror", error => pageErrors.push(error.message));
-
-            const rootResponse = await page.goto(base + "/", { waitUntil: "domcontentloaded", timeout: 30000 });
-            const root = await page.evaluate(() => ({
-              title: document.title,
-              heading: document.querySelector("h1")?.textContent || "",
-              robots: document.querySelector('meta[name="robots"]')?.content || "",
-              toolsLink: document.querySelector('a[href="https://tools.nexaurenstory.com/tools/"]') !== null,
-              appBundleLoaded: [...document.scripts].some(script => script.src.includes("/js/app.js"))
-            }));
-
-            console.log(JSON.stringify({ target: label, page: "/", status: rootResponse?.status(), root, pageErrors }));
-            if (rootResponse?.status() !== 503 ||
-                !root.heading.toLowerCase().includes("temporarily suspended") ||
-                !root.robots.includes("noindex") ||
-                !root.toolsLink ||
-                root.appBundleLoaded ||
-                pageErrors.length) failed = true;
-
-            await page.setExtraHTTPHeaders({ "Accept-Language": "pt-PT,pt;q=0.9" });
-            const ptResponse = await page.goto(base + "/pt/", { waitUntil: "domcontentloaded", timeout: 30000 });
-            const ptHeading = await page.locator("h1").textContent().catch(() => "");
-            console.log(JSON.stringify({ target: label, page: "/pt/", status: ptResponse?.status(), heading: ptHeading }));
-            if (ptResponse?.status() !== 503 || !String(ptHeading).toLowerCase().includes("temporariamente suspenso")) failed = true;
-
-            await page.setExtraHTTPHeaders({ "Accept-Language": "en-US,en;q=0.9" });
-            const directResponse = await page.goto(base + "/discovery/suspension-check", { waitUntil: "domcontentloaded", timeout: 30000 });
-            const directHeading = await page.locator("h1").textContent().catch(() => "");
-            if (directResponse?.status() !== 503 || !String(directHeading).toLowerCase().includes("temporarily suspended")) failed = true;
-
-            const healthResponse = await context.request.get(base + "/api/v1/health");
-            const health = await healthResponse.json().catch(() => ({}));
-            console.log(JSON.stringify({ target: label, api: "health", status: healthResponse.status(), state: health.state }));
-            if (healthResponse.status() !== 200 || health.state !== "suspended") failed = true;
-
-            const apiResponse = await context.request.get(base + "/api/v1/discover/public/categories");
-            const api = await apiResponse.json().catch(() => ({}));
-            console.log(JSON.stringify({ target: label, api: "public categories", status: apiResponse.status(), error: api.error }));
-            if (apiResponse.status() !== 503 || api.error !== "service_temporarily_suspended") failed = true;
-
-            const robotsResponse = await context.request.get(base + "/robots.txt");
-            const robots = await robotsResponse.text();
-            if (robotsResponse.status() !== 200 || !robots.includes("Allow: /") || !robots.includes("Disallow: /api/") || /Sitemap:/i.test(robots)) failed = true;
-
-            const sitemapResponse = await context.request.get(base + "/sitemap.xml");
-            if (sitemapResponse.status() !== 503 || !(sitemapResponse.headers()["x-robots-tag"] || "").includes("noindex")) failed = true;
-
-            console.log(JSON.stringify({
-              target: label,
-              robotsStatus: robotsResponse.status(),
-              sitemapStatus: sitemapResponse.status(),
-              pageErrors
-            }));
-            await context.close();
+          const base = "https://discover.nexaurenstory.com";
+          const failures = [];
+          async function request(path, expectedStatus = 200, redirect = "follow") {
+            const response = await fetch(base + path, { redirect });
+            if (response.status !== expectedStatus) {
+              failures.push(path + ": expected " + expectedStatus + ", received " + response.status);
+            }
+            return response;
+          }
+          const home = await request("/");
+          const homeHtml = await home.text();
+          if (!homeHtml.includes("Nexauren Discover") || !homeHtml.includes('rel="canonical"')) {
+            failures.push("Homepage title or canonical metadata is missing.");
+          }
+          if (!homeHtml.includes('property="og:image"') || !homeHtml.includes('name="twitter:card"')) {
+            failures.push("Homepage social preview metadata is missing.");
           }
 
-          await browser.close();
-          if (failed) process.exit(1);
-          console.log("Production Discover suspension verified on the Worker and custom domain.");
+          const favicon = await request("/favicon.svg");
+          if (!(favicon.headers.get("content-type") || "").includes("image/svg+xml")) {
+            failures.push("The production favicon is not served as SVG.");
+          }
+          const social = await request("/social-preview.svg");
+          if (!(social.headers.get("content-type") || "").includes("image/svg+xml")) {
+            failures.push("The social preview asset is unavailable.");
+          }
+
+          const robots = await request("/robots.txt");
+          const robotsText = await robots.text();
+          if (!robotsText.includes("Sitemap: " + base + "/sitemap.xml") || !robotsText.includes("Allow: /")) {
+            failures.push("robots.txt does not expose the production sitemap correctly.");
+          }
+
+          const healthResponse = await request("/api/v2/directory/health");
+          const health = await healthResponse.json();
+          if (!health.ok || Number(health.published_sites) < 4) {
+            failures.push("The public directory does not contain both preserved product listings.");
+          }
+
+          const feedResponse = await request("/api/v2/directory/sites?limit=10");
+          const feed = await feedResponse.json();
+          const slugs = new Set((feed.items || []).map(item => item.slug));
+          for (const slug of ["free-image-compressor", "image-tools-android", "make-digital-work-flow-one-workspace-107-useful-b16373", "free-business-tools-better-business-decisions-2573af"]) {
+            if (!slugs.has(slug)) failures.push("Missing preserved listing: " + slug);
+          }
+
+          const sitemap = await request("/sitemap.xml");
+          const sitemapText = await sitemap.text();
+          for (const path of ["/website/free-image-compressor", "/website/image-tools-android", "/website/make-digital-work-flow-one-workspace-107-useful-b16373", "/website/free-business-tools-better-business-decisions-2573af"]) {
+            if (!sitemapText.includes(base + path)) failures.push("Sitemap is missing " + path);
+          }
+
+          for (const slug of ["free-image-compressor", "image-tools-android"]) {
+            const page = await request("/website/" + slug);
+            const html = await page.text();
+            if (!html.includes('rel="canonical"') || !html.includes('property="og:title"') ||
+                !html.includes('application/ld+json') || !html.includes('property="og:image"')) {
+              failures.push("SEO metadata is incomplete for " + slug);
+            }
+          }
+
+          const submit = await request("/submit");
+          if (!(await submit.text()).includes("Submit your website")) {
+            failures.push("The public submission page did not render.");
+          }
+
+          const admin = await request("/admin");
+          const adminHtml = await admin.text();
+          if (!adminHtml.includes("noindex") && !(admin.headers.get("x-robots-tag") || "").includes("noindex")) {
+            failures.push("The admin page is not protected from search indexing.");
+          }
+
+          for (const [oldSlug, newSlug] of [
+            ["free-image-compressor", "free-image-compressor"],
+            ["image-tools-for-android-edit-resize-and-convert--774cb173", "image-tools-android"]
+          ]) {
+            const redirectResponse = await request("/discovery/" + oldSlug, 301, "manual");
+            if (redirectResponse.headers.get("location") !== base + "/website/" + newSlug) {
+              failures.push("Legacy product URL does not redirect correctly: " + oldSlug);
+            }
+          }
+
+          if (failures.length) {
+            for (const failure of failures) console.error("FAIL: " + failure);
+            process.exit(1);
+          }
+          console.log("Production directory smoke checks passed: catalog, preserved products, favicon, robots, sitemap, metadata, submission and admin noindex.");
           NODE
