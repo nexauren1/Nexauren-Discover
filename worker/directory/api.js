@@ -644,7 +644,7 @@ async function renderPublicPage(request,env,url) {
   } else if(path.startsWith("/website/")) {
     const slug=decodeURIComponent(path.slice("/website/".length));
     const site=await env.DB.prepare("SELECT id,slug,website_url,website_name,description,tagline,short_description,long_description,tags_json,features_json,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,published_at,updated_at FROM directory_sites WHERE slug=? AND status='published' LIMIT 1").bind(slug).first();
-    if(!site)return await htmlResponse(env,url,{title:"Product page unavailable | Nexauren Discover",description:"This product page is no longer available.",content:pageIntro("PAGE UNAVAILABLE","This product page is unavailable","The page may have been removed or its address may have changed.")+'<a class="button button-primary" href="/">Nexauren Discover</a>',robots:"noindex,nofollow"});
+    if(!site)return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>Product page unavailable | Nexauren Discover</title></head><body><main><h1>Product page unavailable</h1><p>This page may have been removed or its address may have changed.</p><a href="/">Nexauren Discover</a></main></body></html>',{status:404,headers:{"content-type":"text/html; charset=utf-8","x-robots-tag":"noindex,nofollow","cache-control":"no-store","referrer-policy":"no-referrer"}});
     title=site.website_name+" | Nexauren Discover";
     description=site.short_description||site.description||"An independent product page on Nexauren Discover.";
     const host=shortHost(site.website_url);
