@@ -72,7 +72,7 @@ const health = await healthResponse.json().catch(() => ({}));
 if (!homeResponse.ok || !homeHtml.includes('id="app"')) {
   throw new Error("Directory homepage did not return its server-rendered shell.");
 }
-if (Number(health.published_sites || 0) === 0) {
+if (Number(health.published_sites || 0) < 8) {
   if (!homeHtml.includes("Good projects deserve") || !homeHtml.includes('href="/submit"') || homeHtml.includes('id="directory-search"')) {
     throw new Error("The empty-catalogue homepage must invite submissions without showing an empty catalogue.");
   }
