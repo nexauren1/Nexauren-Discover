@@ -102,8 +102,14 @@ if (!robotsResponse.ok || !robotsText.includes("Sitemap: https://test.nexaurenst
 console.log("PASS robots.txt");
 const sitemapResponse = await fetch(base + "/sitemap.xml");
 const sitemapText = await sitemapResponse.text();
-if (!sitemapResponse.ok || !sitemapText.includes("<urlset") || !sitemapText.includes("/category/tools-software")) {
-  throw new Error("Directory sitemap is missing its public pages or categories.");
+if (!sitemapResponse.ok || !sitemapText.includes("<urlset") || !sitemapText.includes(base + "/submit")) {
+  throw new Error("Directory sitemap is missing its public pages.");
+}
+if (Number(health.published_sites || 0) >= 8 && !sitemapText.includes("/category/tools-software")) {
+  throw new Error("A populated directory sitemap should include its active categories.");
+}
+if (Number(health.published_sites || 0) < 8 && sitemapText.includes("/category/tools-software")) {
+  throw new Error("Empty category pages must stay out of the pre-launch sitemap.");
 }
 console.log("PASS directory sitemap");
 for (const path of ["/categories","/category/tools-software","/submit","/about","/privacy","/terms","/admin"]) {
