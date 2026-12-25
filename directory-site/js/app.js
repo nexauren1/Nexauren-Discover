@@ -131,10 +131,10 @@ async function loadAdminQueue(token){
         if(!result.ok)throw new Error(responseData.error||"The action could not be completed.");
         item.remove();
         if(action==="publish"){
-          const emailNote=responseData.email_status==="sent"?"Approval email sent.": "Listing published, but email delivery is not configured yet.";
+          const emailNote=responseData.email_status==="sent"?"Approval email sent.":responseData.email_status==="failed"?"Listing published, but the approval email failed to send. Check the email provider configuration.":"Listing published, but email delivery is not configured yet.";
           queue.insertAdjacentHTML("afterbegin",'<div class="admin-decision-success"><strong>Website published successfully</strong><p><a href="'+escapeHtml(responseData.public_url)+'" target="_blank" rel="noopener noreferrer">'+escapeHtml(responseData.public_url)+'</a></p><p>'+emailNote+'</p><p>Suggested sharing message: “Our project is now featured on Nexauren Discover. Explore it here: '+escapeHtml(responseData.public_url)+'”</p></div>');
         }else{
-          queue.insertAdjacentHTML("afterbegin",'<p class="admin-decision-success">Submission rejected. '+(responseData.email_status==="sent"?"The applicant has been notified by email.":"Email delivery is not configured yet.")+'</p>');
+          queue.insertAdjacentHTML("afterbegin",'<p class="admin-decision-success">Submission rejected. '+(responseData.email_status==="sent"?"The applicant has been notified by email.":responseData.email_status==="failed"?"The rejection email failed to send. Check the email provider configuration.":"Email delivery is not configured yet.")+'</p>');
         }
         if(!queue.querySelector("[data-id]"))queue.insertAdjacentHTML("beforeend","<p>No pending submissions.</p>");
       }catch(error){
