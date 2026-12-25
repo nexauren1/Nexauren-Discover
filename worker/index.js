@@ -1,5 +1,6 @@
 import { handleDiscoverApi } from "./discover/api.js";
 import { handleDirectoryRequest, runDirectoryOwnerReminders } from "./directory/api.js";
+import { runDirectoryAdminNotifications, queueDirectoryDailyDigest, notifyDirectoryAdmin } from "./directory/notifications.js";
 
 
 const SITE_ORIGIN = "https://discover.nexaurenstory.com";
@@ -910,13 +911,40 @@ function suspendedDiscoverResponse(request, url) {
 
 export default {
   async scheduled(controller, env) {
-    // Submission-first Discover runs one owner reminder pass per daily cron.
+    // The daily cron handles owner reminders and an activity digest. The
+    // five-minute cron retries queued admin notifications until Resend accepts them.
     if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") {
+      if (String(controller?.cron || "") === "0 7 * * *") {
+        try {
+          const result = await runDirectoryOwnerReminders(env);
+          console.log("Discover owner reminder pass completed", result);
+        } catch (error) {
+          const message=String(error?.message||"unknown_error").slice(0,240);
+          console.warn("Discover owner reminder pass failed", message);
+          await notifyDirectoryAdmin(env,{
+            eventType:"system_error",
+            payload:{area:"Owner reminder scheduler",error:message},
+            idempotencyKey:"discover-admin-system-error-owner-reminders-"+new Date().toISOString().slice(0,10)
+          });
+        }
+        try {
+          const digest=await queueDirectoryDailyDigest(env);
+          console.log("Discover daily activity digest",digest);
+        } catch (error) {
+          const message=String(error?.message||"unknown_error").slice(0,240);
+          console.warn("Discover daily activity digest failed",message);
+          await notifyDirectoryAdmin(env,{
+            eventType:"system_error",
+            payload:{area:"Daily activity digest",error:message},
+            idempotencyKey:"discover-admin-system-error-daily-digest-"+new Date().toISOString().slice(0,10)
+          });
+        }
+      }
       try {
-        const result = await runDirectoryOwnerReminders(env);
-        console.log("Discover owner reminder pass completed", result);
+        const delivery=await runDirectoryAdminNotifications(env,{limit:15});
+        console.log("Discover admin notification queue completed",delivery);
       } catch (error) {
-        console.warn("Discover owner reminder pass failed", error?.message || "unknown_error");
+        console.warn("Discover admin notification queue failed",error?.message||"unknown_error");
       }
       return;
     }
