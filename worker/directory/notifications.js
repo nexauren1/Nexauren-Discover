@@ -22,14 +22,14 @@ export async function sendDirectoryEmail(env,{to,subject,text,html,idempotencyKe
 
 function dailyDigestLines(payload) {
   return [
-    ["New submissions (24h)",payload.new_submissions],
-    ["Waiting for editorial review",payload.pending_review],
-    ["Waiting for owner approval",payload.awaiting_owner],
-    ["Published (24h)",payload.published_24h],
-    ["Owner declined (24h)",payload.declined_24h],
-    ["Editorially rejected (24h)",payload.rejected_24h],
-    ["Owner email delivery failures",payload.email_failures],
-    ["Admin notification delivery failures",payload.notification_failures]
+    ["Novas submissões (24h)",payload.new_submissions],
+    ["À espera de revisão editorial",payload.pending_review],
+    ["À espera de aprovação do proprietário",payload.awaiting_owner],
+    ["Publicadas (24h)",payload.published_24h],
+    ["Recusadas pelo proprietário (24h)",payload.declined_24h],
+    ["Rejeitadas na revisão editorial (24h)",payload.rejected_24h],
+    ["Falhas de envio para proprietários",payload.email_failures],
+    ["Falhas nos avisos administrativos",payload.notification_failures]
   ];
 }
 
@@ -38,52 +38,52 @@ export function buildDirectoryAdminEmail(eventType,payload={},origin="https://di
   const website=String(payload.website_url||"").slice(0,500);
   const owner=String(payload.owner_email||"").slice(0,254);
   const adminUrl=String(origin||"https://discover.nexaurenstory.com").replace(/\/$/,"")+"/admin";
-  let subject="Nexauren Discover update";
-  let heading="Discover activity";
-  let intro="There is new activity in your Nexauren Discover workspace.";
+  let subject="Atualização do Nexauren Discover";
+  let heading="Atividade do Discover";
+  let intro="Há nova atividade no painel do Nexauren Discover.";
   const lines=[];
   if(eventType==="new_submission"){
-    subject="New Discover submission: "+name;
-    heading="New website submission";
-    intro="A website has been submitted and is waiting in your private editorial queue. It has not been published.";
-    lines.push(["Product",name],["Website",website],["Owner contact",owner],["Received",payload.submitted_at||"Just now"]);
+    subject="Nova submissão no Discover: "+name;
+    heading="Nova submissão de website";
+    intro="Um website foi submetido e aguarda revisão na fila editorial privada. Ainda não foi publicado.";
+    lines.push(["Produto",name],["Website",website],["Contacto do proprietário",owner],["Recebida em",payload.submitted_at||"Agora"]);
   }else if(eventType==="approval_email_sent"){
-    subject="Private draft sent to owner: "+name;
-    heading="Draft sent for owner approval";
-    intro="The private review email was accepted by Resend. The product remains unpublished until its owner approves it.";
-    lines.push(["Product",name],["Website",website],["Owner contact",owner],["Approval window", "7 days"]);
+    subject="Rascunho enviado ao proprietário: "+name;
+    heading="Rascunho enviado para aprovação";
+    intro="O Resend aceitou o email de revisão privada. O produto continuará sem publicação até o proprietário aprovar.";
+    lines.push(["Product",name],["Website",website],["Owner contact",owner],["Prazo de aprovação", "7 dias"]);
   }else if(eventType==="owner_approved"){
-    subject="Owner approved and published: "+name;
-    heading="Product approved and published";
-    intro="The owner approved the prepared listing. Its public page is now live.";
-    lines.push(["Product",name],["Website",website],["Owner contact",owner],["Public page",String(payload.public_url||"")]);
+    subject="Proprietário aprovou e publicou: "+name;
+    heading="Produto aprovado e publicado";
+    intro="O proprietário aprovou a ficha preparada. A página pública já está disponível.";
+    lines.push(["Product",name],["Website",website],["Owner contact",owner],["Página pública",String(payload.public_url||"")]);
   }else if(eventType==="owner_declined"){
-    subject="Owner declined publication: "+name;
-    heading="Owner declined the listing";
-    intro="The owner chose not to publish this product. No public product page was created.";
-    lines.push(["Product",name],["Website",website],["Owner contact",owner],["Owner note",String(payload.note||"No note provided.")]);
+    subject="Proprietário recusou a publicação: "+name;
+    heading="Proprietário recusou a publicação";
+    intro="O proprietário decidiu não publicar este produto. Não foi criada nenhuma página pública.";
+    lines.push(["Product",name],["Website",website],["Owner contact",owner],["Nota do proprietário",String(payload.note||"Sem observações.")]);
   }else if(eventType==="editorial_rejected"){
-    subject="Editorial review completed: "+name;
-    heading="Submission rejected after review";
-    intro="The submission was rejected during editorial review and was not published.";
-    lines.push(["Product",name],["Website",website],["Owner contact",owner],["Review note",String(payload.note||"No note provided.")]);
+    subject="Revisão editorial concluída: "+name;
+    heading="Submissão rejeitada após revisão";
+    intro="A submissão foi rejeitada durante a revisão editorial e não foi publicada.";
+    lines.push(["Product",name],["Website",website],["Owner contact",owner],["Nota da revisão",String(payload.note||"Sem observações.")]);
   }else if(eventType==="email_delivery_failed"){
-    subject="Action needed: a Discover email could not be sent";
-    heading="Email delivery needs attention";
-    intro="Nexauren Discover could not send an email to a product owner. The product remains subject to its current approval status.";
-    lines.push(["Product",name],["Website",website],["Owner contact",owner],["Email type",String(payload.mail_type||"Owner email")],["Delivery result","Not accepted by Resend"]);
+    subject="Atenção: não foi possível enviar um email do Discover";
+    heading="Falha no envio de email";
+    intro="O Nexauren Discover não conseguiu enviar um email ao proprietário de um produto. O estado de aprovação não foi alterado.";
+    lines.push(["Product",name],["Website",website],["Owner contact",owner],["Tipo de email",String(payload.mail_type||"Email do proprietário")],["Resultado do envio","Não aceite pelo Resend"]);
   }else if(eventType==="system_error"){
-    subject="Action needed: Nexauren Discover encountered an issue";
-    heading="Discover system issue";
-    intro="A scheduled Discover operation reported an error.";
-    lines.push(["Operation",String(payload.area||"Scheduled operation")],["Error",String(payload.error||"Unknown error")]);
+    subject="Atenção: ocorreu um erro operacional no Nexauren Discover";
+    heading="Erro do sistema Discover";
+    intro="Uma operação automática agendada do Discover reportou um erro.";
+    lines.push(["Operação",String(payload.area||"Operação agendada")],["Erro",String(payload.error||"Erro desconhecido")]);
   }else if(eventType==="daily_digest"){
-    subject="Your Nexauren Discover daily activity summary";
-    heading="Daily activity summary";
-    intro="Here is the latest activity and queue status for Nexauren Discover.";
+    subject="Resumo diário do Nexauren Discover";
+    heading="Resumo diário de atividade";
+    intro="Veja a atividade recente e o estado atual da fila do Nexauren Discover.";
     for(const [label,value] of dailyDigestLines(payload)) lines.push([label,String(Number(value)||0)]);
   }else{
-    lines.push(["Event",String(eventType||"unknown")]);
+    lines.push(["Evento",String(eventType||"desconhecido")]);
   }
   const plainDetails=lines.map(([label,value])=>label+": "+String(value)).join("\n");
   const htmlDetails=lines.map(([label,value])=>{
@@ -94,8 +94,8 @@ export function buildDirectoryAdminEmail(eventType,payload={},origin="https://di
       :safeValue;
     return "<tr><td style='padding:10px 12px;color:#94a3b8;border-bottom:1px solid #263248'>"+escapeHtml(label)+"</td><td style='padding:10px 12px;color:#f1f5f9;border-bottom:1px solid #263248;word-break:break-word'>"+rendered+"</td></tr>";
   }).join("");
-  const text=intro+"\n\n"+plainDetails+"\n\nOpen your private editorial workspace: "+adminUrl+"\n\nNexauren Discover notifications";
-  const html="<div style='margin:0;padding:32px 12px;background:#0b1220;color:#f1f5f9;font-family:Arial,sans-serif'><div style='max-width:620px;margin:0 auto;padding:28px;border:1px solid #263248;border-radius:18px;background:#111b2d'><p style='margin:0 0 18px;color:#30c5d5;font-size:12px;font-weight:700;letter-spacing:2px'>NEXAUREN DISCOVER</p><h1 style='margin:0 0 12px;font-size:25px;line-height:1.25'>"+escapeHtml(heading)+"</h1><p style='margin:0 0 22px;color:#aab6c8;line-height:1.6'>"+escapeHtml(intro)+"</p><table role='presentation' style='width:100%;border-collapse:collapse'>"+htmlDetails+"</table><p style='margin:26px 0 0'><a href='"+escapeHtml(adminUrl)+"' style='display:inline-block;padding:13px 18px;border-radius:9px;background:#6957e8;color:white;text-decoration:none;font-weight:700'>Open editorial workspace</a></p><p style='margin:24px 0 0;color:#8190a6;font-size:12px'>Automatic operational notification from Nexauren Discover.</p></div></div>";
+  const text=intro+"\n\n"+plainDetails+"\n\nAbre o teu painel editorial privado: "+adminUrl+"\n\nNexauren Discover notifications";
+  const html="<div style='margin:0;padding:32px 12px;background:#0b1220;color:#f1f5f9;font-family:Arial,sans-serif'><div style='max-width:620px;margin:0 auto;padding:28px;border:1px solid #263248;border-radius:18px;background:#111b2d'><p style='margin:0 0 18px;color:#30c5d5;font-size:12px;font-weight:700;letter-spacing:2px'>NEXAUREN DISCOVER</p><h1 style='margin:0 0 12px;font-size:25px;line-height:1.25'>"+escapeHtml(heading)+"</h1><p style='margin:0 0 22px;color:#aab6c8;line-height:1.6'>"+escapeHtml(intro)+"</p><table role='presentation' style='width:100%;border-collapse:collapse'>"+htmlDetails+"</table><p style='margin:26px 0 0'><a href='"+escapeHtml(adminUrl)+"' style='display:inline-block;padding:13px 18px;border-radius:9px;background:#6957e8;color:white;text-decoration:none;font-weight:700'>Abrir painel editorial</a></p><p style='margin:24px 0 0;color:#8190a6;font-size:12px'>Aviso operacional automático do Nexauren Discover.</p></div></div>";
   return {subject,text,html};
 }
 
