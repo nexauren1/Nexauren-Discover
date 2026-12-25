@@ -18,7 +18,7 @@ try {
   const health = await healthResponse.json();
   const publishedSites = Number(health.published_sites || 0);
   const title = (await page.locator("#app .hero h1").textContent()) || "";
-  if (publishedSites === 0) {
+  if (publishedSites < 8) {
     if (!title.includes("Good projects deserve") || await page.locator("#directory-search").count() !== 0) {
       throw new Error("An empty directory must show the curated launch page, not an empty catalogue.");
     }
