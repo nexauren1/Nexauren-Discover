@@ -1,0 +1,410 @@
+import { requireDiscoverUser } from "../discover/auth.js";
+
+const SITE_ORIGIN = "https://discover.nexaurenstory.com";
+const CATEGORIES = [
+  ["tools-software","Tools & Software","Useful online tools and software for everyday work."],
+  ["ai-technology","AI & Technology","Artificial intelligence, developer tools and new technology."],
+  ["websites-platforms","Websites & Platforms","Useful websites, platforms and online destinations."],
+  ["apps-games","Apps & Games","Mobile apps, desktop apps and independent games."],
+  ["business-services","Business & Services","Services and products that help businesses and people."],
+  ["education-resources","Education & Resources","Learning platforms, guides and useful educational resources."],
+  ["design-creativity","Design & Creativity","Creative tools, design resources and independent work."],
+  ["other","Other","Interesting independent projects that do not fit another category."]
+];
+const CATEGORY_MAP = new Map(CATEGORIES.map(([slug,name,description]) => [slug,{slug,name,description}]));
+
+export function normalizeWebsiteUrl(value) {
+  if (typeof value !== "string" || value.length > 2048) return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== "https:" || !url.hostname || url.username || url.password) return null;
+    const host = url.hostname.toLowerCase().replace(/^www\./, "");
+    if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return null;
+    if (/^(\d{1,3}\.){3}\d{1,3}$/.test(host) || host.includes(":")) return null;
+    url.hostname = url.hostname.toLowerCase();
+    url.hash = "";
+    if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/, "");
+    const canonical = url.toString();
+    const keyUrl = new URL(canonical);
+    keyUrl.hostname = host;
+    keyUrl.search = "";
+    keyUrl.hash = "";
+    return { url: canonical, key: keyUrl.toString().replace(/\/$/, "") };
+  } catch {
+    return null;
+  }
+}
+
+export function validateDirectorySubmission(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return { ok:false, error:"Please check the submitted information." };
+  }
+  if (typeof input.website_url !== "string" || !input.website_url.trim()) {
+    return { ok:false, field:"website_url", error:"Enter your website URL." };
+  }
+  const normalized = normalizeWebsiteUrl(input.website_url);
+  if (!normalized) {
+    return { ok:false, field:"website_url", error:"Enter a valid HTTPS website address." };
+  }
+  const websiteName = typeof input.website_name === "string" ? input.website_name.trim().replace(/\s+/g," ") : "";
+  if (websiteName.length < 2 || websiteName.length > 80) {
+    return { ok:false, field:"website_name", error:"Website name must be between 2 and 80 characters." };
+  }
+  const category = typeof input.category === "string" ? input.category.trim() : "";
+  if (!CATEGORY_MAP.has(category)) {
+    return { ok:false, field:"category", error:"Choose one of the available categories." };
+  }
+  const description = typeof input.description === "string" ? input.description.trim().replace(/\r\n/g,"\n") : "";
+  if (description.length < 40 || description.length > 600) {
+    return { ok:false, field:"description", error:"Description must be between 40 and 600 characters." };
+  }
+  const contactEmail = typeof input.contact_email === "string" ? input.contact_email.trim().toLowerCase() : "";
+  if (contactEmail.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(contactEmail)) {
+    return { ok:false, field:"contact_email", error:"Enter a valid contact email address." };
+  }
+  if (String(input.company_website || "").trim()) {
+    return { ok:false, error:"Submission could not be accepted." };
+  }
+  if (input.confirmation !== true) {
+    return { ok:false, field:"confirmation", error:"Please confirm that the information is accurate and that you are allowed to submit this website." };
+  }
+  return {
+    ok:true,
+    value:{
+      website_url:normalized.url,
+      url_key:normalized.key,
+      website_name:websiteName,
+      category_slug:category,
+      description,
+      contact_email:contactEmail
+    }
+  };
+}
+
+function json(data,status=200,headers={}) {
+  return new Response(JSON.stringify(data),{
+    status,
+    headers:{
+      "content-type":"application/json; charset=utf-8",
+      "cache-control":"no-store",
+      "x-content-type-options":"nosniff",
+      ...headers
+    }
+  });
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+}
+function shortHost(value) {
+  try { return new URL(value).hostname.replace(/^www\./,""); } catch { return ""; }
+}
+function iconUrl(websiteUrl) {
+  try {
+    const url = new URL(websiteUrl);
+    return url.origin + "/favicon.ico";
+  } catch { return ""; }
+}
+function card(site) {
+  const name=escapeHtml(site.website_name);
+  const description=escapeHtml(site.description);
+  const category=escapeHtml(CATEGORY_MAP.get(site.category_slug)?.name || "Independent project");
+  const host=escapeHtml(shortHost(site.website_url));
+  const slug=encodeURIComponent(site.slug);
+  const icon=site.favicon_url ? '<img src="'+escapeHtml(site.favicon_url)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">' : "";
+  return '<article class="site-card"><div class="site-card-top"><div class="site-icon">'+icon+'<span>'+escapeHtml((site.website_name||"N").slice(0,1).toUpperCase())+'</span></div><span class="category-pill">'+category+'</span></div><h3><a href="/website/'+slug+'">'+name+'</a></h3><p class="site-host">'+host+'</p><p class="site-description">'+description+'</p><div class="site-card-bottom"><a class="text-link" href="/website/'+slug+'">Explore project <span aria-hidden="true">↗</span></a></div></article>';
+}
+function categoryCard(category,count=0) {
+  return '<a class="category-card" href="/category/'+encodeURIComponent(category.slug)+'"><span class="category-symbol">'+escapeHtml(category.name.slice(0,1))+'</span><span class="category-name">'+escapeHtml(category.name)+'</span><span class="category-count">'+Number(count)+' projects</span><span class="category-arrow" aria-hidden="true">↗</span></a>';
+}
+async function getCategories(db) {
+  try {
+    const result=await db.prepare("SELECT slug,name,description FROM directory_categories WHERE is_active=1 ORDER BY sort_order,name").all();
+    if(Array.isArray(result.results)&&result.results.length) return result.results;
+  } catch {}
+  return CATEGORIES.map(([slug,name,description])=>({slug,name,description}));
+}
+async function getSites(db,{query="",category="",limit=12,offset=0}={}) {
+  const where=["status='published'"];
+  const values=[];
+  if(category){where.push("category_slug=?");values.push(category);}
+  if(query){
+    where.push("(website_name LIKE ? OR description LIKE ? OR website_url LIKE ?)");
+    const term="%"+query.replace(/[\\%_]/g,"\\$&")+"%";
+    values.push(term,term,term);
+  }
+  const clause=where.join(" AND ");
+  const totalRow=await db.prepare("SELECT COUNT(*) AS total FROM directory_sites WHERE "+clause).bind(...values).first();
+  const result=await db.prepare("SELECT id,slug,website_url,website_name,category_slug,description,favicon_url,image_url,language_code,published_at FROM directory_sites WHERE "+clause+" ORDER BY published_at DESC LIMIT ? OFFSET ?")
+    .bind(...values,limit,offset).all();
+  return {items:Array.isArray(result.results)?result.results:[],total:Number(totalRow?.total||0)};
+}
+async function shell(env) {
+  if(!env.ASSETS) return null;
+  const response=await env.ASSETS.fetch(new Request(SITE_ORIGIN+"/index.html",{headers:{accept:"text/html"}}));
+  if(!response.ok) return null;
+  return response.text();
+}
+function updateMeta(html,{title,description,canonical,image,type="website",jsonLd,robots="index,follow"}) {
+  const set=(source,pattern,replacement,close="</head>") => pattern.test(source)?source.replace(pattern,replacement):source.replace(close,replacement+"\n"+close);
+  const tag=(name,value)=>'<meta name="'+name+'" content="'+escapeHtml(value)+'">';
+  const property=(name,value)=>'<meta property="'+name+'" content="'+escapeHtml(value)+'">';
+  html=html.replace(/<title>[\s\S]*?<\/title>/i,"<title>"+escapeHtml(title)+"</title>");
+  html=set(html,/<meta\s+name=["']description["'][^>]*>/i,tag("description",description));
+  html=set(html,/<meta\s+name=["']robots["'][^>]*>/i,tag("robots",robots));
+  html=set(html,/<link\s+rel=["']canonical["'][^>]*>/i,'<link rel="canonical" href="'+escapeHtml(canonical)+'">');
+  html=set(html,/<meta\s+property=["']og:title["'][^>]*>/i,property("og:title",title));
+  html=set(html,/<meta\s+property=["']og:description["'][^>]*>/i,property("og:description",description));
+  html=set(html,/<meta\s+property=["']og:url["'][^>]*>/i,property("og:url",canonical));
+  html=set(html,/<meta\s+property=["']og:type["'][^>]*>/i,property("og:type",type));
+  if(image) html=set(html,/<meta\s+property=["']og:image["'][^>]*>/i,property("og:image",image));
+  if(jsonLd) html=html.replace("</head>",'<script type="application/ld+json">'+JSON.stringify(jsonLd).replace(/</g,"\\u003c")+'</script>\n</head>');
+  return html;
+}
+async function htmlResponse(env,url,{title,description,content,canonical,robots,jsonLd,image}={}) {
+  const source=await shell(env);
+  if(!source) return new Response("Directory site assets are unavailable.",{status:503});
+  const html=updateMeta(source,{
+    title:title||"Nexauren Discover",
+    description:description||"Discover useful websites and independent projects.",
+    canonical:canonical||SITE_ORIGIN+url.pathname,
+    robots:robots||"index,follow",
+    jsonLd,image
+  }).replace("<!--APP_CONTENT-->",content||"");
+  return new Response(html,{
+    status:200,
+    headers:{
+      "content-type":"text/html; charset=utf-8",
+      "cache-control":"public, max-age=60, s-maxage=300, stale-while-revalidate=900",
+      "x-content-type-options":"nosniff",
+      "referrer-policy":"strict-origin-when-cross-origin"
+    }
+  });
+}
+function pageIntro(eyebrow,title,description) {
+  return '<section class="page-intro"><p class="eyebrow">'+escapeHtml(eyebrow)+'</p><h1>'+title+'</h1><p>'+escapeHtml(description)+'</p></section>';
+}
+function siteGrid(items,emptyTitle="The directory is just getting started",emptyText="Be one of the first independent projects to be discovered.") {
+  return items.length
+    ? '<div class="site-grid">'+items.map(card).join("")+'</div>'
+    : '<div class="empty-state"><div class="empty-icon">✳</div><h2>'+escapeHtml(emptyTitle)+'</h2><p>'+escapeHtml(emptyText)+'</p><a class="button button-primary" href="/submit">Submit a website</a></div>';
+}
+async function adminUser(request,env) {
+  const user=await requireDiscoverUser(request,env);
+  const membership=await env.DB.prepare("SELECT role FROM admin_memberships WHERE user_id=? AND is_active=1 LIMIT 1").bind(user.id).first();
+  if(!membership || !["owner","administrator"].includes(membership.role)) {
+    const error=new Error("admin_access_required");error.status=403;throw error;
+  }
+  return user;
+}
+function makeSlug(name,id) {
+  const base=String(name||"website").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,48).replace(/-+$/g,"")||"website";
+  return base+"-"+String(id).replace(/-/g,"").slice(0,6).toLowerCase();
+}
+function originAllowed(request) {
+  const origin=request.headers.get("origin");
+  if(!origin) return true;
+  try { return new URL(origin).origin===new URL(request.url).origin; } catch { return false; }
+}
+
+async function submitWebsite(request,env) {
+  if(request.method!=="POST") return json({error:"method_not_allowed"},405,{allow:"POST"});
+  if(!originAllowed(request)) return json({error:"origin_not_allowed"},403);
+  const length=Number(request.headers.get("content-length")||0);
+  if(length>10000) return json({error:"payload_too_large"},413);
+  let input;
+  try { input=await request.json(); } catch { return json({error:"invalid_json"},400); }
+  const checked=validateDirectorySubmission(input);
+  if(!checked.ok) return json({error:"validation_error",field:checked.field||null,message:checked.error},422);
+  const value=checked.value;
+  try {
+    const duplicate=await env.DB.prepare("SELECT id,status FROM directory_submissions WHERE url_key=? LIMIT 1").bind(value.url_key).first();
+    const published=await env.DB.prepare("SELECT id FROM directory_sites WHERE url_key=? LIMIT 1").bind(value.url_key).first();
+    if(duplicate||published) return json({error:"already_submitted",message:"This website has already been submitted."},409);
+    const recent=await env.DB.prepare("SELECT COUNT(*) AS total FROM directory_submissions WHERE lower(contact_email)=? AND submitted_at>=datetime('now','-24 hours')")
+      .bind(value.contact_email).first();
+    if(Number(recent?.total||0)>=3) return json({error:"submission_limit",message:"You have reached the submission limit. Please try again later."},429);
+    const id=crypto.randomUUID();
+    await env.DB.prepare(
+      "INSERT INTO directory_submissions (id,website_url,url_key,website_name,category_slug,description,contact_email,status,consent_at) VALUES (?,?,?,?,?,?,?,'pending',CURRENT_TIMESTAMP)"
+    ).bind(id,value.website_url,value.url_key,value.website_name,value.category_slug,value.description,value.contact_email).run();
+    return json({ok:true,status:"pending",message:"Thank you. Your website has been submitted for review."},201);
+  } catch(error) {
+    if(String(error?.message||"").toLowerCase().includes("unique")) {
+      return json({error:"already_submitted",message:"This website has already been submitted."},409);
+    }
+    return json({error:"submission_failed",message:"We could not submit your website right now. Please try again."},500);
+  }
+}
+
+async function apiRequest(request,env,url) {
+  if(!env.DB) return json({error:"database_unavailable"},503);
+  const path=url.pathname;
+  if(path==="/api/v2/directory/health") {
+    const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites WHERE status='published'").first().catch(()=>null);
+    return json({ok:true,service:"nexauren-directory",published_sites:Number(count?.total||0)});
+  }
+  if(path==="/api/v2/directory/client-config") {
+    return json({apiKey:env.FIREBASE_API_KEY||"",authDomain:env.FIREBASE_AUTH_DOMAIN||"",projectId:env.FIREBASE_PROJECT_ID||""});
+  }
+  if(path==="/api/v2/directory/categories" && request.method==="GET") {
+    return json({categories:await getCategories(env.DB)},{}, {"cache-control":"public, max-age=300, s-maxage=600"});
+  }
+  if(path==="/api/v2/directory/sites" && request.method==="GET") {
+    const q=(url.searchParams.get("q")||"").trim().slice(0,100);
+    const category=(url.searchParams.get("category")||"").trim();
+    if(category&&!CATEGORY_MAP.has(category)) return json({error:"invalid_category"},400);
+    const page=Math.max(1,Math.min(500,Number(url.searchParams.get("page")||1)||1));
+    const limit=Math.max(1,Math.min(24,Number(url.searchParams.get("limit")||12)||12));
+    const result=await getSites(env.DB,{query:q,category,limit,offset:(page-1)*limit});
+    return json({...result,page,limit},{}, {"cache-control":"public, max-age=60, s-maxage=180"});
+  }
+  const detailMatch=path.match(/^\/api\/v2\/directory\/sites\/([a-z0-9-]+)$/i);
+  if(detailMatch&&request.method==="GET") {
+    const site=await env.DB.prepare("SELECT id,slug,website_url,website_name,category_slug,description,favicon_url,image_url,language_code,published_at,updated_at FROM directory_sites WHERE slug=? AND status='published' LIMIT 1").bind(detailMatch[1]).first();
+    return site?json({site},{}, {"cache-control":"public, max-age=60, s-maxage=300"}):json({error:"not_found"},404);
+  }
+  if(path==="/api/v2/directory/submissions") return submitWebsite(request,env);
+  if(path==="/api/v2/directory/admin/submissions" && request.method==="GET") {
+    try {
+      await adminUser(request,env);
+      const status=["pending","published","rejected"].includes(url.searchParams.get("status"))?url.searchParams.get("status"):"pending";
+      const result=await env.DB.prepare("SELECT id,website_url,website_name,category_slug,description,contact_email,status,submitted_at FROM directory_submissions WHERE status=? ORDER BY submitted_at ASC LIMIT 100").bind(status).all();
+      return json({submissions:result.results||[]});
+    } catch(error) { return json({error:error.message||"admin_access_required"},error.status||401); }
+  }
+  const publishMatch=path.match(/^\/api\/v2\/directory\/admin\/submissions\/([0-9a-f-]+)\/publish$/i);
+  if(publishMatch&&request.method==="POST") {
+    try {
+      await adminUser(request,env);
+      const row=await env.DB.prepare("SELECT * FROM directory_submissions WHERE id=? AND status='pending' LIMIT 1").bind(publishMatch[1]).first();
+      if(!row) return json({error:"pending_submission_not_found"},404);
+      const id=crypto.randomUUID();
+      const slug=makeSlug(row.website_name,id);
+      const favicon=iconUrl(row.website_url);
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO directory_sites (id,slug,website_url,url_key,website_name,category_slug,description,favicon_url,status,source_submission_id) VALUES (?,?,?,?,?,?,?,?, 'published',?)")
+          .bind(id,slug,row.website_url,row.url_key,row.website_name,row.category_slug,row.description,favicon,row.id),
+        env.DB.prepare("UPDATE directory_submissions SET status='published',reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'")
+          .bind(row.id)
+      ]);
+      return json({ok:true,slug});
+    } catch(error) { return json({error:error.message||"publish_failed"},error.status||500); }
+  }
+  const rejectMatch=path.match(/^\/api\/v2\/directory\/admin\/submissions\/([0-9a-f-]+)\/reject$/i);
+  if(rejectMatch&&request.method==="POST") {
+    try {
+      await adminUser(request,env);
+      const body=await request.json().catch(()=>({}));
+      await env.DB.prepare("UPDATE directory_submissions SET status='rejected',review_note=?,reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'")
+        .bind(String(body.note||"").slice(0,500),rejectMatch[1]).run();
+      return json({ok:true});
+    } catch(error) { return json({error:error.message||"reject_failed"},error.status||500); }
+  }
+  return json({error:"not_found"},404);
+}
+
+async function renderPublicPage(request,env,url) {
+  if(!env.DB || !env.ASSETS) return new Response("Directory is not configured.",{status:503});
+  const path=url.pathname;
+  const categories=await getCategories(env.DB);
+  let content="",title="Nexauren Discover — Discover useful websites and independent projects",description="Explore useful websites, online tools, independent apps, services and projects. Submit your website for free.",jsonLd={
+    "@context":"https://schema.org",
+    "@type":"WebSite",
+    "name":"Nexauren Discover",
+    "url":SITE_ORIGIN+"/",
+    "description":description,
+    "publisher":{"@type":"Organization","name":"Nexauren","url":"https://www.nexaurenstory.com/"}
+  };
+  let canonical=SITE_ORIGIN+path;
+  let robots="index,follow";
+  if(path==="/") {
+    const [feed,categoryCounts]=await Promise.all([
+      getSites(env.DB,{limit:6}),
+      env.DB.prepare("SELECT category_slug,COUNT(*) AS total FROM directory_sites WHERE status='published' GROUP BY category_slug").all()
+    ]);
+    const counts=new Map((categoryCounts.results||[]).map(row=>[row.category_slug,Number(row.total)]));
+    content='<section class="hero"><div class="hero-copy"><p class="eyebrow">THE INDEPENDENT WEB, DISCOVERED</p><h1>Find something <span>useful.</span><br>Meet something new.</h1><p class="hero-text">A curated place to discover useful websites, independent tools and projects worth knowing.</p><div class="hero-actions"><a class="button button-primary" href="/categories">Explore the directory <span aria-hidden="true">↗</span></a><a class="button button-quiet" href="/submit">Submit a website</a></div><div class="hero-note"><span class="status-dot"></span>Free to discover. Free to submit.</div></div><div class="hero-visual" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit-center"><span>N</span><small>DISCOVER</small></div><div class="orbit-node node-one">TOOLS</div><div class="orbit-node node-two">IDEAS</div><div class="orbit-node node-three">PROJECTS</div></div></section><section class="section-block"><div class="section-heading"><div><p class="eyebrow">EXPLORE BY INTEREST</p><h2>Browse categories</h2></div><a class="text-link" href="/categories">All categories ↗</a></div><div class="category-grid">'+categories.map(category=>categoryCard(category,counts.get(category.slug)||0)).join("")+'</div></section><section class="section-block"><div class="section-heading"><div><p class="eyebrow">FRESH FINDS</p><h2>Recently discovered</h2></div><a class="text-link" href="/categories">Explore all ↗</a></div>'+siteGrid(feed.items,"Your next favourite website is waiting","Be among the first to submit a useful independent project.")+'</section><section class="submit-banner"><div><p class="eyebrow">BUILT INDEPENDENTLY?</p><h2>Put your project on the map.</h2><p>Share what you have built. Submissions are free and reviewed before publication.</p></div><a class="button button-primary" href="/submit">Submit your website <span aria-hidden="true">↗</span></a></section>';
+  } else if(path==="/categories") {
+    title="Explore categories | Nexauren Discover";
+    description="Browse independent websites, useful online tools, apps, services and projects by category.";
+    const counts=await env.DB.prepare("SELECT category_slug,COUNT(*) AS total FROM directory_sites WHERE status='published' GROUP BY category_slug").all();
+    const map=new Map((counts.results||[]).map(row=>[row.category_slug,Number(row.total)]));
+    content=pageIntro("EXPLORE","Explore categories","Find independent websites and useful projects by topic.")+'<div class="category-grid category-grid-large">'+categories.map(item=>categoryCard(item,map.get(item.slug)||0)).join("")+'</div>';
+    jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical};
+  } else if(path.startsWith("/category/")) {
+    const slug=decodeURIComponent(path.slice("/category/".length));
+    const category=CATEGORY_MAP.get(slug);
+    if(!category) return await htmlResponse(env,url,{title:"Category not found | Nexauren Discover",description:"This category could not be found.",canonical:canonical,content:pageIntro("NOT FOUND","Category not found","The category you are looking for does not exist.")+'<a class="button button-primary" href="/categories">Browse categories</a>',robots:"noindex,follow"});
+    const feed=await getSites(env.DB,{category:slug,limit:48});
+    title=category.name+" websites and projects | Nexauren Discover";
+    description=category.description+" Discover independent projects in "+category.name+".";
+    content=pageIntro("CATEGORY",escapeHtml(category.name),category.description)+'<div class="section-heading"><span class="result-count">'+feed.total+' '+(feed.total===1?"project":"projects")+'</span><a class="text-link" href="/categories">All categories ↗</a></div>'+siteGrid(feed.items,"No projects in this category yet","Have something useful to share? Submit the first website in this category.");
+    jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical};
+  } else if(path.startsWith("/website/")) {
+    const slug=decodeURIComponent(path.slice("/website/".length));
+    const site=await env.DB.prepare("SELECT id,slug,website_url,website_name,category_slug,description,favicon_url,image_url,language_code,published_at,updated_at FROM directory_sites WHERE slug=? AND status='published' LIMIT 1").bind(slug).first();
+    if(!site) return await htmlResponse(env,url,{title:"Website not found | Nexauren Discover",description:"This directory entry could not be found.",content:pageIntro("NOT FOUND","Website not found","This project may have been removed or its address has changed.")+'<a class="button button-primary" href="/">Return to Discover</a>',robots:"noindex,follow"});
+    title=site.website_name+" | Nexauren Discover";
+    description=site.description;
+    const categoryName=CATEGORY_MAP.get(site.category_slug)?.name||"Independent project";
+    const host=shortHost(site.website_url);
+    content='<article class="website-detail"><a class="back-link" href="/">← Back to Discover</a><div class="detail-heading"><div class="site-icon site-icon-large">'+(site.favicon_url?'<img src="'+escapeHtml(site.favicon_url)+'" alt="" referrerpolicy="no-referrer" onerror="this.hidden=true">':"")+'<span>'+escapeHtml(site.website_name.slice(0,1).toUpperCase())+'</span></div><div><span class="category-pill">'+escapeHtml(categoryName)+'</span><p class="site-host">'+escapeHtml(host)+'</p></div></div><h1>'+escapeHtml(site.website_name)+'</h1><p class="detail-description">'+escapeHtml(site.description)+'</p><a class="button button-primary" href="'+escapeHtml(site.website_url)+'" target="_blank" rel="noopener noreferrer nofollow">Visit official website <span aria-hidden="true">↗</span></a><p class="detail-footnote">Listed on Nexauren Discover. Visit the official website to learn more.</p></article>';
+    jsonLd={"@context":"https://schema.org","@type":"WebSite","name":site.website_name,"url":site.website_url,"description":site.description,"isPartOf":{"@type":"WebSite","name":"Nexauren Discover","url":SITE_ORIGIN}};
+    if(site.favicon_url) jsonLd.image=site.favicon_url;
+    if(site.favicon_url) image=site.favicon_url;
+  } else if(path==="/submit") {
+    title="Submit your website for free | Nexauren Discover";
+    description="Share your website or independent project with the Nexauren Discover community. Free submission, no account and no image uploads.";
+    content=pageIntro("SHARE WHAT YOU BUILT","Submit your website","Introduce your website to people looking for useful tools, services and independent projects.")+'<div class="form-layout"><form id="submission-form" class="submission-form" novalidate><div class="form-row"><label for="website_url">Website URL</label><input id="website_url" name="website_url" type="url" placeholder="https://example.com" autocomplete="url" required maxlength="2048"></div><div class="form-row"><label for="website_name">Website name</label><input id="website_name" name="website_name" type="text" placeholder="Your website name" autocomplete="organization" required minlength="2" maxlength="80"></div><div class="form-row"><label for="category">Category</label><select id="category" name="category" required><option value="">Choose a category</option>'+categories.map(item=>'<option value="'+escapeHtml(item.slug)+'">'+escapeHtml(item.name)+'</option>').join("")+'</select></div><div class="form-row"><label for="description">Description</label><textarea id="description" name="description" placeholder="What does your website offer and what can visitors do there?" required minlength="40" maxlength="600" rows="5"></textarea><small>40–600 characters. Be clear about what visitors can actually do.</small></div><div class="form-row"><label for="contact_email">Contact email <span class="private-note">PRIVATE</span></label><input id="contact_email" name="contact_email" type="email" placeholder="you@example.com" autocomplete="email" required maxlength="254"><small>This is only used if we need to contact you about the submission. It will never appear publicly.</small></div><div class="honeypot" aria-hidden="true"><label for="company_website">Leave this field empty</label><input id="company_website" name="company_website" type="text" tabindex="-1" autocomplete="off"></div><label class="checkbox-row"><input id="confirmation" name="confirmation" type="checkbox" required><span>I confirm that the information is accurate and that I am allowed to submit this website.</span></label><p class="form-message" id="form-message" role="status" aria-live="polite"></p><button class="button button-primary button-submit" type="submit">Submit website for free <span aria-hidden="true">↗</span></button><p class="form-smallprint">Submissions are reviewed before publication. No account, payment or image upload is required.</p></form><aside class="form-aside"><div class="aside-mark">N</div><h2>Good websites deserve to be found.</h2><p>Nexauren Discover is a simple directory for useful websites and independent projects.</p><ul><li>Free submission</li><li>Five simple fields</li><li>Human review before publication</li><li>No image uploads</li></ul></aside></div>';
+  } else if(path==="/about") {
+    title="About Nexauren Discover";
+    description="Learn about Nexauren Discover, an independent directory for useful websites and projects.";
+    content=pageIntro("ABOUT THE DIRECTORY","A calmer way to discover the web","Nexauren Discover helps people find useful websites and helps independent projects become easier to discover.")+'<div class="content-panel"><h2>What belongs here?</h2><p>Useful websites, software, online tools, apps, services, learning resources and independent creative projects.</p><h2>How submissions work</h2><p>Anyone can submit a website for free. Each submission is reviewed before it appears in the public directory. We may decline incomplete, misleading, unsafe or irrelevant entries.</p><h2>Our approach</h2><p>We focus on clear descriptions and useful information. We do not sell rankings, promise search-engine placement or require creators to upload images.</p><a class="button button-primary" href="/submit">Submit a website</a></div>';
+  } else if(path==="/privacy") {
+    title="Privacy | Nexauren Discover";
+    description="Read how Nexauren Discover handles website submissions and contact information.";
+    content=pageIntro("POLICIES","Privacy","We collect only the information needed to review and manage website submissions.")+'<div class="content-panel"><h2>Submission information</h2><p>We store the website URL, name, category and description for directory review. The contact email is private and is used only for submission-related communication and abuse prevention.</p><h2>Public information</h2><p>Only approved website details are published. Contact email addresses are never displayed on public listing pages.</p><h2>Images and files</h2><p>We do not ask creators to upload images or screenshots. Where a listing uses an icon or image, it may load from an external website address; Nexauren Discover does not store uploaded image files.</p><h2>Retention and requests</h2><p>Contact us through the Nexauren website to request correction or removal of a submission.</p></div>';
+  } else if(path==="/terms") {
+    title="Submission guidelines and terms | Nexauren Discover";
+    description="Guidelines for submitting useful, accurate and safe websites to Nexauren Discover.";
+    content=pageIntro("GUIDELINES","Submission guidelines","A few clear rules help keep the directory useful for everyone.")+'<div class="content-panel"><h2>Submit websites you are allowed to represent</h2><p>Only submit a website you own, operate, represent or have permission to submit.</p><h2>Be accurate</h2><p>Descriptions must explain what the website offers. Do not impersonate another service, make unsupported claims or submit misleading links.</p><h2>Safety and quality</h2><p>We may reject spam, malware, phishing, deceptive services, illegal content, copied descriptions or websites that are unavailable during review.</p><h2>Editorial review</h2><p>Submitting does not guarantee publication. Published entries may be corrected or removed when necessary.</p></div>';
+  } else if(path==="/admin") {
+    title="Directory review | Nexauren Discover";
+    description="Private moderation area for authorized Nexauren Discover administrators.";
+    robots="noindex,nofollow";
+    content=pageIntro("ADMINISTRATION","Submission review","Sign in with an authorized Nexauren administrator account to review submissions.")+'<div class="admin-panel"><form id="admin-login" class="admin-login"><label for="admin-email">Email</label><input type="email" id="admin-email" autocomplete="username" required><label for="admin-password">Password</label><input type="password" id="admin-password" autocomplete="current-password" required><button class="button button-primary" type="submit">Sign in</button><p id="admin-message" role="status" aria-live="polite"></p></form><div id="admin-queue" hidden></div></div>';
+  } else {
+    return new Response("Not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","x-robots-tag":"noindex"}});
+  }
+  return htmlResponse(env,url,{title,description,content,canonical,robots,jsonLd,image});
+}
+
+export async function handleDirectoryRequest(request,env) {
+  const url=new URL(request.url);
+  if(url.pathname.startsWith("/api/v1/discover/")) {
+    return handleLegacyApi(request,env);
+  }
+  if(url.pathname.startsWith("/api/v2/directory/")) {
+    try { return await apiRequest(request,env,url); }
+    catch(error) { return json({error:error.message||"request_failed"},error.status||500); }
+  }
+  if(url.pathname==="/robots.txt") {
+    const body="User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nSitemap: "+SITE_ORIGIN+"/sitemap.xml\n";
+    return new Response(body,{headers:{"content-type":"text/plain; charset=utf-8","cache-control":"public, max-age=300"}});
+  }
+  if(url.pathname==="/sitemap.xml") {
+    if(!env.DB) return new Response("Sitemap database unavailable",{status:503});
+    const rows=await env.DB.prepare("SELECT slug,COALESCE(updated_at,published_at) AS lastmod FROM directory_sites WHERE status='published' ORDER BY updated_at DESC LIMIT 45000").all();
+    const pages=["/","/categories","/about","/submit","/privacy","/terms"];
+    const urls=pages.map(path=>"<url><loc>"+SITE_ORIGIN+path+"</loc></url>");
+    for(const category of CATEGORIES) urls.push("<url><loc>"+SITE_ORIGIN+"/category/"+encodeURIComponent(category[0])+"</loc></url>");
+    for(const site of rows.results||[]) urls.push("<url><loc>"+SITE_ORIGIN+"/website/"+encodeURIComponent(site.slug)+"</loc>"+(site.lastmod?"<lastmod>"+escapeHtml(String(site.lastmod).slice(0,10))+"</lastmod>":"")+"</url>");
+    return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls.join("")+"</urlset>",{headers:{"content-type":"application/xml; charset=utf-8","cache-control":"public, max-age=300, s-maxage=900"}});
+  }
+  if(request.method==="GET"||request.method==="HEAD") {
+    const response=await renderPublicPage(request,env,url);
+    if(request.method==="HEAD") return new Response(null,{status:response.status,headers:response.headers});
+    return response;
+  }
+  return new Response("Method not allowed",{status:405,headers:{allow:"GET, HEAD"}});
+}
