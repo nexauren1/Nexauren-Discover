@@ -90,7 +90,7 @@ const [cssSource, appSource] = await Promise.all([cssResponse.text(), appRespons
 if (!cssResponse.ok || !cssSource.includes(".hero-search") || !cssSource.includes(".site-card") || !cssSource.includes(".category-card")) {
   throw new Error("Directory CSS did not return the expected responsive components.");
 }
-if (!appResponse.ok || !appSource.includes("initSubmission") || !appSource.includes("initSearch") || !appSource.includes("initAdmin")) {
+if (!appResponse.ok || !appSource.includes("initSubmission") || !appSource.includes("initSearch") || !appSource.includes("initAdmin") || !appSource.includes("signInWithPopup") || appSource.includes("signInWithRedirect") || appSource.includes("getRedirectResult")) {
   throw new Error("Directory frontend module is missing the form, search or admin behaviours.");
 }
 console.log("PASS directory frontend assets");
