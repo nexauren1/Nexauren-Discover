@@ -386,6 +386,8 @@ async function renderPublicPage(request,env,url) {
     description="Browse independent websites, useful online tools, apps, services and projects by category.";
     const counts=await env.DB.prepare("SELECT category_slug,COUNT(*) AS total FROM directory_sites WHERE status='published' GROUP BY category_slug").all();
     const map=new Map((counts.results||[]).map(row=>[row.category_slug,Number(row.total)]));
+    const totalPublished=[...map.values()].reduce((sum,value)=>sum+value,0);
+    if(totalPublished<DIRECTORY_LAUNCH_MINIMUM)robots="noindex,follow";
     content=pageIntro("EXPLORE","Explore categories","Find independent websites and useful projects by topic.")+'<div class="category-grid category-grid-large">'+categories.map(item=>categoryCard(item,map.get(item.slug)||0)).join("")+'</div>';
     jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical};
   } else if(path.startsWith("/category/")) {
@@ -452,11 +454,18 @@ export async function handleDirectoryRequest(request,env) {
   }
   if(url.pathname==="/sitemap.xml") {
     if(!env.DB) return new Response("Sitemap database unavailable",{status:503});
-    const rows=await env.DB.prepare("SELECT slug,COALESCE(updated_at,published_at) AS lastmod FROM directory_sites WHERE status='published' ORDER BY updated_at DESC LIMIT 45000").all();
+    const [rows,categoryRows,countRow]=await Promise.all([
+      env.DB.prepare("SELECT slug,COALESCE(updated_at,published_at) AS lastmod FROM directory_sites WHERE status='published' ORDER BY updated_at DESC LIMIT 45000").all(),
+      env.DB.prepare("SELECT category_slug,COUNT(*) AS total FROM directory_sites WHERE status='published' GROUP BY category_slug").all(),
+      env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites WHERE status='published'").first()
+    ]);
     const origin=siteOrigin(env,url);
-    const pages=["/","/categories","/about","/submit","/privacy","/terms"];
+    const totalPublished=Number(countRow?.total||0);
+    const pages=["/","/about","/submit","/privacy","/terms"];
+    if(totalPublished>=DIRECTORY_LAUNCH_MINIMUM)pages.push("/categories");
     const urls=pages.map(path=>"<url><loc>"+origin+path+"</loc></url>");
-    for(const category of CATEGORIES) urls.push("<url><loc>"+origin+"/category/"+encodeURIComponent(category[0])+"</loc></url>");
+    const populatedCategories=new Set((categoryRows.results||[]).filter(row=>Number(row.total)>0).map(row=>row.category_slug));
+    for(const category of CATEGORIES) if(populatedCategories.has(category[0])) urls.push("<url><loc>"+origin+"/category/"+encodeURIComponent(category[0])+"</loc></url>");
     for(const site of rows.results||[]) urls.push("<url><loc>"+origin+"/website/"+encodeURIComponent(site.slug)+"</loc>"+(site.lastmod?"<lastmod>"+escapeHtml(String(site.lastmod).slice(0,10))+"</lastmod>":"")+"</url>");
     return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls.join("")+"</urlset>",{headers:{"content-type":"application/xml; charset=utf-8","cache-control":"public, max-age=300, s-maxage=900"}});
   }
