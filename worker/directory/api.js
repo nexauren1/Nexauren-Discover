@@ -390,13 +390,14 @@ export async function handleDirectoryRequest(request,env) {
     catch(error) { return json({error:error.message||"request_failed"},error.status||500); }
   }
   if(url.pathname==="/robots.txt") {
-    const body="User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nSitemap: "+SITE_ORIGIN+"/sitemap.xml\n";
+    const body="User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nSitemap: "+siteOrigin(env,url)+"/sitemap.xml\n";
     return new Response(body,{headers:{"content-type":"text/plain; charset=utf-8","cache-control":"public, max-age=300"}});
   }
   if(url.pathname==="/sitemap.xml") {
     if(!env.DB) return new Response("Sitemap database unavailable",{status:503});
     const rows=await env.DB.prepare("SELECT slug,COALESCE(updated_at,published_at) AS lastmod FROM directory_sites WHERE status='published' ORDER BY updated_at DESC LIMIT 45000").all();
-    const origin=siteOrigin(env,url);\n    const pages=["/","/categories","/about","/submit","/privacy","/terms"];
+    const origin=siteOrigin(env,url);
+    const pages=["/","/categories","/about","/submit","/privacy","/terms"];
     const urls=pages.map(path=>"<url><loc>"+origin+path+"</loc></url>");
     for(const category of CATEGORIES) urls.push("<url><loc>"+origin+"/category/"+encodeURIComponent(category[0])+"</loc></url>");
     for(const site of rows.results||[]) urls.push("<url><loc>"+origin+"/website/"+encodeURIComponent(site.slug)+"</loc>"+(site.lastmod?"<lastmod>"+escapeHtml(String(site.lastmod).slice(0,10))+"</lastmod>":"")+"</url>");
