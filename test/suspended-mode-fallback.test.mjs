@@ -88,7 +88,7 @@ test("the production switch does not leak into the staging Worker configuration"
   assert.equal(production.vars?.DIRECTORY_V1, "true");
   assert.equal(production.vars?.DISCOVER_SUSPENDED, "false");
   assert.deepEqual(production.routes, [{ pattern: "discover.nexaurenstory.com", custom_domain: true }]);
-  assert.equal(production.triggers, undefined);
+  assert.ok(production.triggers?.crons?.includes("0 7 * * *"));
   assert.equal(staging.vars?.DIRECTORY_V1, "true");
   assert.notEqual(staging.vars?.DISCOVER_SUSPENDED, "true");
 });
