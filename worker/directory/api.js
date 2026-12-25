@@ -205,7 +205,7 @@ async function htmlResponse(env,url,{title,description,content,canonical,robots,
     status:200,
     headers:{
       "content-type":"text/html; charset=utf-8",
-      "cache-control":"public, max-age=60, s-maxage=300, stale-while-revalidate=900",
+      "cache-control":url.pathname==="/admin"?"no-store":"public, max-age=60, s-maxage=300, stale-while-revalidate=900",
       "x-content-type-options":"nosniff",
       "referrer-policy":"strict-origin-when-cross-origin",
       ...(env.DIRECTORY_ROBOTS?{"x-robots-tag":env.DIRECTORY_ROBOTS}:{})
