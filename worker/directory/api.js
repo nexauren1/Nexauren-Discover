@@ -43,7 +43,7 @@ function isPublicWebsiteUrl(value) {
   } catch { return false; }
 }
 function metaValue(html,key,attribute="property") {
-  const escaped=key.replace(/[.*+?^${}()|[\]\\]/g,"\\function iconUrl(websiteUrl) {");
+  const escaped=key; // Fixed metadata keys only; no user-controlled regex input.
   const patterns=[
     new RegExp("<meta\\b(?=[^>]*\\b"+attribute+"\\s*=\\s*['\\\"]"+escaped+"['\\\"])[^>]*\\bcontent\\s*=\\s*['\\\"]([^'\\\"]*)['\\\"][^>]*>","i"),
     new RegExp("<meta\\b(?=[^>]*\\bcontent\\s*=\\s*['\\\"]([^'\\\"]*)['\\\"])[^>]*\\b"+attribute+"\\s*=\\s*['\\\"]"+escaped+"['\\\"][^>]*>","i")
