@@ -490,3 +490,18 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
   .owner-review-actions{display:grid}
   .owner-review-actions .button{width:100%}
 }
+
+
+/* Submission-first workflow */
+.workflow-section{padding-top:1.25rem}
+.workflow-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
+.workflow-step{min-width:0;padding:1.35rem;border:1px solid rgba(155,170,192,.16);border-radius:18px;background:rgba(255,255,255,.025)}
+.workflow-step>span{display:inline-flex;align-items:center;justify-content:center;width:2.3rem;height:2.3rem;border-radius:10px;background:rgba(121,101,245,.16);color:#b6aaff;font-weight:750;letter-spacing:.04em}
+.workflow-step h3{margin:1rem 0 .5rem;color:#f4f7fb;font-size:1.08rem}
+.workflow-step p{margin:0;color:#a7b3c5;line-height:1.7}
+.detail-description-structured p,.detail-long-description p{margin:0 0 1rem;line-height:1.82}
+.detail-description-structured p:last-child,.detail-long-description p:last-child{margin-bottom:0}
+.owner-edit-form{width:100%}
+.owner-edit-form textarea{min-height:7rem}
+.owner-review-card .detail-description-structured{margin-top:1rem}
+@media(max-width:760px){.workflow-steps{grid-template-columns:1fr}.workflow-step{padding:1.1rem}.workflow-step h3{margin-top:.75rem}}
