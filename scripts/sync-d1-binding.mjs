@@ -25,8 +25,9 @@ async function cloudflare(path) {
 // This preflight is deliberately read-only on D1. Only the later, versioned
 // production-directory migrations may write the new directory schema.
 async function queryD1(databaseId, sql) {
-  if (!/^\\s*(SELECT|PRAGMA)\\b/i.test(sql)) {
-  if (!sql.trimStart().toUpperCase().startsWith("SELECT") && !sql.trimStart().toUpperCase().startsWith("PRAGMA")) {
+  const normalized = sql.trimStart().toUpperCase();
+  if (!normalized.startsWith("SELECT") && !normalized.startsWith("PRAGMA")) {
+    throw new Error("Production preflight accepts read-only SQL only.");
   }
   const endpoint = "https://api.cloudflare.com/client/v4/accounts/" + accountId +
     "/d1/database/" + databaseId + "/query";
