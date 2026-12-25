@@ -36,6 +36,7 @@ node --check worker/discover/uploads.js
 node --check worker/discover/push.js
 node --check worker/directory/api.js
 node --check worker/directory/validation.js
+node --check worker/directory/translation.js
 node --input-type=module --check < directory-site/js/app.js
 node --test test/*.test.mjs
 
@@ -106,8 +107,8 @@ if (!appResponse.ok || !appSource.includes("initSubmission") || !appSource.inclu
 console.log("PASS directory frontend assets");
 const adminPageResponse = await fetch(base + "/admin", { headers: { accept: "text/html" } });
 const adminPageHtml = await adminPageResponse.text();
-if (!adminPageResponse.ok || !adminPageHtml.includes('id="admin-dashboard"') || !adminPageHtml.includes('id="admin-stats"') || !adminPageHtml.includes('id="admin-listings"') || !adminPageHtml.includes("Admin dashboard") || !adminPageHtml.includes('id="admin-candidate-form"')) {
-  throw new Error("The English read-only administration workspace is missing its dashboard structure.");
+if (!adminPageResponse.ok || !adminPageHtml.includes('id="admin-dashboard"') || !adminPageHtml.includes('id="admin-stats"') || !adminPageHtml.includes('id="admin-listings"') || !adminPageHtml.includes("Admin dashboard") || !adminPageHtml.includes('id="admin-candidate-form"') || !adminPageHtml.includes("source website may be in any language")) {
+  throw new Error("The English read-only administration workspace is missing its dashboard structure or language guidance.");
 }
 if ((adminPageHtml.match(/data-status=/g)||[]).length !== 4) {
   throw new Error("The editorial dashboard must provide four status tabs.");

@@ -8,6 +8,8 @@ test("staging Wrangler config can only target the dedicated test Worker and D1",
   assert.equal(config.name, "nexauren-discover");
   assert.equal(config.main, "./worker/index.js");
   assert.equal(config.assets?.binding, "ASSETS");
+  assert.equal(config.ai?.binding, "AI");
+  assert.equal(config.ai?.remote, true);
   assert.equal(config.assets?.directory, "./directory-site");
   assert.equal(config.vars?.DIRECTORY_V1, "true");
   assert.equal(config.vars?.DIRECTORY_ROBOTS, "noindex,nofollow");
@@ -88,6 +90,9 @@ test("Discover admin workspace is English, read-only and uses private owner appr
  assert.ok(api.includes('id="admin-stats"'));
  assert.ok(api.includes('id="admin-listings"'));
  assert.ok(api.includes("/admin/candidates"));
+ assert.ok(api.includes("normalizeWebsiteUrl, validateDirectorySubmission"));
+ assert.ok(api.includes("prepareEnglishListingMetadata(env.AI,rawMetadata)"));
+ assert.ok(!api.includes('metadata.language_code!=="en"'));
  assert.ok(api.includes("owner-review"));
  assert.ok(api.includes("/review/"));
  assert.ok(api.includes("owner_approval_token_hash"));
@@ -125,6 +130,17 @@ test("English owner-approval migration adds secure tokens and hides previous Por
  assert.ok(migration.includes("status='hidden'"));
  assert.ok(migration.includes("image_url=NULL"));
  assert.ok(migration.includes("tools.nexaurenstory.com"));
+});
+test("Portuguese source websites are allowed when the Discover listing is in English",()=>{
+ const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
+ const translation=readFileSync(new URL("../worker/directory/translation.js",import.meta.url),"utf8");
+ const submit=api.slice(api.indexOf("async function submitWebsite"),api.indexOf("async function apiRequest"));
+ const candidate=api.slice(api.indexOf('if(path==="/api/v2/directory/admin/candidates"'),api.indexOf("const inviteMatch="));
+ assert.ok(submit.includes("value.short_description"));
+ assert.ok(!submit.includes("metadata.language_code!==\"en\""));
+ assert.ok(translation.includes("target_lang:\"en\""));
+ assert.ok(candidate.includes("prepareEnglishListingMetadata(env.AI,rawMetadata)"));
+ assert.ok(api.includes("The source website may be in any language"));
 });
 test("Discover rich listing migration adds editorial fields and localizes directory categories",()=>{
  const migration=readFileSync(new URL("../migrations/0007_directory_rich_listing_fields.sql",import.meta.url),"utf8");

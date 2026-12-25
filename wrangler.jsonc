@@ -3,6 +3,10 @@
   "name": "nexauren-discover",
   "main": "./worker/index.js",
   "compatibility_date": "2026-12-07",
+  "ai": {
+    "binding": "AI",
+    "remote": true
+  },
   "assets": {
     "directory": "./directory-site",
     "binding": "ASSETS",

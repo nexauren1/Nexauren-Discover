@@ -61,7 +61,7 @@ function initSubmission(){
     try{
       const result=await api("/submissions",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
       status.className="form-message is-visible is-success";
-      status.innerHTML='<div class="submission-confirmation"><strong>Submission received</strong><p>Your project is now in our editorial review queue. We will email you after the website, English copy and images have been checked.</p><p>Nothing is published until you receive and approve your private preview link.</p><small>Receipt email status: '+escapeHtml(result.email_status||"not available")+'</small></div>';
+      status.innerHTML='<div class="submission-confirmation"><strong>Submission received</strong><p>Your project is now in our editorial review queue. The listing information must be in English, but your official website may be in any language. We will review the copy and images before sending your private preview.</p><p>Nothing is published until you receive and approve your private preview link.</p><small>Receipt email status: '+escapeHtml(result.email_status||"not available")+'</small></div>';
       form.reset();
     }catch(error){message(status,error.message,"error");}
     finally{submit.disabled=false;submit.innerHTML='Submit for editorial review <span aria-hidden="true">↗</span>';}
@@ -110,7 +110,7 @@ function listingPreview(item){
   const statusLabel=item.owner_approval_status==="awaiting_owner"?"Awaiting owner approval":({pending:"Needs editorial review",published:"Published",rejected:"Declined"}[item.status]||item.status);
   const imageReady=Boolean(item.image_url&&item.favicon_url&&item.detected_language==="en");
   const actions=item.status==="pending"
-    ?'<div class="admin-listing-actions"><button type="button" class="button button-primary" data-action="invite" '+(imageReady?'':'disabled')+'>Send private owner preview</button><button type="button" class="button button-quiet" data-action="reject">Decline</button>'+(imageReady?'':'<p class="admin-blocker">A verified product image, favicon and English-language check are required before an invitation can be sent.</p>')+'</div>'
+    ?'<div class="admin-listing-actions"><button type="button" class="button button-primary" data-action="invite" '+(imageReady?'':'disabled')+'>Send private owner preview</button><button type="button" class="button button-quiet" data-action="reject">Decline</button>'+(imageReady?'':'<p class="admin-blocker">A valid product image, favicon and English listing copy are required before an invitation can be sent.</p>')+'</div>'
     :item.status==="awaiting_owner"
       ?'<div class="admin-listing-actions"><button type="button" class="button button-quiet" data-action="invite" '+(imageReady?'':'disabled')+'>Resend private preview</button><span class="admin-status">Waiting for owner</span></div>'
       :'';

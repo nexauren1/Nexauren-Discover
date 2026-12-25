@@ -1,5 +1,6 @@
 import { requireDiscoverUser } from "../discover/auth.js";
-import { validateDirectorySubmission, detectTextLanguage } from "./validation.js";
+import { normalizeWebsiteUrl, validateDirectorySubmission, detectTextLanguage } from "./validation.js";
+import { prepareEnglishListingMetadata } from "./translation.js";
 
 function siteOrigin(env,url) { try { return new URL(env.DIRECTORY_CANONICAL_ORIGIN || url.origin).origin; } catch { return url.origin; } }
 const CATEGORIES = [
@@ -123,23 +124,42 @@ async function fetchWebsiteMetadata(websiteUrl) {
     const html=await readLimitedText(response);
     const rawTitle=(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]||"").replace(/<[^>]+>/g," ");
     const title=decodeHtml(rawTitle).replace(/\s+/g," ").trim().slice(0,160)||metaValue(html,"og:title");
-    const description=(metaValue(html,"description","name")||metaValue(html,"og:description")||metaValue(html,"twitter:description","name")).replace(/\s+/g," ").trim().slice(0,600);
-    const bodyText=decodeHtml(html.replace(/<(script|style|noscript|svg|nav|footer)\b[\s\S]*?<\/\1>/gi," ").replace(/<[^>]+>/g," ").replace(/&nbsp;/gi," ")).replace(/\s+/g," ").trim().slice(0,2400);
-    const declaredLanguage=(html.match(/<html\b[^>]*\blang\s*=\s*['"]([^'"]+)['"]/i)?.[1]||"").toLowerCase().slice(0,12);
-    const textLanguage=detectTextLanguage([title,description,bodyText].join(" "));
-    const language=declaredLanguage&&!/^en(?:-|$)/.test(declaredLanguage)?declaredLanguage:(textLanguage==="en"?"en":"unknown");
+    const h1Match=html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i);
+    const h1=decodeHtml(String(h1Match?.[1]||"").replace(/<[^>]+>/g," ")).replace(/\s+/g," ").trim().slice(0,180);
+    let heroParagraph="";
+    if(h1Match?.index!=null){
+      const afterHeading=html.slice(h1Match.index+h1Match[0].length);
+      const paragraph=afterHeading.match(/<p\b[^>]*>([\s\S]*?)<\/p>/i);
+      heroParagraph=decodeHtml(String(paragraph?.[1]||"").replace(/<[^>]+>/g," ")).replace(/\s+/g," ").trim().slice(0,600);
+    }
+    const metaDescription=(metaValue(html,"description","name")||metaValue(html,"og:description")||metaValue(html,"twitter:description","name")).replace(/\s+/g," ").trim().slice(0,600);
+    const contentRoot=html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1]||html;
+    const cleanContent=contentRoot.replace(/<(script|style|noscript|svg|nav|footer|header)\b[\s\S]*?<\/\1>/gi," ");
+    const bodyText=decodeHtml(cleanContent.replace(/<[^>]+>/g," ").replace(/&nbsp;/gi," ")).replace(/\s+/g," ").trim().slice(0,2400);
+    const declaredLanguage=(html.match(/<html\b[^>]*\blang\s*=\s*['"]([^'"]+)['"]/i)?.[1]||
+      response.headers.get("content-language")||metaValue(html,"og:locale")||"").toLowerCase().slice(0,12).replace("_","-");
+    const textLanguage=detectTextLanguage([title,h1,heroParagraph,metaDescription,bodyText].join(" "));
+    const language=textLanguage!=="unknown"?textLanguage:(declaredLanguage||"unknown");
     const rawImage=metaValue(html,"og:image")||metaValue(html,"twitter:image","name")||firstContentImage(html,target);
     const image=await verifyImageUrl(rawImage,target);
     const rawFavicon=linkValue(html,["icon","shortcut icon","apple-touch-icon","mask-icon"])||iconUrl(target.toString());
     const favicon=await verifyImageUrl(rawFavicon,target);
     const tags=metaValue(html,"keywords","name").split(",").map(value=>value.trim()).filter(Boolean).slice(0,5);
     const canonical=resolveExternalUrl(linkValue(html,["canonical"]),target);
-    const features=[...html.matchAll(/<(?:h2|h3)\b[^>]*>([\s\S]*?)<\/(?:h2|h3)>/gi)]
+    const features=[...cleanContent.matchAll(/<(?:h2|h3)\b[^>]*>([\s\S]*?)<\/(?:h2|h3)>/gi)]
       .map(match=>decodeHtml(match[1].replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim()))
       .filter(value=>value.length>8&&value.length<120).slice(0,5);
-    return {title,description,short_description:description.slice(0,600),long_description:bodyText.slice(0,4000),
+    const shortDescription=heroParagraph.length>=40?heroParagraph:(metaDescription||bodyText.slice(0,600));
+    return {
+      title:h1||title,
+      page_title:title,
+      tagline:heroParagraph.slice(0,100),
+      description:metaDescription||shortDescription,
+      short_description:shortDescription,
+      long_description:bodyText.slice(0,2400),
       image_url:image,favicon_url:favicon,gallery_urls:image?[image]:[],tags,features,
-      language_code:language,declared_language:declaredLanguage||null,canonical_url:canonical,source_url:target.toString()};
+      language_code:language,declared_language:declaredLanguage||null,canonical_url:canonical,source_url:target.toString()
+    };
   }
   return {};
 }
@@ -273,7 +293,7 @@ async function sha256Hex(value) {
   return [...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
 }
 function guessCategory(metadata) {
-  const text=(String(metadata?.title||"")+" "+String(metadata?.description||"")+" "+(metadata?.tags||[]).join(" ")).toLowerCase();
+  const text=(String(metadata?.title||"")+" "+String(metadata?.tagline||"")+" "+String(metadata?.short_description||"")+" "+String(metadata?.description||"")+" "+(metadata?.tags||[]).join(" ")).toLowerCase();
   if(/\b(ai|artificial intelligence|machine learning|llm|developer|api|code|programming|cloud|data science)\b/.test(text))return "ai-technology";
   if(/\b(invoice|accounting|business|finance|crm|sales|marketing|commerce|ecommerce|booking|hr|payroll|operations)\b/.test(text))return "business-services";
   if(/\b(course|learning|education|school|university|lesson|training|tutorial)\b/.test(text))return "education-resources";
@@ -306,21 +326,21 @@ async function submitWebsite(request,env) {
     const recent=await env.DB.prepare("SELECT COUNT(*) AS total FROM directory_submissions WHERE lower(contact_email)=? AND submitted_at>=datetime('now','-24 hours')").bind(value.contact_email).first();
     if(Number(recent?.total||0)>=3)return json({error:"submission_limit",message:"You have reached the submission limit. Please try again later."},429);
     const metadata=await fetchWebsiteMetadata(value.website_url);
-    if(metadata.language_code!=="en")return json({error:"english_only",message:"Nexauren Discover currently accepts English-language websites and listing information only. The source website could not be verified as English."},422);
-    if(!metadata.description||detectTextLanguage(metadata.description)!=="en")return json({error:"english_listing_required",message:"The website must have a clear English description before it can be submitted."},422);
+    if(!metadata||!metadata.source_url)return json({error:"website_unavailable",message:"We could not read this website. Check the URL and try again."},422);
     const id=crypto.randomUUID();
-    const shortDescription=value.short_description||metadata.short_description||metadata.description||value.description;
-    const submittedTags=jsonArray(value.tags_json),tags=JSON.stringify(submittedTags.length?submittedTags:(metadata.tags||[]).slice(0,5));
-    await env.DB.prepare("INSERT INTO directory_submissions (id,website_url,url_key,website_name,category_slug,description,contact_email,status,consent_at,metadata_json,metadata_fetched_at,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,source_type,owner_approval_status,detected_language,features_json) VALUES (?,?,?,?,?,?,?,'pending',CURRENT_TIMESTAMP,?,CURRENT_TIMESTAMP,?,?,?,?,?,?,?,?,?,?,?,?,?,'not_sent',?,?)")
+    const shortDescription=value.short_description;
+    const submittedTags=JSON.parse(value.tags_json||"[]");
+    const tags=JSON.stringify(submittedTags);
+    await env.DB.prepare("INSERT INTO directory_submissions (id,website_url,url_key,website_name,category_slug,description,contact_email,status,consent_at,metadata_json,metadata_fetched_at,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,source_type,owner_approval_status,detected_language,features_json) VALUES (?,?,?,?,?,?,?,'pending',CURRENT_TIMESTAMP,?,CURRENT_TIMESTAMP,?,?,?,?,?,?,?,?,?,?,?,?,?,'not_sent','en','[]')")
       .bind(id,value.website_url,value.url_key,value.website_name,value.category_slug,shortDescription,value.contact_email,JSON.stringify(metadata),
-        value.tagline,shortDescription,value.long_description||metadata.long_description||"",tags,value.pricing_model,value.platforms_json,
+        value.tagline,shortDescription,value.long_description||"",tags,value.pricing_model,value.platforms_json,
         metadata.favicon_url||iconUrl(value.website_url),metadata.image_url||null,JSON.stringify(metadata.gallery_urls||[]),
-        value.github_url,value.documentation_url,value.social_url,"submitter","en",JSON.stringify(metadata.features||[])).run();
+        value.github_url,value.documentation_url,value.social_url,"submitter").run();
     const receipt=await sendDirectoryEmail(env,{
       to:value.contact_email,idempotencyKey:"discover-submission-received-"+id,
       subject:"We received your Nexauren Discover submission",
-      text:"Hello,\\n\\nThank you for submitting "+value.website_name+" to Nexauren Discover. Your listing is now in our editorial review queue.\\n\\nWhat happens next:\\n1. Our team checks that the website is accessible, written in English and accurately represented.\\n2. We review the product name, category, tagline, description, logo and preview image.\\n3. If the listing is ready, we email you a private preview link. Nothing is published until you open that link and approve it.\\n\\nPlease keep this email. If you have questions or need to correct your contact details, reply to this message.\\n\\nNexauren Discover Editorial Team",
-      html:"<p>Hello,</p><p>Thank you for submitting <strong>"+escapeHtml(value.website_name)+"</strong> to Nexauren Discover. Your listing is now in our editorial review queue.</p><h3>What happens next?</h3><ol><li>Our team checks that the website is accessible, written in English and accurately represented.</li><li>We review the name, category, tagline, description, logo and preview image.</li><li>If the listing is ready, we email you a private preview link. <strong>Nothing is published until you open that link and approve it.</strong></li></ol><p>Please keep this email. Reply to this message if you have questions or need to correct your contact details.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"
+      text:"Hello,\\n\\nThank you for submitting "+value.website_name+" to Nexauren Discover. Your English-language listing is now in our editorial review queue. Your official website may be in another language; the directory listing itself must be in English.\\n\\nWhat happens next:\\n1. Our team checks that the website is accessible and that the listing information is accurate and written in English.\\n2. We review the product name, category, tagline, description, logo and preview image.\\n3. If the listing is ready, we email you a private preview link. Nothing is published until you open that link and approve it.\\n\\nPlease keep this email. If you have questions or need to correct your contact details, reply to this message.\\n\\nNexauren Discover Editorial Team",
+      html:"<p>Hello,</p><p>Thank you for submitting <strong>"+escapeHtml(value.website_name)+"</strong> to Nexauren Discover. Your English-language listing is now in our editorial review queue.</p><p>Your official website may be in another language; the directory listing itself must be in English.</p><h3>What happens next?</h3><ol><li>Our team checks that the website is accessible and that the listing information is accurate and written in English.</li><li>We review the product name, category, tagline, description, logo and preview image.</li><li>If the listing is ready, we email you a private preview link. <strong>Nothing is published until you open that link and approve it.</strong></li></ol><p>Please keep this email. Reply to this message if you have questions or need to correct your contact details.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"
     });
     await env.DB.prepare("UPDATE directory_submissions SET receipt_email_status=? WHERE id=?").bind(receipt,id).run();
     return json({ok:true,status:"pending",email_status:receipt,message:"Your submission has been received. We will email you after the editorial review."},201);
@@ -377,13 +397,14 @@ async function apiRequest(request,env,url) {
       if(!ownerEmail)return json({error:"invalid_owner_email",message:"Enter a valid public founder or product contact email."},422);
       const published=await env.DB.prepare("SELECT id FROM directory_sites WHERE url_key=? AND status='published' LIMIT 1").bind(normalized.key).first();
       if(published)return json({error:"already_published",message:"This product is already published in Nexauren Discover."},409);
-      const metadata=await fetchWebsiteMetadata(normalized.url);
-      if(metadata.language_code!=="en"||!metadata.description||detectTextLanguage(metadata.description)!=="en"){
-        return json({error:"english_only",message:"This website could not be verified as English. It has not been added to the directory."},422);
-      }
-      const name=listingNameFromTitle(metadata.title,normalized.url),description=metadata.description.slice(0,600);
-      if(description.length<40)return json({error:"insufficient_metadata",message:"The website does not provide enough English product information to prepare a useful listing."},422);
-      const category=guessCategory(metadata),tagline=description.slice(0,100),features=JSON.stringify((metadata.features||[]).slice(0,5));
+      const rawMetadata=await fetchWebsiteMetadata(normalized.url);
+      if(!rawMetadata||!rawMetadata.source_url)return json({error:"website_unavailable",message:"We could not read this website. Check the URL and try again."},422);
+      const metadata=await prepareEnglishListingMetadata(env.AI,rawMetadata);
+      const name=listingNameFromTitle(metadata.title,normalized.url);
+      const description=String(metadata.short_description||metadata.description||"").trim().slice(0,600);
+      if(description.length<40||detectTextLanguage(description)!=="en")return json({error:"english_listing_required",message:"We could not prepare a reliable English description from this website. The draft was not saved."},422);
+      const category=guessCategory(metadata),tagline=String(metadata.tagline||description.slice(0,100)).slice(0,100);
+      const features=JSON.stringify((metadata.features||[]).slice(0,5));
       const existing=await env.DB.prepare("SELECT id,status,owner_approval_status FROM directory_submissions WHERE url_key=? LIMIT 1").bind(normalized.key).first();
       if(existing?.status==="published")return json({error:"already_published",message:"This product has already been approved."},409);
       if(existing?.owner_approval_status==="awaiting_owner")return json({error:"owner_preview_pending",message:"A private preview has already been sent to this product contact."},409);
@@ -397,10 +418,16 @@ async function apiRequest(request,env,url) {
         await env.DB.prepare("INSERT INTO directory_submissions (id,website_url,url_key,website_name,category_slug,description,contact_email,status,consent_at,metadata_json,metadata_fetched_at,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,source_type,owner_approval_status,detected_language,features_json) VALUES (?,?,?,?,?,?,?,'pending',CURRENT_TIMESTAMP,?,CURRENT_TIMESTAMP,?,?,?,?,?,?,?,?,?,'curated','not_sent','en',?)")
           .bind(id,normalized.url,normalized.key,name,category,description,ownerEmail,JSON.stringify(metadata),tagline,description,metadata.long_description||description,JSON.stringify(metadata.tags||[]),"unknown","[]",metadata.favicon_url||null,metadata.image_url||null,JSON.stringify(metadata.gallery_urls||[]),features).run();
       }
-      return json({ok:true,id,website_name:name,category_slug:category,has_logo:Boolean(metadata.favicon_url),has_image:Boolean(metadata.image_url),message:"The draft was prepared from the website. Preview it before sending it to the owner."},201);
-    }catch(error){return json({error:error.message||"candidate_creation_failed"},error.status||500);}
+      return json({ok:true,id,website_name:name,category_slug:category,source_language:metadata.source_language_code||"en",translated:metadata.translation_model!==null,has_logo:Boolean(metadata.favicon_url),has_image:Boolean(metadata.image_url),message:"The draft is ready in English. Preview the listing before sending it to the owner."},201);
+    }catch(error){
+      const code=String(error?.message||"");
+      if(code==="english_translation_unavailable")return json({error:code,message:"English translation is not available in this staging environment yet. No draft was saved."},503);
+      if(code==="source_language_unknown")return json({error:code,message:"We could not identify the website language safely. No draft was saved."},422);
+      if(code==="english_translation_failed")return json({error:code,message:"We could not verify the English translation. No draft was saved; please review the source website manually."},422);
+      return json({error:code||"candidate_creation_failed",message:"The product draft could not be prepared. Please check the URL and contact email."},500);
+    }
   }
-  const inviteMatch=path.match(/^\/api\/v2\/directory\/admin\/submissions\/([0-9a-f-]+)\/invite$/i);
+    const inviteMatch=path.match(/^\/api\/v2\/directory\/admin\/submissions\/([0-9a-f-]+)\/invite$/i);
   if(inviteMatch&&request.method==="POST"){
     try{
       await adminUser(request,env);
@@ -421,8 +448,8 @@ async function apiRequest(request,env,url) {
       const emailStatus=await sendDirectoryEmail(env,{
         to:row.contact_email,idempotencyKey:"discover-owner-preview-"+row.id+"-"+tokenHash.slice(0,12),
         subject:"Please review your prepared listing on Nexauren Discover",
-        text:"Hello,\\n\\nThe Nexauren Discover editorial team found "+row.website_name+" and prepared a draft listing to help people discover it. We have not published anything.\\n\\nPlease review the private preview: "+previewUrl+"\\n\\nYour draft includes:\\nName: "+row.website_name+"\\nTagline: "+row.tagline+"\\nCategory: "+(CATEGORY_MAP.get(row.category_slug)?.name||row.category_slug)+"\\nDescription: "+row.short_description+"\\n\\nWhat to do:\\n1. Open the private preview and check the name, description, category, logo and screenshot.\\n2. Confirm that you own or are authorized to represent this project.\\n3. Select Approve & publish only when everything is accurate. If you do not want the listing, select Decline.\\n\\nThe link is private, expires in 7 days and can be used once. The listing is free. We will never ask for your password or payment details.\\n\\nNeed help? Reply to this email and our editorial team will assist.\\n\\nNexauren Discover Editorial Team",
-        html:"<p>Hello,</p><p>The Nexauren Discover editorial team found <strong>"+escapeHtml(row.website_name)+"</strong> and prepared a draft listing to help people discover it. <strong>Nothing has been published.</strong></p>"+imageHtml+"<h3>Your prepared listing</h3><p><strong>Name:</strong> "+escapeHtml(row.website_name)+"<br><strong>Tagline:</strong> "+escapeHtml(row.tagline||"Not detected")+"<br><strong>Category:</strong> "+escapeHtml(CATEGORY_MAP.get(row.category_slug)?.name||row.category_slug)+"</p><p>"+escapeHtml(row.short_description)+"</p>"+tagsHtml+featuresHtml+"<p><a href='"+escapeHtml(previewUrl)+"' style='display:inline-block;padding:13px 20px;border-radius:8px;background:#6957e8;color:#fff;text-decoration:none;font-weight:700'>Review your private listing</a></p><h3>What to do</h3><ol><li>Open the private preview and check the name, description, category, logo and screenshot.</li><li>Confirm that you own or are authorized to represent this project.</li><li>Select <strong>Approve &amp; publish</strong> only when everything is accurate. Otherwise, select Decline.</li></ol><p>This private link expires in 7 days and can be used once. The listing is free. We will never ask for your password or payment details.</p><p>Need help? Reply to this email and our editorial team will assist.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"
+        text:"Hello,\\n\\nThe Nexauren Discover editorial team found "+row.website_name+" and prepared a draft listing to help people discover it. We have not published anything.\\n\\nPlease review the private preview: "+previewUrl+"\\n\\nYour draft is written in English. The official website may remain in its original language.\\n\\nYour draft includes:\\nName: "+row.website_name+"\\nTagline: "+row.tagline+"\\nCategory: "+(CATEGORY_MAP.get(row.category_slug)?.name||row.category_slug)+"\\nDescription: "+row.short_description+"\\n\\nWhat to do:\\n1. Open the private preview and check the name, description, category, logo and screenshot.\\n2. Confirm that you own or are authorized to represent this project.\\n3. Select Approve & publish only when everything is accurate. If you do not want the listing, select Decline.\\n\\nThe link is private, expires in 7 days and can be used once. The listing is free. We will never ask for your password or payment details.\\n\\nNeed help? Reply to this email and our editorial team will assist.\\n\\nNexauren Discover Editorial Team",
+        html:"<p>Hello,</p><p>The Nexauren Discover editorial team found <strong>"+escapeHtml(row.website_name)+"</strong> and prepared a draft listing to help people discover it. <strong>Nothing has been published.</strong></p>"+imageHtml+"<h3>Your prepared listing</h3><p>The listing is written in English. Your official website may remain in its original language.</p><p><strong>Name:</strong> "+escapeHtml(row.website_name)+"<br><strong>Tagline:</strong> "+escapeHtml(row.tagline||"Not detected")+"<br><strong>Category:</strong> "+escapeHtml(CATEGORY_MAP.get(row.category_slug)?.name||row.category_slug)+"</p><p>"+escapeHtml(row.short_description)+"</p>"+tagsHtml+featuresHtml+"<p><a href='"+escapeHtml(previewUrl)+"' style='display:inline-block;padding:13px 20px;border-radius:8px;background:#6957e8;color:#fff;text-decoration:none;font-weight:700'>Review your private listing</a></p><h3>What to do</h3><ol><li>Open the private preview and check the name, description, category, logo and screenshot.</li><li>Confirm that you own or are authorized to represent this project.</li><li>Select <strong>Approve &amp; publish</strong> only when everything is accurate. Otherwise, select Decline.</li></ol><p>This private link expires in 7 days and can be used once. The listing is free. We will never ask for your password or payment details.</p><p>Need help? Reply to this email and our editorial team will assist.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"
       });
       if(emailStatus!=="accepted"){
         await env.DB.prepare("UPDATE directory_submissions SET owner_approval_status='not_sent',owner_approval_token_hash=NULL,owner_approval_expires_at=NULL WHERE id=?").bind(row.id).run();
@@ -583,9 +610,9 @@ async function renderPublicPage(request,env,url) {
       '<p class="form-smallprint">Free to submit. Nothing is published until you approve your private preview.</p></form>'+
       '<aside class="form-aside"><div class="aside-mark">N</div><h2>We prepare the listing for you.</h2><p>We read your website and collect the details needed for a clear product page.</p><ul><li>Product name and category</li><li>Favicon or product logo</li><li>Open Graph product image</li><li>Tagline and description</li><li>Tags and feature highlights</li><li>English-language review</li></ul><div class="auto-detect-note">You receive a private preview by email. You approve the listing before it becomes public.</div></aside></div>';
   } else if(path==="/about") {
-    title="About Nexauren Discover";description="Nexauren Discover is an independent directory for useful English-language websites, tools and products.";
+    title="About Nexauren Discover";description="Nexauren Discover is an independent directory for useful websites, tools and products, with every listing presented in English.";
     content=pageIntro("ABOUT THE DIRECTORY","A better way to discover the independent web","Nexauren Discover helps people find useful websites, software, tools and independent products. Every listing is checked and approved by its owner before publication.")+
-      '<div class="content-panel"><h2>What belongs here?</h2><p>Useful online tools, SaaS products, apps, developer tools, business software, educational resources and independent creative products.</p><h2>How listings work</h2><p>Our team finds or receives a product website, prepares a clear listing and sends the owner a private preview. The product is published only after the owner confirms that they are authorized to represent it and approves the preview.</p><h2>Language and quality</h2><p>We currently accept English-language websites and listing information only. We look for working products, accurate descriptions, genuine logos and real product imagery.</p><h2>Our promise</h2><p>Submissions are free. We do not publish a listing without owner approval, and we never ask for account passwords or payment details to approve a listing.</p><a class="button button-primary" href="/submit">Submit a product</a></div>';
+      '<div class="content-panel"><h2>What belongs here?</h2><p>Useful online tools, SaaS products, apps, developer tools, business software, educational resources and independent creative products.</p><h2>How listings work</h2><p>Our team finds or receives a product website, prepares a clear listing and sends the owner a private preview. The product is published only after the owner confirms that they are authorized to represent it and approves the preview.</p><h2>Language and quality</h2><p>The source website may be in any language, but every Nexauren Discover listing must be written in English. We look for working products, accurate descriptions, genuine logos and real product imagery.</p><h2>Our promise</h2><p>Submissions are free. We do not publish a listing without owner approval, and we never ask for account passwords or payment details to approve a listing.</p><a class="button button-primary" href="/submit">Submit a product</a></div>';
   } else if(path==="/privacy") {
     title="Privacy | Nexauren Discover";description="How Nexauren Discover handles product listing details and private owner contact information.";
     content=pageIntro("POLICIES","Privacy","We collect only the information needed to prepare, review and publish product listings.")+
@@ -593,7 +620,7 @@ async function renderPublicPage(request,env,url) {
   } else if(path==="/terms") {
     title="Submission guidelines | Nexauren Discover";description="English-language listing guidelines for Nexauren Discover.";
     content=pageIntro("COMMUNITY GUIDELINES","Submission guidelines","These guidelines help keep Nexauren Discover useful, accurate and safe.")+
-      '<div class="content-panel"><h2>English-language projects only</h2><p>The product website and all listing information must be in English. Submissions in other languages are not accepted at this time.</p><h2>Authorization</h2><p>Only a founder, employee or authorized representative may approve a product listing. A listing is never published before owner approval.</p><h2>Accuracy</h2><p>Product names, taglines, descriptions, categories, screenshots and links must accurately represent the real product. We do not publish misleading or unrelated images.</p><h2>Quality and safety</h2><p>We may decline duplicates, inaccessible websites, spam, phishing, malware, illegal content or products without a clear function.</p><h2>Editorial review</h2><p>Submitting or being discovered does not guarantee publication. Owners receive a private preview and may decline the listing.</p></div>';
+      '<div class="content-panel"><h2>English-language listing information</h2><p>The listing title, tagline, descriptions and other directory information must be in English. The official product website may be in Portuguese or another language.</p><h2>Authorization</h2><p>Only a founder, employee or authorized representative may approve a product listing. A listing is never published before owner approval.</p><h2>Accuracy</h2><p>Product names, taglines, descriptions, categories, screenshots and links must accurately represent the real product. We do not publish misleading or unrelated images.</p><h2>Quality and safety</h2><p>We may decline duplicates, inaccessible websites, spam, phishing, malware, illegal content or products without a clear function.</p><h2>Editorial review</h2><p>Submitting or being discovered does not guarantee publication. Owners receive a private preview and may decline the listing.</p></div>';
   } else if(path.startsWith("/review/")) {
     title="Private listing review | Nexauren Discover";description="Review and approve your prepared Nexauren Discover listing.";robots="noindex,nofollow";canonical=siteOrigin(env,url)+"/review";
     const token=decodeURIComponent(path.slice("/review/".length));
@@ -616,7 +643,7 @@ async function renderPublicPage(request,env,url) {
     content=pageIntro("EDITORIAL WORKSPACE","Admin dashboard","Find products, inspect prepared listings and send private approval links to their owners.")+
       '<section class="admin-panel admin-panel-premium"><div class="admin-auth" id="admin-auth"><div class="admin-auth-mark">N</div><p id="admin-message" role="status" aria-live="polite">Sign in with the authorized Google account to manage Nexauren Discover.</p><p id="admin-account" class="admin-account"></p><button class="button button-primary" id="admin-google-signin" type="button" disabled>Continue with Google <span aria-hidden="true">↗</span></button><button class="button button-quiet" id="admin-signout" type="button" hidden>Sign out</button></div>'+
       '<section class="admin-dashboard" id="admin-dashboard" hidden><div class="admin-dashboard-head"><div><p class="eyebrow">DIRECTORY OPERATIONS</p><h2>Editorial review</h2><p>Preview only. Listing information cannot be edited in this workspace.</p></div><button class="button button-quiet" id="admin-refresh" type="button">Refresh ↻</button></div>'+
-      '<form id="admin-candidate-form" class="admin-candidate-form"><div><strong>Prepare a product listing</strong><p>Enter a public product URL and its verified contact email. Discover will collect the available English metadata automatically.</p></div><label>Product website URL<input name="website_url" type="url" placeholder="https://product.com" required></label><label>Founder or product contact email<input name="owner_email" type="email" placeholder="founder@product.com" required></label><button class="button button-primary" type="submit">Prepare draft <span aria-hidden="true">↗</span></button><p id="admin-candidate-message" class="form-message" role="status" aria-live="polite"></p></form>'+
+      '<form id="admin-candidate-form" class="admin-candidate-form"><div><strong>Prepare a product listing</strong><p>Enter a public product URL and a public contact email. The source website may be in any language; Discover prepares the listing in English.</p></div><label>Product website URL<input name="website_url" type="url" placeholder="https://product.com" required></label><label>Founder or product contact email<input name="owner_email" type="email" placeholder="founder@product.com" required></label><button class="button button-primary" type="submit">Prepare draft <span aria-hidden="true">↗</span></button><p id="admin-candidate-message" class="form-message" role="status" aria-live="polite"></p></form>'+
       '<div class="admin-stats" id="admin-stats"></div><div class="admin-tabs" role="tablist" aria-label="Listing status"><button type="button" class="is-active" data-status="pending">Needs review</button><button type="button" data-status="awaiting_owner">Awaiting owner</button><button type="button" data-status="published">Published</button><button type="button" data-status="rejected">Declined</button></div>'+
       '<div class="admin-list-toolbar"><div><h3 id="admin-list-title">Listings to review</h3><p id="admin-list-description">Inspect the full preview before sending it to the owner.</p></div><span id="admin-list-count" class="result-count"></span></div><div id="admin-listings" class="admin-listings"></div></section></section>';
   } else {
