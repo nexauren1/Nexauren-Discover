@@ -436,8 +436,7 @@ async function apiRequest(request,env,url) {
   if(!env.DB) return json({error:"database_unavailable"},503);
   const path=url.pathname;
   if(path==="/api/v2/directory/health") {
-    const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites WHERE status='published'").first().catch(()=>null);
-    return json({ok:true,service:"nexauren-directory",published_sites:Number(count?.total||0)});
+    return json({ok:true,service:"nexauren-directory",mode:"submission-first"});
   }
   if(path==="/api/v2/directory/client-config") {
     return json({apiKey:env.FIREBASE_API_KEY||"",authDomain:env.FIREBASE_AUTH_DOMAIN||"",projectId:env.FIREBASE_PROJECT_ID||"",appId:env.FIREBASE_WEB_APP_ID||""});
