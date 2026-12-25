@@ -63,7 +63,7 @@ export function validateDirectorySubmission(input) {
   const normalized=normalizeWebsiteUrl(input.website_url);
   if(!normalized)return {ok:false,field:"website_url",error:"Enter a valid HTTPS website address."};
   const contactEmail=cleanText(input.contact_email).toLowerCase();
-  if(contactEmail.length>254||!/^ [^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+ $/.test(" "+contactEmail+" ")) {
+  if(contactEmail.length>254||!/^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$/.test(contactEmail)) {
     return {ok:false,field:"contact_email",error:"Enter a valid contact email address."};
   }
   if(String(input.company_website||"").trim())return {ok:false,error:"Submission could not be accepted."};
