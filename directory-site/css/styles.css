@@ -229,3 +229,19 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 #search-results{scroll-margin-top:85px}
 .button:disabled{opacity:.6;cursor:wait;transform:none}
 @media(max-width:650px){.hero-search{margin-top:22px;gap:4px}.hero-search input{padding:9px 8px;font-size:11px}.hero-search button{padding-inline:11px}}
+
+
+/* Directory submission review and approval feedback */
+.submission-confirmation{display:grid;gap:8px;padding:17px;border:1px solid rgba(40,189,209,.28);border-radius:15px;background:rgba(40,189,209,.07);color:var(--ink)}
+.submission-confirmation strong{font-size:16px}
+.submission-confirmation p{margin:0;color:var(--muted);line-height:1.6}
+.submission-preview{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.submission-preview>div{min-width:0}
+.submission-preview h3{margin:0 0 4px}
+.submission-preview p{margin:0;overflow-wrap:anywhere}
+.submission-favicon{width:34px;height:34px;object-fit:contain;border-radius:9px;background:#fff;padding:3px}
+.submission-og-preview{display:block;width:100%;max-height:180px;object-fit:cover;border:1px solid var(--outline);border-radius:12px;margin:9px 0}
+.metadata-note{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.admin-decision-success{margin:12px 0;padding:14px;border:1px solid rgba(40,189,209,.3);border-radius:14px;background:rgba(40,189,209,.07);color:var(--ink);font-size:12px;line-height:1.6}
+.admin-decision-success p{margin:7px 0}
+.admin-decision-success a{color:var(--secondary);overflow-wrap:anywhere}
