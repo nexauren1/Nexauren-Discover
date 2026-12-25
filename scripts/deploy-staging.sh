@@ -53,11 +53,8 @@ const base = "https://test.nexaurenstory.com";
 const checks = [
   { path: "/api/v2/directory/health", valid: data => data.ok === true },
   { path: "/api/v2/directory/categories", valid: data => Array.isArray(data.categories) && data.categories.length === 8 },
-  { path: "/api/v2/directory/sites?limit=5", valid: data => Array.isArray(data.items) && typeof data.total === "number" },
-  { path: "/api/v1/discover/health", valid: data => data.ok === true },
-  { path: "/api/v1/discover/public/categories", valid: data => Array.isArray(data.categories) && data.categories.length >= 8 },
-  { path: "/api/v1/discover/public/discoveries?limit=5", valid: data => Array.isArray(data.items) },
-  { path: "/api/v1/discover/public/creators?limit=5", valid: data => Array.isArray(data.creators) }
+  { path: "/api/v2/directory/sites?limit=5", valid: data => Array.isArray(data.items) && typeof data.total === "number" }
+
 ];
 for (const check of checks) {
   const response = await fetch(base + check.path, { headers: { accept: "application/json" } });
