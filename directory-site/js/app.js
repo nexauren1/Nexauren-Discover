@@ -104,12 +104,12 @@ async function loadAdminQueue(token){
   const queue=document.querySelector("#admin-queue");
   const messageNode=document.querySelector("#admin-message");
   if(!queue)return;
-  try{
-    const response=await fetch(API+"/admin/submissions?status=pending",{headers:{accept:"application/json",authorization:"Bearer "+token}});
+  const response=await fetch(API+"/admin/submissions?status=pending",{headers:{accept:"application/json",authorization:"Bearer "+token}});
     const data=await response.json().catch(()=>({}));
-    if(!response.ok)throw new Error(data.error||"You are not allowed to review submissions.");
+  if(!response.ok){const error=new Error(data.error||"You are not allowed to review submissions.");error.status=response.status;throw error;}
+  const submissions=Array.isArray(data.submissions)?data.submissions:[];
     queue.hidden=false;
-    queue.innerHTML='<h2>Pending submissions <span class="result-count">('+data.submissions.length+')</span></h2>'+(data.submissions.length?data.submissions.map(item=>{
+    queue.innerHTML='<h2>Pending submissions <span class="result-count">('+submissions.length+')</span></h2>'+(submissions.length?submissions.map(item=>{
       let metadata={};try{metadata=JSON.parse(item.metadata_json||"{}")}catch{}
       const preview=metadata.image_url?'<img class="submission-og-preview" src="'+escapeHtml(metadata.image_url)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">':"";
       const favicon=metadata.favicon_url?'<img class="submission-favicon" src="'+escapeHtml(metadata.favicon_url)+'" alt="" referrerpolicy="no-referrer" onerror="this.hidden=true">':"";
@@ -142,13 +142,37 @@ async function loadAdminQueue(token){
         button.disabled=false;
       }
     }));
-  }catch(error){
-    queue.hidden=false;
-    queue.textContent=error.message;
-  }
 }
 function adminAuthError(error){
   const code=String(error?.code||"");
+  const reason=String(error?.message||"");
+  if(reason==="admin_access_required"){
+    return "This Google account is signed in, but it is not authorized to review Nexauren Discover submissions. Sign out and choose nexaurenstore@gmail.com.";
+  }
+  if(reason==="verified_email_required"){
+    return "Google did not confirm this account's email address. Verify the Google account email, then sign in again.";
+  }
+  if(reason==="account_not_active"){
+    return "This Discover account is not active. Contact the platform owner for assistance.";
+  }
+  if(reason==="account_sync_conflict"){
+    return "Discover could not safely match this Google account to its user record. No permissions were changed. Contact the platform owner.";
+  }
+  if(["authentication_required","invalid_token","invalid_token_claims","unknown_signing_key"].includes(reason)){
+    return "The Google session could not be verified. Sign out, then sign in again with the authorized account.";
+  }
+  if(code==="auth/popup-blocked"){
+    return "The browser blocked the Google sign-in window. Allow pop-ups for test.nexaurenstory.com and try again.";
+  }
+  if(code==="auth/popup-closed-by-user"){
+    return "The Google sign-in window was closed before authentication finished. Try again.";
+  }
+  if(code==="auth/cancelled-popup-request"){
+    return "A Google sign-in request is already in progress. Wait a moment, then try again.";
+  }
+  if(code==="auth/network-request-failed"){
+    return "The connection interrupted Google sign-in. Check your internet connection and try again.";
+  }
   if(code==="auth/unauthorized-domain"){
     return "Google sign-in is blocked because this website domain is not yet authorized in Firebase Authentication. Add the current domain under Authentication → Settings → Authorized domains, then reload.";
   }
@@ -192,7 +216,7 @@ async function initAdmin(){
     loadingUid=user.uid;
     messageNode.textContent="Checking administrator permissions…";
     try{
-      const token=await user.getIdToken();
+      const token=await user.getIdToken(true);
       await loadAdminQueue(token);
       loadedUid=user.uid;
     }catch(error){
@@ -228,7 +252,9 @@ async function initAdmin(){
       signInButton.disabled=true;
       messageNode.textContent="Redirecting to Google sign-in…";
       try{
-        await authSdk.signInWithRedirect(auth,provider);
+        const credential=await authSdk.signInWithPopup(auth,provider);
+        if(!credential?.user)throw new Error("Google sign-in did not return an authenticated account.");
+        await renderUser(credential.user);
       }catch(error){
         messageNode.textContent=adminAuthError(error);
         signInButton.disabled=false;
@@ -244,12 +270,6 @@ async function initAdmin(){
         signOutButton.disabled=false;
       }
     });
-    try{
-      await authSdk.getRedirectResult(auth);
-    }catch(error){
-      messageNode.textContent=adminAuthError(error);
-      signInButton.disabled=false;
-    }
   }catch(error){
     messageNode.textContent=adminAuthError(error);
     signInButton.disabled=true;
