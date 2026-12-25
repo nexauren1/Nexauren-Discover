@@ -2,7 +2,7 @@ import { appendFile, readFile, writeFile } from "node:fs/promises";
 
 const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
 const apiToken = process.env.CLOUDFLARE_API_TOKEN;
-const scriptName = process.env.CLOUDFLARE_WORKER_NAME || "discover";
+const scriptName = process.env.CLOUDFLARE_WORKER_NAME || "discover-prod";
 const configPath = process.env.WRANGLER_CONFIG || "wrangler.production.jsonc";
 const expectedBinding = "DB";
 
@@ -52,8 +52,8 @@ const config = JSON.parse(await readFile(configPath, "utf8"));
 if (config.name !== scriptName) {
   throw new Error("Wrangler config does not match the explicit Worker target; refusing to continue.");
 }
-if (config.name !== "discover") {
-  throw new Error("Production preflight only accepts the discover Worker.");
+if (config.name !== "discover-prod") {
+  throw new Error("Production preflight only accepts the existing discover-prod Worker.");
 }
 if (config.vars?.DIRECTORY_V1 !== "true" ||
     config.vars?.DIRECTORY_CANONICAL_ORIGIN !== "https://discover.nexaurenstory.com" ||
