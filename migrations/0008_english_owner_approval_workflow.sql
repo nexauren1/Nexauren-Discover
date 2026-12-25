@@ -44,4 +44,3 @@ SET status='pending',
     review_note='Held from publication: the source website and listing content must be in English and include verified product imagery before an owner preview can be sent.',
     updated_at=CURRENT_TIMESTAMP
 WHERE id IN ('396926cb-9249-4982-9b6a-e734d5ef1943','adc5369b-95a8-456a-93d5-26a39387c9a9');
-
