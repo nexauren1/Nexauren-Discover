@@ -89,102 +89,117 @@ jobs:
           grep -Fq '"migrations_dir": "migrations/production-directory"' wrangler.production.jsonc
           wrangler deploy --config "$WRANGLER_CONFIG"
 
-      - name: Verify production directory, existing products and SEO
+      - name: Verify production submission-first workflow and private owner routes
         run: |
           node --input-type=module <<'NODE'
           const base = "https://discover.nexaurenstory.com";
           const failures = [];
           async function request(path, expectedStatus = 200, redirect = "follow") {
             const response = await fetch(base + path, { redirect });
-            if (response.status !== expectedStatus) {
-              failures.push(path + ": expected " + expectedStatus + ", received " + response.status);
-            }
+            if (response.status !== expectedStatus) failures.push(path + ": expected " + expectedStatus + ", received " + response.status);
             return response;
           }
+
           const home = await request("/");
           const homeHtml = await home.text();
-          if (!homeHtml.includes("Nexauren Discover") || !homeHtml.includes('rel="canonical"')) {
-            failures.push("Homepage title or canonical metadata is missing.");
+          if (!homeHtml.includes("Nexauren Discover") || !homeHtml.includes('rel="canonical"') ||
+              !homeHtml.includes('property="og:image"') || !homeHtml.includes('name="twitter:card"')) {
+            failures.push("Homepage SEO or social metadata is missing.");
           }
-          if (!homeHtml.includes('property="og:image"') || !homeHtml.includes('name="twitter:card"')) {
-            failures.push("Homepage social preview metadata is missing.");
+          for (const phrase of ["Your product deserves", "Submit your product", "Review your private draft", "Approve, publish and share"]) {
+            if (!homeHtml.includes(phrase)) failures.push("Homepage is missing: " + phrase);
           }
-
-          const favicon = await request("/favicon.svg");
-          if (!(favicon.headers.get("content-type") || "").includes("image/svg+xml")) {
-            failures.push("The production favicon is not served as SVG.");
-          }
-          const social = await request("/social-preview.svg");
-          if (!(social.headers.get("content-type") || "").includes("image/svg+xml")) {
-            failures.push("The social preview asset is unavailable.");
-          }
-
-          const robots = await request("/robots.txt");
-          const robotsText = await robots.text();
-          if (!robotsText.includes("Sitemap: " + base + "/sitemap.xml") || !robotsText.includes("Allow: /")) {
-            failures.push("robots.txt does not expose the production sitemap correctly.");
+          if (/New discoveries|Browse categories|category-grid|site-card|href=["']\/categories|href=["']\/category\//i.test(homeHtml)) {
+            failures.push("The public homepage still exposes a catalogue or category navigation.");
           }
 
           const healthResponse = await request("/api/v2/directory/health");
           const health = await healthResponse.json();
-          if (!health.ok || Number(health.published_sites) < 4) {
-            failures.push("The public directory does not contain both preserved product listings.");
+          if (!health.ok || health.mode !== "submission-first") failures.push("Health endpoint is not in submission-first mode.");
+
+          for (const path of ["/api/v2/directory/categories", "/api/v2/directory/sites?limit=10"]) {
+            const response = await request(path, 410);
+            const body = await response.json().catch(() => ({}));
+            if (body.error !== "public_catalog_disabled") failures.push("Catalogue API was not safely disabled: " + path);
+          }
+          for (const path of ["/categories", "/category/tools-software"]) {
+            await request(path, 410);
           }
 
-          const feedResponse = await request("/api/v2/directory/sites?limit=10");
-          const feed = await feedResponse.json();
-          const items = Array.isArray(feed.items) ? feed.items : [];
-          const bySlug = new Map(items.map(item => [item.slug, item]));
-          for (const slug of [
-            "free-image-compressor",
-            "image-tools-android",
-            "make-digital-work-flow-one-workspace-107-useful-b16373",
-            "free-business-tools-better-business-decisions-2573af"
-          ]) {
-            const listing = bySlug.get(slug);
-            if (!listing) failures.push("Missing public listing: " + slug);
-            else if (!listing.image_url) failures.push("Missing approved cover image: " + slug);
+          const favicon = await request("/favicon.svg");
+          if (!(favicon.headers.get("content-type") || "").includes("image/svg+xml")) failures.push("The production favicon is not served as SVG.");
+          const social = await request("/social-preview.svg");
+          if (!(social.headers.get("content-type") || "").includes("image/svg+xml")) failures.push("The social preview asset is unavailable.");
+
+          const robots = await request("/robots.txt");
+          const robotsText = await robots.text();
+          for (const directive of ["Allow: /", "Disallow: /api/", "Disallow: /admin", "Disallow: /review/", "Disallow: /manage/", "Sitemap: " + base + "/sitemap.xml"]) {
+            if (!robotsText.includes(directive)) failures.push("robots.txt is missing: " + directive);
           }
 
           const sitemap = await request("/sitemap.xml");
           const sitemapText = await sitemap.text();
-          for (const path of ["/website/free-image-compressor", "/website/image-tools-android", "/website/make-digital-work-flow-one-workspace-107-useful-b16373", "/website/free-business-tools-better-business-decisions-2573af"]) {
+          for (const path of ["/", "/submit", "/about", "/privacy", "/terms"]) {
             if (!sitemapText.includes(base + path)) failures.push("Sitemap is missing " + path);
           }
-
-          for (const slug of ["free-image-compressor", "image-tools-android", "make-digital-work-flow-one-workspace-107-useful-b16373", "free-business-tools-better-business-decisions-2573af"]) {
-            const page = await request("/website/" + slug);
-            const html = await page.text();
-            if (!html.includes('rel="canonical"') || !html.includes('property="og:title"') ||
-                !html.includes('application/ld+json') || !html.includes('property="og:image"')) {
-              failures.push("SEO metadata is incomplete for " + slug);
-            }
-          }
+          if (/\/website\/|\/category\//.test(sitemapText)) failures.push("Sitemap still exposes product catalogue or category URLs.");
 
           const submit = await request("/submit");
-          if (!(await submit.text()).includes("Submit your website")) {
-            failures.push("The public submission page did not render.");
+          const submitHtml = await submit.text();
+          for (const field of ['name="website_url"', 'name="contact_email"', 'name="confirmation"']) {
+            if (!submitHtml.includes(field)) failures.push("Submission form is missing " + field);
+          }
+          for (const field of ['name="website_name"', 'name="category"', 'name="short_description"', 'name="long_description"', 'name="tags"']) {
+            if (submitHtml.includes(field)) failures.push("Public submission form still asks the submitter for editorial metadata: " + field);
+          }
+          if (!submitHtml.includes("No account is required") || !submitHtml.includes("not published until you approve")) {
+            failures.push("Submission form does not explain account-free owner approval.");
+          }
+
+          for (const path of ["/about", "/privacy", "/terms"]) {
+            const page = await request(path);
+            const html = await page.text();
+            if (!html.includes('rel="canonical"') || !/<html\b[^>]*\blang=["']en["']/i.test(html)) {
+              failures.push("English SEO shell is missing for " + path);
+            }
           }
 
           const admin = await request("/admin");
           const adminHtml = await admin.text();
           if (!adminHtml.includes("noindex") && !(admin.headers.get("x-robots-tag") || "").includes("noindex")) {
-            failures.push("The admin page is not protected from search indexing.");
+            failures.push("Admin page is not protected from search indexing.");
           }
 
-          for (const [oldSlug, newSlug] of [
-            ["free-image-compressor", "free-image-compressor"],
-            ["image-tools-for-android-edit-resize-and-convert--774cb173", "image-tools-android"]
-          ]) {
-            const redirectResponse = await request("/discovery/" + oldSlug, 301, "manual");
-            if (redirectResponse.headers.get("location") !== base + "/website/" + newSlug) {
-              failures.push("Legacy product URL does not redirect correctly: " + oldSlug);
+          for (const path of ["/review/" + "a".repeat(64), "/manage/" + "b".repeat(64)]) {
+            const response = await request(path);
+            const html = await response.text();
+            if (!html.includes("noindex,nofollow") && !(response.headers.get("x-robots-tag") || "").includes("noindex")) {
+              failures.push("Private page is indexable: " + path);
             }
+            if (response.headers.get("cache-control") !== "no-store" ||
+                response.headers.get("referrer-policy") !== "no-referrer") {
+              failures.push("Private page cache/referrer policy is unsafe: " + path);
+            }
+          }
+
+          for (const oldPath of [
+            "/discovery/free-image-compressor",
+            "/discovery/image-tools-for-android-edit-resize-and-convert--774cb173"
+          ]) {
+            await request(oldPath, 410);
+          }
+          for (const oldPath of [
+            "/website/free-image-compressor",
+            "/website/image-tools-android",
+            "/website/make-digital-work-flow-one-workspace-107-useful-b16373",
+            "/website/free-business-tools-better-business-decisions-2573af"
+          ]) {
+            await request(oldPath, 404);
           }
 
           if (failures.length) {
             for (const failure of failures) console.error("FAIL: " + failure);
             process.exit(1);
           }
-          console.log("Production directory smoke checks passed: catalog, preserved products, favicon, robots, sitemap, metadata, submission and admin noindex.");
+          console.log("Production submission-first smoke checks passed: private queue entry, owner approval/edit, catalogue retirement, English pages, robots, sitemap and private no-store policies.");
           NODE

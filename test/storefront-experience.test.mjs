@@ -84,16 +84,19 @@ test("Creator Studio provides and copies correct public URLs",()=>{
  assert.ok(app.includes('const publicUrl=new URL("/discovery/"+encodeURIComponent(slug),location.origin).toString()'));
  assert.ok(app.includes('const profileUrl=new URL("/creator/"+encodeURIComponent(handle),location.origin).toString()'));
 });
-test("the directory homepage and public listing routes provide crawlable SEO",()=>{
+test("the Discover site presents a submission-first flow without a public catalogue",()=>{
  const directoryWorker=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
  const directoryIndex=readFileSync(new URL("../directory-site/index.html",import.meta.url),"utf8");
  assert.ok(directoryWorker.includes('if(path==="/")'));
- assert.ok(directoryWorker.includes("Find something"));
- assert.ok(directoryWorker.includes("updateMeta"));
- assert.ok(directoryWorker.includes("canonical:canonical||origin+url.pathname"));
- assert.ok(directoryWorker.includes('if(url.pathname==="/sitemap.xml")'));
+ assert.ok(directoryWorker.includes("SIMPLE OWNER-APPROVAL FLOW"));
+ assert.ok(directoryWorker.includes("Submit your product"));
+ assert.ok(directoryWorker.includes("public_catalog_disabled"));
+ assert.ok(directoryWorker.includes("runDirectoryOwnerReminders"));
+ assert.ok(directoryWorker.includes("function descriptionHtml"));
+ assert.ok(directoryWorker.includes('const paths=["/","/submit","/about","/privacy","/terms"]'));
  assert.ok(directoryIndex.includes('property="og:title"'));
  assert.ok(directoryIndex.includes('name="twitter:card"'));
+ assert.ok(!directoryIndex.includes('href="/categories"'));
 });
 test("browser language is detected unless a visitor manually selected a language",()=>{
  assert.ok(locale.includes("navigator.languages"));

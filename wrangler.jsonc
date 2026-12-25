@@ -26,6 +26,7 @@
     "FIREBASE_WEB_APP_ID": "1:905571797091:web:ae41bfedcea8bd0363d056",
     "DIRECTORY_V1": "true",
     "DIRECTORY_ROBOTS": "noindex,nofollow",
+    "DIRECTORY_CANONICAL_ORIGIN": "https://test.nexaurenstory.com",
     "DIRECTORY_FROM_EMAIL": "Nexauren Discover <discover@mail.nexaurenstory.com>",
     "DIRECTORY_REPLY_TO_EMAIL": "nexaurenstore@gmail.com"
   },
@@ -56,7 +57,7 @@
   },
   "triggers": {
     "crons": [
-      "0 3 * * *"
+      "0 7 * * *"
     ]
   },
   "workers_dev": false,

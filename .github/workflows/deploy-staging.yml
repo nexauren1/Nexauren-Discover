@@ -44,7 +44,7 @@ jobs:
           WORKERS_CI_BRANCH: develop
         run: bash scripts/deploy-staging.sh
 
-      - name: Verify discovery navigation in a real mobile browser
+      - name: Verify the submission-first flow in a real mobile browser
         env:
           DISCOVER_STAGING_URL: https://test.nexaurenstory.com
         run: |

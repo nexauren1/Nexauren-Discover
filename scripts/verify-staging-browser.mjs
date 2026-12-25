@@ -14,99 +14,85 @@ page.on("pageerror", error => pageErrors.push(error.message));
 try {
   await page.goto(base + "/", { waitUntil: "domcontentloaded", timeout: 30000 });
   await page.waitForSelector("#app .hero h1", { timeout: 20000 });
-  const healthResponse = await page.request.get(base + "/api/v2/directory/health");
-  const health = await healthResponse.json();
-  const publishedSites = Number(health.published_sites || 0);
-  const title = (await page.locator("#app .hero h1").textContent()) || "";
   const language = await page.locator("html").getAttribute("lang");
-  if (language !== "en") throw new Error("The public directory must declare English as its primary language.");
-  if (publishedSites < 1) {
-    if (!title.includes("Useful projects deserve") || await page.locator("#directory-search").count() !== 0) {
-      throw new Error("An empty directory must show the English curated launch page, not an empty catalogue.");
-    }
-    if (await page.locator(".category-grid .category-card").count() !== 0) {
-      throw new Error("The pre-catalogue homepage must not show empty category cards.");
-    }
-  } else {
-    await page.waitForSelector("#directory-search", { timeout: 10000 });
-    if (!title.includes("Find something") || !title.includes("Meet something new")) {
-      throw new Error("The populated English Discover homepage headline is missing.");
-    }
-    await page.locator("#directory-search-input").fill("zz-no-matching-products-zz");
-    await page.locator("#directory-search button").click();
-    await page.waitForFunction(() => {
-      const section = document.querySelector("#search-results");
-      return section && !section.hidden && section.textContent.includes("No results found");
-    }, { timeout: 15000 });
-    console.log("PASS live search and empty-state handling");
+  if (language !== "en") throw new Error("The Discover interface must declare English as its primary language.");
+  const headline = (await page.locator("#app .hero h1").textContent()) || "";
+  if (!headline.includes("Your product deserves")) throw new Error("Submission-first homepage headline is missing.");
+  for (const phrase of ["Submit your product","Review your private draft","Approve, publish and share","No account required"]) {
+    if (!(await page.locator("#app").innerText()).includes(phrase)) throw new Error("Homepage is missing: " + phrase);
   }
-  if (await page.locator("input[type=file]").count()) {
-    throw new Error("The directory must not request image or screenshot uploads.");
+  if (await page.locator("#directory-search,.site-card,.category-grid,.category-card").count() !== 0) {
+    throw new Error("The public homepage must not show a catalogue, category browser or search.");
   }
-  console.log("PASS English homepage and no-upload policy");
+  if (await page.locator('a[href="/categories"],a[href^="/category/"]').count() !== 0) {
+    throw new Error("Public category navigation must be removed.");
+  }
+  console.log("PASS submission-first English homepage");
 
-  await page.goto(base + "/categories", { waitUntil: "domcontentloaded", timeout: 30000 });
-  await page.waitForSelector("#app .category-grid-large .category-card", { timeout: 15000 });
-  if (await page.locator("#app .category-grid-large .category-card").count() !== 8) {
-    throw new Error("The directory should display the eight agreed categories.");
+  const categoriesApi = await page.request.get(base + "/api/v2/directory/categories");
+  const sitesApi = await page.request.get(base + "/api/v2/directory/sites");
+  if (categoriesApi.status() !== 410 || sitesApi.status() !== 410) {
+    throw new Error("The public category and product catalogue APIs must be disabled.");
   }
-  if (!(await page.locator("#app .page-intro h1").textContent()).includes("categories")) {
-    throw new Error("The categories page heading is not in English.");
+  for (const path of ["/categories","/category/tools-software"]) {
+    const response = await page.request.get(base + path);
+    if (response.status() !== 410) throw new Error("Public category page is still active: " + path);
   }
-  console.log("PASS English categories page");
-
-  await page.goto(base + "/category/tools-software", { waitUntil: "domcontentloaded", timeout: 30000 });
-  await page.waitForSelector("#app .page-intro h1", { timeout: 15000 });
-  if (!(await page.locator("#app .page-intro h1").textContent()).includes("Tools & Software")) {
-    throw new Error("Direct category route did not render the English category name.");
-  }
-  console.log("PASS category detail route and refresh");
+  console.log("PASS catalogue and categories retired");
 
   await page.goto(base + "/submit", { waitUntil: "domcontentloaded", timeout: 30000 });
   await page.waitForSelector("#submission-form", { timeout: 15000 });
-  for (const name of ["website_url","website_name","category","tagline","short_description","long_description","tags","pricing_model","platforms","github_url","documentation_url","social_url","contact_email"]) {
+  for (const name of ["website_url","contact_email","confirmation"]) {
     if (await page.locator('#submission-form [name="' + name + '"]').count() !== 1) {
-      throw new Error("The English submission form is missing field " + name + ".");
+      throw new Error("The submission form is missing " + name + ".");
     }
   }
-  const submitText = await page.locator("#submission-form").innerText();
-  if (!submitText.includes("Product details") || !submitText.includes("Owner contact") || !submitText.includes("English")) {
-    throw new Error("The submission form must explain the English-only product review process.");
+  for (const name of ["website_name","category","short_description","long_description","tags","pricing_model"]) {
+    if (await page.locator('#submission-form [name="' + name + '"]').count() !== 0) {
+      throw new Error("The public form must not ask the submitter to fill in editorial metadata: " + name);
+    }
   }
-  if (await page.locator('#submission-form input[type="file"]').count()) {
-    throw new Error("The submission form unexpectedly contains a file upload.");
+  const formText = await page.locator("#submission-form").innerText();
+  if (!formText.includes("Your email stays private") || !formText.includes("No account is required")) {
+    throw new Error("Submission form privacy and account guidance is missing.");
   }
-  if (await page.locator("#submission-form [name=confirmation]").count() !== 1) {
-    throw new Error("The submission form is missing its owner authorization and English-language confirmation.");
-  }
-  console.log("PASS English product submission form");
+  console.log("PASS minimal owner submission form");
 
   for (const path of ["/about","/privacy","/terms","/admin"]) {
     await page.goto(base + path, { waitUntil: "domcontentloaded", timeout: 30000 });
     await page.waitForSelector("#app .page-intro h1", { timeout: 15000 });
     if (new URL(page.url()).pathname !== path) throw new Error("Direct route changed unexpectedly: " + path);
+    if (await page.locator("html").getAttribute("lang") !== "en") throw new Error("Non-English interface detected on " + path);
   }
   if (await page.locator("#admin-google-signin").count() !== 1) throw new Error("Admin page must offer Google sign-in.");
   if (await page.locator("#admin-password").count() !== 0) throw new Error("Admin page must not request a password.");
   for (const selector of ["#admin-dashboard","#admin-stats",".admin-tabs","#admin-listings","#admin-refresh","#admin-candidate-form"]) {
     if (await page.locator(selector).count() !== 1) throw new Error("Admin dashboard is missing " + selector + ".");
   }
-  if (await page.locator(".admin-tabs [data-status]").count() !== 4) throw new Error("Admin dashboard must provide four editorial status tabs.");
-  if (await page.locator(".admin-editor-form").count() !== 0 || await page.locator('input[name="tagline"]').count() !== 0) {
-    throw new Error("The admin dashboard must be read-only and must not contain editable listing fields.");
-  }
-  console.log("PASS read-only editorial admin dashboard");
+  console.log("PASS English editorial workspace");
 
-  const privateToken = "a".repeat(64);
-  const privateResponse = await page.request.get(base + "/review/" + privateToken);
-  const privateHtml = await privateResponse.text();
-  if (!privateResponse.ok || !privateHtml.includes("Private listing review") || !privateHtml.includes('name="robots" content="noindex,nofollow"')) {
-    throw new Error("The private owner review route must render a noindex page for an invalid link.");
+  for (const path of ["/review/" + "a".repeat(64), "/manage/" + "b".repeat(64)]) {
+    const response = await page.request.get(base + path);
+    const html = await response.text();
+    if (!response.ok || !html.includes("noindex,nofollow") ||
+        response.headers()["cache-control"] !== "no-store" ||
+        response.headers()["referrer-policy"] !== "no-referrer") {
+      throw new Error("Private owner route is not protected: " + path);
+    }
   }
-  if (privateResponse.headers()["cache-control"] !== "no-store") {
-    throw new Error("The private owner review page must never be cached.");
+  console.log("PASS private owner approval and edit links");
+
+  const robotsResponse = await page.request.get(base + "/robots.txt");
+  const robots = await robotsResponse.text();
+  if (!robots.includes("Disallow: /review/") || !robots.includes("Disallow: /manage/")) {
+    throw new Error("robots.txt must exclude private owner links.");
   }
-  console.log("PASS private owner review route and no-store cache policy");
+  const sitemapResponse = await page.request.get(base + "/sitemap.xml");
+  const sitemap = await sitemapResponse.text();
+  if (!sitemap.includes(base + "/submit") || sitemap.includes("/website/") || sitemap.includes("/category/")) {
+    throw new Error("Sitemap must include only public workflow pages.");
+  }
+  console.log("PASS robots and static sitemap");
 
   const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   if (hasHorizontalOverflow) throw new Error("The mobile layout has horizontal overflow.");

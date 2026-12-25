@@ -90,26 +90,35 @@ for table in ("discoveries_legacy_0001","creator_profiles_legacy_0001"):
         raise SystemExit(f"Destructive legacy schema rename detected: {table}")
 
 rows = db.execute(
-    "SELECT slug,website_url,status,image_url FROM directory_sites ORDER BY slug"
+    "SELECT id,slug,status FROM directory_sites ORDER BY slug"
 ).fetchall()
-expected_slugs = {
-    "free-image-compressor",
-    "image-tools-android",
-    "make-digital-work-flow-one-workspace-107-useful-b16373",
-    "free-business-tools-better-business-decisions-2573af",
-}
-actual_slugs = {row[0] for row in rows}
-if actual_slugs != expected_slugs:
-    raise SystemExit(f"Unexpected public catalogue after production migrations: {sorted(actual_slugs)}")
-
-if any(row[2] != "published" or not row[3] for row in rows):
-    raise SystemExit("Every imported public listing must be published and have a verified image URL.")
+if rows:
+    raise SystemExit(f"Submission-first migration must remove old public product pages: {rows}")
 
 category_count = db.execute(
     "SELECT COUNT(*) FROM directory_categories WHERE is_active=1"
 ).fetchone()[0]
-if category_count != 8:
-    raise SystemExit(f"Expected 8 active directory categories, got {category_count}.")
+if category_count != 0:
+    raise SystemExit(f"Public categories must be disabled, got {category_count} active categories.")
+
+submission_columns = {
+    row[1] for row in db.execute("PRAGMA table_info(directory_submissions)")
+}
+for column in ("owner_reminder_token_hash","owner_reminder_sent_at"):
+    if column not in submission_columns:
+        raise SystemExit(f"Missing owner reminder field: {column}")
+
+site_columns = {
+    row[1] for row in db.execute("PRAGMA table_info(directory_sites)")
+}
+for column in ("owner_email","owner_edit_token_hash","owner_edit_expires_at","owner_edit_issued_at"):
+    if column not in site_columns:
+        raise SystemExit(f"Missing owner edit field: {column}")
+
+indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+for index in ("idx_directory_owner_reminder_token_hash","idx_directory_owner_edit_token_hash"):
+    if index not in indexes:
+        raise SystemExit(f"Missing private token uniqueness index: {index}")
 
 owner = db.execute(
     "SELECT role FROM admin_memberships WHERE user_id='owner-user'"
@@ -121,4 +130,4 @@ fk_errors = db.execute("PRAGMA foreign_key_check").fetchall()
 if fk_errors:
     raise SystemExit(f"Production directory migration failed foreign-key validation: {fk_errors[:5]}")
 
-print("Production migration test passed: current Discover users, profiles, admin roles, discoveries and media remain intact; four public directory listings and eight categories are created additively.")
+print("Production migration test passed: legacy Discover users, profiles, admin roles, discoveries and media remain intact; old directory products are removed, categories disabled, and private owner reminder/edit fields are added.")
