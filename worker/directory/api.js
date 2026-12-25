@@ -760,7 +760,7 @@ async function renderPublicPage(request,env,url) {
 export async function handleDirectoryRequest(request,env) {
   const url=new URL(request.url);
   // Keep every public brand endpoint on the supplied compass artwork.
-  const brandAliasPaths=["/favicon.ico","/favicon.svg","/apple-touch-icon.png","/social-preview.jpg"];
+  const brandAliasPaths=["/favicon.ico","/favicon.svg","/apple-touch-icon.png","/social-preview.jpg","/social-preview.svg"];
   if(brandAliasPaths.includes(url.pathname)) {
     return Response.redirect(new URL("/brand-icon.png?v=20261226",url),308);
   }
