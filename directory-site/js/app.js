@@ -96,6 +96,22 @@ function adminAuthError(error){
   if(code==="auth/operation-not-allowed")return "Google sign-in is not enabled for this Firebase project.";
   return reason||"Google sign-in could not be completed. Please try again.";
 }
+function adminDescriptionMarkup(value){
+  const raw=String(value||"").replace(/\r/g,"").trim();
+  if(!raw)return "";
+  let paragraphs=raw.split(/\n{2,}/).map(part=>part.trim()).filter(Boolean);
+  if(paragraphs.length===1&&paragraphs[0].length>420){
+    const sentences=paragraphs[0].match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g)||[paragraphs[0]];
+    paragraphs=[];let group="";
+    for(const sentence of sentences){
+      const next=(group+" "+sentence.trim()).trim();
+      if(group&&next.length>420){paragraphs.push(group);group=sentence.trim();}
+      else group=next;
+    }
+    if(group)paragraphs.push(group);
+  }
+  return paragraphs.map(paragraph=>'<p>'+escapeHtml(paragraph)+'</p>').join("");
+}
 function listingPreview(item){
   const name=escapeHtml(item.website_name||"Product");
   const host=(()=>{try{return escapeHtml(new URL(item.website_url).hostname.replace(/^www\./,""));}catch{return escapeHtml(item.website_url||"");}})();
@@ -117,7 +133,7 @@ function listingPreview(item){
     '<p class="admin-listing-description">'+escapeHtml(item.short_description||item.description||"No short description detected.")+'</p>'+
     '<div class="admin-listing-meta"><span>'+escapeHtml(getCategoryName(item.category_slug))+'</span><span>'+escapeHtml(PRICING[item.pricing_model]||PRICING.unknown)+'</span><span>'+escapeHtml(item.contact_email)+'</span><span>Language: '+escapeHtml(item.detected_language||"unknown")+'</span></div>'+
     '<details class="admin-preview-details"><summary>Open full listing preview</summary><div class="admin-preview-content">'+
-    (item.long_description?'<h5>Full description</h5><p>'+escapeHtml(item.long_description)+'</p>':'')+
+    (item.long_description?'<h5>Full description</h5><div class="admin-preview-description">'+adminDescriptionMarkup(item.long_description)+'</div>':'')+
     (tagHtml?'<h5>Tags</h5>'+tagHtml:'')+(featureHtml?'<h5>Key features</h5>'+featureHtml:'')+
     '<p><strong>Website:</strong> <a href="'+escapeHtml(item.website_url)+'" target="_blank" rel="noopener noreferrer">'+host+'</a></p>'+
     '<p><strong>Submitted:</strong> '+escapeHtml(item.submitted_at||"—")+'</p>'+
