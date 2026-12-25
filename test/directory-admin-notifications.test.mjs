@@ -66,7 +66,18 @@ test("admin notification events are persisted in the D1 outbox with an idempoten
   const env={
     DIRECTORY_ADMIN_EMAIL:"NEXAURENSTORE@GMAIL.COM",
     DB:{
-      prepare(sql){return {bind(...values){return {run:async()=>{statements.push({sql,values});return {meta:{changes:1}};}}};}}
+      prepare(sql) {
+        return {
+          bind(...values) {
+            return {
+              run: async () => {
+                statements.push({sql,values});
+                return {meta:{changes:1}};
+              }
+            };
+          }
+        };
+      }
     }
   };
   const queued=await queueDirectoryAdminNotification(env,{
@@ -87,9 +98,9 @@ test("queued admin notifications are sent and marked as sent after Resend accept
   const updates=[];
   const row={
     id:"notice-123",event_type:"new_submission",submission_id:"submission-123",
-    recipient:"nexaurenstore@gmail.com",payload_json:JSON.stringify({
-      website_name:"Example Product",website_url:"https://example.com/",owner_email:"owner@example.com"
-    }),idempotency_key:"discover-admin-new-submission-submission-123",
+    recipient:"nexaurenstore@gmail.com",
+    payload_json:JSON.stringify({website_name:"Example Product",website_url:"https://example.com/",owner_email:"owner@example.com"}),
+    idempotency_key:"discover-admin-new-submission-submission-123",
     attempt_count:0,status:"pending"
   };
   const env={
@@ -98,12 +109,21 @@ test("queued admin notifications are sent and marked as sent after Resend accept
     DIRECTORY_FROM_EMAIL:"Nexauren Discover <discover@mail.nexaurenstory.com>",
     DIRECTORY_CANONICAL_ORIGIN:"https://discover.nexaurenstory.com",
     DB:{
-      prepare(sql){return {bind(...values){
-        if(sql.startsWith("SELECT * FROM directory_admin_notifications")){
-          return {all:async()=>({results:[row]})};
-        }
-        return {run:async()=>{updates.push({sql,values});return {meta:{changes:1}};}};
-      }};}
+      prepare(sql) {
+        return {
+          bind(...values) {
+            if(sql.startsWith("SELECT * FROM directory_admin_notifications")) {
+              return {all:async()=>({results:[row]})};
+            }
+            return {
+              run:async()=>{
+                updates.push({sql,values});
+                return {meta:{changes:1}};
+              }
+            };
+          }
+        };
+      }
     }
   };
   const originalFetch=globalThis.fetch;
@@ -113,7 +133,7 @@ test("queued admin notifications are sent and marked as sent after Resend accept
     requestBody=JSON.parse(options.body);
     return new Response(JSON.stringify({id:"re_test_123"}),{status:200,headers:{"content-type":"application/json"}});
   };
-  try{
+  try {
     const result=await runDirectoryAdminNotifications(env);
     assert.equal(result.sent,1);
     assert.equal(result.failed,0);
@@ -122,7 +142,7 @@ test("queued admin notifications are sent and marked as sent after Resend accept
     assert.equal(requestBody.to[0],"nexaurenstore@gmail.com");
     assert.match(requestBody.subject,/Nova submissão/);
     assert.ok(updates.some(item=>item.sql.includes("SET status='sent'")));
-  }finally{
+  } finally {
     globalThis.fetch=originalFetch;
   }
 });
@@ -139,17 +159,26 @@ test("failed admin email delivery remains queued for an automatic retry", async 
     RESEND_API_KEY:"test-resend-key",
     DIRECTORY_ADMIN_EMAIL:"nexaurenstore@gmail.com",
     DB:{
-      prepare(sql){return {bind(...values){
-        if(sql.startsWith("SELECT * FROM directory_admin_notifications")){
-          return {all:async()=>({results:[row]})};
-        }
-        return {run:async()=>{updates.push({sql,values});return {meta:{changes:1}};}};
-      }};}
+      prepare(sql) {
+        return {
+          bind(...values) {
+            if(sql.startsWith("SELECT * FROM directory_admin_notifications")) {
+              return {all:async()=>({results:[row]})};
+            }
+            return {
+              run:async()=>{
+                updates.push({sql,values});
+                return {meta:{changes:1}};
+              }
+            };
+          }
+        };
+      }
     }
   };
   const originalFetch=globalThis.fetch;
   globalThis.fetch=async()=>new Response(JSON.stringify({message:"temporary failure"}),{status:503});
-  try{
+  try {
     const result=await runDirectoryAdminNotifications(env);
     assert.equal(result.sent,0);
     assert.equal(result.failed,1);
@@ -158,7 +187,7 @@ test("failed admin email delivery remains queued for an automatic retry", async 
     assert.equal(retry.values[0],"pending");
     assert.equal(retry.values[1],"resend_failed");
     assert.equal(retry.values[2],"+1 minutes");
-  }finally{
+  } finally {
     globalThis.fetch=originalFetch;
   }
 });
