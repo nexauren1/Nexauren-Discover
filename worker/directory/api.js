@@ -775,6 +775,7 @@ export async function handleDirectoryRequest(request,env) {
   }
   const SITEMAP_PAGE_SIZE = 45000;
   const sitemapHeaders={"content-type":"application/xml; charset=utf-8","cache-control":"no-store, max-age=0, must-revalidate","x-content-type-options":"nosniff"};
+  const sitemapResponse=(xml,status=200)=>new Response(request.method==="HEAD"?null:xml,{status,headers:sitemapHeaders});
   const approvedListingFilter="s.status='published' AND source.status='published' AND source.owner_approval_status='approved'";
   if(url.pathname==="/sitemap.xml") {
     try {
@@ -783,7 +784,7 @@ export async function handleDirectoryRequest(request,env) {
       const productPages=Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE);
       const children=["/sitemap-static.xml",...Array.from({length:productPages},(_,index)=>"/sitemap-products-"+(index+1)+".xml")];
       const entries=children.map(path=>"<sitemap><loc>"+escapeHtml(origin+path)+"</loc></sitemap>").join("");
-      return new Response('<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+entries+"</sitemapindex>",{headers:sitemapHeaders});
+      return sitemapResponse('<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+entries+"</sitemapindex>");
     } catch(error) {
       console.warn("Discover sitemap index failed",error?.message||"unknown_error");
       return new Response("Sitemap unavailable",{status:503,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
@@ -793,7 +794,7 @@ export async function handleDirectoryRequest(request,env) {
     const origin=siteOrigin(env,url);
     const paths=["/","/submit","/about","/privacy","/terms"];
     const entries=paths.map(path=>"<url><loc>"+escapeHtml(origin+path)+"</loc></url>").join("");
-    return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+entries+"</urlset>",{headers:sitemapHeaders});
+    return sitemapResponse('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+entries+"</urlset>");
   }
   const productSitemapMatch=url.pathname.match(/^\/sitemap-products-(\d+)\.xml$/);
   if(productSitemapMatch) {
@@ -805,7 +806,7 @@ export async function handleDirectoryRequest(request,env) {
       const rows=await env.DB.prepare("SELECT s.slug,s.image_url,COALESCE(s.updated_at,s.published_at) AS lastmod FROM directory_sites s INNER JOIN directory_submissions source ON source.id=s.source_submission_id WHERE "+approvedListingFilter+" ORDER BY s.published_at DESC LIMIT ? OFFSET ?")
         .bind(SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
       const entries=(rows.results||[]).map(row=>"<url><loc>"+escapeHtml(origin+"/website/"+encodeURIComponent(row.slug))+"</loc>"+(row.lastmod?"<lastmod>"+escapeHtml(String(row.lastmod).slice(0,10))+"</lastmod>":"")+(row.image_url?'<image:image><image:loc>'+escapeHtml(row.image_url)+'</image:loc></image:image>':"")+"</url>").join("");
-      return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'+entries+"</urlset>",{headers:sitemapHeaders});
+      return sitemapResponse('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'+entries+"</urlset>");
     } catch(error) {
       console.warn("Discover product sitemap failed",error?.message||"unknown_error");
       return new Response("Product sitemap unavailable",{status:503,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
