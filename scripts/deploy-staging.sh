@@ -40,153 +40,118 @@ node --check worker/directory/validation.js
 node --check worker/directory/translation.js
 node --input-type=module --check < directory-site/js/app.js
 node --test test/*.test.mjs
+python scripts/test_production_directory_migration.py
 
 echo "Applying versioned migrations to the dedicated staging D1 database..."
 npx wrangler d1 migrations apply discover-test-db --remote --config wrangler.jsonc
 
-echo "Checking the current Discover schema..."
-npx wrangler d1 execute discover-test-db --remote --config wrangler.jsonc --command "SELECT (SELECT COUNT(*) FROM discover_categories WHERE is_active=1) AS active_categories, (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('discover_users','creator_profiles','discoveries','discovery_media','discovery_edit_submissions','moderation_events','admin_memberships','discover_rate_limits','directory_categories','directory_submissions','directory_sites')) AS core_tables;"
+echo "Checking the staging D1 directory state..."
+npx wrangler d1 execute discover-test-db --remote --config wrangler.jsonc --command "SELECT (SELECT COUNT(*) FROM directory_sites WHERE status='published') AS public_products, (SELECT COUNT(*) FROM directory_categories WHERE is_active=1) AS active_public_categories;"
 
 echo "Deploying only the staging Worker..."
 npx wrangler deploy --config wrangler.jsonc
 
-echo "Checking staging API and runtime Firebase configuration..."
+echo "Checking the staging submission-first workflow..."
 node --input-type=module <<'NODE'
 const base = "https://test.nexaurenstory.com";
-const checks = [
-  { path: "/api/v2/directory/health", valid: data => data.ok === true },
-  { path: "/api/v2/directory/categories", valid: data => Array.isArray(data.categories) && data.categories.length === 8 },
-  { path: "/api/v2/directory/sites?limit=5", valid: data => Array.isArray(data.items) && typeof data.total === "number" }
+async function get(path, expected = 200) {
+  const response = await fetch(base + path, { headers: { accept: "text/html,application/json" } });
+  if (response.status !== expected) throw new Error(path + " expected HTTP " + expected + ", got " + response.status);
+  return response;
+}
+const healthResponse = await get("/api/v2/directory/health");
+const health = await healthResponse.json();
+if (!health.ok || health.mode !== "submission-first") throw new Error("Staging health endpoint is not in submission-first mode.");
 
-];
-for (const check of checks) {
-  const response = await fetch(base + check.path, { headers: { accept: "application/json" } });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.error || !check.valid(data)) {
-    throw new Error("Staging API check failed for " + check.path + ": HTTP " + response.status + " " + JSON.stringify(data).slice(0, 400));
-  }
-  console.log("PASS " + check.path);
+for (const path of ["/api/v2/directory/categories", "/api/v2/directory/sites?limit=5"]) {
+  const response = await fetch(base + path);
+  const payload = await response.json().catch(() => ({}));
+  if (response.status !== 410 || payload.error !== "public_catalog_disabled") throw new Error("Public catalogue API is still active: " + path);
 }
-const assetResponse = await fetch(base + "/index.html", { headers: { accept: "text/html" } });
-const assetHtml = await assetResponse.text();
-if (!assetResponse.ok || !/<html\b[^>]*\blang=["']en["']/i.test(assetHtml)) {
-  throw new Error("The static directory index.html is not the expected English shell: HTTP " + assetResponse.status +
-    " " + (assetResponse.headers.get("content-type") || "unknown content type") + " " + assetHtml.slice(0, 240));
+
+const indexResponse = await get("/index.html");
+const indexHtml = await indexResponse.text();
+if (!/<html\b[^>]*\blang=["']en["']/i.test(indexHtml) || indexHtml.includes('href="/categories"')) {
+  throw new Error("The static shell is not English or still exposes category navigation.");
 }
-const homeResponse = await fetch(base + "/", { headers: { accept: "text/html" } });
+const homeResponse = await get("/");
 const homeHtml = await homeResponse.text();
-if (!homeResponse.ok || !/<html\b[^>]*\blang=["']en["']/i.test(homeHtml)) {
-  throw new Error("The server-rendered directory shell is not English: HTTP " + homeResponse.status +
-    " " + (homeResponse.headers.get("content-type") || "unknown content type") + " " + homeHtml.slice(0, 360));
+for (const phrase of ["Your product deserves", "Submit your product", "Review your private draft", "Approve, publish and share"]) {
+  if (!homeHtml.includes(phrase)) throw new Error("Submission-first homepage missing: " + phrase);
 }
-const healthResponse = await fetch(base + "/api/v2/directory/health");
-const health = await healthResponse.json().catch(() => ({}));
-if (!homeResponse.ok || !homeHtml.includes('id="app"')) {
-  throw new Error("Directory homepage did not return its server-rendered shell.");
+if (homeHtml.includes("New discoveries") || homeHtml.includes("Browse categories") || homeHtml.includes('id="directory-search"')) {
+  throw new Error("The homepage still contains a catalogue, category browser or public search.");
 }
-if (Number(health.published_sites || 0) < 1) {
-  if (!homeHtml.includes("Useful projects deserve") || !homeHtml.includes('href="/submit"') || homeHtml.includes('id="directory-search"')) {
-    throw new Error("The empty-catalogue homepage must invite submissions without showing an empty catalogue.");
-  }
-} else if (!homeHtml.includes("Find something") || !homeHtml.includes('id="directory-search"')) {
-  throw new Error("The populated directory homepage did not return its search form.");
-}
-if (!homeHtml.includes('name="robots" content="noindex,nofollow"') || !homeResponse.headers.get("x-robots-tag")?.includes("noindex")) {
-  throw new Error("Staging homepage must remain noindex.");
-}
-const cssPath = homeHtml.match(/href="([^"]*\/css\/styles\.css[^"]*)"/)?.[1];
-const appPath = homeHtml.match(/src="([^"]*\/js\/app\.js[^"]*)"/)?.[1];
-if (!cssPath || !appPath) throw new Error("Directory shell is missing its CSS or application module.");
-const [cssResponse, appResponse] = await Promise.all([fetch(base + cssPath), fetch(base + appPath)]);
-const [cssSource, appSource] = await Promise.all([cssResponse.text(), appResponse.text()]);
-if (!cssResponse.ok || !cssSource.includes(".hero-search") || !cssSource.includes(".site-card-cover") || !cssSource.includes(".admin-dashboard") || !cssSource.includes(".admin-preview-details") || !cssSource.includes(".admin-candidate-form") || !cssSource.includes(".owner-review-card") || !cssSource.includes(".category-card")) {
-  throw new Error("Directory CSS did not return the expected responsive components.");
-}
-if (!appResponse.ok || !appSource.includes("initSubmission") || !appSource.includes("initSearch") || !appSource.includes("initAdmin") || !appSource.includes("signInWithPopup") || !appSource.includes("listingPreview") || !appSource.includes("admin-candidate-form") || !appSource.includes("initOwnerReview") || appSource.includes("admin-editor-form") || appSource.includes("PATCH") || appSource.includes("signInWithRedirect") || appSource.includes("getRedirectResult")) {
-  throw new Error("Directory frontend module is missing the form, search or admin behaviours.");
-}
-console.log("PASS directory frontend assets");
-const adminPageResponse = await fetch(base + "/admin", { headers: { accept: "text/html" } });
-const adminPageHtml = await adminPageResponse.text();
-if (!adminPageResponse.ok || !adminPageHtml.includes('id="admin-dashboard"') || !adminPageHtml.includes('id="admin-stats"') || !adminPageHtml.includes('id="admin-listings"') || !adminPageHtml.includes("Admin dashboard") || !adminPageHtml.includes('id="admin-candidate-form"') || !adminPageHtml.includes("source website may be in any language")) {
-  throw new Error("The English read-only administration workspace is missing its dashboard structure or language guidance.");
-}
-if ((adminPageHtml.match(/data-status=/g)||[]).length !== 4) {
-  throw new Error("The editorial dashboard must provide four status tabs.");
-}
-const submitPageResponse = await fetch(base + "/submit", { headers: { accept: "text/html" } });
-const submitPageHtml = await submitPageResponse.text();
-for (const field of ["tagline","short_description","long_description","tags","pricing_model","platforms","github_url","documentation_url","social_url"]) {
-  if (!submitPageResponse.ok || !submitPageHtml.includes('name="' + field + '"')) throw new Error("Submission form is missing rich listing field " + field + ".");
-}
-console.log("PASS English read-only admin dashboard and rich listing fields");
+if (!homeResponse.headers.get("x-robots-tag")?.includes("noindex")) throw new Error("Staging homepage must remain noindex.");
 
-const robotsResponse = await fetch(base + "/robots.txt");
-const robotsText = await robotsResponse.text();
-if (!robotsResponse.ok || !robotsText.includes("Sitemap: https://test.nexaurenstory.com/sitemap.xml") || !robotsText.includes("Disallow: /api/")) {
-  throw new Error("Staging robots.txt is missing its sitemap or API crawl rule.");
+const [cssResponse, appResponse] = await Promise.all([
+  fetch(base + "/css/styles.css?v=submission-first-v7"),
+  fetch(base + "/js/app.js?v=submission-first-v7")
+]);
+const [css, app] = await Promise.all([cssResponse.text(), appResponse.text()]);
+if (!cssResponse.ok || !css.includes(".workflow-steps") || !css.includes(".owner-edit-form")) throw new Error("Submission-first styles are unavailable.");
+if (!appResponse.ok || !app.includes("initSubmission") || !app.includes("initOwnerReview") || !app.includes("initOwnerManage")) throw new Error("Submission-first frontend behaviours are unavailable.");
+
+const submitResponse = await get("/submit");
+const submitHtml = await submitResponse.text();
+for (const field of ['name="website_url"','name="contact_email"','name="confirmation"']) {
+  if (!submitHtml.includes(field)) throw new Error("Submission form is missing " + field);
 }
-console.log("PASS robots.txt");
-const sitemapResponse = await fetch(base + "/sitemap.xml");
-const sitemapText = await sitemapResponse.text();
-if (!sitemapResponse.ok || !sitemapText.includes("<urlset") || !sitemapText.includes(base + "/submit")) {
-  throw new Error("Directory sitemap is missing its public pages.");
+for (const field of ['name="website_name"','name="category"','name="short_description"','name="long_description"']) {
+  if (submitHtml.includes(field)) throw new Error("Public form still asks owner to complete editorial field " + field);
 }
-if (Number(health.published_sites || 0) >= 8 && !sitemapText.includes("/category/tools-software")) {
-  throw new Error("A populated directory sitemap should include its active categories.");
+if (!submitHtml.includes("No account is required") || !submitHtml.includes("not published until you approve")) {
+  throw new Error("Submission form does not explain the private approval flow.");
 }
-if (Number(health.published_sites || 0) < 1 && sitemapText.includes("/category/tools-software")) {
-  throw new Error("Empty category pages must stay out of the pre-launch sitemap.");
+
+for (const path of ["/categories","/category/tools-software"]) {
+  const response = await fetch(base + path);
+  if (response.status !== 410) throw new Error("Public category route is not retired: " + path);
 }
-console.log("PASS directory sitemap");
-for (const path of ["/categories","/category/tools-software","/submit","/about","/privacy","/terms","/admin"]) {
-  const response = await fetch(base + path, { headers: { accept: "text/html" } });
+const robotsResponse = await get("/robots.txt");
+const robots = await robotsResponse.text();
+if (!robots.includes("Disallow: /review/") || !robots.includes("Disallow: /manage/") || !robots.includes("Sitemap: " + base + "/sitemap.xml")) {
+  throw new Error("robots.txt does not protect private links or point to the sitemap.");
+}
+const sitemapResponse = await get("/sitemap.xml");
+const sitemap = await sitemapResponse.text();
+if (!sitemap.includes(base + "/submit") || sitemap.includes("/website/") || sitemap.includes("/category/")) {
+  throw new Error("Sitemap must include only public workflow pages, not catalogue or private pages.");
+}
+
+for (const path of ["/review/" + "a".repeat(64), "/manage/" + "b".repeat(64)]) {
+  const response = await get(path);
   const html = await response.text();
-  if (!response.ok || !html.includes('rel="canonical"') || !html.includes('id="app"') || !html.includes('name="robots" content="noindex,nofollow"')) {
-    throw new Error("Directory page failed its server-rendered SEO shell check: " + path);
+  if (!html.includes("noindex,nofollow") || response.headers.get("cache-control") !== "no-store" ||
+      response.headers.get("referrer-policy") !== "no-referrer") {
+    throw new Error("Private page policy failed: " + path);
   }
-  console.log("PASS page " + path);
 }
-const submitCheck = await fetch(base + "/api/v2/directory/submissions", {
-  method:"POST", headers:{"content-type":"application/json","origin":base}, body:JSON.stringify({})
+
+const adminResponse = await get("/admin");
+const adminHtml = await adminResponse.text();
+if (!adminHtml.includes('id="admin-dashboard"') || !adminHtml.includes('id="admin-candidate-form"')) {
+  throw new Error("Editorial admin dashboard is missing.");
+}
+
+const incomplete = await fetch(base + "/api/v2/directory/submissions", {
+  method: "POST",
+  headers: { "content-type": "application/json", origin: base },
+  body: JSON.stringify({})
 });
-const submitPayload = await submitCheck.json().catch(()=>({}));
-if (submitCheck.status !== 422 || submitPayload.error !== "validation_error") {
-  throw new Error("Submission validation did not reject an incomplete form safely.");
+const incompleteBody = await incomplete.json().catch(() => ({}));
+if (incomplete.status !== 422 || incompleteBody.error !== "validation_error") {
+  throw new Error("Incomplete submissions must be rejected safely without creating a record.");
 }
-console.log("PASS submission validation (no record created)");
-const nonEnglishCheck = await fetch(base + "/api/v2/directory/submissions", {
-  method:"POST", headers:{"content-type":"application/json","origin":base},
-  body:JSON.stringify({
-    website_url:"https://example.com",
-    website_name:"Example Tool",
-    category:"tools-software",
-    language_code:"en",
-    short_description:"Conheça a plataforma que permite criar e gerir ferramentas online para trabalhar melhor.",
-    contact_email:"qa@example.com",
-    confirmation:true
-  })
-});
-const nonEnglishPayload = await nonEnglishCheck.json().catch(()=>({}));
-if (nonEnglishCheck.status !== 422 || nonEnglishPayload.error !== "validation_error") {
-  throw new Error("The English-only submission policy did not reject Portuguese listing copy.");
+
+const clientConfigResponse = await get("/api/v2/directory/client-config");
+const clientConfig = await clientConfigResponse.json();
+if (clientConfig.projectId !== "studio-5739835328-3b0c7" || !clientConfig.apiKey) {
+  throw new Error("Admin sign-in client configuration is unavailable.");
 }
-console.log("PASS English-only listing validation");
-const privateReview = await fetch(base + "/review/" + "a".repeat(64), {headers:{accept:"text/html"}});
-const privateReviewHtml = await privateReview.text();
-if (!privateReview.ok || !privateReviewHtml.includes("Private listing review") || privateReview.headers.get("cache-control") !== "no-store") {
-  throw new Error("The private owner review route must be noindex and excluded from cache.");
-}
-console.log("PASS private owner preview is never cached");
-const clientConfigResponse = await fetch(base + "/api/v2/directory/client-config");
-const clientConfig = await clientConfigResponse.json().catch(()=>({}));
-if (!clientConfigResponse.ok || clientConfig.projectId !== "studio-5739835328-3b0c7" || clientConfig.appId !== "1:905571797091:web:ae41bfedcea8bd0363d056" || !clientConfig.apiKey) {
-  throw new Error("Admin sign-in client configuration is not available.");
-}
-console.log("PASS admin auth client configuration");
 const favicon = await fetch(base + "/favicon.svg");
-if (!favicon.ok || !(favicon.headers.get("content-type")||"").includes("image/svg+xml")) {
-  throw new Error("Directory favicon is not being served correctly.");
+if (!favicon.ok || !(favicon.headers.get("content-type") || "").includes("image/svg+xml")) {
+  throw new Error("Staging favicon is unavailable.");
 }
-console.log("PASS favicon");
+console.log("PASS staging submission-first workflow, private approval/edit routes, English shell, sitemap, robots and Firebase client configuration.");
 NODE
