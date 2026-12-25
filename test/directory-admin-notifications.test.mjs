@@ -78,9 +78,9 @@ test("admin notification events are persisted in the D1 outbox with an idempoten
   assert.equal(queued,true);
   assert.equal(statements.length,1);
   assert.match(statements[0].sql,/INSERT OR IGNORE INTO directory_admin_notifications/);
-  assert.equal(statements[0].values[2],"nexaurenstore@gmail.com");
-  assert.equal(statements[0].values[3],JSON.stringify({website_name:"Example Product"}));
-  assert.equal(statements[0].values[4],"discover-admin-new-submission-submission-123");
+  assert.equal(statements[0].values[3],"nexaurenstore@gmail.com");
+  assert.equal(statements[0].values[4],JSON.stringify({website_name:"Example Product"}));
+  assert.equal(statements[0].values[5],"discover-admin-new-submission-submission-123");
 });
 
 test("queued admin notifications are sent and marked as sent after Resend accepts them", async () => {
