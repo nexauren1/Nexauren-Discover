@@ -37,7 +37,7 @@
       "RESEND_API_KEY"
     ]
   },
-  "triggers": { "crons": ["3 7 * * *", "*/5 * * *"] },
+  "triggers": { "crons": ["3 7 * * *", "*/5 * * * *"] },
   "workers_dev": false,
   "preview_urls": false,
   "routes": [
