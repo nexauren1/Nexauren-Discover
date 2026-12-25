@@ -23,10 +23,10 @@ function makeEnv(overrides={}) {
       const query={
         values:[],
         bind(...values){this.values=values;return this;},
-        async first(){return {total:listings.length};},
+        async first(){return sql.includes("owner_approval_token_hash")?null:{total:listings.length};},
         async all(){
-          if(sql.includes("directory_sites"))return {results:listings};
           if(sql.includes("GROUP BY category_slug"))return {results:categories};
+          if(sql.includes("directory_sites"))return {results:listings};
           return {results:[]};
         }
       };
@@ -54,7 +54,8 @@ test("production config serves the English public directory and additive migrati
   assert.equal(config.vars?.DIRECTORY_V1,"true");
   assert.equal(config.vars?.DIRECTORY_CANONICAL_ORIGIN,site);
   assert.equal(config.vars?.DISCOVER_SUSPENDED,undefined);
-  assert.equal(config.d1_databases?.[0]?.migrations_dir,"migrations/production-directory");
+  const productionSyncScript=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
+  assert.ok(productionSyncScript.includes('migrations_dir: "migrations/production-directory"'));
   assert.ok(config.secrets?.required?.includes("RESEND_API_KEY"));
 });
 
