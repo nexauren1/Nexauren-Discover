@@ -3,117 +3,130 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import worker from "../worker/index.js";
 
-const env = { DISCOVER_SUSPENDED: "true" };
-const site = "https://discover.nexaurenstory.com";
+const site="https://discover.nexaurenstory.com";
+const shell='<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Nexauren Discover</title><meta name="robots" content="index,follow"><link rel="canonical" href="'+site+'/"></head><body><main id="app"><!--APP_CONTENT--></main></body></html>';
+const listings=[
+  {slug:"free-image-compressor",lastmod:"2026-12-10",category_slug:"tools-software"},
+  {slug:"image-tools-android",lastmod:"2026-12-07",category_slug:"apps-games"},
+  {slug:"make-digital-work-flow-one-workspace-107-useful-b16373",lastmod:"2026-12-25",category_slug:"tools-software"},
+  {slug:"free-business-tools-better-business-decisions-2573af",lastmod:"2026-12-25",category_slug:"business-services"}
+];
+const categories=[
+  {category_slug:"tools-software",total:2},
+  {category_slug:"apps-games",total:1},
+  {category_slug:"business-services",total:1}
+];
 
-async function request(path, options = {}) {
-  return worker.fetch(new Request(site + path, options), env);
+function makeEnv(overrides={}) {
+  const DB={
+    prepare(sql) {
+      const query={
+        values:[],
+        bind(...values){this.values=values;return this;},
+        async first(){return sql.includes("owner_approval_token_hash")?null:{total:listings.length};},
+        async all(){
+          if(sql.includes("GROUP BY category_slug"))return {results:categories};
+          if(sql.includes("directory_sites"))return {results:listings};
+          return {results:[]};
+        }
+      };
+      return query;
+    }
+  };
+  return {
+    DIRECTORY_V1:"true",
+    DIRECTORY_ROBOTS:"index,follow,max-image-preview:large",
+    DIRECTORY_CANONICAL_ORIGIN:site,
+    DB,
+    ASSETS:{async fetch(){return new Response(shell,{headers:{"content-type":"text/html; charset=utf-8"}});}},
+    ...overrides
+  };
 }
 
-test("production Discover serves a Portuguese suspension page without loading the app", async () => {
-  const response = await request("/pt/");
-  const html = await response.text();
+async function request(path,env=makeEnv(),options={}) {
+  return worker.fetch(new Request(site+path,options),env);
+}
 
-  assert.equal(response.status, 503);
-  assert.match(response.headers.get("content-type") || "", /text\/html/);
-  assert.match(response.headers.get("x-robots-tag") || "", /noindex/);
-  assert.match(html, /O Discover está temporariamente suspenso\./);
-  assert.match(html, /Os perfis, publicações e conteúdos existentes não foram eliminados/);
-  assert.match(html, /https:\/\/tools\.nexaurenstory\.com\/tools\//);
-  for (const domain of [
-    "https://nexaurenstory.com/",
-    "https://tools.nexaurenstory.com/",
-    "https://business.nexaurenstory.com/",
-    "https://artist.nexaurenstory.com/",
-    "https://marketplace.nexaurenstory.com/",
-    "https://pt.nexaurenstory.com/",
-    "https://en.nexaurenstory.com/"
-  ]) assert.ok(html.includes(domain), "Suspension menu is missing " + domain);
-  assert.doesNotMatch(html, /\/js\/app\.js|firebase-config\.js|id="app"/);
+test("production config serves the English public directory and additive migrations",()=>{
+  const config=JSON.parse(readFileSync(new URL("../wrangler.production.jsonc",import.meta.url),"utf8"));
+  assert.equal(config.name,"discover");
+  assert.equal(config.assets?.directory,"./directory-site");
+  assert.equal(config.vars?.DIRECTORY_V1,"true");
+  assert.equal(config.vars?.DIRECTORY_CANONICAL_ORIGIN,site);
+  assert.equal(config.vars?.DISCOVER_SUSPENDED,"false");
+  assert.deepEqual(config.routes,[{pattern:"discover.nexaurenstory.com",custom_domain:true}]);
+  const productionSyncScript=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
+  assert.ok(productionSyncScript.includes('migrations_dir: "migrations/production-directory"'));
+  assert.ok(config.secrets?.required?.includes("RESEND_API_KEY"));
 });
 
-test("production Discover serves an English suspension page on direct public routes", async () => {
-  const response = await request("/discovery/example-item", {
-    headers: { "accept-language": "en-US,en;q=0.9" }
+test("the production directory health endpoint is public and reports imported listings",async()=>{
+  const response=await request("/api/v2/directory/health");
+  const body=await response.json();
+  assert.equal(response.status,200);
+  assert.equal(body.ok,true);
+  assert.equal(body.service,"nexauren-directory");
+  assert.equal(body.published_sites,4);
+  assert.doesNotMatch(response.headers.get("x-robots-tag")||"",/noindex/);
+});
+
+test("robots.txt allows the directory, excludes private routes and references the sitemap",async()=>{
+  const response=await request("/robots.txt");
+  const body=await response.text();
+  assert.equal(response.status,200);
+  assert.match(body,/User-agent: \*/);
+  assert.match(body,/Allow: \//);
+  assert.match(body,/Disallow: \/api\//);
+  assert.match(body,/Disallow: \/admin/);
+  assert.match(body,/Disallow: \/review\//);
+  assert.match(body,/Sitemap: https:\/\/discover\.nexaurenstory\.com\/sitemap\.xml/);
+});
+
+test("the production sitemap includes all four public listings",async()=>{
+  const response=await request("/sitemap.xml");
+  const body=await response.text();
+  assert.equal(response.status,200);
+  assert.match(response.headers.get("content-type")||"",/application\/xml/);
+  for(const item of listings)assert.ok(body.includes(site+"/website/"+item.slug),item.slug+" is missing from sitemap");
+  assert.match(body,/\/category\/tools-software/);
+  assert.match(body,/\/category\/business-services/);
+});
+
+test("old public product URLs redirect permanently to the new directory slugs",async()=>{
+  const cases=[
+    ["/discovery/free-image-compressor","/website/free-image-compressor"],
+    ["/discovery/image-tools-for-android-edit-resize-and-convert--774cb173","/website/image-tools-android"]
+  ];
+  for(const [oldPath,newPath] of cases){
+    const response=await request(oldPath);
+    assert.equal(response.status,301);
+    assert.equal(response.headers.get("location"),site+newPath);
+  }
+});
+
+test("administrator pages are excluded from search indexing",async()=>{
+  const response=await request("/admin");
+  const html=await response.text();
+  assert.equal(response.status,200);
+  assert.match(response.headers.get("x-robots-tag")||"",/noindex,nofollow/);
+  assert.match(html,/<meta name="robots" content="noindex,nofollow">/);
+  assert.match(html,/id="admin-dashboard"/);
+});
+
+test("private owner review links are never indexable",async()=>{
+  const response=await request("/review/expired-or-invalid-token");
+  const html=await response.text();
+  assert.equal(response.status,200);
+  assert.match(response.headers.get("x-robots-tag")||"",/noindex,nofollow/);
+  assert.match(html,/<meta name="robots" content="noindex,nofollow">/);
+  assert.match(html,/This preview link is unavailable/);
+});
+
+test("scheduled legacy cleanup does not run while the directory Worker is active",async()=>{
+  let databaseAccessed=false;
+  const DB=new Proxy({},{
+    get(){databaseAccessed=true;throw new Error("Directory mode must not execute legacy cleanup jobs.");}
   });
-  const html = await response.text();
-
-  assert.equal(response.status, 503);
-  assert.match(html, /Discover is temporarily suspended\./);
-  assert.match(response.headers.get("cache-control") || "", /no-store/);
-  assert.match(html, /NEXAUREN NETWORK/);
-  assert.match(html, /https:\/\/marketplace\.nexaurenstory\.com\//);
-});
-
-test("Discover application APIs are unavailable while the service is suspended", async () => {
-  const response = await request("/api/v1/discover/public/categories");
-  const body = await response.json();
-
-  assert.equal(response.status, 503);
-  assert.equal(body.error, "service_temporarily_suspended");
-  assert.equal(body.service, "nexauren-discover");
-});
-
-test("the health endpoint reports the intentional suspended state", async () => {
-  const response = await request("/api/v1/health");
-  const body = await response.json();
-
-  assert.equal(response.status, 200);
-  assert.equal(body.ok, true);
-  assert.equal(body.state, "suspended");
-});
-
-test("robots.txt remains crawlable so search engines can see page-level noindex", async () => {
-  const response = await request("/robots.txt");
-  const body = await response.text();
-
-  assert.equal(response.status, 200);
-  assert.match(body, /User-agent: \*/);
-  assert.match(body, /Allow: \//);
-  assert.match(body, /Disallow: \/api\//);
-  assert.doesNotMatch(body, /Sitemap:/i);
-});
-
-test("sitemap endpoints are temporarily unavailable during suspension", async () => {
-  const response = await request("/sitemap.xml");
-
-  assert.equal(response.status, 503);
-  assert.match(response.headers.get("x-robots-tag") || "", /noindex/);
-});
-
-test("the production switch does not leak into the staging Worker configuration", () => {
-  const production = JSON.parse(readFileSync(new URL("../wrangler.production.jsonc", import.meta.url), "utf8"));
-  const staging = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
-
-  assert.equal(production.vars?.DISCOVER_SUSPENDED, "true");
-  assert.deepEqual(production.routes, [{ pattern: "discover.nexaurenstory.com", custom_domain: true }]);
-  assert.equal(production.triggers, undefined);
-  assert.notEqual(staging.vars?.DISCOVER_SUSPENDED, "true");
-});
-
-test("scheduled cleanup does not touch production resources while Discover is suspended", async () => {
-  let databaseAccessed = false;
-  const DB = new Proxy({}, {
-    get() {
-      databaseAccessed = true;
-      throw new Error("Suspended scheduled job accessed the database.");
-    }
-  });
-
-  await worker.scheduled({}, { DISCOVER_SUSPENDED: "true", DB });
-  assert.equal(databaseAccessed, false);
-});
-
-test("the re-enabled Discover shell has the same links to the other Nexauren sites", () => {
-  const html = readFileSync(new URL("../site/index.html", import.meta.url), "utf8");
-  for (const domain of [
-    "https://nexaurenstory.com/",
-    "https://tools.nexaurenstory.com/",
-    "https://business.nexaurenstory.com/",
-    "https://artist.nexaurenstory.com/",
-    "https://marketplace.nexaurenstory.com/",
-    "https://pt.nexaurenstory.com/",
-    "https://en.nexaurenstory.com/"
-  ]) assert.ok(html.includes(domain), "Discover shell is missing " + domain);
-  assert.match(html, /OTHER NEXAUREN SITES/);
+  await worker.scheduled({}, {DIRECTORY_V1:"true",DB});
+  assert.equal(databaseAccessed,false);
 });

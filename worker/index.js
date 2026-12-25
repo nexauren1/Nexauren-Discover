@@ -1,4 +1,5 @@
 import { handleDiscoverApi } from "./discover/api.js";
+import { handleDirectoryRequest } from "./directory/api.js";
 
 
 const SITE_ORIGIN = "https://discover.nexaurenstory.com";
@@ -910,6 +911,7 @@ function suspendedDiscoverResponse(request, url) {
 export default {
   async scheduled(controller, env) {
     // Do not run cleanup jobs while the production platform is suspended.
+    if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") return;
     if (String(env.DISCOVER_SUSPENDED || "").toLowerCase() === "true") return;
     if (!env.DB) return;
     try {
@@ -950,6 +952,11 @@ export default {
   },
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    // Serve the new public directory when its release flag is enabled.
+    if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") {
+      return secure(await handleDirectoryRequest(request, env), url);
+    }
 
     // Production-only maintenance switch. The production Wrangler config sets
     // DISCOVER_SUSPENDED=true; staging deliberately leaves it unset.

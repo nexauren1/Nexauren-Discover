@@ -8,6 +8,15 @@ test("staging Wrangler config can only target the dedicated test Worker and D1",
   assert.equal(config.name, "nexauren-discover");
   assert.equal(config.main, "./worker/index.js");
   assert.equal(config.assets?.binding, "ASSETS");
+  assert.equal(config.browser?.binding, "BROWSER");
+  assert.equal(config.browser?.remote, true);
+  assert.equal(config.ai?.binding, "AI");
+  assert.equal(config.ai?.remote, true);
+  assert.equal(config.assets?.directory, "./directory-site");
+  assert.equal(config.vars?.DIRECTORY_V1, "true");
+  assert.equal(config.vars?.DIRECTORY_ROBOTS, "noindex,nofollow");
+  assert.equal(config.vars?.DIRECTORY_FROM_EMAIL, "Nexauren Discover <discover@mail.nexaurenstory.com>");
+  assert.equal(config.vars?.DIRECTORY_REPLY_TO_EMAIL, "nexaurenstore@gmail.com");
   assert.equal(config.assets?.run_worker_first, true);
 
   assert.equal(config.d1_databases?.length, 1);
@@ -28,7 +37,8 @@ test("staging Wrangler config can only target the dedicated test Worker and D1",
   for (const secret of [
     "IMAGEKIT_PRIVATE_KEY",
     "IMAGEKIT_PUBLIC_KEY",
-    "IMAGEKIT_URL_ENDPOINT"
+    "IMAGEKIT_URL_ENDPOINT",
+    "RESEND_API_KEY"
   ]) {
     assert.ok(requiredSecrets.has(secret), "missing required runtime secret " + secret);
   }
@@ -42,12 +52,12 @@ test("staging deployment automation is isolated to develop and the guarded stagi
   assert.match(workflow,/nexauren-discover-staging/);
 });
 
-test("staging workflow includes a mobile browser verification for SPA navigation",()=>{
+test("staging workflow verifies the English-only owner-approved directory on mobile",()=>{
   const workflow=readFileSync(new URL("../.github/workflows/deploy-staging.yml",import.meta.url),"utf8");
   const browserTest=readFileSync(new URL("../scripts/verify-staging-browser.mjs",import.meta.url),"utf8");
   assert.match(workflow,/Verify discovery navigation in a real mobile browser/);
   assert.match(workflow,/node scripts\/verify-staging-browser\.mjs/);
-  for(const token of ["card.click()","page.reload(","page.waitForURL","restores discoveries"])assert.ok(browserTest.includes(token),token);
+  for(const token of ["#directory-search","/category/tools-software","#submission-form","website_url","tagline","short_description","long_description","contact_email","#admin-dashboard","#admin-listings","admin-candidate-form","/review/","input[type=\"file\"]","horizontal overflow"])assert.ok(browserTest.includes(token),token);
 });
 
 test("production deployment uses a dedicated Worker config, separate from staging",()=>{
@@ -67,15 +77,107 @@ test("production deployment uses a dedicated Worker config, separate from stagin
  assert.ok(sync.includes('config.vars = { ...(config.vars || {}), ...firebaseRuntimeVars }'));
  assert.match(productionWorkflow,/FIREBASE_WEB_APP_ID:\s*\$\{\{ vars\.FIREBASE_WEB_APP_ID \}\}/);
 });
-test("production D1 preflight prepares the persistent Admin inbox before deployment",()=>{
- const sync=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
- for(const token of ["admin_inbox_notifications","idx_admin_inbox_user_unread","event_key","target_url","requiredFirebaseValues","FIREBASE_WEB_APP_ID","IMAGEKIT_PRIVATE_KEY"])assert.ok(sync.includes(token),token);
+test("production D1 preflight is read-only and requires the delivery secret",()=>{
+  const source=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
+  assert.match(source,/preflight is deliberately read-only on D1/);
+  assert.match(source,/RESEND_API_KEY/);
+  assert.match(source,/migrations\/production-directory/);
+  assert.doesNotMatch(source,/CREATE TABLE IF NOT EXISTS admin_inbox_notifications/);
+  assert.doesNotMatch(source,/ALTER TABLE creator_profiles/);
+  assert.doesNotMatch(source,/UPDATE discover_categories/);
 });
-test("automatic discovery sitemap is global, dynamic and translation-safe",()=>{
- const worker=readFileSync(new URL("../worker/index.js",import.meta.url),"utf8");
+test("Discover admin workspace is English, read-only and uses private owner approval",()=>{
+ const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
+ const frontend=readFileSync(new URL("../directory-site/js/app.js",import.meta.url),"utf8");
+ const validation=readFileSync(new URL("../worker/directory/validation.js",import.meta.url),"utf8");
+ const html=readFileSync(new URL("../directory-site/index.html",import.meta.url),"utf8");
+ assert.ok(api.includes('appId:env.FIREBASE_WEB_APP_ID||""'));
+ assert.ok(api.includes('id="admin-google-signin"'));
+ assert.ok(api.includes('id="admin-dashboard"'));
+ assert.ok(api.includes('id="admin-stats"'));
+ assert.ok(api.includes('id="admin-listings"'));
+ assert.ok(api.includes("/admin/candidates"));
+ assert.ok(api.includes("normalizeWebsiteUrl, validateDirectorySubmission"));
+ assert.ok(api.includes("prepareEnglishListingMetadata(env.AI,rawMetadata)"));
+ assert.ok(!api.includes('metadata.language_code!=="en"'));
+ assert.ok(api.includes("owner-review"));
+ assert.ok(api.includes("/review/"));
+ assert.ok(api.includes("owner_approval_token_hash"));
+ assert.ok(api.includes("owner_approval_expires_at"));
+ assert.ok(api.includes("verifyImageUrl"));
+ assert.ok(api.includes("contentType.startsWith(\"image/\")"));
+ assert.ok(api.includes("detectTextLanguage"));
+ assert.ok(api.includes("listing_image_required"));
+ assert.ok(api.includes("listing_logo_required"));
+ assert.ok(api.includes('url.pathname.startsWith("/review/")?"no-store"'));
+ assert.ok(!api.includes('request.method==="PATCH"'));
+ assert.ok(frontend.includes("signInWithPopup"));
+ assert.ok(!frontend.includes("signInWithRedirect"));
+ assert.ok(!frontend.includes("getRedirectResult"));
+ assert.ok(frontend.includes("getIdToken(true)"));
+ assert.ok(frontend.includes("admin-candidate-form"));
+ assert.ok(frontend.includes("listingPreview"));
+ assert.ok(frontend.includes("Send private owner preview"));
+ assert.ok(frontend.includes("initOwnerReview"));
+ assert.ok(!frontend.includes("admin-editor-form"));
+ assert.ok(!frontend.includes("Guardar alterações"));
+ assert.ok(!frontend.includes("request.method: \"PATCH\""));
+ assert.ok(frontend.includes("GoogleAuthProvider"));
+ assert.ok(!frontend.includes("signInWithPassword"));
+ assert.ok(validation.includes("detectTextLanguage"));
+ assert.ok(validation.includes("English-language projects only")||validation.includes("all product information in English"));
+ assert.ok(html.includes('<html lang="en"'));
+ assert.ok(!api.includes('id="admin-password"'));
+});
+test("English owner-approval migration adds secure tokens and hides previous Portuguese test listings",()=>{
+ const migration=readFileSync(new URL("../migrations/0008_english_owner_approval_workflow.sql",import.meta.url),"utf8");
+ for(const column of ["source_type","owner_approval_status","owner_approval_token_hash","owner_approval_expires_at","owner_approved_at","detected_language","features_json","receipt_email_status"])assert.ok(migration.includes(column),column);
+ assert.ok(migration.includes("Tools & Software"));
+ assert.ok(migration.includes("Education & Learning"));
+ assert.ok(migration.includes("status='hidden'"));
+ assert.ok(migration.includes("image_url=NULL"));
+ assert.ok(migration.includes("tools.nexaurenstory.com"));
+});
+test("Portuguese source websites are allowed when the Discover listing is in English",()=>{
+ const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
+ const translation=readFileSync(new URL("../worker/directory/translation.js",import.meta.url),"utf8");
+ const submit=api.slice(api.indexOf("async function submitWebsite"),api.indexOf("async function apiRequest"));
+ const candidate=api.slice(api.indexOf('if(path==="/api/v2/directory/admin/candidates"'),api.indexOf("const inviteMatch="));
+ assert.ok(submit.includes("value.short_description"));
+ assert.ok(!submit.includes("metadata.language_code!==\"en\""));
+ assert.ok(translation.includes("target_lang:\"en\""));
+ assert.ok(candidate.includes("prepareEnglishListingMetadata(env.AI,rawMetadata)"));
+ assert.ok(api.includes("The source website may be in any language"));
+});
+test("Discover rich listing migration adds editorial fields and localizes directory categories",()=>{
+ const migration=readFileSync(new URL("../migrations/0007_directory_rich_listing_fields.sql",import.meta.url),"utf8");
+ for(const column of ["tagline","short_description","long_description","tags_json","pricing_model","platforms_json","gallery_json","favicon_url","image_url","github_url","documentation_url","social_url"]){
+   assert.ok(migration.includes(column),column);
+ }
+ assert.ok(migration.includes("Ferramentas e software"));
+ assert.ok(migration.includes("Educação e aprendizagem"));
+});
+test("Directory homepage and categories include every server-rendered component",()=>{
+ const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
+ assert.ok(api.includes("function categoryCard("));
+ assert.ok(api.includes("function card(site)"));
+ assert.ok(api.includes("function siteGrid("));
+ assert.ok(api.includes("categories.map(category=>categoryCard("));
+ assert.ok(api.includes("categories.map(item=>categoryCard("));
+});
+test("Discover transactional email uses the product sender and Resend idempotency",()=>{
+ const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
+ assert.ok(api.includes("Nexauren Discover <discover@mail.nexaurenstory.com>"));
+ assert.ok(api.includes("DIRECTORY_REPLY_TO_EMAIL"));
+ assert.ok(api.includes('"Idempotency-Key"'));
+ assert.ok(api.includes('?"accepted":"failed"'));
+ assert.ok(api.includes('email_sent_at=CASE WHEN ?=\'accepted\''));
+});
+test("directory sitemap is generated from approved public website records",()=>{
+ const directory=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
  const deployment=readFileSync(new URL("../scripts/deploy-staging.sh",import.meta.url),"utf8");
- assert.ok(worker.includes("const DISCOVERY_SITEMAP_PAGE_SIZE = 4500;"));
- assert.ok(worker.includes('SITE_ORIGIN+"/sitemap-discoveries-"+page+".xml</loc></sitemap>"'));
- assert.ok(worker.includes("DISCOVERY_SITEMAP_PAGE_SIZE"));
- assert.ok(deployment.includes("automatic published-discoveries sitemap"));
+ assert.ok(directory.includes('WHERE status=\'published\' ORDER BY updated_at DESC LIMIT 45000'));
+ assert.ok(directory.includes('"/category/"+encodeURIComponent(category[0])'));
+ assert.ok(directory.includes('"/website/"+encodeURIComponent(site.slug)'));
+ assert.ok(deployment.includes("directory sitemap"));
 });

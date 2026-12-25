@@ -84,13 +84,16 @@ test("Creator Studio provides and copies correct public URLs",()=>{
  assert.ok(app.includes('const publicUrl=new URL("/discovery/"+encodeURIComponent(slug),location.origin).toString()'));
  assert.ok(app.includes('const profileUrl=new URL("/creator/"+encodeURIComponent(handle),location.origin).toString()'));
 });
-test("homepage and public SEO routes are pre-rendered in English",()=>{
- assert.ok(worker.includes('if(pathname==="/")'));
- assert.ok(worker.includes("Discover useful apps, websites, games and creative projects"));
- assert.ok(worker.includes('class="seo-prerender"'));
- assert.ok(worker.includes('setMeta(html,"name","googlebot",robots)'));
- assert.ok(worker.includes('robots:projects.length?"index,follow":"noindex,follow"'));
- assert.ok(worker.includes('HAVING COUNT(DISTINCT CASE WHEN cp.id IS NOT NULL THEN d.id END)>0'));
+test("the directory homepage and public listing routes provide crawlable SEO",()=>{
+ const directoryWorker=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
+ const directoryIndex=readFileSync(new URL("../directory-site/index.html",import.meta.url),"utf8");
+ assert.ok(directoryWorker.includes('if(path==="/")'));
+ assert.ok(directoryWorker.includes("Find something"));
+ assert.ok(directoryWorker.includes("updateMeta"));
+ assert.ok(directoryWorker.includes("canonical:canonical||origin+url.pathname"));
+ assert.ok(directoryWorker.includes('if(url.pathname==="/sitemap.xml")'));
+ assert.ok(directoryIndex.includes('property="og:title"'));
+ assert.ok(directoryIndex.includes('name="twitter:card"'));
 });
 test("browser language is detected unless a visitor manually selected a language",()=>{
  assert.ok(locale.includes("navigator.languages"));

@@ -5,11 +5,14 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "directory-site/**"
+      - "migrations/production-directory/**"
       - "worker/**"
       - "scripts/**"
       - "docs/**"
       - ".github/workflows/**"
       - "wrangler.jsonc"
+      - "wrangler.production.jsonc"
 
 permissions:
   contents: read
@@ -39,8 +42,14 @@ jobs:
           node --check worker/discover/auth.js
           node --check worker/discover/uploads.js
           node --check worker/discover/push.js
+          node --check worker/directory/api.js
+          node --check worker/directory/validation.js
+          node --check worker/directory/translation.js
+          node --check worker/directory/screenshot.js
+          node --input-type=module --check < directory-site/js/app.js
           node --check scripts/sync-d1-binding.mjs
           node --test test/*.test.mjs
+          python scripts/test_production_directory_migration.py
       - name: Validate JSON configuration
         run: |
           node --input-type=module <<'NODE'
