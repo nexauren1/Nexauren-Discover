@@ -109,15 +109,21 @@ async function fetchWebsiteMetadata(websiteUrl) {
   }
   return {};
 }
-async function sendDirectoryEmail(env,{to,subject,text,html}) {
-  if(!env.RESEND_API_KEY||!env.DIRECTORY_FROM_EMAIL)return "not_configured";
+async function sendDirectoryEmail(env,{to,subject,text,html,idempotencyKey}) {
+  if(!env.RESEND_API_KEY)return "not_configured";
+  const from=env.DIRECTORY_FROM_EMAIL||"Nexauren Discover <discover@mail.nexaurenstory.com>";
   try {
     const response=await fetch("https://api.resend.com/emails",{
       method:"POST",
-      headers:{"authorization":"Bearer "+env.RESEND_API_KEY,"content-type":"application/json"},
-      body:JSON.stringify({from:env.DIRECTORY_FROM_EMAIL,to:[to],subject,text,html})
+      headers:{
+        "authorization":"Bearer "+env.RESEND_API_KEY,
+        "content-type":"application/json",
+        ...(idempotencyKey?{"Idempotency-Key":idempotencyKey}:{})
+      },
+      body:JSON.stringify({from,to:[to],subject,text,html})
     });
-    return response.ok?"sent":"failed";
+    const result=await response.json().catch(()=>null);
+    return response.ok&&typeof result?.id==="string"?"accepted":"failed";
   } catch { return "failed"; }
 }
 
@@ -271,7 +277,7 @@ async function apiRequest(request,env,url) {
     return json({ok:true,service:"nexauren-directory",published_sites:Number(count?.total||0)});
   }
   if(path==="/api/v2/directory/client-config") {
-    return json({apiKey:env.FIREBASE_API_KEY||"",authDomain:env.FIREBASE_AUTH_DOMAIN||"",projectId:env.FIREBASE_PROJECT_ID||""});
+    return json({apiKey:env.FIREBASE_API_KEY||"",authDomain:env.FIREBASE_AUTH_DOMAIN||"",projectId:env.FIREBASE_PROJECT_ID||"",appId:env.FIREBASE_WEB_APP_ID||""});
   }
   if(path==="/api/v2/directory/categories" && request.method==="GET") {
     return json({categories:await getCategories(env.DB)},200, {"cache-control":"public, max-age=300, s-maxage=600"});
@@ -320,11 +326,12 @@ async function apiRequest(request,env,url) {
       const publicUrl=siteOrigin(env,new URL(request.url))+"/website/"+encodeURIComponent(slug);
       const emailStatus=await sendDirectoryEmail(env,{
         to:row.contact_email,
+        idempotencyKey:"discover-approval-"+row.id,
         subject:"Your website is now published on Nexauren Discover",
         text:"Hello,\n\nYour website has been approved and is now published on Nexauren Discover:\n"+publicUrl+"\n\nYou can share this page on your social networks. Suggested post:\n\n'We are happy to share that "+row.website_name+" is now featured on Nexauren Discover. Explore our project: "+publicUrl+"'\n\nThank you for submitting your project.\nNexauren Discover",
         html:"<p>Hello,</p><p>Your website has been approved and is now published on Nexauren Discover:</p><p><a href=\""+escapeHtml(publicUrl)+"\">"+escapeHtml(publicUrl)+"</a></p><h3>Share your listing</h3><p>Share the link on LinkedIn, Facebook, X, Pinterest or your preferred community. You can use this message:</p><blockquote>We are happy to share that "+escapeHtml(row.website_name)+" is now featured on Nexauren Discover. Explore our project: <a href=\""+escapeHtml(publicUrl)+"\">"+escapeHtml(publicUrl)+"</a></blockquote><p>Thank you for submitting your project.<br>Nexauren Discover</p>"
       });
-      await env.DB.prepare("UPDATE directory_submissions SET email_status=?,email_sent_at=CASE WHEN ?='sent' THEN CURRENT_TIMESTAMP ELSE email_sent_at END,updated_at=CURRENT_TIMESTAMP WHERE id=?")
+      await env.DB.prepare("UPDATE directory_submissions SET email_status=?,email_sent_at=CASE WHEN ?='accepted' THEN CURRENT_TIMESTAMP ELSE email_sent_at END,updated_at=CURRENT_TIMESTAMP WHERE id=?")
         .bind(emailStatus,emailStatus,row.id).run();
       return json({ok:true,slug,public_url:publicUrl,email_status:emailStatus});
     } catch(error) { return json({error:error.message||"publish_failed"},error.status||500); }
@@ -341,11 +348,12 @@ async function apiRequest(request,env,url) {
         .bind(note,rejectMatch[1]).run();
       const emailStatus=await sendDirectoryEmail(env,{
         to:row.contact_email,
+        idempotencyKey:"discover-rejection-"+row.id,
         subject:"An update about your Nexauren Discover submission",
         text:"Hello,\n\nThank you for submitting "+row.website_name+" to Nexauren Discover. After review, we are unable to include this website in the directory at this time."+ (note?"\n\nReview note: "+note:"")+"\n\nThank you for your interest.\nNexauren Discover",
         html:"<p>Hello,</p><p>Thank you for submitting <strong>"+escapeHtml(row.website_name)+"</strong> to Nexauren Discover. After review, we are unable to include this website in the directory at this time.</p>"+(note?"<p>Review note: "+escapeHtml(note)+"</p>":"")+"<p>Thank you for your interest.<br>Nexauren Discover</p>"
       });
-      await env.DB.prepare("UPDATE directory_submissions SET email_status=?,email_sent_at=CASE WHEN ?='sent' THEN CURRENT_TIMESTAMP ELSE email_sent_at END WHERE id=?")
+      await env.DB.prepare("UPDATE directory_submissions SET email_status=?,email_sent_at=CASE WHEN ?='accepted' THEN CURRENT_TIMESTAMP ELSE email_sent_at END WHERE id=?")
         .bind(emailStatus,emailStatus,row.id).run();
       return json({ok:true,email_status:emailStatus});
     } catch(error) { return json({error:error.message||"reject_failed"},error.status||500); }
@@ -432,7 +440,7 @@ async function renderPublicPage(request,env,url) {
     title="Directory review | Nexauren Discover";
     description="Private moderation area for authorized Nexauren Discover administrators.";
     robots="noindex,nofollow";
-    content=pageIntro("ADMINISTRATION","Submission review","Sign in with an authorized Nexauren administrator account to review submissions.")+'<div class="admin-panel"><form id="admin-login" class="admin-login"><label for="admin-email">Email</label><input type="email" id="admin-email" autocomplete="username" required><label for="admin-password">Password</label><input type="password" id="admin-password" autocomplete="current-password" required><button class="button button-primary" type="submit">Sign in</button><p id="admin-message" role="status" aria-live="polite"></p></form><div id="admin-queue" hidden></div></div>';
+    content=pageIntro("ADMINISTRATION","Submission review","Continue with the authorized Google account to review website submissions.")+'<div class="admin-panel"><div class="admin-auth"><p id="admin-message" role="status" aria-live="polite">Sign in with the Google account authorized to administer Nexauren Discover.</p><p id="admin-account" class="admin-account"></p><button class="button button-primary" id="admin-google-signin" type="button" disabled>Continue with Google <span aria-hidden="true">↗</span></button><button class="button button-quiet" id="admin-signout" type="button" hidden>Sign out</button></div><div id="admin-queue" hidden></div></div>';
   } else {
     return new Response("Not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","x-robots-tag":"noindex"}});
   }

@@ -17,7 +17,8 @@
     "FIREBASE_MESSAGING_SENDER_ID": "905571797091",
     "FIREBASE_WEB_APP_ID": "1:905571797091:web:ae41bfedcea8bd0363d056",
     "DIRECTORY_V1": "true",
-    "DIRECTORY_ROBOTS": "noindex,nofollow"
+    "DIRECTORY_ROBOTS": "noindex,nofollow",
+    "DIRECTORY_FROM_EMAIL": "Nexauren Discover <discover@mail.nexaurenstory.com>"
   },
   "routes": [
     {
@@ -40,7 +41,8 @@
     "required": [
       "IMAGEKIT_PRIVATE_KEY",
       "IMAGEKIT_PUBLIC_KEY",
-      "IMAGEKIT_URL_ENDPOINT"
+      "IMAGEKIT_URL_ENDPOINT",
+      "RESEND_API_KEY"
     ]
   },
   "triggers": {

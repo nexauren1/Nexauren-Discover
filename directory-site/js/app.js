@@ -131,10 +131,10 @@ async function loadAdminQueue(token){
         if(!result.ok)throw new Error(responseData.error||"The action could not be completed.");
         item.remove();
         if(action==="publish"){
-          const emailNote=responseData.email_status==="sent"?"Approval email sent.":responseData.email_status==="failed"?"Listing published, but the approval email failed to send. Check the email provider configuration.":"Listing published, but email delivery is not configured yet.";
+          const emailNote=responseData.email_status==="accepted"?"Resend accepted the approval email for delivery. Check its delivery status in Resend.":responseData.email_status==="failed"?"Listing published, but the approval email could not be accepted by Resend. Check the email provider logs.":"Listing published, but email sending is not configured yet.";
           queue.insertAdjacentHTML("afterbegin",'<div class="admin-decision-success"><strong>Website published successfully</strong><p><a href="'+escapeHtml(responseData.public_url)+'" target="_blank" rel="noopener noreferrer">'+escapeHtml(responseData.public_url)+'</a></p><p>'+emailNote+'</p><p>Suggested sharing message: “Our project is now featured on Nexauren Discover. Explore it here: '+escapeHtml(responseData.public_url)+'”</p></div>');
         }else{
-          queue.insertAdjacentHTML("afterbegin",'<p class="admin-decision-success">Submission rejected. '+(responseData.email_status==="sent"?"The applicant has been notified by email.":responseData.email_status==="failed"?"The rejection email failed to send. Check the email provider configuration.":"Email delivery is not configured yet.")+'</p>');
+          queue.insertAdjacentHTML("afterbegin",'<p class="admin-decision-success">Submission rejected. '+(responseData.email_status==="accepted"?"Resend accepted the rejection email for delivery. Check its delivery status in Resend.":responseData.email_status==="failed"?"The rejection email could not be accepted by Resend. Check the email provider logs.":"Email sending is not configured yet.")+'</p>');
         }
         if(!queue.querySelector("[data-id]"))queue.insertAdjacentHTML("beforeend","<p>No pending submissions.</p>");
       }catch(error){
@@ -147,35 +147,113 @@ async function loadAdminQueue(token){
     queue.textContent=error.message;
   }
 }
-function initAdmin(){
-  const form=document.querySelector("#admin-login");
-  if(!form)return;
+function adminAuthError(error){
+  const code=String(error?.code||"");
+  if(code==="auth/unauthorized-domain"){
+    return "Google sign-in is blocked because this website domain is not yet authorized in Firebase Authentication. Add the current domain under Authentication → Settings → Authorized domains, then reload.";
+  }
+  if(code==="auth/operation-not-allowed"){
+    return "Google sign-in is not enabled for this Firebase project yet. Enable Google under Authentication → Sign-in method.";
+  }
+  return error?.message||"Google sign-in could not be completed. Please try again.";
+}
+async function initAdmin(){
+  const signInButton=document.querySelector("#admin-google-signin");
+  if(!signInButton)return;
+  const signOutButton=document.querySelector("#admin-signout");
   const messageNode=document.querySelector("#admin-message");
-  form.addEventListener("submit",async event=>{
-    event.preventDefault();
-    if(!form.reportValidity())return;
-    const button=form.querySelector("button");
-    button.disabled=true;
-    messageNode.textContent="Signing in…";
-    try{
-      const config=await api("/client-config");
-      if(!config.apiKey)throw new Error("Firebase sign-in is not configured.");
-      const authResponse=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+encodeURIComponent(config.apiKey),{
-        method:"POST",headers:{"content-type":"application/json"},
-        body:JSON.stringify({email:form.querySelector("#admin-email").value,password:form.querySelector("#admin-password").value,returnSecureToken:true})
-      });
-      const authData=await authResponse.json().catch(()=>({}));
-      if(!authResponse.ok)throw new Error(authData.error?.message||"Sign-in failed.");
-      form.querySelector("#admin-password").value="";
-      form.hidden=true;
-      messageNode.textContent="Signed in. Loading pending submissions…";
-      await loadAdminQueue(authData.idToken);
-    }catch(error){
-      messageNode.textContent=error.message;
-    }finally{
-      button.disabled=false;
+  const accountNode=document.querySelector("#admin-account");
+  const queue=document.querySelector("#admin-queue");
+  signInButton.disabled=true;
+  let authSdk;
+  let auth;
+  let provider;
+  let loadedUid=null;
+  let loadingUid=null;
+  const renderUser=async user=>{
+    if(!user){
+      loadedUid=null;
+      loadingUid=null;
+      signInButton.hidden=false;
+      signInButton.disabled=false;
+      signOutButton.hidden=true;
+      accountNode.textContent="";
+      queue.hidden=true;
+      queue.innerHTML="";
+      if(!messageNode.textContent.startsWith("Google sign-in is blocked")&&!messageNode.textContent.startsWith("Google sign-in is not enabled")){
+        messageNode.textContent="Sign in with the Google account authorized to administer Nexauren Discover.";
+      }
+      return;
     }
-  });
+    signInButton.hidden=true;
+    signOutButton.hidden=false;
+    accountNode.textContent="Google account: "+(user.email||"authenticated user");
+    if(loadedUid===user.uid||loadingUid===user.uid)return;
+    loadingUid=user.uid;
+    messageNode.textContent="Checking administrator permissions…";
+    try{
+      const token=await user.getIdToken();
+      await loadAdminQueue(token);
+      loadedUid=user.uid;
+    }catch(error){
+      messageNode.textContent=adminAuthError(error);
+    }finally{
+      if(loadingUid===user.uid)loadingUid=null;
+    }
+  };
+  try{
+    const config=await api("/client-config");
+    if(!config.apiKey||!config.authDomain||!config.projectId||!config.appId){
+      throw new Error("Firebase Google sign-in is missing its public application configuration.");
+    }
+    const [appSdk,loadedAuthSdk]=await Promise.all([
+      import("https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js"),
+      import("https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js")
+    ]);
+    authSdk=loadedAuthSdk;
+    const appName="nexauren-discover-admin";
+    const firebaseApp=appSdk.getApps().find(item=>item.name===appName)||appSdk.initializeApp({
+      apiKey:config.apiKey,
+      authDomain:config.authDomain,
+      projectId:config.projectId,
+      appId:config.appId
+    },appName);
+    auth=authSdk.getAuth(firebaseApp);
+    await authSdk.setPersistence(auth,authSdk.browserLocalPersistence);
+    provider=new authSdk.GoogleAuthProvider();
+    provider.setCustomParameters({prompt:"select_account",login_hint:"nexaurenstore@gmail.com"});
+    authSdk.onAuthStateChanged(auth,user=>{void renderUser(user);});
+    signInButton.disabled=false;
+    signInButton.addEventListener("click",async()=>{
+      signInButton.disabled=true;
+      messageNode.textContent="Redirecting to Google sign-in…";
+      try{
+        await authSdk.signInWithRedirect(auth,provider);
+      }catch(error){
+        messageNode.textContent=adminAuthError(error);
+        signInButton.disabled=false;
+      }
+    });
+    signOutButton.addEventListener("click",async()=>{
+      signOutButton.disabled=true;
+      try{
+        await authSdk.signOut(auth);
+      }catch(error){
+        messageNode.textContent=adminAuthError(error);
+      }finally{
+        signOutButton.disabled=false;
+      }
+    });
+    try{
+      await authSdk.getRedirectResult(auth);
+    }catch(error){
+      messageNode.textContent=adminAuthError(error);
+      signInButton.disabled=false;
+    }
+  }catch(error){
+    messageNode.textContent=adminAuthError(error);
+    signInButton.disabled=true;
+  }
 }
 function init(){
   const year=document.querySelector("#year");

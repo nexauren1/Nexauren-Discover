@@ -130,7 +130,7 @@ if (submitCheck.status !== 422 || submitPayload.error !== "validation_error") {
 console.log("PASS submission validation (no record created)");
 const clientConfigResponse = await fetch(base + "/api/v2/directory/client-config");
 const clientConfig = await clientConfigResponse.json().catch(()=>({}));
-if (!clientConfigResponse.ok || clientConfig.projectId !== "studio-5739835328-3b0c7" || !clientConfig.apiKey) {
+if (!clientConfigResponse.ok || clientConfig.projectId !== "studio-5739835328-3b0c7" || clientConfig.appId !== "1:905571797091:web:ae41bfedcea8bd0363d056" || !clientConfig.apiKey) {
   throw new Error("Admin sign-in client configuration is not available.");
 }
 console.log("PASS admin auth client configuration");

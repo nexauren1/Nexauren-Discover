@@ -82,6 +82,13 @@ try {
     if (new URL(page.url()).pathname !== path) throw new Error("Direct route changed unexpectedly: " + path);
   }
   console.log("PASS About, Privacy, Guidelines and Admin routes");
+  if (await page.locator("#admin-google-signin").count() !== 1) {
+    throw new Error("Admin page must offer Google sign-in.");
+  }
+  if (await page.locator("#admin-password").count() !== 0) {
+    throw new Error("Admin page must not request a password.");
+  }
+  console.log("PASS Google-based admin sign-in UI");
 
   const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   if (hasHorizontalOverflow) throw new Error("The mobile layout has horizontal overflow.");

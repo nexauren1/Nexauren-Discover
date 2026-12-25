@@ -11,6 +11,7 @@ test("staging Wrangler config can only target the dedicated test Worker and D1",
   assert.equal(config.assets?.directory, "./directory-site");
   assert.equal(config.vars?.DIRECTORY_V1, "true");
   assert.equal(config.vars?.DIRECTORY_ROBOTS, "noindex,nofollow");
+  assert.equal(config.vars?.DIRECTORY_FROM_EMAIL, "Nexauren Discover <discover@mail.nexaurenstory.com>");
   assert.equal(config.assets?.run_worker_first, true);
 
   assert.equal(config.d1_databases?.length, 1);
@@ -31,7 +32,8 @@ test("staging Wrangler config can only target the dedicated test Worker and D1",
   for (const secret of [
     "IMAGEKIT_PRIVATE_KEY",
     "IMAGEKIT_PUBLIC_KEY",
-    "IMAGEKIT_URL_ENDPOINT"
+    "IMAGEKIT_URL_ENDPOINT",
+    "RESEND_API_KEY"
   ]) {
     assert.ok(requiredSecrets.has(secret), "missing required runtime secret " + secret);
   }
@@ -73,6 +75,23 @@ test("production deployment uses a dedicated Worker config, separate from stagin
 test("production D1 preflight prepares the persistent Admin inbox before deployment",()=>{
  const sync=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
  for(const token of ["admin_inbox_notifications","idx_admin_inbox_user_unread","event_key","target_url","requiredFirebaseValues","FIREBASE_WEB_APP_ID","IMAGEKIT_PRIVATE_KEY"])assert.ok(sync.includes(token),token);
+});
+test("Discover admin interface uses Google sign-in and does not request a password",()=>{
+ const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
+ const frontend=readFileSync(new URL("../directory-site/js/app.js",import.meta.url),"utf8");
+ assert.ok(api.includes('appId:env.FIREBASE_WEB_APP_ID||""'));
+ assert.ok(api.includes('id="admin-google-signin"'));
+ assert.ok(frontend.includes("signInWithRedirect"));
+ assert.ok(frontend.includes("GoogleAuthProvider"));
+ assert.ok(!frontend.includes("signInWithPassword"));
+ assert.ok(!api.includes('id="admin-password"'));
+});
+test("Discover transactional email uses the product sender and Resend idempotency",()=>{
+ const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
+ assert.ok(api.includes("Nexauren Discover <discover@mail.nexaurenstory.com>"));
+ assert.ok(api.includes('"Idempotency-Key"'));
+ assert.ok(api.includes('?"accepted":"failed"'));
+ assert.ok(api.includes('email_sent_at=CASE WHEN ?=\'accepted\''));
 });
 test("directory sitemap is generated from approved public website records",()=>{
  const directory=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
