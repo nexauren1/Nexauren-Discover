@@ -32,6 +32,94 @@ function escapeHtml(value) {
 function shortHost(value) {
   try { return new URL(value).hostname.replace(/^www\./,""); } catch { return ""; }
 }
+function isPublicWebsiteUrl(value) {
+  try {
+    const url=new URL(value);
+    const host=url.hostname.toLowerCase();
+    if(url.protocol!=="https:"||url.username||url.password) return false;
+    if(host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||host.endsWith(".internal")) return false;
+    if(host.includes(":")||/^(\d{1,3}\.){3}\d{1,3}$/.test(host)) return false;
+    return true;
+  } catch { return false; }
+}
+function metaValue(html,key,attribute="property") {
+  const escaped=key.replace(/[.*+?^${}()|[\]\\]/g,"\\function iconUrl(websiteUrl) {");
+  const patterns=[
+    new RegExp("<meta\\b(?=[^>]*\\b"+attribute+"\\s*=\\s*['\\\"]"+escaped+"['\\\"])[^>]*\\bcontent\\s*=\\s*['\\\"]([^'\\\"]*)['\\\"][^>]*>","i"),
+    new RegExp("<meta\\b(?=[^>]*\\bcontent\\s*=\\s*['\\\"]([^'\\\"]*)['\\\"])[^>]*\\b"+attribute+"\\s*=\\s*['\\\"]"+escaped+"['\\\"][^>]*>","i")
+  ];
+  for(const pattern of patterns){const match=html.match(pattern);if(match)return match[1]||"";}
+  return "";
+}
+function resolveExternalUrl(value,base) {
+  try {
+    const url=new URL(String(value||""),base);
+    return url.protocol==="https:"&&!url.username&&!url.password?url.toString():null;
+  } catch { return null; }
+}
+async function readLimitedText(response,maxBytes=900000) {
+  if(!response.body)return "";
+  const reader=response.body.getReader(),chunks=[];
+  let total=0;
+  try {
+    while(total<maxBytes){
+      const {done,value}=await reader.read();
+      if(done)break;
+      const part=value.subarray(0,Math.max(0,maxBytes-total));
+      chunks.push(part);total+=part.byteLength;
+      if(part.byteLength<value.byteLength||total>=maxBytes){await reader.cancel();break;}
+    }
+  } finally { try{reader.releaseLock();}catch{} }
+  const bytes=new Uint8Array(total);let offset=0;
+  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+  return new TextDecoder("utf-8").decode(bytes);
+}
+async function fetchWebsiteMetadata(websiteUrl) {
+  let target=new URL(websiteUrl);
+  for(let redirects=0;redirects<=3;redirects++){
+    if(!isPublicWebsiteUrl(target.toString()))return {};
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),7000);
+    let response;
+    try {
+      response=await fetch(target.toString(),{
+        method:"GET",redirect:"manual",signal:controller.signal,
+        headers:{"accept":"text/html,application/xhtml+xml;q=0.9","user-agent":"NexaurenDiscoverBot/1.0 (+https://discover.nexaurenstory.com/about)"}
+      });
+    } catch { return {}; }
+    finally { clearTimeout(timer); }
+    if([301,302,303,307,308].includes(response.status)){
+      const location=response.headers.get("location");
+      if(!location||redirects===3)return {};
+      const next=resolveExternalUrl(location,target);
+      if(!next)return {};
+      target=new URL(next);
+      continue;
+    }
+    if(!response.ok||!(response.headers.get("content-type")||"").toLowerCase().includes("text/html"))return {};
+    const html=await readLimitedText(response);
+    const title=(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]||"").replace(/<[^>]+>/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/\s+/g," ").trim().slice(0,160);
+    const description=(metaValue(html,"description","name")||metaValue(html,"og:description")).replace(/\s+/g," ").trim().slice(0,320);
+    const image=resolveExternalUrl(metaValue(html,"og:image"),target);
+    const iconTag=html.match(/<link\b(?=[^>]*\brel\s*=\s*['"][^'"]*(?:icon|shortcut icon)[^'"]*['"])[^>]*\bhref\s*=\s*['"]([^'"]+)['"][^>]*>/i);
+    const favicon=resolveExternalUrl(iconTag?.[1]||"/favicon.ico",target);
+    const language=(html.match(/<html\b[^>]*\blang\s*=\s*['"]([^'"]+)['"]/i)?.[1]||"en").slice(0,12);
+    return {title,description,image_url:image,favicon_url:favicon,language_code:language,source_url:target.toString()};
+  }
+  return {};
+}
+async function sendDirectoryEmail(env,{to,subject,text,html}) {
+  if(!env.RESEND_API_KEY||!env.DIRECTORY_FROM_EMAIL)return "not_configured";
+  try {
+    const response=await fetch("https://api.resend.com/emails",{
+      method:"POST",
+      headers:{"authorization":"Bearer "+env.RESEND_API_KEY,"content-type":"application/json"},
+      body:JSON.stringify({from:env.DIRECTORY_FROM_EMAIL,to:[to],subject,text,html})
+    });
+    return response.ok?"sent":"failed";
+  } catch { return "failed"; }
+}
+
 function iconUrl(websiteUrl) {
   try {
     const url = new URL(websiteUrl);
@@ -159,11 +247,12 @@ async function submitWebsite(request,env) {
     const recent=await env.DB.prepare("SELECT COUNT(*) AS total FROM directory_submissions WHERE lower(contact_email)=? AND submitted_at>=datetime('now','-24 hours')")
       .bind(value.contact_email).first();
     if(Number(recent?.total||0)>=3) return json({error:"submission_limit",message:"You have reached the submission limit. Please try again later."},429);
+    const metadata=await fetchWebsiteMetadata(value.website_url);
     const id=crypto.randomUUID();
     await env.DB.prepare(
-      "INSERT INTO directory_submissions (id,website_url,url_key,website_name,category_slug,description,contact_email,status,consent_at) VALUES (?,?,?,?,?,?,?,'pending',CURRENT_TIMESTAMP)"
-    ).bind(id,value.website_url,value.url_key,value.website_name,value.category_slug,value.description,value.contact_email).run();
-    return json({ok:true,status:"pending",message:"Thank you. Your website has been submitted for review."},201);
+      "INSERT INTO directory_submissions (id,website_url,url_key,website_name,category_slug,description,contact_email,status,consent_at,metadata_json,metadata_fetched_at) VALUES (?,?,?,?,?,?,?,'pending',CURRENT_TIMESTAMP,?,CURRENT_TIMESTAMP)"
+    ).bind(id,value.website_url,value.url_key,value.website_name,value.category_slug,value.description,value.contact_email,JSON.stringify(metadata)).run();
+    return json({ok:true,status:"pending",metadata,message:"Submission received — your website is now under review. We will email you after the review. Your page will only become public if it is approved."},201);
   } catch(error) {
     if(String(error?.message||"").toLowerCase().includes("unique")) {
       return json({error:"already_submitted",message:"This website has already been submitted."},409);
@@ -204,7 +293,7 @@ async function apiRequest(request,env,url) {
     try {
       await adminUser(request,env);
       const status=["pending","published","rejected"].includes(url.searchParams.get("status"))?url.searchParams.get("status"):"pending";
-      const result=await env.DB.prepare("SELECT id,website_url,website_name,category_slug,description,contact_email,status,submitted_at FROM directory_submissions WHERE status=? ORDER BY submitted_at ASC LIMIT 100").bind(status).all();
+      const result=await env.DB.prepare("SELECT id,website_url,website_name,category_slug,description,contact_email,status,submitted_at,metadata_json FROM directory_submissions WHERE status=? ORDER BY submitted_at ASC LIMIT 100").bind(status).all();
       return json({submissions:result.results||[]});
     } catch(error) { return json({error:error.message||"admin_access_required"},error.status||401); }
   }
@@ -216,14 +305,26 @@ async function apiRequest(request,env,url) {
       if(!row) return json({error:"pending_submission_not_found"},404);
       const id=crypto.randomUUID();
       const slug=makeSlug(row.website_name,id);
-      const favicon=iconUrl(row.website_url);
+      const metadata=(()=>{try{return JSON.parse(row.metadata_json||"{}")}catch{return {}}})();
+      const favicon=metadata.favicon_url||iconUrl(row.website_url);
+      const image=metadata.image_url||null;
+      const language=String(metadata.language_code||"en").slice(0,12);
       await env.DB.batch([
-        env.DB.prepare("INSERT INTO directory_sites (id,slug,website_url,url_key,website_name,category_slug,description,favicon_url,status,source_submission_id) VALUES (?,?,?,?,?,?,?,?, 'published',?)")
-          .bind(id,slug,row.website_url,row.url_key,row.website_name,row.category_slug,row.description,favicon,row.id),
+        env.DB.prepare("INSERT INTO directory_sites (id,slug,website_url,url_key,website_name,category_slug,description,favicon_url,image_url,language_code,status,source_submission_id) VALUES (?,?,?,?,?,?,?,?,?,?,'published',?)")
+          .bind(id,slug,row.website_url,row.url_key,row.website_name,row.category_slug,row.description,favicon,image,language,row.id),
         env.DB.prepare("UPDATE directory_submissions SET status='published',reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'")
           .bind(row.id)
       ]);
-      return json({ok:true,slug});
+      const publicUrl=siteOrigin(env,new URL(request.url))+"/website/"+encodeURIComponent(slug);
+      const emailStatus=await sendDirectoryEmail(env,{
+        to:row.contact_email,
+        subject:"Your website is now published on Nexauren Discover",
+        text:"Hello,\n\nYour website has been approved and is now published on Nexauren Discover:\n"+publicUrl+"\n\nYou can share this page on your social networks. Suggested post:\n\n"We are happy to share that "+row.website_name+" is now featured on Nexauren Discover. Explore our project: "+publicUrl+""\n\nThank you for submitting your project.\nNexauren Discover",
+        html:"<p>Hello,</p><p>Your website has been approved and is now published on Nexauren Discover:</p><p><a href=\""+escapeHtml(publicUrl)+"\">"+escapeHtml(publicUrl)+"</a></p><h3>Share your listing</h3><p>Share the link on LinkedIn, Facebook, X, Pinterest or your preferred community. You can use this message:</p><blockquote>We are happy to share that "+escapeHtml(row.website_name)+" is now featured on Nexauren Discover. Explore our project: <a href=\""+escapeHtml(publicUrl)+"\">"+escapeHtml(publicUrl)+"</a></blockquote><p>Thank you for submitting your project.<br>Nexauren Discover</p>"
+      });
+      await env.DB.prepare("UPDATE directory_submissions SET email_status=?,email_sent_at=CASE WHEN ?='sent' THEN CURRENT_TIMESTAMP ELSE email_sent_at END,updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        .bind(emailStatus,emailStatus,row.id).run();
+      return json({ok:true,slug,public_url:publicUrl,email_status:emailStatus});
     } catch(error) { return json({error:error.message||"publish_failed"},error.status||500); }
   }
   const rejectMatch=path.match(/^\/api\/v2\/directory\/admin\/submissions\/([0-9a-f-]+)\/reject$/i);
@@ -231,10 +332,20 @@ async function apiRequest(request,env,url) {
     try {
       await adminUser(request,env);
       const body=await request.json().catch(()=>({}));
-      const updated=await env.DB.prepare("UPDATE directory_submissions SET status='rejected',review_note=?,reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'")
-        .bind(String(body.note||"").slice(0,500),rejectMatch[1]).run();
-      if(!updated?.meta?.changes) return json({error:"pending_submission_not_found"},404);
-      return json({ok:true});
+      const note=String(body.note||"").slice(0,500);
+      const row=await env.DB.prepare("SELECT id,contact_email,website_name FROM directory_submissions WHERE id=? AND status='pending' LIMIT 1").bind(rejectMatch[1]).first();
+      if(!row)return json({error:"pending_submission_not_found"},404);
+      await env.DB.prepare("UPDATE directory_submissions SET status='rejected',review_note=?,reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'")
+        .bind(note,rejectMatch[1]).run();
+      const emailStatus=await sendDirectoryEmail(env,{
+        to:row.contact_email,
+        subject:"An update about your Nexauren Discover submission",
+        text:"Hello,\n\nThank you for submitting "+row.website_name+" to Nexauren Discover. After review, we are unable to include this website in the directory at this time."+ (note?"\n\nReview note: "+note:"")+"\n\nThank you for your interest.\nNexauren Discover",
+        html:"<p>Hello,</p><p>Thank you for submitting <strong>"+escapeHtml(row.website_name)+"</strong> to Nexauren Discover. After review, we are unable to include this website in the directory at this time.</p>"+(note?"<p>Review note: "+escapeHtml(note)+"</p>":"")+"<p>Thank you for your interest.<br>Nexauren Discover</p>"
+      });
+      await env.DB.prepare("UPDATE directory_submissions SET email_status=?,email_sent_at=CASE WHEN ?='sent' THEN CURRENT_TIMESTAMP ELSE email_sent_at END WHERE id=?")
+        .bind(emailStatus,emailStatus,row.id).run();
+      return json({ok:true,email_status:emailStatus});
     } catch(error) { return json({error:error.message||"reject_failed"},error.status||500); }
   }
   return json({error:"not_found"},404);
