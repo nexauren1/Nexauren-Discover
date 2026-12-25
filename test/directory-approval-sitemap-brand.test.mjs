@@ -26,12 +26,24 @@ test("automatic product sitemap includes only published owner-approved listings"
   assert.equal((source.match(/const SITEMAP_PAGE_SIZE/g) || []).length, 1);
 });
 
-test("Discover uses the compass icon and a raster social preview", () => {
-  assert.match(html, /rel="icon" href="\/brand-icon\.png"/);
-  assert.match(html, /property="og:image" content="https:\/\/discover\.nexaurenstory\.com\/social-preview\.jpg"/);
-  assert.match(html, /property="og:image:secure_url"/);
-  assert.match(html, /"@type":"Organization"/);
-  assert.match(html, /"@type":"WebSite"/);
-  assert.match(workflow, /directory-site\/brand-icon\.png/);
-  assert.match(workflow, /directory-site\/social-preview\.jpg/);
+test("Discover uses the supplied compass image for favicon, header and social sharing", () => {
+  assert.ok(html.includes('rel="icon" href="/favicon.ico?v=20261226"'));
+  assert.ok(html.includes('rel="icon" href="/brand-icon.png?v=20261226"'));
+  assert.ok(html.includes('rel="apple-touch-icon" href="/brand-icon.png?v=20261226"'));
+  assert.ok(html.includes('class="brand-mark-image" src="/brand-icon.png?v=20261226"'));
+  assert.ok(html.includes('property="og:image" content="https://discover.nexaurenstory.com/brand-icon.png?v=20261226"'));
+  assert.ok(html.includes('property="og:image:type" content="image/png"'));
+  assert.ok(html.includes('name="twitter:card" content="summary"'));
+  assert.ok(html.includes('name="twitter:image" content="https://discover.nexaurenstory.com/brand-icon.png?v=20261226"'));
+  assert.ok(!html.includes("social-preview.jpg"));
+  assert.ok(!html.includes("social-preview.svg"));
+  assert.ok(html.includes('"@type":"Organization"'));
+  assert.ok(html.includes('"@type":"WebSite"'));
+  assert.ok(source.includes('"/social-preview.jpg"'));
+  assert.ok(source.includes('"/social-preview.svg"'));
+  assert.ok(source.includes('Response.redirect(new URL("/brand-icon.png?v=20261226"'));
+  assert.ok(source.includes('actual.startsWith("image/png")'));
+  assert.ok(workflow.includes("assets-source/discover/brand-icon.png.b64"));
+  assert.ok(workflow.includes("bytes([137, 80, 78, 71, 13, 10, 26, 10])"));
+  assert.ok(workflow.includes("directory-site/brand-icon.png"));
 });
