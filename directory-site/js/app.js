@@ -123,10 +123,10 @@ function listingPreview(item){
   const featureHtml=features.length?'<ul>'+features.slice(0,5).map(feature=>'<li>'+escapeHtml(feature)+'</li>').join("")+'</ul>':'';
   const statusLabel=item.owner_approval_status==="awaiting_owner"?"Awaiting owner approval":({pending:"Needs editorial review",published:"Published",rejected:"Declined"}[item.status]||item.status);
   const imageReady=Boolean(item.image_url&&item.favicon_url&&item.detected_language==="en");
-  const actions=item.status==="pending"
-    ?'<div class="admin-listing-actions"><button type="button" class="button button-primary" data-action="invite" '+(imageReady?'':'disabled')+'>Send private owner preview</button><button type="button" class="button button-quiet" data-action="reject">Decline</button>'+(imageReady?'':'<p class="admin-blocker">A valid product image, favicon and English listing copy are required before an invitation can be sent.</p>')+'</div>'
-    :item.status==="awaiting_owner"
-      ?'<div class="admin-listing-actions"><button type="button" class="button button-quiet" data-action="invite" '+(imageReady?'':'disabled')+'>Resend private preview</button><span class="admin-status">Waiting for owner</span></div>'
+  const actions=item.status==="pending"&&item.owner_approval_status==="awaiting_owner"
+    ?'<div class="admin-listing-actions"><button type="button" class="button button-quiet" data-action="invite" '+(imageReady?'':'disabled')+'>Resend private preview</button><span class="admin-status">Waiting for owner</span></div>'
+    :item.status==="pending"
+      ?'<div class="admin-listing-actions"><button type="button" class="button button-primary" data-action="invite" '+(imageReady?'':'disabled')+'>Send private owner preview</button><button type="button" class="button button-quiet" data-action="reject">Decline</button>'+(imageReady?'':'<p class="admin-blocker">A valid product image, favicon and English listing copy are required before an invitation can be sent.</p>')+'</div>'
       :'';
   return '<article class="admin-listing" data-id="'+escapeHtml(item.id)+'"><div class="admin-listing-visual">'+cover+'</div><div class="admin-listing-body"><div class="admin-listing-heading"><div class="admin-listing-logo">'+favicon+'</div><div class="admin-listing-title"><h4>'+name+'</h4><a href="'+escapeHtml(item.website_url)+'" target="_blank" rel="noopener noreferrer">'+host+' ↗</a></div><span class="admin-status">'+statusLabel+'</span></div>'+
     (item.tagline?'<p class="admin-listing-tagline">'+escapeHtml(item.tagline)+'</p>':'')+
