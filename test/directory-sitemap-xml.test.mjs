@@ -19,7 +19,7 @@ async function readSitemap(path, method = "GET") {
     DB: emptyDirectoryDatabase(),
     DIRECTORY_CANONICAL_ORIGIN: "https://discover.nexaurenstory.com"
   });
-  return { response, body: method === "HEAD" ? "" : await response.text() };
+  return { response, body: await response.text() };
 }
 
 test("sitemap index is served as uncached XML, never the SPA HTML shell", async () => {
