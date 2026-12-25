@@ -35,6 +35,7 @@ node --check worker/discover/auth.js
 node --check worker/discover/uploads.js
 node --check worker/discover/push.js
 node --check worker/directory/api.js
+node --check worker/directory/validation.js
 node --input-type=module --check < directory-site/js/app.js
 node --test test/*.test.mjs
 
