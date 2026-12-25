@@ -53,7 +53,8 @@ test("production config serves the English public directory and additive migrati
   assert.equal(config.assets?.directory,"./directory-site");
   assert.equal(config.vars?.DIRECTORY_V1,"true");
   assert.equal(config.vars?.DIRECTORY_CANONICAL_ORIGIN,site);
-  assert.equal(config.vars?.DISCOVER_SUSPENDED,undefined);
+  assert.equal(config.vars?.DISCOVER_SUSPENDED,"false");
+  assert.deepEqual(config.routes,[{pattern:"discover.nexaurenstory.com",custom_domain:true}]);
   const productionSyncScript=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
   assert.ok(productionSyncScript.includes('migrations_dir: "migrations/production-directory"'));
   assert.ok(config.secrets?.required?.includes("RESEND_API_KEY"));
