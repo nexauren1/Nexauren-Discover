@@ -2,6 +2,7 @@ import { requireDiscoverUser } from "../discover/auth.js";
 import { normalizeWebsiteUrl, validateDirectorySubmission, detectTextLanguage } from "./validation.js";
 import { prepareEnglishListingMetadata } from "./translation.js";
 import { captureAndStoreWebsiteScreenshot } from "./screenshot.js";
+import { sendDirectoryEmail, notifyDirectoryAdmin } from "./notifications.js";
 
 function siteOrigin(env,url) { try { return new URL(env.DIRECTORY_CANONICAL_ORIGIN || url.origin).origin; } catch { return url.origin; } }
 const CATEGORIES = [
@@ -190,24 +191,6 @@ async function fetchWebsiteMetadata(websiteUrl) {
   }
   return {};
 }
-async function sendDirectoryEmail(env,{to,subject,text,html,idempotencyKey}) {
-  if(!env.RESEND_API_KEY)return "not_configured";
-  const from=env.DIRECTORY_FROM_EMAIL||"Nexauren Discover <discover@mail.nexaurenstory.com>";
-  try {
-    const response=await fetch("https://api.resend.com/emails",{
-      method:"POST",
-      headers:{
-        "authorization":"Bearer "+env.RESEND_API_KEY,
-        "content-type":"application/json",
-        ...(idempotencyKey?{"Idempotency-Key":idempotencyKey}:{})
-      },
-      body:JSON.stringify({from,to:[to],...(env.DIRECTORY_REPLY_TO_EMAIL?{reply_to:[env.DIRECTORY_REPLY_TO_EMAIL]}:{}),subject,text,html})
-    });
-    const result=await response.json().catch(()=>null);
-    return response.ok&&typeof result?.id==="string"?"accepted":"failed";
-  } catch { return "failed"; }
-}
-
 export async function runDirectoryOwnerReminders(env) {
   if(!env.DB||!env.RESEND_API_KEY)return {sent:0,skipped:true};
   const due=await env.DB.prepare("SELECT id,website_name,contact_email,owner_approval_expires_at FROM directory_submissions WHERE status='pending' AND owner_approval_status='awaiting_owner' AND owner_reminder_sent_at IS NULL AND owner_approval_token_hash IS NOT NULL AND datetime(owner_approval_expires_at)>datetime('now') AND datetime(owner_approval_expires_at)<=datetime('now','+48 hours') ORDER BY owner_approval_expires_at LIMIT 25").all();
@@ -227,6 +210,12 @@ export async function runDirectoryOwnerReminders(env) {
       await env.DB.prepare("UPDATE directory_submissions SET owner_reminder_token_hash=?,owner_reminder_sent_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending' AND owner_approval_status='awaiting_owner' AND owner_reminder_sent_at IS NULL AND owner_approval_token_hash IS NOT NULL")
         .bind(reminderHash,row.id).run();
       sent++;
+    }else{
+      await notifyDirectoryAdmin(env,{
+        eventType:"email_delivery_failed",submissionId:row.id,
+        payload:{website_name:row.website_name,owner_email:row.contact_email,mail_type:"owner approval reminder"},
+        idempotencyKey:"discover-admin-email-failed-"+row.id+"-approval-reminder"
+      });
     }
   }
   return {sent,checked:(due.results||[]).length};
@@ -425,6 +414,18 @@ async function submitWebsite(request,env) {
       html:"<p>Hello,</p><p>Thank you for submitting <strong>"+escapeHtml(websiteName)+"</strong> to Nexauren Discover. We have collected the public product information and added it to our private editorial queue.</p><h3>What happens next?</h3><ol><li>Our team reviews the product details, image and English copy.</li><li>We email you a private draft to review.</li><li>Your product is published only after you approve that draft.</li><li>After publication, you receive a public share link and a separate private link to edit your page.</li></ol><p><strong>No account is required.</strong> Your email is used for the private review and owner links. The listing is free.</p><p>Please reply to this email if you have questions.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"
     });
     await env.DB.prepare("UPDATE directory_submissions SET receipt_email_status=? WHERE id=?").bind(receipt,id).run();
+    await notifyDirectoryAdmin(env,{
+      eventType:"new_submission",submissionId:id,
+      payload:{website_name:websiteName,website_url:value.website_url,owner_email:value.contact_email,submitted_at:new Date().toISOString()},
+      idempotencyKey:"discover-admin-new-submission-"+id
+    });
+    if(receipt!=="accepted"){
+      await notifyDirectoryAdmin(env,{
+        eventType:"email_delivery_failed",submissionId:id,
+        payload:{website_name:websiteName,website_url:value.website_url,owner_email:value.contact_email,mail_type:"submission receipt"},
+        idempotencyKey:"discover-admin-email-failed-"+id+"-receipt"
+      });
+    }
     return json({ok:true,status:"pending",email_status:receipt,message:"Your website has been received. We will email you when its private draft is ready for approval."},201);
   }catch(error){
     if(String(error?.message||"").toLowerCase().includes("unique"))return json({error:"already_submitted",message:"This website has already been submitted."},409);
@@ -440,7 +441,7 @@ async function apiRequest(request,env,url) {
   if(!env.DB) return json({error:"database_unavailable"},503);
   const path=url.pathname;
   if(path==="/api/v2/directory/health") {
-    return json({ok:true,service:"nexauren-directory",mode:"submission-first"});
+    return json({ok:true,service:"nexauren-directory",mode:"submission-first",notifications:{admin_email_configured:Boolean(env.DIRECTORY_ADMIN_EMAIL),resend_configured:Boolean(env.RESEND_API_KEY)}});
   }
   if(path==="/api/v2/directory/client-config") {
     return json({apiKey:env.FIREBASE_API_KEY||"",authDomain:env.FIREBASE_AUTH_DOMAIN||"",projectId:env.FIREBASE_PROJECT_ID||"",appId:env.FIREBASE_WEB_APP_ID||""});
@@ -561,8 +562,18 @@ async function apiRequest(request,env,url) {
       });
       if(emailStatus!=="accepted"){
         await env.DB.prepare("UPDATE directory_submissions SET owner_approval_status='not_sent',owner_approval_token_hash=NULL,owner_reminder_token_hash=NULL,owner_approval_expires_at=NULL,owner_reminder_sent_at=NULL WHERE id=?").bind(row.id).run();
+        await notifyDirectoryAdmin(env,{
+          eventType:"email_delivery_failed",submissionId:row.id,
+          payload:{website_name:row.website_name,website_url:row.website_url,owner_email:row.contact_email,mail_type:"private owner approval email"},
+          idempotencyKey:"discover-admin-email-failed-"+row.id+"-approval"
+        });
         return json({error:"email_not_accepted",message:"The private draft could not be emailed. No active approval link was created."},502);
       }
+      await notifyDirectoryAdmin(env,{
+        eventType:"approval_email_sent",submissionId:row.id,
+        payload:{website_name:row.website_name,website_url:row.website_url,owner_email:row.contact_email},
+        idempotencyKey:"discover-admin-approval-sent-"+row.id+"-"+tokenHash.slice(0,12)
+      });
       return json({ok:true,email_status:emailStatus,expires_at:expiresAt,message:"The private draft email was accepted by Resend. Publication remains blocked until the owner approves it."});
     }catch(error){return json({error:error.message||"owner_invite_failed"},error.status||500);}
   }
@@ -581,8 +592,20 @@ async function apiRequest(request,env,url) {
       const body=await request.json().catch(()=>({}));
       const note=String(body.note||"").trim().slice(0,500);
       await env.DB.prepare("UPDATE directory_submissions SET status='rejected',owner_approval_status='declined',owner_declined_at=CURRENT_TIMESTAMP,owner_review_note=?,owner_approval_token_hash=NULL,owner_reminder_token_hash=NULL,owner_approval_expires_at=NULL,reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(note,row.id).run();
-      await sendDirectoryEmail(env,{to:row.contact_email,idempotencyKey:"discover-owner-declined-"+row.id,subject:"We recorded your Nexauren Discover decision",text:"Hello,\n\nWe recorded your decision not to publish "+row.website_name+" on Nexauren Discover. No public product page was created.\n\nIf you clicked this by mistake or need help, reply to this email.\n\nNexauren Discover Editorial Team",html:"<p>Hello,</p><p>We recorded your decision not to publish <strong>"+escapeHtml(row.website_name)+"</strong> on Nexauren Discover. No public product page was created.</p><p>If you clicked this by mistake or need help, reply to this email.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"});
-      return json({ok:true,message:"Your decision has been recorded. No public product page was created."});
+      const declineEmailStatus=await sendDirectoryEmail(env,{to:row.contact_email,idempotencyKey:"discover-owner-declined-"+row.id,subject:"We recorded your Nexauren Discover decision",text:"Hello,\n\nWe recorded your decision not to publish "+row.website_name+" on Nexauren Discover. No public product page was created.\n\nIf you clicked this by mistake or need help, reply to this email.\n\nNexauren Discover Editorial Team",html:"<p>Hello,</p><p>We recorded your decision not to publish <strong>"+escapeHtml(row.website_name)+"</strong> on Nexauren Discover. No public product page was created.</p><p>If you clicked this by mistake or need help, reply to this email.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"});
+      await notifyDirectoryAdmin(env,{
+        eventType:"owner_declined",submissionId:row.id,
+        payload:{website_name:row.website_name,website_url:row.website_url,owner_email:row.contact_email,note},
+        idempotencyKey:"discover-admin-owner-declined-"+row.id
+      });
+      if(declineEmailStatus!=="accepted"){
+        await notifyDirectoryAdmin(env,{
+          eventType:"email_delivery_failed",submissionId:row.id,
+          payload:{website_name:row.website_name,website_url:row.website_url,owner_email:row.contact_email,mail_type:"owner decline confirmation"},
+          idempotencyKey:"discover-admin-email-failed-"+row.id+"-decline"
+        });
+      }
+      return json({ok:true,email_status:declineEmailStatus,message:"Your decision has been recorded. No public product page was created."});
     }
     const id=crypto.randomUUID(),slug=makeSlug(row.website_name,id);
     const editToken=crypto.randomUUID().replace(/-/g,"")+crypto.randomUUID().replace(/-/g,"");
@@ -604,6 +627,18 @@ async function apiRequest(request,env,url) {
     const manageUrl=origin+"/manage/"+editToken;
     const emailStatus=await sendDirectoryEmail(env,{to:row.contact_email,idempotencyKey:"discover-owner-published-"+row.id,subject:"Your product page is live — share it and keep it updated",text:"Hello,\n\nThank you for approving your Nexauren Discover page. "+row.website_name+" is now public.\n\nPublic share link: "+publicUrl+"\n\nPrivate edit link: "+manageUrl+"\n\nShare the public link with your audience. Use the private edit link whenever you need to update the product information. Keep the private edit link secure; anyone with it can edit this page. It expires in 180 days. No account is required.\n\nIf you need a new private edit link, reply to this email.\n\nNexauren Discover Editorial Team",html:"<p>Hello,</p><p>Thank you for approving your Nexauren Discover page. <strong>"+escapeHtml(row.website_name)+"</strong> is now public.</p><p><strong>Public share link</strong><br><a href='"+escapeHtml(publicUrl)+"'>"+escapeHtml(publicUrl)+"</a></p><p><strong>Private edit link</strong><br><a href='"+escapeHtml(manageUrl)+"'>Edit your product page</a></p><p>Share the public link with your audience. Use the private edit link whenever you need to update your product information. Keep the private edit link secure; anyone with it can edit this page. It expires in 180 days. No account is required.</p><p>If you need a new private edit link, reply to this email.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"});
     await env.DB.prepare("UPDATE directory_submissions SET email_status=?,email_sent_at=CASE WHEN ?='accepted' THEN CURRENT_TIMESTAMP ELSE email_sent_at END WHERE id=?").bind(emailStatus,emailStatus,row.id).run();
+    await notifyDirectoryAdmin(env,{
+      eventType:"owner_approved",submissionId:row.id,
+      payload:{website_name:row.website_name,website_url:row.website_url,owner_email:row.contact_email,public_url:publicUrl},
+      idempotencyKey:"discover-admin-owner-approved-"+row.id
+    });
+    if(emailStatus!=="accepted"){
+      await notifyDirectoryAdmin(env,{
+        eventType:"email_delivery_failed",submissionId:row.id,
+        payload:{website_name:row.website_name,website_url:row.website_url,owner_email:row.contact_email,mail_type:"publication confirmation with private edit link"},
+        idempotencyKey:"discover-admin-email-failed-"+row.id+"-published"
+      });
+    }
     return json({ok:true,public_url:publicUrl,manage_url:manageUrl,email_status:emailStatus,message:"Your product page is now published. Save the private edit link and share the public page."});
   }
   const rejectMatch=path.match(/^\/api\/v2\/directory\/admin\/submissions\/([0-9a-f-]+)\/reject$/i);
@@ -622,6 +657,18 @@ async function apiRequest(request,env,url) {
         html:"<p>Hello,</p><p>Thank you for considering Nexauren Discover for <strong>"+escapeHtml(row.website_name)+"</strong>. After editorial review, we are unable to feature this listing at this time.</p>"+(note?"<p><strong>Review note:</strong> "+escapeHtml(note)+"</p>":"")+"<p>Common reasons include a website that is not in English, missing product information or imagery, duplicate listings, or a page that is not accessible. You are welcome to contact us if you believe we have missed something.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"
       });
       await env.DB.prepare("UPDATE directory_submissions SET email_status=?,email_sent_at=CASE WHEN ?='accepted' THEN CURRENT_TIMESTAMP ELSE email_sent_at END WHERE id=?").bind(emailStatus,emailStatus,row.id).run();
+      await notifyDirectoryAdmin(env,{
+        eventType:"editorial_rejected",submissionId:row.id,
+        payload:{website_name:row.website_name,website_url:row.website_url,owner_email:row.contact_email,note},
+        idempotencyKey:"discover-admin-editorial-rejected-"+row.id
+      });
+      if(emailStatus!=="accepted"){
+        await notifyDirectoryAdmin(env,{
+          eventType:"email_delivery_failed",submissionId:row.id,
+          payload:{website_name:row.website_name,website_url:row.website_url,owner_email:row.contact_email,mail_type:"editorial rejection email"},
+          idempotencyKey:"discover-admin-email-failed-"+row.id+"-rejected"
+        });
+      }
       return json({ok:true,email_status:emailStatus});
     }catch(error){return json({error:error.message||"reject_failed"},error.status||500);}
   }

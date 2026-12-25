@@ -54,6 +54,7 @@ jobs:
           node --check worker/discover/api.js
           node --check worker/discover/auth.js
           node --check worker/directory/api.js
+          node --check worker/directory/notifications.js
           node --check worker/directory/validation.js
           node --check worker/directory/translation.js
           node --check worker/directory/screenshot.js
@@ -100,6 +101,7 @@ jobs:
           grep -Fq '"name": "discover-prod"' wrangler.production.jsonc
           grep -Fq '"directory": "./directory-site"' wrangler.production.jsonc
           grep -Fq '"DIRECTORY_V1": "true"' wrangler.production.jsonc
+          grep -Fq '"DIRECTORY_ADMIN_EMAIL": "nexaurenstore@gmail.com"' wrangler.production.jsonc
           ! grep -Fq '"pattern": "test.nexaurenstory.com"' wrangler.production.jsonc
           ! grep -Fq '"database_name": "discover-test-db"' wrangler.production.jsonc
           grep -Fq '"migrations_dir": "migrations/production-directory"' wrangler.production.jsonc
@@ -133,6 +135,7 @@ jobs:
           const healthResponse = await request("/api/v2/directory/health");
           const health = await healthResponse.json();
           if (!health.ok || health.mode !== "submission-first") failures.push("Health endpoint is not in submission-first mode.");
+          if (!health.notifications?.admin_email_configured || !health.notifications?.resend_configured) failures.push("Automatic admin email notifications are not fully configured.");
 
           for (const path of ["/api/v2/directory/categories", "/api/v2/directory/sites?limit=10"]) {
             const response = await request(path, 410);

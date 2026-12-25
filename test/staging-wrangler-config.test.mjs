@@ -30,7 +30,8 @@ test("production deploy config keeps the existing production Worker, route and D
   const preflight=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
   assert.ok(preflight.includes('databaseName !== "nexauren-discover"'));
   assert.ok(production.routes?.some(route=>route.pattern==="discover.nexaurenstory.com"));
-  assert.ok(production.triggers?.crons?.includes("0 7 * * *"));
+  assert.ok(production.triggers?.crons?.includes("3 7 * * *"));
+  assert.ok(production.triggers?.crons?.includes("*/5 * * * *"));
 });
 
 test("public experience is submission-first and exposes no catalogue navigation",()=>{
