@@ -759,19 +759,27 @@ async function renderPublicPage(request,env,url) {
 }
 export async function handleDirectoryRequest(request,env) {
   const url=new URL(request.url);
-  // Never let browser icon/image requests fall through to the SPA HTML shell.
-  if(url.pathname==="/favicon.ico") {
+  // Keep every public brand endpoint on the supplied compass artwork.
+  const brandAliasPaths=["/favicon.ico","/favicon.svg","/apple-touch-icon.png","/social-preview.jpg"];
+  if(brandAliasPaths.includes(url.pathname)) {
     return Response.redirect(new URL("/brand-icon.png?v=20261226",url),308);
   }
-  if(url.pathname==="/brand-icon.png"||url.pathname==="/social-preview.jpg") {
-    if(!env.ASSETS) return new Response("Image assets unavailable",{status:503,headers:{"cache-control":"no-store"}});
-    const asset=await env.ASSETS.fetch(request);
-    const expected=url.pathname==="/brand-icon.png"?"image/png":"image/jpeg";
-    const actual=String(asset.headers.get("content-type")||"").toLowerCase();
-    if(!asset.ok||!actual.startsWith(expected)) {
-      return new Response("Image asset not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
+  if(url.pathname==="/brand-icon.png") {
+    if(request.method!=="GET"&&request.method!=="HEAD") {
+      return new Response("Method not allowed",{status:405,headers:{allow:"GET, HEAD"}});
     }
-    return asset;
+    if(!env.ASSETS) return new Response("Brand image unavailable",{status:503,headers:{"cache-control":"no-store"}});
+    const assetUrl=new URL("/brand-icon.png",url);
+    const asset=await env.ASSETS.fetch(new Request(assetUrl,{method:"GET"}));
+    const actual=String(asset.headers.get("content-type")||"").toLowerCase();
+    if(!asset.ok||!actual.startsWith("image/png")) {
+      return new Response("Brand image not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
+    }
+    const headers=new Headers(asset.headers);
+    headers.set("content-type","image/png");
+    headers.set("cache-control","public, max-age=31536000, immutable");
+    headers.set("x-content-type-options","nosniff");
+    return new Response(request.method==="HEAD"?null:asset.body,{status:asset.status,headers});
   }
   if(url.pathname.startsWith("/discovery/")) {
     return new Response("This legacy product page is no longer available.",{status:410,headers:{"content-type":"text/plain; charset=utf-8","x-robots-tag":"noindex,nofollow","cache-control":"no-store"}});
