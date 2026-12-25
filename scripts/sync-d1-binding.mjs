@@ -63,7 +63,7 @@ config.vars = { ...(config.vars || {}), ...firebaseRuntimeVars };
 // Their values are never requested or logged by this preflight.
 const settings = await cloudflare("/accounts/" + accountId + "/workers/scripts/" + scriptName + "/settings");
 const runtimeBindings = new Set((settings.bindings || []).map(binding => binding.name).filter(Boolean));
-const requiredRuntimeSecrets = ["IMAGEKIT_PRIVATE_KEY","IMAGEKIT_PUBLIC_KEY","IMAGEKIT_URL_ENDPOINT"];
+const requiredRuntimeSecrets = ["IMAGEKIT_PRIVATE_KEY","IMAGEKIT_PUBLIC_KEY","IMAGEKIT_URL_ENDPOINT","RESEND_API_KEY"];
 const missingRuntimeSecrets = requiredRuntimeSecrets.filter(name => !runtimeBindings.has(name));
 if (missingRuntimeSecrets.length) {
   throw new Error("Production Worker is missing required secret binding names: " + missingRuntimeSecrets.join(", ") + ". No D1 changes or deployment were performed.");
@@ -277,7 +277,7 @@ if (tables.has("d1_migrations")) {
   await queryD1(databaseId, "INSERT OR IGNORE INTO d1_migrations(name) VALUES ('0002_discovery_likes.sql')");
 }
 
-config.d1_databases = [{ binding: expectedBinding, database_name: databaseName, database_id: databaseId, migrations_dir: "migrations" }];
+config.d1_databases = [{ binding: expectedBinding, database_name: databaseName, database_id: databaseId, migrations_dir: "migrations/production-directory" }];
 await writeFile(configPath, JSON.stringify(config, null, 2) + "\n");
 const output = process.env.GITHUB_OUTPUT;
 if (output) {
