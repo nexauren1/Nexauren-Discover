@@ -79,7 +79,14 @@ async function sitemap(request, env, pathname) {
     }
 
     if (pathname === "/sitemap-categories.xml") {
-      const rows=await env.DB.prepare(`SELECT c.slug,c.updated_at FROM discover_categories c WHERE c.is_active=1 AND EXISTS(SELECT 1 FROM discovery_categories dc JOIN discoveries d ON d.id=dc.discovery_id AND d.status='published' AND d.visibility='public' JOIN creator_profiles cp ON cp.id=d.creator_id AND cp.visibility='public' WHERE dc.category_id=c.id) ORDER BY c.sort_order,c.name_en`).all();
+      const rows=await env.DB.prepare("SELECT c.slug,c.updated_at FROM discover_categories c " +
+        "WHERE c.is_active=1 AND EXISTS(" +
+          "SELECT 1 FROM discovery_categories dc " +
+          "JOIN discoveries d ON d.id=dc.discovery_id " +
+          "JOIN creator_profiles cp ON cp.id=d.creator_id " +
+          "WHERE dc.category_id=c.id AND d.status='published' " +
+          "AND d.visibility='public' AND cp.visibility='public'" +
+        ") ORDER BY c.sort_order,c.name_en").all();
       const entries=(rows.results||[]).map(row=>
         urlEntry(SITE_ORIGIN+"/category/"+encodeURIComponent(row.slug),row.updated_at)
       ).join("");
@@ -419,7 +426,9 @@ async function discoverySeoPage(request,env,pathname) {
     const page=await env.ASSETS.fetch(new Request(new URL("/",request.url),{method:"GET"}));
     if(!page.ok)return null;
     let html=await page.text();
-    html=html.replace(/<title>[\s\S]*?<\/title>/i,"<title>"+htmlEscape(title)+"</title>");
+  const titleOpen=html.indexOf("<title>");
+  const titleClose=titleOpen>=0?html.indexOf("</title>",titleOpen):-1;
+  if(titleOpen>=0&&titleClose>=0)html=html.slice(0,titleOpen)+"<title>"+htmlEscape(title)+"</title>"+html.slice(titleClose+8);
     html=setMeta(html,"name","description",description);
     html=setMeta(html,"name","robots","index,follow");
     html=setMeta(html,"property","og:type","website");
@@ -433,7 +442,6 @@ async function discoverySeoPage(request,env,pathname) {
     html=setMeta(html,"name","twitter:description",description);
     if(image){html=setMeta(html,"name","twitter:image",image);html=setMeta(html,"name","twitter:image:alt",imageAlt);}
     html=setCanonical(html,canonical);
-    html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="'+htmlEscape(requestedLocale||sourceLocale)+'"');
     if(["ar","ur"].includes(requestedLocale||sourceLocale))html=html.replace(/dir=["']ltr["']/i,'dir="rtl"');
     const alternates=languageAlternates(item.slug,sourceLocale,translations);
     html=addHreflang(html,alternates);
@@ -461,7 +469,9 @@ async function seoLandingResponse(request,env,{title,description,canonical,image
   const page=await env.ASSETS.fetch(new Request(new URL("/",request.url)));
   if(!page.ok)return null;
   let html=await page.text();
-  html=html.replace(/<title>[\s\S]*?<\/title>/i,"<title>"+htmlEscape(title)+"</title>");
+  const titleOpen=html.indexOf("<title>");
+  const titleClose=titleOpen>=0?html.indexOf("</title>",titleOpen):-1;
+  if(titleOpen>=0&&titleClose>=0)html=html.slice(0,titleOpen)+"<title>"+htmlEscape(title)+"</title>"+html.slice(titleClose+8);
   html=setMeta(html,"name","description",description);
   html=setMeta(html,"name","robots",robots);
   html=setMeta(html,"name","googlebot",robots);
@@ -470,19 +480,19 @@ async function seoLandingResponse(request,env,{title,description,canonical,image
   html=setMeta(html,"property","og:title",title);
   html=setMeta(html,"property","og:description",description);
   html=setMeta(html,"property","og:url",canonical);
-  if(image) {
-    html=setMeta(html,"property","og:image",image);
-    html=setMeta(html,"property","og:image:alt",imageAlt||title);
-  }
-  html=setMeta(html,"name","twitter:card",image?"summary_large_image":"summary");
+  const socialImage=safeHttps(image)||SITE_ORIGIN+"/social-preview.svg";
+  const socialAlt=String(imageAlt||title||"Nexauren Discover — Discover. Create. Share.").trim().slice(0,160);
+  html=setMeta(html,"property","og:image",socialImage);
+  html=setMeta(html,"property","og:image:alt",socialAlt);
+  html=setMeta(html,"name","twitter:card","summary_large_image");
   html=setMeta(html,"name","twitter:title",title);
   html=setMeta(html,"name","twitter:description",description);
-  if(image)html=setMeta(html,"name","twitter:image",image);
+  html=setMeta(html,"name","twitter:image",socialImage);
+  html=setMeta(html,"name","twitter:image:alt",socialAlt);
   html=setCanonical(html,canonical);
-  html=html.replace(/<html\s+lang=["'][^"']*["']/i,'<html lang="en"');
   if(jsonLd) {
     const safeJson=JSON.stringify(jsonLd).replace(/</g,String.fromCharCode(92)+"u003c");
-    html=html.replace("</head>",'<script type="application/ld+json">'+safeJson+'</script>\n</head>');
+    html=html.replace("</head>",'<script type="application/ld+json">'+safeJson+'</script>\\n</head>');
   }
   html=injectPrerender(html,markup);
   const headers=new Headers(page.headers);
@@ -501,11 +511,11 @@ async function staticSeoPage(request,env,pathname) {
     ]);
     const discoveries=Array.isArray(discoveryResult.results)?discoveryResult.results:[];
     const categories=Array.isArray(categoryResult.results)?categoryResult.results:[];
-    const title="Discover Apps, Websites, Tools and Creative Projects | Nexauren Discover";
-    const description="Discover useful apps, websites, online tools, games and creative projects. Explore independent work, meet the creators and find your next useful idea.";
+    const title="Discover Apps, Websites, Games & Tools | Nexauren Discover";
+    const description="Explore useful apps, websites, online tools, indie games and creative projects. Find fresh ideas, meet independent creators and share your own discoveries.";
     const categoryLinks=categories.map(row=>'<li><a href="/category/'+encodeURIComponent(row.slug)+'">'+htmlEscape(row.name_en)+'</a><p>'+htmlEscape(row.description_en||"")+'</p></li>').join("");
     const discoveryLinks=discoveries.map(row=>'<li><article><h2><a href="/discovery/'+encodeURIComponent(row.slug)+'">'+htmlEscape(row.title)+'</a></h2><p>'+htmlEscape(row.tagline||row.short_description||"")+'</p>'+(row.creator_handle?'<p>Created by <a href="/creator/'+encodeURIComponent(row.creator_handle)+'">'+htmlEscape(row.creator_name||"Independent creator")+'</a></p>':"")+'</article></li>').join("");
-    const markup='<main class="seo-prerender"><article><p>NEXAUREN DISCOVER · DISCOVER. CREATE. SHARE.</p><h1>Discover useful apps, websites, tools and creative projects</h1><p>'+htmlEscape(description)+'</p><section><h2>Explore categories</h2><ul>'+categoryLinks+'</ul></section><section><h2>Recently published discoveries</h2><ul>'+discoveryLinks+'</ul></section></article></main>';
+    const markup='<main class="seo-prerender"><article><p>NEXAUREN DISCOVER · DISCOVER. CREATE. SHARE.</p><h1>Discover useful apps, websites, games and creative projects</h1><p>'+htmlEscape(description)+'</p><section><h2>Explore categories</h2><ul>'+categoryLinks+'</ul></section><section><h2>Recently published discoveries</h2><ul>'+discoveryLinks+'</ul></section></article></main>';
     const jsonLd={"@context":"https://schema.org","@type":"WebSite","name":"Nexauren Discover","url":SITE_ORIGIN+"/","description":description,"publisher":{"@type":"Organization","name":"Nexauren","url":"https://www.nexaurenstory.com/"}};
     return await seoLandingResponse(request,env,{title,description,canonical:SITE_ORIGIN+"/",jsonLd,markup});
   }
@@ -775,10 +785,134 @@ async function health(env) {
   }
 }
 
+
+function suspendedDiscoverPage(request, url) {
+  const acceptLanguage = request.headers.get("accept-language") || "";
+  const portuguese = /^\/pt(?:\/|$)/i.test(url.pathname) || /^pt(?:-|,|;|$)/i.test(acceptLanguage);
+  const copy = portuguese ? {
+    title: "Nexauren Discover está temporariamente suspenso",
+    heading: "O Discover está temporariamente suspenso.",
+    message: "Estamos a reorganizar os recursos e a infraestrutura antes de voltar a disponibilizar esta plataforma.",
+    note: "Os perfis, publicações e conteúdos existentes não foram eliminados. A suspensão não apaga os dados guardados.",
+    next: "Enquanto isso, podes continuar a utilizar as ferramentas online da Nexauren.",
+    tools: "Explorar ferramentas",
+    story: "Visitar Nexauren Story",
+    status: "SUSPENSÃO TEMPORÁRIA",
+    footer: "Obrigado pela compreensão."
+  } : {
+    title: "Nexauren Discover is temporarily suspended",
+    heading: "Discover is temporarily suspended.",
+    message: "We are reorganising the resources and infrastructure before making this platform available again.",
+    note: "Existing profiles, listings and content have not been deleted. This suspension does not erase stored data.",
+    next: "In the meantime, you can continue using Nexauren's online tools.",
+    tools: "Explore online tools",
+    story: "Visit Nexauren Story",
+    status: "TEMPORARY SUSPENSION",
+    footer: "Thank you for your understanding."
+  };
+  const networkTitle = portuguese ? "ECOSSISTEMA NEXAUREN" : "NEXAUREN NETWORK";
+  const networkLabels = portuguese
+    ? ["Hub Nexauren","Ferramentas","Business Studio","Nexauren Artist","Marketplace","Blog PT","Blog EN"]
+    : ["Nexauren Hub","Online Tools","Business Studio","Nexauren Artist","Marketplace","Portuguese Blog","English Blog"];
+  const networkUrls = [
+    "https://nexaurenstory.com/",
+    "https://tools.nexaurenstory.com/",
+    "https://business.nexaurenstory.com/",
+    "https://artist.nexaurenstory.com/",
+    "https://marketplace.nexaurenstory.com/",
+    "https://pt.nexaurenstory.com/",
+    "https://en.nexaurenstory.com/"
+  ];
+  const networkMenu = '<nav class="network" aria-label="' + networkTitle + '"><span>' + networkTitle + '</span>' +
+    networkUrls.map((href,index) => '<a href="' + href + '" target="_blank" rel="noopener noreferrer">' + networkLabels[index] + ' ↗</a>').join("") +
+    '</nav>';
+  const html = '<!doctype html><html lang="' + (portuguese ? "pt" : "en") + '"><head>' +
+    '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<meta name="theme-color" content="#080D1B"><meta name="robots" content="noindex,nofollow,noarchive">' +
+    '<meta name="googlebot" content="noindex,nofollow,noarchive">' +
+    '<meta name="description" content="' + copy.message + '">' +
+    '<title>' + copy.title + ' | Nexauren</title>' +
+    '<style>' +
+    '*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:28px;background:radial-gradient(ellipse at 12% 0%,rgba(78,125,255,.19),transparent 42%),radial-gradient(ellipse at 100% 90%,rgba(45,205,213,.10),transparent 40%),#080d1b;color:#edf3ff;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}' +
+    '.wrap{width:min(100%,720px);padding:clamp(28px,6vw,58px);border:1px solid rgba(166,190,255,.16);border-radius:28px;background:linear-gradient(145deg,rgba(20,31,54,.97),rgba(11,18,33,.98));box-shadow:0 32px 100px rgba(0,0,0,.38)}' +
+    '.brand{display:flex;align-items:center;gap:12px;margin-bottom:40px}.mark{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;background:linear-gradient(135deg,#6a91ff,#51d8dc);color:#071225;font-size:25px;font-weight:900}.brand strong{display:block;font-size:13px;letter-spacing:.16em}.brand small{display:block;margin-top:4px;color:#9ab6f4;font-size:10px;letter-spacing:.24em}' +
+    '.eyebrow{display:inline-flex;padding:8px 12px;border:1px solid rgba(100,153,255,.27);border-radius:999px;background:rgba(94,143,255,.09);color:#a9c4ff;font-size:10px;font-weight:800;letter-spacing:.14em}h1{max-width:580px;margin:22px 0 15px;font-size:clamp(34px,6vw,54px);line-height:1.04;letter-spacing:-.045em}p{color:#aebbd3;font-size:15px;line-height:1.8}.note{margin:25px 0;padding:17px 19px;border:1px solid rgba(109,216,190,.2);border-radius:16px;background:rgba(74,193,160,.07);color:#c9e9df;font-size:13px;line-height:1.7}.next{margin-top:28px;color:#d9e4f8;font-size:13px}.actions{display:flex;flex-wrap:wrap;gap:11px;margin-top:16px}.actions a{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 17px;border-radius:12px;text-decoration:none;font-size:13px;font-weight:800}.primary{background:linear-gradient(110deg,#6f99ff,#59d3dc);color:#071225}.secondary{border:1px solid rgba(166,190,255,.2);background:rgba(143,169,220,.08);color:#e7efff}.bottom{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;align-items:center;margin-top:38px;padding-top:19px;border-top:1px solid rgba(166,190,255,.12);color:#8494b1;font-size:11px}.languages{display:flex;gap:14px}.languages a{color:#a9c4ff;text-decoration:none;font-weight:700}@media(max-width:520px){body{padding:14px}.wrap{border-radius:22px}.brand{margin-bottom:30px}.actions a{width:100%}}' +
+    '.network{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 30px;padding-bottom:20px;border-bottom:1px solid rgba(166,190,255,.12)}.network span{width:100%;color:#8fa9d9;font-size:9px;font-weight:850;letter-spacing:.16em}.network a{display:inline-flex;align-items:center;padding:8px 10px;border:1px solid rgba(166,190,255,.15);border-radius:9px;background:rgba(143,169,220,.06);color:#dce7fb;text-decoration:none;font-size:10px;font-weight:750}.network a:hover{border-color:rgba(89,211,220,.5);color:#fff;background:rgba(89,211,220,.1)}@media(max-width:520px){.network{gap:6px;margin-bottom:22px}.network a{font-size:9px;padding:7px 8px}}' +
+    '</style></head><body><main class="wrap" aria-labelledby="page-title">' +
+    networkMenu +
+    '<div class="brand"><span class="mark" aria-hidden="true">N</span><span><strong>NEXAUREN</strong><small>DISCOVER</small></span></div>' +
+    '<span class="eyebrow">' + copy.status + '</span><h1 id="page-title">' + copy.heading + '</h1>' +
+    '<p>' + copy.message + '</p><div class="note">' + copy.note + '</div>' +
+    '<p class="next">' + copy.next + '</p><div class="actions">' +
+    '<a class="primary" href="https://tools.nexaurenstory.com/tools/">' + copy.tools + ' ↗</a>' +
+    '<a class="secondary" href="https://nexaurenstory.com/">' + copy.story + ' ↗</a>' +
+    '</div><div class="bottom"><span>© 2026 Nexauren. ' + copy.footer + '</span>' +
+    '<nav class="languages" aria-label="Language"><a href="/">English</a><a href="/pt/">Português</a></nav>' +
+    '</div></main></body></html>';
+  return new Response(request.method === "HEAD" ? null : html, {
+    status: 503,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store, no-cache, must-revalidate",
+      "x-robots-tag": "noindex, nofollow, noarchive",
+      "vary": "Accept-Language"
+    }
+  });
+}
+
+function suspendedDiscoverResponse(request, url) {
+  if (url.pathname === "/robots.txt") {
+    const body = "User-agent: *\nAllow: /\nDisallow: /api/\n";
+    return new Response(request.method === "HEAD" ? null : body, {
+      status: 200,
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store",
+        "x-robots-tag": "noindex"
+      }
+    });
+  }
+  if (url.pathname.startsWith("/sitemap")) {
+    return new Response(request.method === "HEAD" ? null : "Sitemap temporarily unavailable while Discover is suspended.", {
+      status: 503,
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store",
+        "x-robots-tag": "noindex, nofollow, noarchive"
+      }
+    });
+  }
+  if (url.pathname === "/api/v1/health" || url.pathname === "/api/v1/health/") {
+    const body = JSON.stringify({ ok: true, service: "nexauren-discover", state: "suspended" });
+    return new Response(request.method === "HEAD" ? null : body, {
+      status: 200,
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store"
+      }
+    });
+  }
+  if (url.pathname.startsWith("/api/")) {
+    const body = JSON.stringify({
+      error: "service_temporarily_suspended",
+      service: "nexauren-discover"
+    });
+    return new Response(request.method === "HEAD" ? null : body, {
+      status: 503,
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store"
+      }
+    });
+  }
+  return suspendedDiscoverPage(request, url);
+}
+
 export default {
   async scheduled(controller, env) {
-    // Do not run legacy cleanup jobs while the directory-only build is active.
+    // Do not run cleanup jobs while the production platform is suspended.
     if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") return;
+    if (String(env.DISCOVER_SUSPENDED || "").toLowerCase() === "true") return;
     if (!env.DB) return;
     try {
       await env.DB.prepare("DELETE FROM discover_search_interests WHERE expires_at <= datetime('now')").run();
@@ -819,9 +953,15 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // Enabled only in the isolated staging Wrangler config.
+    // Serve the new public directory when its release flag is enabled.
     if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") {
       return secure(await handleDirectoryRequest(request, env), url);
+    }
+
+    // Production-only maintenance switch. The production Wrangler config sets
+    // DISCOVER_SUSPENDED=true; staging deliberately leaves it unset.
+    if (String(env.DISCOVER_SUSPENDED || "").toLowerCase() === "true") {
+      return secure(suspendedDiscoverResponse(request, url), url);
     }
 
     // Firebase configuration is injected at request time from Worker runtime
