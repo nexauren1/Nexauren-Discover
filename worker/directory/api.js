@@ -763,21 +763,8 @@ async function renderPublicPage(request,env,url) {
 
 export async function handleDirectoryRequest(request,env) {
   const url=new URL(request.url);
-  const legacyListingRedirects = new Map([
-    ["free-image-compressor","free-image-compressor"],
-    ["free-image-compressor-compress-images-online-18706bca","free-image-compressor"],
-    ["image-tools-for-android-edit-resize-and-convert--774cb173","image-tools-android"],
-    ["image-tools-for-android-edit-resize-and-convert-images-774cb173","image-tools-android"]
-  ]);
-  const legacyListingMatch=url.pathname.match(/^\/discovery\/([^/]+)\/?$/);
-  if(legacyListingMatch) {
-    let oldSlug="";
-    try { oldSlug=decodeURIComponent(legacyListingMatch[1]); } catch {}
-    const newSlug=legacyListingRedirects.get(oldSlug);
-    if(newSlug) return new Response(null,{status:301,headers:{
-      location:siteOrigin(env,url)+"/website/"+encodeURIComponent(newSlug),
-      "cache-control":"public, max-age=86400"
-    }});
+  if(url.pathname.startsWith("/discovery/")) {
+    return new Response("This legacy product page is no longer available.",{status:410,headers:{"content-type":"text/plain; charset=utf-8","x-robots-tag":"noindex,nofollow","cache-control":"no-store"}});
   }
   if(url.pathname.startsWith("/api/v1/discover/")) {
     return json({error:"legacy_api_retired",message:"This Discover build is now a website directory."},410);
@@ -787,25 +774,14 @@ export async function handleDirectoryRequest(request,env) {
     catch(error) { return json({error:error.message||"request_failed"},error.status||500); }
   }
   if(url.pathname==="/robots.txt") {
-    const body="User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /review/\nSitemap: "+siteOrigin(env,url)+"/sitemap.xml\n";
+    const body="User-agent: *\\nAllow: /\\nDisallow: /api/\\nDisallow: /admin\\nDisallow: /review/\\nDisallow: /manage/\\nSitemap: "+siteOrigin(env,url)+"/sitemap.xml\\n";
     return new Response(body,{headers:{"content-type":"text/plain; charset=utf-8","cache-control":"public, max-age=300"}});
   }
   if(url.pathname==="/sitemap.xml") {
-    if(!env.DB) return new Response("Sitemap database unavailable",{status:503});
-    const [rows,categoryRows,countRow]=await Promise.all([
-      env.DB.prepare("SELECT slug,COALESCE(updated_at,published_at) AS lastmod FROM directory_sites WHERE status='published' ORDER BY updated_at DESC LIMIT 45000").all(),
-      env.DB.prepare("SELECT category_slug,COUNT(*) AS total FROM directory_sites WHERE status='published' GROUP BY category_slug").all(),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites WHERE status='published'").first()
-    ]);
     const origin=siteOrigin(env,url);
-    const totalPublished=Number(countRow?.total||0);
-    const pages=["/","/about","/submit","/privacy","/terms"];
-    if(totalPublished>=DIRECTORY_LAUNCH_MINIMUM)pages.push("/categories");
-    const urls=pages.map(path=>"<url><loc>"+origin+path+"</loc></url>");
-    const populatedCategories=new Set((categoryRows.results||[]).filter(row=>Number(row.total)>0).map(row=>row.category_slug));
-    for(const category of CATEGORIES) if(populatedCategories.has(category[0])) urls.push("<url><loc>"+origin+"/category/"+encodeURIComponent(category[0])+"</loc></url>");
-    for(const site of rows.results||[]) urls.push("<url><loc>"+origin+"/website/"+encodeURIComponent(site.slug)+"</loc>"+(site.lastmod?"<lastmod>"+escapeHtml(String(site.lastmod).slice(0,10))+"</lastmod>":"")+"</url>");
-    return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls.join("")+"</urlset>",{headers:{"content-type":"application/xml; charset=utf-8","cache-control":"public, max-age=300, s-maxage=900"}});
+    const paths=["/","/submit","/about","/privacy","/terms"];
+    const urls=paths.map(path=>"<url><loc>"+escapeHtml(origin+path)+"</loc></url>").join("");
+    return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls+"</urlset>",{headers:{"content-type":"application/xml; charset=utf-8","cache-control":"public, max-age=300, s-maxage=900"}});
   }
   if(url.pathname.includes(".") && !url.pathname.endsWith("/")) {
     return env.ASSETS ? env.ASSETS.fetch(request) : new Response("Assets unavailable",{status:503});
