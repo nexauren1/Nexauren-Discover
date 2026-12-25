@@ -141,12 +141,18 @@ jobs:
           }
 
           const sitemap = await request("/sitemap.xml");
+          const sitemapContentType = (sitemap.headers.get("content-type") || "").toLowerCase();
           const sitemapText = await sitemap.text();
+          if (!sitemapContentType.includes("application/xml")) failures.push("The sitemap index is not served with an application/xml Content-Type: " + sitemapContentType);
+          if (!/^\\s*<\\?xml[^>]*>\\s*<sitemapindex\\b/i.test(sitemapText)) failures.push("The sitemap index response is not XML; it may have fallen through to the HTML app shell.");
           if (!sitemapText.includes("<sitemapindex") || !sitemapText.includes(base + "/sitemap-static.xml")) {
             failures.push("The automatic sitemap index is missing its static sitemap.");
           }
           const staticSitemap = await request("/sitemap-static.xml");
+          const staticSitemapContentType = (staticSitemap.headers.get("content-type") || "").toLowerCase();
           const staticSitemapText = await staticSitemap.text();
+          if (!staticSitemapContentType.includes("application/xml")) failures.push("The static sitemap is not served with an application/xml Content-Type: " + staticSitemapContentType);
+          if (!/^\\s*<\\?xml[^>]*>\\s*<urlset\\b/i.test(staticSitemapText)) failures.push("The static sitemap response is not XML; it may have fallen through to the HTML app shell.");
           for (const path of ["/", "/submit", "/about", "/privacy", "/terms"]) {
             if (!staticSitemapText.includes(base + path)) failures.push("Static sitemap is missing " + path);
           }
