@@ -54,7 +54,7 @@ test("public submission needs only website URL, owner email and authorisation",(
   assert.ok(!submit.includes("value.short_description"));
   assert.ok(validation.includes("input.confirmation!==true"));
   assert.ok(validation.includes("contact_email"));
-  for(const oldField of ['name="website_name"','name="category"','name="short_description"','name="long_description"','name="tags"'])assert.ok(!api.includes(oldField));
+  for(const oldField of ['name="website_name"','name="category"','name="short_description"','name="long_description"','name="tags"'])assert.ok(!submit.includes(oldField));
   for(const field of ['name="website_url"','name="contact_email"','name="confirmation"'])assert.ok(api.includes(field));
 });
 
