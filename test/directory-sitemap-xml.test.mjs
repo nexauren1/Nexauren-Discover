@@ -55,3 +55,77 @@ test("sitemap HEAD requests return the same XML headers without a response body"
     assert.equal(body, "");
   }
 });
+
+function approvedProductsDatabase() {
+  const rows=[
+    {
+      slug:"sample-product-one",
+      image_url:"https://images.example.com/product-one.webp?width=1200&format=webp&token=a&source=discover",
+      lastmod:"2026-12-20 12:30:00"
+    },
+    {
+      slug:"sample-product-two",
+      image_url:null,
+      lastmod:"2026-12-21 09:15:00"
+    },
+    {
+      slug:"sample-product-three",
+      image_url:"https://images.example.com/product-three.webp",
+      lastmod:"2026-12-22"
+    }
+  ];
+  return {
+    prepare(sql) {
+      let values=[];
+      return {
+        bind(...args) { values=args; return this; },
+        async first() {
+          assert.match(sql,/INNER JOIN directory_submissions source/);
+          assert.match(sql,/s\.status='published'/);
+          assert.match(sql,/source\.status='published'/);
+          assert.match(sql,/source\.owner_approval_status='approved'/);
+          return {total:rows.length};
+        },
+        async all() {
+          assert.match(sql,/ORDER BY s\.published_at DESC LIMIT \? OFFSET \?/);
+          assert.deepEqual(values,[45000,0]);
+          return {results:rows};
+        }
+      };
+    }
+  };
+}
+
+test("approved-product sitemap is valid XML with the exact public URLs and safe image escaping", async () => {
+  const request=new Request("https://discover.nexaurenstory.com/sitemap-products-1.xml");
+  const response=await handleDirectoryRequest(request,{
+    DB:approvedProductsDatabase(),
+    DIRECTORY_CANONICAL_ORIGIN:"https://discover.nexaurenstory.com"
+  });
+  const body=await response.text();
+  assert.equal(response.status,200);
+  assert.match(response.headers.get("content-type")||"",/^application\/xml\s*;\s*charset=utf-8$/i);
+  assert.match(response.headers.get("cache-control")||"",/no-store/i);
+  assert.match(response.headers.get("x-content-type-options")||"",/nosniff/i);
+  assert.match(body,/^<\?xml version="1\.0" encoding="UTF-8"\?><urlset\b/);
+  assert.match(body,/xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9"/);
+  assert.match(body,/xmlns:image="http:\/\/www\.google\.com\/schemas\/sitemap-image\/1\.1"/);
+  assert.ok(body.includes("https://discover.nexaurenstory.com/website/sample-product-one"));
+  assert.ok(body.includes("https://discover.nexaurenstory.com/website/sample-product-two"));
+  assert.ok(body.includes("https://discover.nexaurenstory.com/website/sample-product-three"));
+  assert.match(body,/2026-12-20/);
+  assert.match(body,/product-one\.webp\?width=1200&amp;format=webp&amp;token=a&amp;source=discover/);
+  assert.equal((body.match(/<url>/g)||[]).length,3);
+  assert.doesNotMatch(body,/<!doctype html|<html\b|\/review\/|\/manage\/|\/admin|\/api\//i);
+});
+
+test("approved-product sitemap HEAD keeps XML media type and returns no body", async () => {
+  const request=new Request("https://discover.nexaurenstory.com/sitemap-products-1.xml",{method:"HEAD"});
+  const response=await handleDirectoryRequest(request,{
+    DB:approvedProductsDatabase(),
+    DIRECTORY_CANONICAL_ORIGIN:"https://discover.nexaurenstory.com"
+  });
+  assert.equal(response.status,200);
+  assert.match(response.headers.get("content-type")||"",/^application\/xml\s*;\s*charset=utf-8$/i);
+  assert.equal(await response.text(),"");
+});
