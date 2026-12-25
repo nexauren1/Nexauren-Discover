@@ -57,7 +57,11 @@ function initSubmission(){
     try{
       const result=await api("/submissions",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
       status.className="form-message is-visible is-success";
-      status.textContent=result.message||"Your website has been submitted for review.";
+      status.innerHTML="";
+      const confirmation=document.createElement("div");
+      confirmation.className="submission-confirmation";
+      confirmation.innerHTML="<strong>Submission received</strong><p>Your website is now under review. We will send you an email after the review is complete.</p><p>Your page will only become public if it is approved.</p>";
+      status.appendChild(confirmation);
       form.reset();
     }catch(error){
       status.className="form-message is-visible is-error";
@@ -105,7 +109,12 @@ async function loadAdminQueue(token){
     const data=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(data.error||"You are not allowed to review submissions.");
     queue.hidden=false;
-    queue.innerHTML='<h2>Pending submissions <span class="result-count">('+data.submissions.length+')</span></h2>'+(data.submissions.length?data.submissions.map(item=>'<article class="admin-submission" data-id="'+escapeHtml(item.id)+'"><h3>'+escapeHtml(item.website_name)+'</h3><p>'+escapeHtml(item.website_url)+'<br>'+escapeHtml(item.category_slug)+' · '+escapeHtml(item.contact_email)+'</p><p>'+escapeHtml(item.description)+'</p><div class="admin-actions"><button type="button" data-action="publish">Approve & publish</button><button type="button" data-action="reject">Reject</button></div></article>').join(""):'<p>No pending submissions.</p>');
+    queue.innerHTML='<h2>Pending submissions <span class="result-count">('+data.submissions.length+')</span></h2>'+(data.submissions.length?data.submissions.map(item=>{
+      let metadata={};try{metadata=JSON.parse(item.metadata_json||"{}")}catch{}
+      const preview=metadata.image_url?'<img class="submission-og-preview" src="'+escapeHtml(metadata.image_url)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">':"";
+      const favicon=metadata.favicon_url?'<img class="submission-favicon" src="'+escapeHtml(metadata.favicon_url)+'" alt="" referrerpolicy="no-referrer" onerror="this.hidden=true">':"";
+      return '<article class="admin-submission" data-id="'+escapeHtml(item.id)+'"><div class="submission-preview">'+favicon+'<div><h3>'+escapeHtml(item.website_name)+'</h3><p>'+escapeHtml(item.website_url)+'</p></div></div>'+preview+'<p>'+escapeHtml(item.category_slug)+' · '+escapeHtml(item.contact_email)+'</p><p>'+escapeHtml(item.description)+'</p>'+(metadata.title?'<p class="metadata-note">Detected title: '+escapeHtml(metadata.title)+'</p>':"")+(metadata.description?'<p class="metadata-note">Detected description: '+escapeHtml(metadata.description)+'</p>':"")+'<div class="admin-actions"><button type="button" data-action="publish">Approve & publish</button><button type="button" data-action="reject">Reject</button></div></article>';
+    }).join(""):'<p>No pending submissions.</p>');
     queue.querySelectorAll("[data-action]").forEach(button=>button.addEventListener("click",async()=>{
       const item=button.closest("[data-id]");
       const id=item?.dataset.id;
@@ -121,7 +130,13 @@ async function loadAdminQueue(token){
         const responseData=await result.json().catch(()=>({}));
         if(!result.ok)throw new Error(responseData.error||"The action could not be completed.");
         item.remove();
-        if(!queue.querySelector("[data-id]"))queue.innerHTML="<h2>Pending submissions</h2><p>No pending submissions.</p>";
+        if(action==="publish"){
+          const emailNote=responseData.email_status==="sent"?"Approval email sent.": "Listing published, but email delivery is not configured yet.";
+          queue.insertAdjacentHTML("afterbegin",'<div class="admin-decision-success"><strong>Website published successfully</strong><p><a href="'+escapeHtml(responseData.public_url)+'" target="_blank" rel="noopener noreferrer">'+escapeHtml(responseData.public_url)+'</a></p><p>'+emailNote+'</p><p>Suggested sharing message: “Our project is now featured on Nexauren Discover. Explore it here: '+escapeHtml(responseData.public_url)+'”</p></div>');
+        }else{
+          queue.insertAdjacentHTML("afterbegin",'<p class="admin-decision-success">Submission rejected. '+(responseData.email_status==="sent"?"The applicant has been notified by email.":"Email delivery is not configured yet.")+'</p>');
+        }
+        if(!queue.querySelector("[data-id]"))queue.insertAdjacentHTML("beforeend","<p>No pending submissions.</p>");
       }catch(error){
         message(messageNode,error.message,"error");
         button.disabled=false;
