@@ -126,6 +126,10 @@ function iconUrl(websiteUrl) {
     return url.origin + "/favicon.ico";
   } catch { return ""; }
 }
+function iconUrl(websiteUrl) {
+  try { const url=new URL(websiteUrl); return url.origin+"/favicon.ico"; }
+  catch { return ""; }
+}
 function card(site) {
   const name=escapeHtml(site.website_name);
   const description=escapeHtml(site.description);
