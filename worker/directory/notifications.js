@@ -34,7 +34,7 @@ function dailyDigestLines(payload) {
 }
 
 export function buildDirectoryAdminEmail(eventType,payload={},origin="https://discover.nexaurenstory.com") {
-  const name=String(payload.website_name||"a product submission").slice(0,160);
+  const name=String(payload.website_name||"uma submissão de produto").slice(0,160);
   const website=String(payload.website_url||"").slice(0,500);
   const owner=String(payload.owner_email||"").slice(0,254);
   const adminUrl=String(origin||"https://discover.nexaurenstory.com").replace(/\/$/,"")+"/admin";
@@ -104,7 +104,7 @@ export async function queueDirectoryAdminNotification(env,{eventType,submissionI
   if(!env.DB||!recipient||!idempotencyKey)return false;
   const id=crypto.randomUUID();
   await env.DB.prepare("INSERT OR IGNORE INTO directory_admin_notifications (id,event_type,submission_id,recipient,payload_json,idempotency_key,status,attempt_count,next_attempt_at) VALUES (?,?,?,?,?,?,'pending',0,CURRENT_TIMESTAMP)")
-    .bind(id,String(eventType||"unknown"),submissionId,recipient,JSON.stringify(payload||{}),String(idempotencyKey)).run();
+    .bind(id,String(eventType||"desconhecido"),submissionId,recipient,JSON.stringify(payload||{}),String(idempotencyKey)).run();
   return true;
 }
 
