@@ -194,7 +194,7 @@ jobs:
             const productMapContentType = (productMap.headers.get("content-type") || "").toLowerCase();
             const productMapText = await productMap.text();
             if (!productMapContentType.includes("application/xml")) failures.push("An approved-product sitemap is not served as XML: " + productMapContentType);
-            if (!/^\\s*<\\?xml[^>]*>\\s*<urlset\\b/i.test(productMapText)) failures.push("An approved-product sitemap response is not XML.");
+            if (!/^\s*<\?xml[^>]*>\s*<urlset\b/i.test(productMapText)) failures.push("An approved-product sitemap response is not XML.");
           }
           const submit = await request("/submit");
           const submitHtml = await submit.text();
