@@ -65,9 +65,18 @@ for (const check of checks) {
   }
   console.log("PASS " + check.path);
 }
+const assetResponse = await fetch(base + "/index.html", { headers: { accept: "text/html" } });
+const assetHtml = await assetResponse.text();
+if (!assetResponse.ok || !/<html\b[^>]*\blang=["']en["']/i.test(assetHtml)) {
+  throw new Error("The static directory index.html is not the expected English shell: HTTP " + assetResponse.status +
+    " " + (assetResponse.headers.get("content-type") || "unknown content type") + " " + assetHtml.slice(0, 240));
+}
 const homeResponse = await fetch(base + "/", { headers: { accept: "text/html" } });
 const homeHtml = await homeResponse.text();
-if (!homeHtml.includes('<html lang="en"')) throw new Error("The directory shell must declare English as its primary language.");
+if (!homeResponse.ok || !/<html\b[^>]*\blang=["']en["']/i.test(homeHtml)) {
+  throw new Error("The server-rendered directory shell is not English: HTTP " + homeResponse.status +
+    " " + (homeResponse.headers.get("content-type") || "unknown content type") + " " + homeHtml.slice(0, 360));
+}
 const healthResponse = await fetch(base + "/api/v2/directory/health");
 const health = await healthResponse.json().catch(() => ({}));
 if (!homeResponse.ok || !homeHtml.includes('id="app"')) {

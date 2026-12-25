@@ -196,9 +196,10 @@ async function getSites(db,{query="",category="",limit=12,offset=0}={}) {
   const result=await db.prepare("SELECT id,slug,website_url,website_name,category_slug,description,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,published_at FROM directory_sites WHERE "+clause+" ORDER BY published_at DESC LIMIT ? OFFSET ?").bind(...values,limit,offset).all();
   return {items:Array.isArray(result.results)?result.results:[],total:Number(totalRow?.total||0)};
 }
-async function shell(env,origin) {
+async function shell(env,requestUrl) {
   if(!env.ASSETS) return null;
-  const response=await env.ASSETS.fetch(new Request(origin+"/index.html",{headers:{accept:"text/html"}}));
+  const assetUrl=new URL("/index.html",requestUrl);
+  const response=await env.ASSETS.fetch(new Request(assetUrl,{headers:{accept:"text/html"}}));
   if(!response.ok) return null;
   return response.text();
 }
@@ -220,7 +221,7 @@ function updateMeta(html,{title,description,canonical,image,type="website",jsonL
 }
 async function htmlResponse(env,url,{title,description,content,canonical,robots,jsonLd,image}={}) {
   const origin=siteOrigin(env,url);
-  const source=await shell(env,origin);
+  const source=await shell(env,url);
   if(!source) return new Response("Directory site assets are unavailable.",{status:503});
   const html=updateMeta(source,{
     title:title||"Nexauren Discover",
