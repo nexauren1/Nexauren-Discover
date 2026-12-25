@@ -321,7 +321,7 @@ async function apiRequest(request,env,url) {
       const emailStatus=await sendDirectoryEmail(env,{
         to:row.contact_email,
         subject:"Your website is now published on Nexauren Discover",
-        text:"Hello,\n\nYour website has been approved and is now published on Nexauren Discover:\n"+publicUrl+"\n\nYou can share this page on your social networks. Suggested post:\n\n"We are happy to share that "+row.website_name+" is now featured on Nexauren Discover. Explore our project: "+publicUrl+""\n\nThank you for submitting your project.\nNexauren Discover",
+        text:"Hello,\n\nYour website has been approved and is now published on Nexauren Discover:\n"+publicUrl+"\n\nYou can share this page on your social networks. Suggested post:\n\n'We are happy to share that "+row.website_name+" is now featured on Nexauren Discover. Explore our project: "+publicUrl+"'\n\nThank you for submitting your project.\nNexauren Discover",
         html:"<p>Hello,</p><p>Your website has been approved and is now published on Nexauren Discover:</p><p><a href=\""+escapeHtml(publicUrl)+"\">"+escapeHtml(publicUrl)+"</a></p><h3>Share your listing</h3><p>Share the link on LinkedIn, Facebook, X, Pinterest or your preferred community. You can use this message:</p><blockquote>We are happy to share that "+escapeHtml(row.website_name)+" is now featured on Nexauren Discover. Explore our project: <a href=\""+escapeHtml(publicUrl)+"\">"+escapeHtml(publicUrl)+"</a></blockquote><p>Thank you for submitting your project.<br>Nexauren Discover</p>"
       });
       await env.DB.prepare("UPDATE directory_submissions SET email_status=?,email_sent_at=CASE WHEN ?='sent' THEN CURRENT_TIMESTAMP ELSE email_sent_at END,updated_at=CURRENT_TIMESTAMP WHERE id=?")
