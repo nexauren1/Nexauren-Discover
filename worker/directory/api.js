@@ -120,7 +120,7 @@ async function sendDirectoryEmail(env,{to,subject,text,html,idempotencyKey}) {
         "content-type":"application/json",
         ...(idempotencyKey?{"Idempotency-Key":idempotencyKey}:{})
       },
-      body:JSON.stringify({from,to:[to],subject,text,html})
+      body:JSON.stringify({from,to:[to],...(env.DIRECTORY_REPLY_TO_EMAIL?{reply_to:[env.DIRECTORY_REPLY_TO_EMAIL]}:{}),subject,text,html})
     });
     const result=await response.json().catch(()=>null);
     return response.ok&&typeof result?.id==="string"?"accepted":"failed";

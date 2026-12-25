@@ -12,6 +12,7 @@ test("staging Wrangler config can only target the dedicated test Worker and D1",
   assert.equal(config.vars?.DIRECTORY_V1, "true");
   assert.equal(config.vars?.DIRECTORY_ROBOTS, "noindex,nofollow");
   assert.equal(config.vars?.DIRECTORY_FROM_EMAIL, "Nexauren Discover <discover@mail.nexaurenstory.com>");
+  assert.equal(config.vars?.DIRECTORY_REPLY_TO_EMAIL, "nexaurenstore@gmail.com");
   assert.equal(config.assets?.run_worker_first, true);
 
   assert.equal(config.d1_databases?.length, 1);
@@ -89,6 +90,7 @@ test("Discover admin interface uses Google sign-in and does not request a passwo
 test("Discover transactional email uses the product sender and Resend idempotency",()=>{
  const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
  assert.ok(api.includes("Nexauren Discover <discover@mail.nexaurenstory.com>"));
+ assert.ok(api.includes("DIRECTORY_REPLY_TO_EMAIL"));
  assert.ok(api.includes('"Idempotency-Key"'));
  assert.ok(api.includes('?"accepted":"failed"'));
  assert.ok(api.includes('email_sent_at=CASE WHEN ?=\'accepted\''));
