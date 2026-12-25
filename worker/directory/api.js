@@ -240,7 +240,23 @@ function updateMeta(html,{title,description,canonical,image,type="website",jsonL
   html=set(html,/<meta\s+property=["']og:description["'][^>]*>/i,property("og:description",description));
   html=set(html,/<meta\s+property=["']og:url["'][^>]*>/i,property("og:url",canonical));
   html=set(html,/<meta\s+property=["']og:type["'][^>]*>/i,property("og:type",type));
-  if(image) html=set(html,/<meta\s+property=["']og:image["'][^>]*>/i,property("og:image",image));
+  html=set(html,/<meta\s+name=["']twitter:title["'][^>]*>/i,tag("twitter:title",title));
+  html=set(html,/<meta\s+name=["']twitter:description["'][^>]*>/i,tag("twitter:description",description));
+  if(image) {
+    html=set(html,/<meta\s+property=["']og:image["'][^>]*>/i,property("og:image",image));
+    html=set(html,/<meta\s+name=["']twitter:image["'][^>]*>/i,tag("twitter:image",image));
+    html=set(html,/<meta\s+property=["']og:image:alt["'][^>]*>/i,property("og:image:alt",title));
+    html=set(html,/<meta\s+name=["']twitter:image:alt["'][^>]*>/i,tag("twitter:image:alt",title));
+    let imageType="image/jpeg";
+    try {
+      const pathname=new URL(image).pathname.toLowerCase();
+      if(pathname.endsWith(".svg")) imageType="image/svg+xml";
+      else if(pathname.endsWith(".webp")) imageType="image/webp";
+      else if(pathname.endsWith(".png")) imageType="image/png";
+      else if(pathname.endsWith(".gif")) imageType="image/gif";
+    } catch {}
+    html=set(html,/<meta\s+property=["']og:image:type["'][^>]*>/i,property("og:image:type",imageType));
+  }
   if(jsonLd) html=html.replace("</head>",'<script type="application/ld+json">'+JSON.stringify(jsonLd).replace(/</g,"\\u003c")+'</script>\n</head>');
   return html;
 }
@@ -691,7 +707,7 @@ export async function handleDirectoryRequest(request,env) {
     catch(error) { return json({error:error.message||"request_failed"},error.status||500); }
   }
   if(url.pathname==="/robots.txt") {
-    const body="User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nSitemap: "+siteOrigin(env,url)+"/sitemap.xml\n";
+    const body="User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /review/\nSitemap: "+siteOrigin(env,url)+"/sitemap.xml\n";
     return new Response(body,{headers:{"content-type":"text/plain; charset=utf-8","cache-control":"public, max-age=300"}});
   }
   if(url.pathname==="/sitemap.xml") {
