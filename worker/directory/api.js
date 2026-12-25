@@ -162,7 +162,8 @@ function updateMeta(html,{title,description,canonical,image,type="website",jsonL
   return html;
 }
 async function htmlResponse(env,url,{title,description,content,canonical,robots,jsonLd,image}={}) {
-  const origin=siteOrigin(env,url);\n  const source=await shell(env,origin);
+  const origin=siteOrigin(env,url);
+  const source=await shell(env,origin);
   if(!source) return new Response("Directory site assets are unavailable.",{status:503});
   const html=updateMeta(source,{
     title:title||"Nexauren Discover",
@@ -177,7 +178,8 @@ async function htmlResponse(env,url,{title,description,content,canonical,robots,
       "content-type":"text/html; charset=utf-8",
       "cache-control":"public, max-age=60, s-maxage=300, stale-while-revalidate=900",
       "x-content-type-options":"nosniff",
-      "referrer-policy":"strict-origin-when-cross-origin",\n      ...(env.DIRECTORY_ROBOTS?{"x-robots-tag":env.DIRECTORY_ROBOTS}:{})
+      "referrer-policy":"strict-origin-when-cross-origin",
+      ...(env.DIRECTORY_ROBOTS?{"x-robots-tag":env.DIRECTORY_ROBOTS}:{})
     }
   });
 }
