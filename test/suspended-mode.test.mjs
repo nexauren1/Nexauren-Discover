@@ -40,7 +40,8 @@ test("production config enables the submission-first site and uses the existing 
   assert.equal(config.vars?.DIRECTORY_CANONICAL_ORIGIN,site);
   assert.equal(config.vars?.DISCOVER_SUSPENDED,"false");
   assert.deepEqual(config.routes,[{pattern:"discover.nexaurenstory.com",custom_domain:true}]);
-  assert.ok(config.triggers?.crons?.includes("0 7 * * *"));
+  assert.ok(config.triggers?.crons?.includes("3 7 * * *"));
+  assert.ok(config.triggers?.crons?.includes("*/5 * * * *"));
   assert.ok(config.secrets?.required?.includes("RESEND_API_KEY"));
 });
 
@@ -144,7 +145,7 @@ test("daily scheduled execution runs only private owner reminders while director
   const DB={
     prepare(sql){queries.push(sql);return {async all(){return {results:[]};},bind(){return this;}};}
   };
-  await worker.scheduled({}, {DIRECTORY_V1:"true",DB,RESEND_API_KEY:"test"});
+  await worker.scheduled({cron:"3 7 * * *"}, {DIRECTORY_V1:"true",DB,RESEND_API_KEY:"test"});
   assert.equal(queries.length,1);
   assert.match(queries[0],/owner_approval_status='awaiting_owner'/);
   assert.doesNotMatch(queries.join(" "),/DELETE FROM discover_search_interests|discover_imagekit_cleanup_queue/);
