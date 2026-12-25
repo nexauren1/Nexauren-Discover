@@ -38,6 +38,9 @@ jobs:
           node --check worker/discover/auth.js
           node --check worker/discover/uploads.js
           node --check worker/discover/push.js
+          node --check worker/directory/api.js
+          node --check worker/directory/validation.js
+          node --input-type=module --check < directory-site/js/app.js
           node --check scripts/build-cloudflare-staging.mjs
           node --input-type=module --check < site/js/firebase-config.js
           node --check site/firebase-messaging-sw.js
@@ -46,5 +49,8 @@ jobs:
       - name: Run application tests
         run: node --test test/*.test.mjs
 
-      - name: Validate D1 migration against the previous schema
+      - name: Validate staging D1 migration against the previous schema
         run: python scripts/test_staging_migration.py
+
+      - name: Validate production-only additive migrations
+        run: python scripts/test_production_directory_migration.py
