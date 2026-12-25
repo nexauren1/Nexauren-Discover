@@ -14,24 +14,34 @@ page.on("pageerror", error => pageErrors.push(error.message));
 try {
   await page.goto(base + "/", { waitUntil: "domcontentloaded", timeout: 30000 });
   await page.waitForSelector("#app .hero h1", { timeout: 20000 });
-  await page.waitForSelector("#directory-search", { timeout: 10000 });
-  await page.waitForSelector(".category-grid .category-card", { timeout: 10000 });
+  const healthResponse = await page.request.get(base + "/api/v2/directory/health");
+  const health = await healthResponse.json();
+  const publishedSites = Number(health.published_sites || 0);
   const title = (await page.locator("#app .hero h1").textContent()) || "";
-  if (!title.includes("Find something") || !title.includes("Meet something new")) {
-    throw new Error("The new Discover homepage headline is missing.");
+  if (publishedSites === 0) {
+    if (!title.includes("Good projects deserve") || await page.locator("#directory-search").count() !== 0) {
+      throw new Error("An empty directory must show the curated launch page, not an empty catalogue.");
+    }
+    if (await page.locator(".category-grid .category-card").count() !== 0) {
+      throw new Error("The pre-catalogue homepage must not show empty category cards.");
+    }
+  } else {
+    await page.waitForSelector("#directory-search", { timeout: 10000 });
+    if (!title.includes("Find something") || !title.includes("Meet something new")) {
+      throw new Error("The populated Discover homepage headline is missing.");
+    }
+    await page.locator("#directory-search-input").fill("no matching directory result");
+    await page.locator("#directory-search button").click();
+    await page.waitForFunction(() => {
+      const section = document.querySelector("#search-results");
+      return section && !section.hidden && section.textContent.includes("No matches yet");
+    }, { timeout: 15000 });
+    console.log("PASS live search and empty-state handling");
   }
   if (await page.locator("input[type=file]").count()) {
     throw new Error("The directory must not request image or screenshot uploads.");
   }
-  console.log("PASS new Discover homepage and no-upload policy");
-
-  await page.locator("#directory-search-input").fill("no matching directory result");
-  await page.locator("#directory-search button").click();
-  await page.waitForFunction(() => {
-    const section = document.querySelector("#search-results");
-    return section && !section.hidden && section.textContent.includes("No matches yet");
-  }, { timeout: 15000 });
-  console.log("PASS live search and empty-state handling");
+  console.log("PASS curated homepage and no-upload policy");
 
   await page.goto(base + "/categories", { waitUntil: "domcontentloaded", timeout: 30000 });
   await page.waitForSelector("#app .category-grid-large .category-card", { timeout: 15000 });
