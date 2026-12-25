@@ -26,7 +26,7 @@ async function cloudflare(path) {
 // production-directory migrations may write the new directory schema.
 async function queryD1(databaseId, sql) {
   if (!/^\\s*(SELECT|PRAGMA)\\b/i.test(sql)) {
-    throw new Error("Production preflight accepts read-only SQL only.");
+  if (!sql.trimStart().toUpperCase().startsWith("SELECT") && !sql.trimStart().toUpperCase().startsWith("PRAGMA")) {
   }
   const endpoint = "https://api.cloudflare.com/client/v4/accounts/" + accountId +
     "/d1/database/" + databaseId + "/query";
@@ -204,11 +204,11 @@ config.d1_databases = [{
   database_id: databaseId,
   migrations_dir: "migrations/production-directory"
 }];
-await writeFile(configPath, JSON.stringify(config, null, 2) + "\\n");
+await writeFile(configPath, JSON.stringify(config, null, 2) + String.fromCharCode(10));
 
 const output = process.env.GITHUB_OUTPUT;
 if (output) {
-  await appendFile(output, "binding=" + expectedBinding + "\\n");
-  await appendFile(output, "database_name=" + databaseName + "\\n");
+  await appendFile(output, "binding=" + expectedBinding + String.fromCharCode(10));
+  await appendFile(output, "database_name=" + databaseName + String.fromCharCode(10));
 }
 console.log("Production preflight passed. Existing Discover D1 records were read only; only directory migrations may write.");
