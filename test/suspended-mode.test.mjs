@@ -49,7 +49,7 @@ async function request(path,env=makeEnv(),options={}) {
 
 test("production config serves the English public directory and additive migrations",()=>{
   const config=JSON.parse(readFileSync(new URL("../wrangler.production.jsonc",import.meta.url),"utf8"));
-  assert.equal(config.name,"discover");
+  assert.equal(config.name,"discover-prod");
   assert.equal(config.assets?.directory,"./directory-site");
   assert.equal(config.vars?.DIRECTORY_V1,"true");
   assert.equal(config.vars?.DIRECTORY_CANONICAL_ORIGIN,site);
