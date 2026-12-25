@@ -112,7 +112,14 @@ test("robots and sitemap expose only public static pages and block private workf
   const sitemap=await request("/sitemap.xml");
   const sitemapText=await sitemap.text();
   assert.equal(sitemap.status,200);
-  for(const path of ["/","/submit","/about","/privacy","/terms"])assert.ok(sitemapText.includes(site+path),path);
+  assert.match(sitemapText,/<sitemapindex/);
+  assert.ok(sitemapText.includes(site+"/sitemap-static.xml"));
+
+  const staticSitemap=await request("/sitemap-static.xml");
+  const staticSitemapText=await staticSitemap.text();
+  assert.equal(staticSitemap.status,200);
+  for(const path of ["/","/submit","/about","/privacy","/terms"])assert.ok(staticSitemapText.includes(site+path),path);
+  assert.doesNotMatch(staticSitemapText,/\/website\/|\/category\//);
   assert.doesNotMatch(sitemapText,/\/website\/|\/category\//);
 });
 
