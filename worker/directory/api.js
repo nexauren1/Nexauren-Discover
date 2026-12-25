@@ -13,6 +13,7 @@ const CATEGORIES = [
   ["other","Other","Interesting independent projects that do not fit another category."]
 ];
 const CATEGORY_MAP = new Map(CATEGORIES.map(([slug,name,description]) => [slug,{slug,name,description}]));
+const DIRECTORY_LAUNCH_MINIMUM = 8;
 
 
 function json(data,status=200,headers={}) {
