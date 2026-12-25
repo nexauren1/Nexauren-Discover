@@ -240,7 +240,23 @@ function updateMeta(html,{title,description,canonical,image,type="website",jsonL
   html=set(html,/<meta\s+property=["']og:description["'][^>]*>/i,property("og:description",description));
   html=set(html,/<meta\s+property=["']og:url["'][^>]*>/i,property("og:url",canonical));
   html=set(html,/<meta\s+property=["']og:type["'][^>]*>/i,property("og:type",type));
-  if(image) html=set(html,/<meta\s+property=["']og:image["'][^>]*>/i,property("og:image",image));
+  html=set(html,/<meta\s+name=["']twitter:title["'][^>]*>/i,tag("twitter:title",title));
+  html=set(html,/<meta\s+name=["']twitter:description["'][^>]*>/i,tag("twitter:description",description));
+  if(image) {
+    html=set(html,/<meta\s+property=["']og:image["'][^>]*>/i,property("og:image",image));
+    html=set(html,/<meta\s+name=["']twitter:image["'][^>]*>/i,tag("twitter:image",image));
+    html=set(html,/<meta\s+property=["']og:image:alt["'][^>]*>/i,property("og:image:alt",title));
+    html=set(html,/<meta\s+name=["']twitter:image:alt["'][^>]*>/i,tag("twitter:image:alt",title));
+    let imageType="image/jpeg";
+    try {
+      const pathname=new URL(image).pathname.toLowerCase();
+      if(pathname.endsWith(".svg")) imageType="image/svg+xml";
+      else if(pathname.endsWith(".webp")) imageType="image/webp";
+      else if(pathname.endsWith(".png")) imageType="image/png";
+      else if(pathname.endsWith(".gif")) imageType="image/gif";
+    } catch {}
+    html=set(html,/<meta\s+property=["']og:image:type["'][^>]*>/i,property("og:image:type",imageType));
+  }
   if(jsonLd) html=html.replace("</head>",'<script type="application/ld+json">'+JSON.stringify(jsonLd).replace(/</g,"\\u003c")+'</script>\n</head>');
   return html;
 }
@@ -248,11 +264,12 @@ async function htmlResponse(env,url,{title,description,content,canonical,robots,
   const origin=siteOrigin(env,url);
   const source=await shell(env,url);
   if(!source) return new Response("Directory site assets are unavailable.",{status:503});
+  const robotsValue=robots==="noindex,nofollow"?robots:(env.DIRECTORY_ROBOTS||robots||"index,follow");
   const html=updateMeta(source,{
     title:title||"Nexauren Discover",
     description:description||"Discover useful websites and independent projects.",
     canonical:canonical||origin+url.pathname,
-    robots:robots==="noindex,nofollow"?robots:(env.DIRECTORY_ROBOTS||robots||"index,follow"),
+    robots:robotsValue,
     jsonLd,image
   }).replace("<!--APP_CONTENT-->",content||"");
   return new Response(html,{
@@ -262,7 +279,7 @@ async function htmlResponse(env,url,{title,description,content,canonical,robots,
       "cache-control":url.pathname==="/admin"||url.pathname.startsWith("/review/")?"no-store":"public, max-age=60, s-maxage=300, stale-while-revalidate=900",
       "x-content-type-options":"nosniff",
       "referrer-policy":"strict-origin-when-cross-origin",
-      ...(env.DIRECTORY_ROBOTS?{"x-robots-tag":env.DIRECTORY_ROBOTS}:{})
+      "x-robots-tag":robotsValue
     }
   });
 }
@@ -666,6 +683,22 @@ async function renderPublicPage(request,env,url) {
 
 export async function handleDirectoryRequest(request,env) {
   const url=new URL(request.url);
+  const legacyListingRedirects = new Map([
+    ["free-image-compressor","free-image-compressor"],
+    ["free-image-compressor-compress-images-online-18706bca","free-image-compressor"],
+    ["image-tools-for-android-edit-resize-and-convert--774cb173","image-tools-android"],
+    ["image-tools-for-android-edit-resize-and-convert-images-774cb173","image-tools-android"]
+  ]);
+  const legacyListingMatch=url.pathname.match(/^\/discovery\/([^/]+)\/?$/);
+  if(legacyListingMatch) {
+    let oldSlug="";
+    try { oldSlug=decodeURIComponent(legacyListingMatch[1]); } catch {}
+    const newSlug=legacyListingRedirects.get(oldSlug);
+    if(newSlug) return new Response(null,{status:301,headers:{
+      location:siteOrigin(env,url)+"/website/"+encodeURIComponent(newSlug),
+      "cache-control":"public, max-age=86400"
+    }});
+  }
   if(url.pathname.startsWith("/api/v1/discover/")) {
     return json({error:"legacy_api_retired",message:"This Discover build is now a website directory."},410);
   }
@@ -674,7 +707,7 @@ export async function handleDirectoryRequest(request,env) {
     catch(error) { return json({error:error.message||"request_failed"},error.status||500); }
   }
   if(url.pathname==="/robots.txt") {
-    const body="User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nSitemap: "+siteOrigin(env,url)+"/sitemap.xml\n";
+    const body="User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /review/\nSitemap: "+siteOrigin(env,url)+"/sitemap.xml\n";
     return new Response(body,{headers:{"content-type":"text/plain; charset=utf-8","cache-control":"public, max-age=300"}});
   }
   if(url.pathname==="/sitemap.xml") {
