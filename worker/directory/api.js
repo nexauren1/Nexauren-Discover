@@ -1,6 +1,7 @@
 import { requireDiscoverUser } from "../discover/auth.js";
+import { handleDiscoverApi } from "../discover/api.js";
 
-const SITE_ORIGIN = "https://discover.nexaurenstory.com";
+function siteOrigin(env,url) { try { return new URL(env.DIRECTORY_CANONICAL_ORIGIN || url.origin).origin; } catch { return url.origin; } }
 const CATEGORIES = [
   ["tools-software","Tools & Software","Useful online tools and software for everyday work."],
   ["ai-technology","AI & Technology","Artificial intelligence, developer tools and new technology."],
@@ -138,9 +139,9 @@ async function getSites(db,{query="",category="",limit=12,offset=0}={}) {
     .bind(...values,limit,offset).all();
   return {items:Array.isArray(result.results)?result.results:[],total:Number(totalRow?.total||0)};
 }
-async function shell(env) {
+async function shell(env,origin) {
   if(!env.ASSETS) return null;
-  const response=await env.ASSETS.fetch(new Request(SITE_ORIGIN+"/index.html",{headers:{accept:"text/html"}}));
+  const response=await env.ASSETS.fetch(new Request(origin+"/index.html",{headers:{accept:"text/html"}}));
   if(!response.ok) return null;
   return response.text();
 }
@@ -161,13 +162,13 @@ function updateMeta(html,{title,description,canonical,image,type="website",jsonL
   return html;
 }
 async function htmlResponse(env,url,{title,description,content,canonical,robots,jsonLd,image}={}) {
-  const source=await shell(env);
+  const origin=siteOrigin(env,url);\n  const source=await shell(env,origin);
   if(!source) return new Response("Directory site assets are unavailable.",{status:503});
   const html=updateMeta(source,{
     title:title||"Nexauren Discover",
     description:description||"Discover useful websites and independent projects.",
-    canonical:canonical||SITE_ORIGIN+url.pathname,
-    robots:robots||"index,follow",
+    canonical:canonical||origin+url.pathname,
+    robots:robots||env.DIRECTORY_ROBOTS||"index,follow",
     jsonLd,image
   }).replace("<!--APP_CONTENT-->",content||"");
   return new Response(html,{
@@ -176,7 +177,7 @@ async function htmlResponse(env,url,{title,description,content,canonical,robots,
       "content-type":"text/html; charset=utf-8",
       "cache-control":"public, max-age=60, s-maxage=300, stale-while-revalidate=900",
       "x-content-type-options":"nosniff",
-      "referrer-policy":"strict-origin-when-cross-origin"
+      "referrer-policy":"strict-origin-when-cross-origin",\n      ...(env.DIRECTORY_ROBOTS?{"x-robots-tag":env.DIRECTORY_ROBOTS}:{})
     }
   });
 }
@@ -247,7 +248,7 @@ async function apiRequest(request,env,url) {
     return json({apiKey:env.FIREBASE_API_KEY||"",authDomain:env.FIREBASE_AUTH_DOMAIN||"",projectId:env.FIREBASE_PROJECT_ID||""});
   }
   if(path==="/api/v2/directory/categories" && request.method==="GET") {
-    return json({categories:await getCategories(env.DB)},{}, {"cache-control":"public, max-age=300, s-maxage=600"});
+    return json({categories:await getCategories(env.DB)},200, {"cache-control":"public, max-age=300, s-maxage=600"});
   }
   if(path==="/api/v2/directory/sites" && request.method==="GET") {
     const q=(url.searchParams.get("q")||"").trim().slice(0,100);
@@ -256,12 +257,12 @@ async function apiRequest(request,env,url) {
     const page=Math.max(1,Math.min(500,Number(url.searchParams.get("page")||1)||1));
     const limit=Math.max(1,Math.min(24,Number(url.searchParams.get("limit")||12)||12));
     const result=await getSites(env.DB,{query:q,category,limit,offset:(page-1)*limit});
-    return json({...result,page,limit},{}, {"cache-control":"public, max-age=60, s-maxage=180"});
+    return json({...result,page,limit},200, {"cache-control":"public, max-age=60, s-maxage=180"});
   }
   const detailMatch=path.match(/^\/api\/v2\/directory\/sites\/([a-z0-9-]+)$/i);
   if(detailMatch&&request.method==="GET") {
     const site=await env.DB.prepare("SELECT id,slug,website_url,website_name,category_slug,description,favicon_url,image_url,language_code,published_at,updated_at FROM directory_sites WHERE slug=? AND status='published' LIMIT 1").bind(detailMatch[1]).first();
-    return site?json({site},{}, {"cache-control":"public, max-age=60, s-maxage=300"}):json({error:"not_found"},404);
+    return site?json({site},200, {"cache-control":"public, max-age=60, s-maxage=300"}):json({error:"not_found"},404);
   }
   if(path==="/api/v2/directory/submissions") return submitWebsite(request,env);
   if(path==="/api/v2/directory/admin/submissions" && request.method==="GET") {
@@ -307,15 +308,15 @@ async function renderPublicPage(request,env,url) {
   if(!env.DB || !env.ASSETS) return new Response("Directory is not configured.",{status:503});
   const path=url.pathname;
   const categories=await getCategories(env.DB);
-  let content="",title="Nexauren Discover — Discover useful websites and independent projects",description="Explore useful websites, online tools, independent apps, services and projects. Submit your website for free.",jsonLd={
+  let content="",image=null,title="Nexauren Discover — Discover useful websites and independent projects",description="Explore useful websites, online tools, independent apps, services and projects. Submit your website for free.",jsonLd={
     "@context":"https://schema.org",
     "@type":"WebSite",
     "name":"Nexauren Discover",
-    "url":SITE_ORIGIN+"/",
+    "url":siteOrigin(env,url)+"/",
     "description":description,
     "publisher":{"@type":"Organization","name":"Nexauren","url":"https://www.nexaurenstory.com/"}
   };
-  let canonical=SITE_ORIGIN+path;
+  let canonical=siteOrigin(env,url)+path;
   let robots="index,follow";
   if(path==="/") {
     const [feed,categoryCounts]=await Promise.all([
@@ -349,7 +350,7 @@ async function renderPublicPage(request,env,url) {
     const categoryName=CATEGORY_MAP.get(site.category_slug)?.name||"Independent project";
     const host=shortHost(site.website_url);
     content='<article class="website-detail"><a class="back-link" href="/">← Back to Discover</a><div class="detail-heading"><div class="site-icon site-icon-large">'+(site.favicon_url?'<img src="'+escapeHtml(site.favicon_url)+'" alt="" referrerpolicy="no-referrer" onerror="this.hidden=true">':"")+'<span>'+escapeHtml(site.website_name.slice(0,1).toUpperCase())+'</span></div><div><span class="category-pill">'+escapeHtml(categoryName)+'</span><p class="site-host">'+escapeHtml(host)+'</p></div></div><h1>'+escapeHtml(site.website_name)+'</h1><p class="detail-description">'+escapeHtml(site.description)+'</p><a class="button button-primary" href="'+escapeHtml(site.website_url)+'" target="_blank" rel="noopener noreferrer nofollow">Visit official website <span aria-hidden="true">↗</span></a><p class="detail-footnote">Listed on Nexauren Discover. Visit the official website to learn more.</p></article>';
-    jsonLd={"@context":"https://schema.org","@type":"WebSite","name":site.website_name,"url":site.website_url,"description":site.description,"isPartOf":{"@type":"WebSite","name":"Nexauren Discover","url":SITE_ORIGIN}};
+    jsonLd={"@context":"https://schema.org","@type":"WebSite","name":site.website_name,"url":site.website_url,"description":site.description,"isPartOf":{"@type":"WebSite","name":"Nexauren Discover","url":siteOrigin(env,url)}};
     if(site.favicon_url) jsonLd.image=site.favicon_url;
     if(site.favicon_url) image=site.favicon_url;
   } else if(path==="/submit") {
@@ -382,7 +383,7 @@ async function renderPublicPage(request,env,url) {
 export async function handleDirectoryRequest(request,env) {
   const url=new URL(request.url);
   if(url.pathname.startsWith("/api/v1/discover/")) {
-    return handleLegacyApi(request,env);
+    return handleDiscoverApi(request,env);
   }
   if(url.pathname.startsWith("/api/v2/directory/")) {
     try { return await apiRequest(request,env,url); }
@@ -395,10 +396,10 @@ export async function handleDirectoryRequest(request,env) {
   if(url.pathname==="/sitemap.xml") {
     if(!env.DB) return new Response("Sitemap database unavailable",{status:503});
     const rows=await env.DB.prepare("SELECT slug,COALESCE(updated_at,published_at) AS lastmod FROM directory_sites WHERE status='published' ORDER BY updated_at DESC LIMIT 45000").all();
-    const pages=["/","/categories","/about","/submit","/privacy","/terms"];
-    const urls=pages.map(path=>"<url><loc>"+SITE_ORIGIN+path+"</loc></url>");
-    for(const category of CATEGORIES) urls.push("<url><loc>"+SITE_ORIGIN+"/category/"+encodeURIComponent(category[0])+"</loc></url>");
-    for(const site of rows.results||[]) urls.push("<url><loc>"+SITE_ORIGIN+"/website/"+encodeURIComponent(site.slug)+"</loc>"+(site.lastmod?"<lastmod>"+escapeHtml(String(site.lastmod).slice(0,10))+"</lastmod>":"")+"</url>");
+    const origin=siteOrigin(env,url);\n    const pages=["/","/categories","/about","/submit","/privacy","/terms"];
+    const urls=pages.map(path=>"<url><loc>"+origin+path+"</loc></url>");
+    for(const category of CATEGORIES) urls.push("<url><loc>"+origin+"/category/"+encodeURIComponent(category[0])+"</loc></url>");
+    for(const site of rows.results||[]) urls.push("<url><loc>"+origin+"/website/"+encodeURIComponent(site.slug)+"</loc>"+(site.lastmod?"<lastmod>"+escapeHtml(String(site.lastmod).slice(0,10))+"</lastmod>":"")+"</url>");
     return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls.join("")+"</urlset>",{headers:{"content-type":"application/xml; charset=utf-8","cache-control":"public, max-age=300, s-maxage=900"}});
   }
   if(request.method==="GET"||request.method==="HEAD") {
