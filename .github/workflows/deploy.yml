@@ -133,9 +133,17 @@ jobs:
 
           const feedResponse = await request("/api/v2/directory/sites?limit=10");
           const feed = await feedResponse.json();
-          const slugs = new Set((feed.items || []).map(item => item.slug));
-          for (const slug of ["free-image-compressor", "image-tools-android", "make-digital-work-flow-one-workspace-107-useful-b16373", "free-business-tools-better-business-decisions-2573af"]) {
-            if (!slugs.has(slug)) failures.push("Missing preserved listing: " + slug);
+          const items = Array.isArray(feed.items) ? feed.items : [];
+          const bySlug = new Map(items.map(item => [item.slug, item]));
+          for (const slug of [
+            "free-image-compressor",
+            "image-tools-android",
+            "make-digital-work-flow-one-workspace-107-useful-b16373",
+            "free-business-tools-better-business-decisions-2573af"
+          ]) {
+            const listing = bySlug.get(slug);
+            if (!listing) failures.push("Missing public listing: " + slug);
+            else if (!listing.image_url) failures.push("Missing approved cover image: " + slug);
           }
 
           const sitemap = await request("/sitemap.xml");
@@ -144,7 +152,7 @@ jobs:
             if (!sitemapText.includes(base + path)) failures.push("Sitemap is missing " + path);
           }
 
-          for (const slug of ["free-image-compressor", "image-tools-android"]) {
+          for (const slug of ["free-image-compressor", "image-tools-android", "make-digital-work-flow-one-workspace-107-useful-b16373", "free-business-tools-better-business-decisions-2573af"]) {
             const page = await request("/website/" + slug);
             const html = await page.text();
             if (!html.includes('rel="canonical"') || !html.includes('property="og:title"') ||
