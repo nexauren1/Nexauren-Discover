@@ -209,6 +209,30 @@ async function sendDirectoryEmail(env,{to,subject,text,html,idempotencyKey}) {
   } catch { return "failed"; }
 }
 
+export async function runDirectoryOwnerReminders(env) {
+  if(!env.DB||!env.RESEND_API_KEY)return {sent:0,skipped:true};
+  const due=await env.DB.prepare("SELECT id,website_name,contact_email,owner_approval_expires_at FROM directory_submissions WHERE status='pending' AND owner_approval_status='awaiting_owner' AND owner_reminder_sent_at IS NULL AND owner_approval_token_hash IS NOT NULL AND datetime(owner_approval_expires_at)>datetime('now') AND datetime(owner_approval_expires_at)<=datetime('now','+48 hours') ORDER BY owner_approval_expires_at LIMIT 25").all();
+  let sent=0;
+  for(const row of due.results||[]) {
+    const reminderToken=crypto.randomUUID().replace(/-/g,"")+crypto.randomUUID().replace(/-/g,"");
+    const reminderHash=await sha256Hex(reminderToken);
+    const previewUrl="https://discover.nexaurenstory.com/review/"+reminderToken;
+    const status=await sendDirectoryEmail(env,{
+      to:row.contact_email,
+      idempotencyKey:"discover-owner-reminder-"+row.id+"-"+reminderHash.slice(0,12),
+      subject:"Reminder: your Nexauren Discover draft is waiting for approval",
+      text:"Hello,\\n\\nThis is a friendly reminder that your private Nexauren Discover draft for "+row.website_name+" is still waiting for your decision. The approval window closes soon.\\n\\nReview your draft: "+previewUrl+"\\n\\nPlease approve it only if the details are accurate and you are authorized to represent this product. If you no longer want the page published, choose Decline. If you have already approved or declined, no action is needed.\\n\\nYour private link expires at "+String(row.owner_approval_expires_at||"the deadline shown in your original email")+". No account is required.\\n\\nNexauren Discover Editorial Team",
+      html:"<p>Hello,</p><p>This is a friendly reminder that your private Nexauren Discover draft for <strong>"+escapeHtml(row.website_name)+"</strong> is still waiting for your decision. The approval window closes soon.</p><p><a href='"+escapeHtml(previewUrl)+"' style='display:inline-block;padding:13px 20px;border-radius:8px;background:#6957e8;color:#fff;text-decoration:none;font-weight:700'>Review your draft</a></p><p>Please approve it only if the details are accurate and you are authorized to represent this product. If you no longer want the page published, choose Decline. If you have already approved or declined, no action is needed.</p><p>Your private link expires at <strong>"+escapeHtml(row.owner_approval_expires_at||"the deadline shown in your original email")+"</strong>. No account is required.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"
+    });
+    if(status==="accepted"){
+      await env.DB.prepare("UPDATE directory_submissions SET owner_reminder_token_hash=?,owner_reminder_sent_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending' AND owner_approval_status='awaiting_owner' AND owner_reminder_sent_at IS NULL AND owner_approval_token_hash IS NOT NULL")
+        .bind(reminderHash,row.id).run();
+      sent++;
+    }
+  }
+  return {sent,checked:(due.results||[]).length};
+}
+
 function iconUrl(websiteUrl) { try{return new URL("/favicon.ico",websiteUrl).toString();}catch{return "";} }
 function jsonArray(value) { try{const parsed=JSON.parse(value||"[]");return Array.isArray(parsed)?parsed:[];}catch{return [];} }
 function pricingLabel(value) { return ({free:"Free",freemium:"Freemium",paid:"Paid","open-source":"Open source",unknown:"Pricing not specified"})[value]||"Pricing not specified"; }
