@@ -64,7 +64,7 @@ test("production deployment uses a dedicated Worker config, separate from stagin
  const production=JSON.parse(readFileSync(new URL("../wrangler.production.jsonc",import.meta.url),"utf8"));
  const productionWorkflow=readFileSync(new URL("../.github/workflows/deploy.yml",import.meta.url),"utf8");
  const sync=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
- assert.equal(production.name,"discover");
+ assert.equal(production.name,"discover-prod");
  assert.equal(config.name,"nexauren-discover");
  assert.ok(!production.routes?.some(route=>route.pattern==="test.nexaurenstory.com"));
  assert.ok(!production.d1_databases?.some(database=>database.database_name==="discover-test-db"));
