@@ -137,7 +137,8 @@ function card(site) {
   const host=escapeHtml(shortHost(site.website_url));
   const slug=encodeURIComponent(site.slug);
   const icon=site.favicon_url ? '<img src="'+escapeHtml(site.favicon_url)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">' : "";
-  return '<article class="site-card"><div class="site-card-top"><div class="site-icon">'+icon+'<span>'+escapeHtml((site.website_name||"N").slice(0,1).toUpperCase())+'</span></div><span class="category-pill">'+category+'</span></div><h3><a href="/website/'+slug+'">'+name+'</a></h3><p class="site-host">'+host+'</p><p class="site-description">'+description+'</p><div class="site-card-bottom"><a class="text-link" href="/website/'+slug+'">Explore project <span aria-hidden="true">↗</span></a></div></article>';
+  const cover=site.image_url ? '<img class="site-card-cover" src="'+escapeHtml(site.image_url)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">' : "";
+  return '<article class="site-card">'+cover+'<div class="site-card-top"><div class="site-icon">'+icon+'<span>'+escapeHtml((site.website_name||"N").slice(0,1).toUpperCase())+'</span></div><span class="category-pill">'+category+'</span></div><h3><a href="/website/'+slug+'">'+name+'</a></h3><p class="site-host">'+host+'</p><p class="site-description">'+description+'</p><div class="site-card-bottom"><a class="text-link" href="/website/'+slug+'">Explore project <span aria-hidden="true">↗</span></a></div></article>';
 }
 function categoryCard(category,count=0) {
   return '<a class="category-card" href="/category/'+encodeURIComponent(category.slug)+'"><span class="category-symbol">'+escapeHtml(category.name.slice(0,1))+'</span><span class="category-name">'+escapeHtml(category.name)+'</span><span class="category-count">'+Number(count)+' projects</span><span class="category-arrow" aria-hidden="true">↗</span></a>';
