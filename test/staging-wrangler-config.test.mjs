@@ -77,9 +77,14 @@ test("production deployment uses a dedicated Worker config, separate from stagin
  assert.ok(sync.includes('config.vars = { ...(config.vars || {}), ...firebaseRuntimeVars }'));
  assert.match(productionWorkflow,/FIREBASE_WEB_APP_ID:\s*\$\{\{ vars\.FIREBASE_WEB_APP_ID \}\}/);
 });
-test("production D1 preflight prepares the persistent Admin inbox before deployment",()=>{
- const sync=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
- for(const token of ["admin_inbox_notifications","idx_admin_inbox_user_unread","event_key","target_url","requiredFirebaseValues","FIREBASE_WEB_APP_ID","IMAGEKIT_PRIVATE_KEY"])assert.ok(sync.includes(token),token);
+test("production D1 preflight is read-only and requires the delivery secret",()=>{
+  const source=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
+  assert.match(source,/Production preflight is read-only on D1/);
+  assert.match(source,/RESEND_API_KEY/);
+  assert.match(source,/migrations\/production-directory/);
+  assert.doesNotMatch(source,/CREATE TABLE IF NOT EXISTS admin_inbox_notifications/);
+  assert.doesNotMatch(source,/ALTER TABLE creator_profiles/);
+  assert.doesNotMatch(source,/UPDATE discover_categories/);
 });
 test("Discover admin workspace is English, read-only and uses private owner approval",()=>{
  const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
