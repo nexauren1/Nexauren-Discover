@@ -25,43 +25,18 @@ jobs:
         with:
           node-version: 22
 
-      - name: Restore optimized Nexauren Discover brand images
+      - name: Restore and verify the supplied Discover compass icon
         run: |
           set -euo pipefail
           mkdir -p directory-site
           base64 --decode assets-source/discover/brand-icon.png.b64 > directory-site/brand-icon.png
-          base64 --decode assets-source/discover/social-preview.jpg.b64 > directory-site/social-preview.jpg
           python - <<'PY'
           from pathlib import Path
           import struct
           png = Path("directory-site/brand-icon.png").read_bytes()
-          assert png.startswith(b"\\x89PNG\\r\\n\\x1a\\n"), "Brand icon is not a PNG"
-          assert struct.unpack(">II", png[16:24]) == (256, 256), "Brand icon must be 256x256"
-          jpg = Path("directory-site/social-preview.jpg").read_bytes()
-          assert jpg.startswith(b"\\xff\\xd8"), "Social preview is not a JPEG"
-          i = 2
-          dimensions = None
-          while i < len(jpg) - 9:
-              if jpg[i] != 0xFF:
-                  i += 1
-                  continue
-              while i < len(jpg) and jpg[i] == 0xFF:
-                  i += 1
-              if i >= len(jpg):
-                  break
-              marker = jpg[i]
-              i += 1
-              if marker in (0xD8, 0xD9, 0x01) or 0xD0 <= marker <= 0xD7:
-                  continue
-              if i + 2 > len(jpg):
-                  break
-              segment_length = int.from_bytes(jpg[i:i+2], "big")
-              if marker in (0xC0,0xC1,0xC2,0xC3,0xC5,0xC6,0xC7,0xC9,0xCA,0xCB,0xCD,0xCE,0xCF):
-                  dimensions = (int.from_bytes(jpg[i+5:i+7], "big"), int.from_bytes(jpg[i+3:i+5], "big"))
-                  break
-              i += segment_length
-          assert dimensions == (1200, 630), f"Social preview must be 1200x630, got {dimensions}"
-          print("Verified PNG brand icon (256x256) and JPEG social preview (1200x630).")
+          assert png.startswith(b"\\x89PNG\\r\\n\\x1a\\n"), "Discover brand icon is not a PNG"
+          assert struct.unpack(">II", png[16:24]) == (256, 256), "Discover brand icon must be 256x256"
+          print("Verified supplied Discover compass icon (PNG, 256x256).")
           PY
 
       - name: Validate directory assets, Worker and tests
@@ -168,11 +143,26 @@ jobs:
             await request(path, 410);
           }
 
-          const favicon = await request("/brand-icon.png");
-          if (!(favicon.headers.get("content-type") || "").includes("image/png")) failures.push("The production compass favicon is unavailable.");
+          const favicon = await request("/favicon.ico");
+          if (!(favicon.headers.get("content-type") || "").includes("image/png") ||
+              !favicon.url.endsWith("/brand-icon.png?v=20261226")) {
+            failures.push("The browser favicon does not resolve to the supplied compass PNG.");
+          }
+          const brand = await request("/brand-icon.png?v=20261226");
+          const brandBytes = new Uint8Array(await brand.arrayBuffer());
+          if (!(brand.headers.get("content-type") || "").includes("image/png") ||
+              brandBytes[0] !== 0x89 || brandBytes[1] !== 0x50 || brandBytes[2] !== 0x4e || brandBytes[3] !== 0x47) {
+            failures.push("The header logo is not returning a valid PNG image.");
+          }
           const social = await request("/social-preview.jpg");
-          if (!(social.headers.get("content-type") || "").includes("image/jpeg")) failures.push("The social preview image is unavailable.");
-          if (!homeHtml.includes('property="og:image:secure_url"')) failures.push("Open Graph secure image metadata is missing.");
+          if (!(social.headers.get("content-type") || "").includes("image/png") ||
+              !social.url.endsWith("/brand-icon.png?v=20261226")) {
+            failures.push("The legacy social image URL does not resolve to the supplied compass image.");
+          }
+          if (!homeHtml.includes('property="og:image:secure_url"') ||
+              !homeHtml.includes('og:image:type" content="image/png"')) {
+            failures.push("Open Graph image metadata is missing or has the wrong media type.");
+          }
           const robots = await request("/robots.txt");
           const robotsText = await robots.text();
           for (const directive of ["Allow: /", "Disallow: /api/", "Disallow: /admin", "Disallow: /review/", "Disallow: /manage/", "Sitemap: " + base + "/sitemap.xml"]) {
