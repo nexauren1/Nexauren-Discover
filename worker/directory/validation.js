@@ -4,8 +4,8 @@ const CATEGORY_SLUGS = new Set([
 ]);
 const PRICING_MODELS = new Set(["unknown","free","freemium","paid","open-source"]);
 
-function cleanText(value,max=600) {
-  return typeof value==="string"?value.trim().replace(/\r\n/g,"\n").slice(0,max):"";
+function cleanText(value) {
+  return typeof value==="string"?value.trim().replace(/\r\n/g,"\n"):"";
 }
 function cleanList(value,maxItems,maxLength) {
   const values=Array.isArray(value)?value:(typeof value==="string"?value.split(","):[]);
@@ -31,7 +31,7 @@ export function detectTextLanguage(value) {
     fr:[" avec "," une "," des "," pour "," votre "," outil "," outils "," logiciel "," gratuite "," gratuit "," permet "," apprendre "," comment "," vous "," nous "," site web "],
     de:[" und "," mit "," eine "," der "," die "," das "," fur "," ihre "," kostenlos "," werkzeug "," software "," konnen "," hilft "," website "]
   };
-  const english=[" the "," and "," with "," for "," your "," you "," this "," that "," from "," helps "," allows "," makes "," create "," manage "," build "," online "," platform "," website "," tool "," tools "," app "," software "," designed "," users "," teams "," work "," use "," used "," provides "," lets "," simple "," easy "," free "," product "," solution "," business "," service "," productivity "," features "," data "," files "," image "," image "," improve "," helps you "," designed to "," built for "," helps teams "," a way to "," an online "];
+  const english=[" the "," and "," with "," for "," your "," you "," this "," that "," from "," helps "," allows "," makes "," create "," manage "," build "," online "," platform "," website "," tool "," tools "," app "," software "," designed "," users "," teams "," work "," use "," used "," provides "," lets "," simple "," easy "," free "," product "," solution "," business "," service "," productivity "," features "," data "," files "," image "," improve "," helps you "," designed to "," built for "," helps teams "," a way to "," an online "];
   const scores=Object.fromEntries(Object.entries(markers).map(([language,words])=>[
     language,words.reduce((score,word)=>score+(text.includes(word)?1:0),0)
   ]));
@@ -63,24 +63,26 @@ export function validateDirectorySubmission(input) {
   if(typeof input.website_url!=="string"||!input.website_url.trim())return {ok:false,field:"website_url",error:"Enter your website URL."};
   const normalized=normalizeWebsiteUrl(input.website_url);
   if(!normalized)return {ok:false,field:"website_url",error:"Enter a valid HTTPS website address."};
-  const websiteName=cleanText(input.website_name,80).replace(/\s+/g," ");
+  const websiteName=cleanText(input.website_name).replace(/\s+/g," ");
   if(websiteName.length<2||websiteName.length>80)return {ok:false,field:"website_name",error:"The product name must contain between 2 and 80 characters."};
-  const category=cleanText(input.category,40);
+  const category=cleanText(input.category);
   if(!CATEGORY_SLUGS.has(category))return {ok:false,field:"category",error:"Choose one of the available categories."};
-  const shortDescription=cleanText(input.short_description||input.description,600);
+  const shortDescription=cleanText(input.short_description||input.description);
   if(shortDescription.length<40||shortDescription.length>600)return {ok:false,field:"short_description",error:"The short description must contain between 40 and 600 characters."};
-  const tagline=cleanText(input.tagline,100);
-  const longDescription=cleanText(input.long_description,4000);
+  const tagline=cleanText(input.tagline);
+  if(tagline.length>100)return {ok:false,field:"tagline",error:"The tagline must not exceed 100 characters."};
+  const longDescription=cleanText(input.long_description);
+  if(longDescription.length>4000)return {ok:false,field:"long_description",error:"The full description must not exceed 4,000 characters."};
   const tags=cleanList(input.tags,5,28);
   const platforms=cleanList(input.platforms,6,32);
   const pricingModel=PRICING_MODELS.has(input.pricing_model)?input.pricing_model:"unknown";
-  const contactEmail=cleanText(input.contact_email,254).toLowerCase();
-  if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(contactEmail))return {ok:false,field:"contact_email",error:"Enter a valid contact email address."};
+  const contactEmail=cleanText(input.contact_email).toLowerCase();
+  if(contactEmail.length>254||!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(contactEmail))return {ok:false,field:"contact_email",error:"Enter a valid contact email address."};
   for(const field of ["github_url","documentation_url","social_url"]){
     if(input[field]&&!safeOptionalUrl(input[field]))return {ok:false,field,error:"Enter a valid HTTPS link."};
   }
   const declaredLanguage=String(input.language_code||"").trim().toLowerCase();
-  if(declaredLanguage&&!/^en(?:-|$)/.test(declaredLanguage))return {ok:false,field:"language_code",error:"Nexauren Discover currently accepts English-language projects only."};
+  if(declaredLanguage.length>12||declaredLanguage&&!/^en(?:-|$)/.test(declaredLanguage))return {ok:false,field:"language_code",error:"Nexauren Discover currently accepts English-language projects only."};
   const copy=[websiteName,tagline,shortDescription,longDescription,tags.join(" ")].filter(Boolean).join(" ");
   if(detectTextLanguage(copy)!=="en")return {ok:false,field:"short_description",error:"Please submit all product information in English. Other languages are not accepted at this time."};
   if(String(input.company_website||"").trim())return {ok:false,error:"Submission could not be accepted."};

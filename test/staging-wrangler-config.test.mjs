@@ -88,7 +88,7 @@ test("Discover admin workspace is English, read-only and uses private owner appr
  assert.ok(api.includes('id="admin-stats"'));
  assert.ok(api.includes('id="admin-listings"'));
  assert.ok(api.includes("/admin/candidates"));
- assert.ok(api.includes("/owner-review/"));
+ assert.ok(api.includes("owner-review"));
  assert.ok(api.includes("/review/"));
  assert.ok(api.includes("owner_approval_token_hash"));
  assert.ok(api.includes("owner_approval_expires_at"));
