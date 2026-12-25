@@ -1,125 +1,115 @@
 # Nexauren Discover
 
-Nexauren Discover is a discovery and creator platform for apps, tools, games, websites, educational resources, creative work, services, brands and other public discoveries. It is not an online store and does not provide a checkout or payment flow.
+**Discover useful websites and independent projects.**
 
-## Application architecture
+Nexauren Discover is an international directory for finding useful websites, online tools, independent applications, services, learning resources and projects worth knowing.
 
-- **Frontend:** semantic HTML, CSS and vanilla JavaScript in \`site/\`.
-- **Authentication:** Firebase Authentication (Google and Email/Password).
-- **Application API:** Cloudflare Worker in \`worker/\`.
-- **Primary application database:** Cloudflare D1. The Worker owns public discovery, creator profiles, moderation, categories, follows, saves, comments, ratings, notifications, audit records and platform metrics.
-- **Media:** ImageKit. Browsers receive short-lived signed upload credentials from the Worker. The ImageKit private key stays in the Worker environment and is never shipped to the browser.
-- **Hosting and delivery:** Cloudflare Workers Static Assets; GitHub Actions deploys the website and Worker through Wrangler.
-- **Android:** the Android project currently hosts the responsive Discover experience in a Kotlin WebView. The current web dashboard is shared across phone and desktop; dedicated native Creator and Discover apps can be built as separate Android clients later.
+The directory is intentionally simple: visitors can browse without an account, and creators can submit a website for free using a short form. Submissions are reviewed before they become public.
 
-Firebase Authentication is the identity provider. D1 is the primary source for Discover application data. Do not move production application records to a new database or create a replacement D1 database without an explicit migration plan.
+## Product scope
 
-## Product areas
+The directory has five public areas:
 
-### Discover members
-- Public discovery feed, categories, search and creator profiles.
-- Saved discoveries, likes, creator follows, comments and ratings.
-- A personal account area with saved/following and community activity summaries.
+- **Discover** — homepage, search and recently published projects.
+- **Categories** — browse the eight directory categories.
+- **Website pages** — an individual, useful page for each approved listing.
+- **Submit** — a five-field submission form.
+- **About** — purpose, privacy information and submission guidelines.
 
-### Creators
-- A public creator profile linked to the same Firebase account as the personal account.
-- Creator Studio for discovery drafts, image uploads, submission status and published work.
-- ImageKit profile photos, discovery covers and gallery uploads.
-- Creator analytics for views, outbound clicks, follows, saves, likes, comments, ratings and top-performing discoveries.
+The submission form asks only for:
 
-### Platform administration
-- Protected Admin Console based on D1 admin memberships and role permissions.
-- Submission review, approval, publication, change requests, rejection and archiving.
-- Publication featuring, categories, creator verification and account status management.
-- Reports, rights requests, platform analytics and audit history.
-- Admin API permissions are checked by the Worker. Hiding a UI control is not a substitute for server-side authorization.
+1. Website URL
+2. Website name
+3. Category
+4. Description
+5. Contact email (private)
 
-## SEO and sitemaps
+The submitter also confirms that the details are accurate and that they are allowed to submit the website. No account, payment, logo, screenshot or image upload is required.
 
-The Worker generates XML dynamically from current public D1 records:
+## Architecture
 
-- \`/robots.txt\`
-- \`/sitemap.xml\` — sitemap index
-- \`/sitemap-static.xml\`
-- \`/sitemap-categories.xml\`
-- \`/sitemap-creators.xml\`
-- \`/sitemap-discoveries-N.xml\` — paginated public discoveries
-- \`/sitemap-category-{slug}-{page}.xml\` — public discoveries grouped by category
+- **Frontend:** semantic HTML, CSS and vanilla JavaScript in `directory-site/`.
+- **Runtime:** Cloudflare Worker in `worker/index.js`.
+- **Directory API and server-rendered pages:** `worker/directory/api.js`.
+- **Submission validation:** `worker/directory/validation.js`.
+- **Database:** Cloudflare D1 through the `DB` binding.
+- **Hosting:** Cloudflare Workers Static Assets.
+- **CI/CD:** GitHub Actions and Wrangler.
+- **Authentication:** existing Firebase Authentication is used only for the protected moderation area. Public browsing and submission do not require an account.
 
-Public category pages use \`/category/{slug}\`; public creator pages use \`/creator/{handle}\`; public discovery pages use \`/discovery/{slug}\`. Private, removed, draft and non-public records must not be included in public sitemaps.
+The directory data uses three additive tables:
 
-After deployment, submit \`https://discover.nexaurenstory.com/sitemap.xml\` in Google Search Console and Bing Webmaster Tools.
+- `directory_categories`
+- `directory_submissions`
+- `directory_sites`
 
-## Firebase configuration
+The previous Discover tables and records are retained. The directory migration does not drop, rename or rewrite legacy tables.
 
-The existing Firebase project remains in use:
+## Submission and review
 
-- Project ID: \`studio-5739835328-3b0c7\`
-- Authentication providers: Google and Email/Password
+Public submissions are stored with status `pending`. The submitter's contact email is private and is not returned by public listing APIs or rendered on website pages.
 
-GitHub Actions generates \`site/js/firebase-config.js\` from repository variables:
+Validation includes HTTPS URL checks, supported categories, field length limits, duplicate website checks, a small per-email submission limit and a hidden honeypot field. Only approved listings are published.
 
-- \`FIREBASE_API_KEY\`
-- \`FIREBASE_PROJECT_ID\`
-- \`FIREBASE_MESSAGING_SENDER_ID\`
-- \`FIREBASE_WEB_APP_ID\`
-- \`FIREBASE_AUTH_DOMAIN\`
-- \`FIREBASE_STORAGE_BUCKET\` (optional)
+The protected moderation page is available at `/admin`. It uses the existing Firebase sign-in configuration and checks the user's D1 admin membership on the server. Publishing creates a public directory record; rejecting a submission keeps it out of the public directory.
 
-These are public Firebase web-client configuration values. Never put service-account JSON, Firebase Admin credentials or Cloudflare tokens in the browser bundle.
+## Images and privacy
 
-Keep \`discover.nexaurenstory.com\` in Firebase Authentication's authorized domains and enable Google and Email/Password sign-in.
+- The form does not accept image or file uploads.
+- The directory does not upload images to ImageKit or R2.
+- A listing may reference an icon hosted by the website itself.
+- External image URLs, when supported, are stored as URLs only; the directory does not store image files.
+- Contact email addresses are private and used only for submission review and related communication.
 
-## Cloudflare and ImageKit
+The directory does not include public profiles, followers, likes, comments, ratings, reviews, a marketplace or checkout.
 
-GitHub Actions deploys the \`site/\` assets and Worker through Wrangler. Keep Cloudflare Workers Builds disabled when GitHub Actions is the chosen deployment owner.
+## SEO
 
-Required GitHub repository secrets / variables:
+Public pages are rendered by the Worker with page-specific titles, descriptions, canonical URLs and appropriate JSON-LD structured data. The sitemap is generated from approved public records and includes the main public pages, categories and published website pages.
 
-- \`CLOUDFLARE_API_TOKEN\` (secret)
-- \`CLOUDFLARE_ACCOUNT_ID\` (repository variable, or secret)
+- `/robots.txt`
+- `/sitemap.xml`
+- `/category/{slug}`
+- `/website/{slug}`
 
-Required Cloudflare Worker secrets:
+Empty category pages are marked `noindex,follow` until they contain useful public listings. Search-engine indexing is never guaranteed; each search engine decides which pages to crawl and index.
 
-- \`IMAGEKIT_PRIVATE_KEY\`
-- \`IMAGEKIT_PUBLIC_KEY\`
-- \`IMAGEKIT_URL_ENDPOINT\`
+## Visual system
 
-The Worker signing and verification routes enforce the media policy and validate ImageKit file metadata before adding media records to D1. The ImageKit private key must never be exposed in GitHub source files or frontend JavaScript.
+The interface is dark, editorial, lightweight and mobile-first.
 
-## Web Push notifications
+| Token | Value |
+|---|---|
+| Midnight | `#0B1220` |
+| Surface | `#121C2E` |
+| Violet | `#7965F5` |
+| Cyan | `#28BDD1` |
+| White | `#F4F7FB` |
+| Muted | `#9BAAC0` |
 
-The Admin notification console is available at `/admin` for accounts with the `owner` or `administrator` role. It sends Firebase Cloud Messaging Web Push to browsers that have explicitly opted in. FCM acceptance does not guarantee delivery or that a user read the notification.
+The frontend uses plain CSS and JavaScript with no large UI framework or external image library.
 
-Additional configuration is documented in [docs/WEB_PUSH_SETUP.md](docs/WEB_PUSH_SETUP.md). The first-version functional criteria and manual test plan are in [docs/V1_ACCEPTANCE.md](docs/V1_ACCEPTANCE.md).
+## Development and deployment
 
-Required GitHub Actions repository variable:
+The current change is developed on `feat/discover-directory-v1` and is intended to merge into `develop` only after CI passes.
 
-- `FIREBASE_WEB_PUSH_CERTIFICATE_KEY` (public VAPID key)
+The staging configuration `wrangler.jsonc` targets only:
 
-Required Cloudflare Worker secret:
+- Worker: `nexauren-discover`
+- Domain: `test.nexaurenstory.com`
+- D1 database: `discover-test-db`
 
-- `FCM_SERVICE_ACCOUNT_JSON` (private service-account JSON; never commit or expose it)
+Staging sends `noindex,nofollow` so it does not compete with the public domain.
 
-## D1 protection and deployment
+The production configuration `wrangler.production.jsonc`, production Worker, production D1 database and existing records are kept separate. This directory release must not be deployed to production until the staging version has been tested and the production rollout is explicitly planned.
 
-The deployment script \`scripts/sync-d1-binding.mjs\` identifies the existing Discover D1 binding, checks the required tables, reports small aggregate counts, and applies only additive \`IF NOT EXISTS\` changes. It must not create or silently switch to a replacement database.
+## Validation
 
-The deployment workflow validates frontend and Worker JavaScript before running \`wrangler deploy --config wrangler.jsonc\`. Required ImageKit secrets are declared in Wrangler configuration so a deployment is stopped if one is missing.
+The project validation workflow checks:
 
-## Low-data and responsive design
-
-- The frontend does not ship a Flutter Web runtime or a large UI framework.
-- Public discovery requests are paginated.
-- Images use lazy loading where appropriate, and the data-saver option can suppress image loading.
-- The same responsive visual system supports desktop navigation and mobile bottom navigation.
-- The product identity uses the Nexauren N mark, dark navy surfaces, violet/blue/cyan gradients, luminous highlights and rounded discovery cards.
-
-## Operational checklist
-
-1. Confirm the existing D1 binding is still named \`DB\` in the Worker.
-2. Confirm the Firebase authorized domain and sign-in providers.
-3. Confirm all three ImageKit secrets exist in the Cloudflare Worker.
-4. Check GitHub Actions after every push; a commit in \`main\` is not proof of a successful production deployment.
-5. Test a real signed-in creator upload and a protected Admin action after configuration changes.
-6. Submit the sitemap index to search engines after the new sitemap deployment.
+- Worker and frontend JavaScript syntax.
+- Directory submission validation.
+- D1 migrations against the existing schema, including preservation of legacy tables.
+- Staging configuration isolation.
+- Mobile browser navigation and the five-field form.
+- Directory API, server-rendered routes, robots.txt and sitemap after staging deployment.
