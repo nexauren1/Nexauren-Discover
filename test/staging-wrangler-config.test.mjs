@@ -79,7 +79,7 @@ test("production deployment uses a dedicated Worker config, separate from stagin
 });
 test("production D1 preflight is read-only and requires the delivery secret",()=>{
   const source=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
-  assert.match(source,/Production preflight is read-only on D1/);
+  assert.match(source,/preflight is deliberately read-only on D1/);
   assert.match(source,/RESEND_API_KEY/);
   assert.match(source,/migrations\/production-directory/);
   assert.doesNotMatch(source,/CREATE TABLE IF NOT EXISTS admin_inbox_notifications/);
