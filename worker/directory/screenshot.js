@@ -1,7 +1,8 @@
 function isSafePublicHttpsUrl(value){
   try{
     const url=new URL(value),host=url.hostname.toLowerCase();
-    return url.protocol==="https:"&&!url.username&&!url.password&&host!=="localhost"&&!host.endsWith(".localhost")&&!host.endsWith(".local")&&!host.endsWith(".internal")&&!host.includes(":")&&!/^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host);
+    const ipv4=host.split("."),isIpv4=ipv4.length===4&&ipv4.every(part=>part!==""&&Number.isInteger(Number(part))&&Number(part)>=0&&Number(part)<=255);
+    return url.protocol==="https:"&&!url.username&&!url.password&&host!=="localhost"&&!host.endsWith(".localhost")&&!host.endsWith(".local")&&!host.endsWith(".internal")&&!host.includes(":")&&!isIpv4;
   }catch{return false;}
 }
 
