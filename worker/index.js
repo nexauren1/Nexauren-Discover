@@ -1,4 +1,5 @@
 import { handleDiscoverApi } from "./discover/api.js";
+import { handleDirectoryRequest } from "./directory/api.js";
 
 
 const SITE_ORIGIN = "https://discover.nexaurenstory.com";
@@ -776,6 +777,8 @@ async function health(env) {
 
 export default {
   async scheduled(controller, env) {
+    // Do not run legacy cleanup jobs while the directory-only build is active.
+    if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") return;
     if (!env.DB) return;
     try {
       await env.DB.prepare("DELETE FROM discover_search_interests WHERE expires_at <= datetime('now')").run();
@@ -815,6 +818,11 @@ export default {
   },
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    // Enabled only in the isolated staging Wrangler config.
+    if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") {
+      return secure(await handleDirectoryRequest(request, env), url);
+    }
 
     // Firebase configuration is injected at request time from Worker runtime
     // variables. This keeps one source of truth in Cloudflare's upper settings

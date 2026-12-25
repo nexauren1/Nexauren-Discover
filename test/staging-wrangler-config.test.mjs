@@ -8,6 +8,9 @@ test("staging Wrangler config can only target the dedicated test Worker and D1",
   assert.equal(config.name, "nexauren-discover");
   assert.equal(config.main, "./worker/index.js");
   assert.equal(config.assets?.binding, "ASSETS");
+  assert.equal(config.assets?.directory, "./directory-site");
+  assert.equal(config.vars?.DIRECTORY_V1, "true");
+  assert.equal(config.vars?.DIRECTORY_ROBOTS, "noindex,nofollow");
   assert.equal(config.assets?.run_worker_first, true);
 
   assert.equal(config.d1_databases?.length, 1);
@@ -42,12 +45,12 @@ test("staging deployment automation is isolated to develop and the guarded stagi
   assert.match(workflow,/nexauren-discover-staging/);
 });
 
-test("staging workflow includes a mobile browser verification for SPA navigation",()=>{
+test("staging workflow verifies the new five-field directory experience on mobile",()=>{
   const workflow=readFileSync(new URL("../.github/workflows/deploy-staging.yml",import.meta.url),"utf8");
   const browserTest=readFileSync(new URL("../scripts/verify-staging-browser.mjs",import.meta.url),"utf8");
   assert.match(workflow,/Verify discovery navigation in a real mobile browser/);
   assert.match(workflow,/node scripts\/verify-staging-browser\.mjs/);
-  for(const token of ["card.click()","page.reload(","page.waitForURL","restores discoveries"])assert.ok(browserTest.includes(token),token);
+  for(const token of ["#directory-search","/category/tools-software","#submission-form","website_url","contact_email","input[type=\"file\"]","horizontal overflow"])assert.ok(browserTest.includes(token),token);
 });
 
 test("production deployment uses a dedicated Worker config, separate from staging",()=>{
@@ -71,11 +74,11 @@ test("production D1 preflight prepares the persistent Admin inbox before deploym
  const sync=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
  for(const token of ["admin_inbox_notifications","idx_admin_inbox_user_unread","event_key","target_url","requiredFirebaseValues","FIREBASE_WEB_APP_ID","IMAGEKIT_PRIVATE_KEY"])assert.ok(sync.includes(token),token);
 });
-test("automatic discovery sitemap is global, dynamic and translation-safe",()=>{
- const worker=readFileSync(new URL("../worker/index.js",import.meta.url),"utf8");
+test("directory sitemap is generated from approved public website records",()=>{
+ const directory=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
  const deployment=readFileSync(new URL("../scripts/deploy-staging.sh",import.meta.url),"utf8");
- assert.ok(worker.includes("const DISCOVERY_SITEMAP_PAGE_SIZE = 4500;"));
- assert.ok(worker.includes('SITE_ORIGIN+"/sitemap-discoveries-"+page+".xml</loc></sitemap>"'));
- assert.ok(worker.includes("DISCOVERY_SITEMAP_PAGE_SIZE"));
- assert.ok(deployment.includes("automatic published-discoveries sitemap"));
+ assert.ok(directory.includes('WHERE status=\'published\' ORDER BY updated_at DESC LIMIT 45000'));
+ assert.ok(directory.includes('"/category/"+encodeURIComponent(category[0])'));
+ assert.ok(directory.includes('"/website/"+encodeURIComponent(site.slug)'));
+ assert.ok(deployment.includes("directory sitemap"));
 });

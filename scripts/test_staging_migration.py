@@ -10,6 +10,7 @@ for migration in (
     "0002_modern_discover_schema.sql",
     "0003_current_schema_indexes.sql",
     "0004_admin_inbox.sql",
+    "0005_directory.sql",
 ):
     db.executescript((root / "migrations" / migration).read_text(encoding="utf-8"))
 
@@ -29,6 +30,9 @@ required = {
     "admin_audit_log": {"id", "actor_user_id", "action", "target_type", "target_id", "outcome", "metadata_json", "created_at"},
     "rights_requests": {"id", "claimant_name", "claimant_email", "claim_type", "target_url", "description", "evidence_urls_json", "status", "assigned_to", "resolution_note", "resolved_at", "created_at", "updated_at"},
     "admin_inbox_notifications": {"id", "event_key", "user_id", "event_type", "related_type", "related_id", "title", "body", "target_url", "read_at", "created_at"},
+    "directory_categories": {"slug", "name", "description", "sort_order", "is_active", "created_at"},
+    "directory_submissions": {"id", "website_url", "url_key", "website_name", "category_slug", "description", "contact_email", "status", "consent_at", "submitted_at", "reviewed_at", "reviewed_by", "review_note", "created_at", "updated_at"},
+    "directory_sites": {"id", "slug", "website_url", "url_key", "website_name", "category_slug", "description", "favicon_url", "image_url", "language_code", "status", "source_submission_id", "published_at", "updated_at"},
 }
 
 for table, expected in required.items():
@@ -48,6 +52,12 @@ legacy = {
 }
 if not legacy.issubset(tables):
     raise SystemExit("One or more legacy tables were not preserved.")
+
+directory_category_count = db.execute(
+    "SELECT COUNT(*) FROM directory_categories WHERE is_active=1"
+).fetchone()[0]
+if directory_category_count != 8:
+    raise SystemExit(f"Expected 8 directory categories, got {directory_category_count}.")
 
 category_count = db.execute(
     "SELECT COUNT(*) FROM discover_categories WHERE is_active=1"
@@ -70,4 +80,4 @@ foreign_key_errors = db.execute("PRAGMA foreign_key_check").fetchall()
 if foreign_key_errors:
     raise SystemExit(f"Foreign-key check failed: {foreign_key_errors[:5]}")
 
-print("D1 migration test passed: schema, required columns, 8 categories, legacy tables and query indexes.")
+print("D1 migration test passed: legacy schema preserved and directory tables, 8 categories and indexes created additively.")
