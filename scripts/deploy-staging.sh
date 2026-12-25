@@ -67,8 +67,17 @@ for (const check of checks) {
 }
 const homeResponse = await fetch(base + "/", { headers: { accept: "text/html" } });
 const homeHtml = await homeResponse.text();
-if (!homeResponse.ok || !homeHtml.includes('id="app"') || !homeHtml.includes("Find something") || !homeHtml.includes('id="directory-search"')) {
-  throw new Error("Directory homepage did not return server-rendered content and its search form.");
+const healthResponse = await fetch(base + "/api/v2/directory/health");
+const health = await healthResponse.json().catch(() => ({}));
+if (!homeResponse.ok || !homeHtml.includes('id="app"')) {
+  throw new Error("Directory homepage did not return its server-rendered shell.");
+}
+if (Number(health.published_sites || 0) === 0) {
+  if (!homeHtml.includes("Good projects deserve") || !homeHtml.includes('href="/submit"') || homeHtml.includes('id="directory-search"')) {
+    throw new Error("The empty-catalogue homepage must invite submissions without showing an empty catalogue.");
+  }
+} else if (!homeHtml.includes("Find something") || !homeHtml.includes('id="directory-search"')) {
+  throw new Error("The populated directory homepage did not return its search form.");
 }
 if (!homeHtml.includes('name="robots" content="noindex,nofollow"') || !homeResponse.headers.get("x-robots-tag")?.includes("noindex")) {
   throw new Error("Staging homepage must remain noindex.");
