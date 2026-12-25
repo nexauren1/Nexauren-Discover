@@ -1,6 +1,25 @@
 import { detectTextLanguage } from "./validation.js";
 
 const MODEL = "@cf/meta/m2m100-1.2b";
+
+function preserveParagraphs(value) {
+  const text=String(value||"").replace(/\\r/g,"").replace(/[ \\t]+\\n/g,"\\n").trim();
+  if(!text)return "";
+  let paragraphs=text.split(/\\n{2,}/).map(part=>part.replace(/\\s+/g," ").trim()).filter(Boolean);
+  if(paragraphs.length===1 && paragraphs[0].length>420) {
+    const sentences=paragraphs[0].match(/[^.!?]+[.!?]+(?:\\s+|$)|[^.!?]+$/g)||[paragraphs[0]];
+    paragraphs=[];
+    let group="";
+    for(const sentence of sentences) {
+      const next=(group+" "+sentence.trim()).trim();
+      if(group && next.length>420) { paragraphs.push(group); group=sentence.trim(); }
+      else group=next;
+    }
+    if(group)paragraphs.push(group);
+  }
+  return paragraphs.join("\\n\\n").slice(0,4000);
+}
+
 const SUPPORTED_LANGUAGES = new Set([
   "af","am","ar","ast","az","ba","be","bg","bn","br","bs","ca","ceb","cs","cy","da","de","el","en","es","et",
   "fa","ff","fi","fr","fy","ga","gd","gl","gu","ha","he","hi","hr","ht","hu","hy","id","ig","ilo","is","it","ja",
@@ -82,7 +101,7 @@ export async function prepareEnglishListingMetadata(ai,metadata={}) {
     tagline,
     short_description:shortDescription,
     description:description||shortDescription,
-    long_description:longDescription,
+    long_description:preserveParagraphs(longDescription),
     tags,
     features,
     source_language_code:sourceLanguage||"en",
