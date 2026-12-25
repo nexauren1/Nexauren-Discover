@@ -666,6 +666,23 @@ async function renderPublicPage(request,env,url) {
 
 export async function handleDirectoryRequest(request,env) {
   const url=new URL(request.url);
+  const legacyListingRedirects = new Map([
+    ["free-image-compressor","free-image-compressor"],
+    ["free-image-compressor-compress-images-online-18706bca","free-image-compressor"],
+    ["image-tools-for-android-edit-resize-and-convert--774cb173","image-tools-android"],
+    ["image-tools-for-android-edit-resize-and-convert-images-774cb173","image-tools-android"]
+  ]);
+  const legacyListingMatch=url.pathname.match(/^\\/discovery\\/([^/]+)\\/?$/);
+  if(legacyListingMatch) {
+    let oldSlug="";
+    try { oldSlug=decodeURIComponent(legacyListingMatch[1]); } catch {}
+    const newSlug=legacyListingRedirects.get(oldSlug);
+    if(newSlug) return new Response(null,{status:301,headers:{
+      location:siteOrigin(env,url)+"/website/"+encodeURIComponent(newSlug),
+      "cache-control":"public, max-age=86400"
+    }});
+  }
+  const url=new URL(request.url);
   if(url.pathname.startsWith("/api/v1/discover/")) {
     return json({error:"legacy_api_retired",message:"This Discover build is now a website directory."},410);
   }
