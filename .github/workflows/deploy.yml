@@ -198,6 +198,12 @@ jobs:
             const productMapText = await productMap.text();
             if (!productMapContentType.includes("application/xml")) failures.push("An approved-product sitemap is not served as XML: " + productMapContentType);
             if (!/^\s*<\?xml[^>]*>\s*<urlset\b/i.test(productMapText)) failures.push("An approved-product sitemap response is not XML.");
+            const productUrls = [...productMapText.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
+            if (productUrls.length === 0) failures.push("An indexed product sitemap contains no approved public product URLs.");
+            if (productUrls.some(value => !value.startsWith(base + "/website/") || /\/(?:admin|review|manage|api)\//i.test(value))) {
+              failures.push("The product sitemap contains a URL outside the public approved-product route.");
+            }
+            if (/<!doctype html|<html\b/i.test(productMapText)) failures.push("The product sitemap contains an HTML shell instead of XML.");
           }
           const submit = await request("/submit");
           const submitHtml = await submit.text();
