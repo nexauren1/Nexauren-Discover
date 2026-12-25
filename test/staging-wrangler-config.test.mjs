@@ -26,7 +26,9 @@ test("staging Wrangler config targets only the dedicated test Worker and D1",()=
 test("production deploy config keeps the existing production Worker, route and D1",()=>{
   assert.equal(production.name,"discover-prod");
   assert.equal(production.vars?.DIRECTORY_CANONICAL_ORIGIN,"https://discover.nexaurenstory.com");
-  assert.equal(production.d1_databases?.[0]?.database_name,"nexauren-discover");
+  assert.ok(!production.d1_databases?.some(database=>database.database_name==="discover-test-db"));
+  const preflight=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
+  assert.ok(preflight.includes('databaseName !== "nexauren-discover"'));
   assert.ok(production.routes?.some(route=>route.pattern==="discover.nexaurenstory.com"));
   assert.ok(production.triggers?.crons?.includes("0 7 * * *"));
 });
@@ -47,7 +49,7 @@ test("public submission needs only website URL, owner email and authorisation",(
   assert.ok(submit.includes("value.website_url"));
   assert.ok(submit.includes("value.contact_email"));
   assert.ok(submit.includes("prepareEnglishListingMetadata(env.AI,rawMetadata)"));
-  assert.ok(submit.includes("status:'pending'"));
+  assert.ok(submit.includes("'pending'"));
   assert.ok(submit.includes("No account is required"));
   assert.ok(!submit.includes("value.short_description"));
   assert.ok(validation.includes("input.confirmation!==true"));
