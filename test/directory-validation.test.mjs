@@ -1,0 +1,78 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { normalizeWebsiteUrl, validateDirectorySubmission } from "../worker/directory/validation.js";
+
+const validInput = () => ({
+  website_url: "https://www.example.com/",
+  website_name: "Example Studio",
+  category: "tools-software",
+  description: "A useful online workspace that helps independent teams organize their everyday projects.",
+  contact_email: " OWNER@EXAMPLE.COM ",
+  confirmation: true,
+  company_website: ""
+});
+
+test("normalizes HTTPS website URLs and produces a stable duplicate key", () => {
+  const result = normalizeWebsiteUrl("https://www.Example.com/blog/?utm_source=directory#section");
+  assert.ok(result);
+  assert.equal(result.url, "https://www.example.com/blog/?utm_source=directory");
+  assert.equal(result.key, "https://example.com/blog");
+});
+
+test("rejects insecure, credentialed and local website URLs", () => {
+  for (const value of [
+    "http://example.com",
+    "javascript:alert(1)",
+    "https://user:password@example.com",
+    "https://localhost",
+    "https://preview.localhost",
+    "https://127.0.0.1",
+    "https://192.168.1.1"
+  ]) {
+    assert.equal(normalizeWebsiteUrl(value), null, value);
+  }
+});
+
+test("accepts a complete directory submission and normalizes its private contact email", () => {
+  const result = validateDirectorySubmission(validInput());
+  assert.equal(result.ok, true);
+  assert.equal(result.value.website_name, "Example Studio");
+  assert.equal(result.value.category_slug, "tools-software");
+  assert.equal(result.value.contact_email, "owner@example.com");
+  assert.equal(result.value.url_key, "https://example.com");
+  assert.match(result.value.description, /independent teams/);
+});
+
+test("requires every one of the five agreed fields and the submitter confirmation", () => {
+  const cases = [
+    ["website_url", value => { value.website_url = ""; }],
+    ["website_name", value => { value.website_name = " "; }],
+    ["category", value => { value.category = "unlisted-category"; }],
+    ["description", value => { value.description = "Too short."; }],
+    ["contact_email", value => { value.contact_email = "not-an-email"; }],
+    ["confirmation", value => { value.confirmation = false; }]
+  ];
+  for (const [field, mutate] of cases) {
+    const input = validInput();
+    mutate(input);
+    const result = validateDirectorySubmission(input);
+    assert.equal(result.ok, false, field);
+    assert.ok(result.field === field || result.error, field);
+  }
+});
+
+test("rejects the hidden anti-spam field when it is filled", () => {
+  const input = validInput();
+  input.company_website = "https://spam.example";
+  const result = validateDirectorySubmission(input);
+  assert.equal(result.ok, false);
+});
+
+test("enforces input length boundaries", () => {
+  const shortName = validInput();
+  shortName.website_name = "A";
+  assert.equal(validateDirectorySubmission(shortName).ok, false);
+  const longDescription = validInput();
+  longDescription.description = "x".repeat(601);
+  assert.equal(validateDirectorySubmission(longDescription).ok, false);
+});
