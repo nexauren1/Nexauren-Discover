@@ -72,6 +72,7 @@ function initSearch(){
   const form=document.querySelector("#directory-search");
   const input=document.querySelector("#directory-search-input");
   const results=document.querySelector("#site-results");
+  const resultsSection=document.querySelector("#search-results");
   const heading=document.querySelector("#search-results-heading");
   if(!form||!input||!results)return;
   form.addEventListener("submit",async event=>{
@@ -79,6 +80,7 @@ function initSearch(){
     const q=input.value.trim();
     if(!q){input.focus();return;}
     const button=form.querySelector("button");
+    if(resultsSection)resultsSection.hidden=false;
     button.disabled=true;
     button.textContent="Searching…";
     try{
