@@ -411,28 +411,43 @@ async function apiRequest(request,env,url) {
   if(!env.DB) return json({error:"database_unavailable"},503);
   const path=url.pathname;
   if(path==="/api/v2/directory/health") {
-    const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites WHERE status='published'").first().catch(()=>null);
-    return json({ok:true,service:"nexauren-directory",published_sites:Number(count?.total||0)});
+    return json({ok:true,service:"nexauren-directory",mode:"submission-first"});
   }
   if(path==="/api/v2/directory/client-config") {
     return json({apiKey:env.FIREBASE_API_KEY||"",authDomain:env.FIREBASE_AUTH_DOMAIN||"",projectId:env.FIREBASE_PROJECT_ID||"",appId:env.FIREBASE_WEB_APP_ID||""});
   }
-  if(path==="/api/v2/directory/categories" && request.method==="GET") {
-    return json({categories:await getCategories(env.DB)},200, {"cache-control":"public, max-age=300, s-maxage=600"});
-  }
-  if(path==="/api/v2/directory/sites" && request.method==="GET") {
-    const q=(url.searchParams.get("q")||"").trim().slice(0,100);
-    const category=(url.searchParams.get("category")||"").trim();
-    if(category&&!CATEGORY_MAP.has(category)) return json({error:"invalid_category"},400);
-    const page=Math.max(1,Math.min(500,Number(url.searchParams.get("page")||1)||1));
-    const limit=Math.max(1,Math.min(24,Number(url.searchParams.get("limit")||12)||12));
-    const result=await getSites(env.DB,{query:q,category,limit,offset:(page-1)*limit});
-    return json({...result,page,limit},200, {"cache-control":"public, max-age=60, s-maxage=180"});
+  if(path==="/api/v2/directory/categories" || path==="/api/v2/directory/sites") {
+    return json({error:"public_catalog_disabled",message:"Nexauren Discover is currently accepting private submissions only."},410,{"cache-control":"no-store"});
   }
   const detailMatch=path.match(/^\/api\/v2\/directory\/sites\/([a-z0-9-]+)$/i);
   if(detailMatch&&request.method==="GET"){
     const site=await env.DB.prepare("SELECT id,slug,website_url,website_name,category_slug,description,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,published_at,updated_at FROM directory_sites WHERE slug=? AND status='published' LIMIT 1").bind(detailMatch[1]).first();
     return site?json({site},200,{"cache-control":"public, max-age=60, s-maxage=300"}):json({error:"not_found"},404);
+  }
+  const ownerManageMatch=path.match(/^\\/api\\/v2\\/directory\\/owner-manage\\/([a-f0-9]+)$/i);
+  if(ownerManageMatch&&request.method==="GET"){
+    const tokenHash=await sha256Hex(ownerManageMatch[1]);
+    const row=await env.DB.prepare("SELECT id,slug,website_url,website_name,tagline,short_description,long_description,tags_json,features_json,platforms_json,image_url,updated_at FROM directory_sites WHERE owner_edit_token_hash=? AND status='published' AND datetime(owner_edit_expires_at)>datetime('now') LIMIT 1").bind(tokenHash).first();
+    return row?json({listing:row}):json({error:"edit_link_invalid_or_expired",message:"This private edit link is invalid or has expired."},404);
+  }
+  if(ownerManageMatch&&request.method==="POST"){
+    if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
+    const tokenHash=await sha256Hex(ownerManageMatch[1]);
+    const row=await env.DB.prepare("SELECT id,slug FROM directory_sites WHERE owner_edit_token_hash=? AND status='published' AND datetime(owner_edit_expires_at)>datetime('now') LIMIT 1").bind(tokenHash).first();
+    if(!row)return json({error:"edit_link_invalid_or_expired",message:"This private edit link is invalid or has expired."},404);
+    const body=await request.json().catch(()=>({}));
+    const websiteName=String(body.website_name||"").trim().replace(/\\s+/g," ").slice(0,80);
+    const tagline=String(body.tagline||"").trim().replace(/\\s+/g," ").slice(0,100);
+    const shortDescription=String(body.short_description||"").trim().slice(0,600);
+    const longDescription=String(body.long_description||"").replace(/\\r/g,"").trim().slice(0,4000);
+    const cleanList=value=>[...new Set((Array.isArray(value)?value:String(value||"").split(",")).map(item=>String(item||"").trim().replace(/\\s+/g," ")).filter(Boolean))].slice(0,6).map(item=>item.slice(0,120));
+    const tags=cleanList(body.tags),features=cleanList(body.features),platforms=cleanList(body.platforms);
+    if(websiteName.length<2||shortDescription.length<40)return json({error:"invalid_listing",message:"Enter a product name and a short description of at least 40 characters."},422);
+    const combined=[websiteName,tagline,shortDescription,longDescription,tags.join(" "),features.join(" ")].join(" ");
+    if(detectTextLanguage(combined)!=="en")return json({error:"english_listing_required",message:"Please keep all public listing information in English."},422);
+    await env.DB.prepare("UPDATE directory_sites SET website_name=?,description=?,tagline=?,short_description=?,long_description=?,tags_json=?,features_json=?,platforms_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_edit_token_hash=? AND status='published'")
+      .bind(websiteName,shortDescription,tagline,shortDescription,longDescription,JSON.stringify(tags),JSON.stringify(features),JSON.stringify(platforms),row.id,tokenHash).run();
+    return json({ok:true,message:"Your product page has been updated.",public_url:siteOrigin(env,url)+"/website/"+encodeURIComponent(row.slug)});
   }
   if(path==="/api/v2/directory/submissions") return submitWebsite(request,env);
   if(path==="/api/v2/directory/admin/submissions" && request.method==="GET") {
@@ -492,73 +507,78 @@ async function apiRequest(request,env,url) {
       return json({error:code||"candidate_creation_failed",message:"The product draft could not be prepared. Please check the URL and contact email."},500);
     }
   }
-    const inviteMatch=path.match(/^\/api\/v2\/directory\/admin\/submissions\/([0-9a-f-]+)\/invite$/i);
+    const inviteMatch=path.match(/^\\/api\\/v2\\/directory\\/admin\\/submissions\\/([0-9a-f-]+)\\/invite$/i);
   if(inviteMatch&&request.method==="POST"){
     try{
       await adminUser(request,env);
       const row=await env.DB.prepare("SELECT * FROM directory_submissions WHERE id=? AND status='pending' LIMIT 1").bind(inviteMatch[1]).first();
       if(!row)return json({error:"submission_not_found"},404);
       if(row.detected_language!=="en")return json({error:"english_only",message:"This listing has not passed the English-language check."},422);
-      if(!row.image_url)return json({error:"listing_image_required",message:"A valid product screenshot or Open Graph image is required before the owner preview can be sent."},422);
-      if(!row.favicon_url)return json({error:"listing_logo_required",message:"A valid product logo or favicon is required before the owner preview can be sent."},422);
+      if(!row.image_url)return json({error:"listing_image_required",message:"A verified product image or screenshot is required before the owner draft can be sent."},422);
+      if(!row.favicon_url)return json({error:"listing_logo_required",message:"A verified product logo or favicon is required before the owner draft can be sent."},422);
       const token=crypto.randomUUID().replace(/-/g,"")+crypto.randomUUID().replace(/-/g,"");
       const tokenHash=await sha256Hex(token);
       const expiresAt=new Date(Date.now()+7*24*60*60*1000).toISOString();
-      await env.DB.prepare("UPDATE directory_submissions SET owner_approval_token_hash=?,owner_approval_expires_at=?,owner_approval_sent_at=CURRENT_TIMESTAMP,owner_approval_status='awaiting_owner',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(tokenHash,expiresAt,row.id).run();
+      await env.DB.prepare("UPDATE directory_submissions SET owner_approval_token_hash=?,owner_reminder_token_hash=NULL,owner_reminder_sent_at=NULL,owner_approval_expires_at=?,owner_approval_sent_at=CURRENT_TIMESTAMP,owner_approval_status='awaiting_owner',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(tokenHash,expiresAt,row.id).run();
       const previewUrl=siteOrigin(env,new URL(request.url))+"/review/"+token;
       const tags=jsonArray(row.tags_json),features=jsonArray(row.features_json);
       const imageHtml='<p><img src="'+escapeHtml(row.image_url)+'" alt="Product preview" width="560" style="max-width:100%;height:auto;border-radius:12px"></p>';
       const tagsHtml=tags.length?'<p><strong>Topics:</strong> '+escapeHtml(tags.join(", "))+'</p>':"";
       const featuresHtml=features.length?'<h3>Key features</h3><ul>'+features.map(item=>'<li>'+escapeHtml(item)+'</li>').join("")+'</ul>':"";
+      const descriptionMarkup=descriptionHtml(row.long_description||row.short_description||row.description);
       const emailStatus=await sendDirectoryEmail(env,{
         to:row.contact_email,idempotencyKey:"discover-owner-preview-"+row.id+"-"+tokenHash.slice(0,12),
-        subject:"Please review your prepared listing on Nexauren Discover",
-        text:"Hello,\\n\\nThe Nexauren Discover editorial team found "+row.website_name+" and prepared a draft listing to help people discover it. We have not published anything.\\n\\nPlease review the private preview: "+previewUrl+"\\n\\nYour draft is written in English. The official website may remain in its original language.\\n\\nYour draft includes:\\nName: "+row.website_name+"\\nTagline: "+row.tagline+"\\nCategory: "+(CATEGORY_MAP.get(row.category_slug)?.name||row.category_slug)+"\\nDescription: "+row.short_description+"\\n\\nWhat to do:\\n1. Open the private preview and check the name, description, category, logo and screenshot.\\n2. Confirm that you own or are authorized to represent this project.\\n3. Select Approve & publish only when everything is accurate. If you do not want the listing, select Decline.\\n\\nThe link is private, expires in 7 days and can be used once. The listing is free. We will never ask for your password or payment details.\\n\\nNeed help? Reply to this email and our editorial team will assist.\\n\\nNexauren Discover Editorial Team",
-        html:"<p>Hello,</p><p>The Nexauren Discover editorial team found <strong>"+escapeHtml(row.website_name)+"</strong> and prepared a draft listing to help people discover it. <strong>Nothing has been published.</strong></p>"+imageHtml+"<h3>Your prepared listing</h3><p>The listing is written in English. Your official website may remain in its original language.</p><p><strong>Name:</strong> "+escapeHtml(row.website_name)+"<br><strong>Tagline:</strong> "+escapeHtml(row.tagline||"Not detected")+"<br><strong>Category:</strong> "+escapeHtml(CATEGORY_MAP.get(row.category_slug)?.name||row.category_slug)+"</p><p>"+escapeHtml(row.short_description)+"</p>"+tagsHtml+featuresHtml+"<p><a href='"+escapeHtml(previewUrl)+"' style='display:inline-block;padding:13px 20px;border-radius:8px;background:#6957e8;color:#fff;text-decoration:none;font-weight:700'>Review your private listing</a></p><h3>What to do</h3><ol><li>Open the private preview and check the name, description, category, logo and screenshot.</li><li>Confirm that you own or are authorized to represent this project.</li><li>Select <strong>Approve &amp; publish</strong> only when everything is accurate. Otherwise, select Decline.</li></ol><p>This private link expires in 7 days and can be used once. The listing is free. We will never ask for your password or payment details.</p><p>Need help? Reply to this email and our editorial team will assist.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"
+        subject:"Your Nexauren Discover draft is ready for review",
+        text:"Hello,\\n\\nWe have prepared a private draft page for "+row.website_name+". Nothing has been published yet.\\n\\nReview your draft here: "+previewUrl+"\\n\\nPlease check the product name, tagline, description, logo and image. If the information is accurate and you are authorized to represent this product, choose Approve & publish. If you do not want the page published, choose Decline.\\n\\nYour private approval link expires in 7 days. We will send one reminder during the final 48 hours if you have not responded. No account is required. After approval, we will send you a public share link and a private edit link. The listing is free.\\n\\nNeed help? Reply to this email.\\n\\nNexauren Discover Editorial Team",
+        html:"<p>Hello,</p><p>We have prepared a private draft page for <strong>"+escapeHtml(row.website_name)+"</strong>. <strong>Nothing has been published yet.</strong></p>"+imageHtml+"<h3>Your prepared product page</h3><p>Please review the product name, tagline, image and description. The listing copy is in English; your official website can remain in its original language.</p><h2>"+escapeHtml(row.website_name)+"</h2>"+(row.tagline?'<p><strong>'+escapeHtml(row.tagline)+'</strong></p>':"")+descriptionMarkup+tagsHtml+featuresHtml+"<p><a href='"+escapeHtml(previewUrl)+"' style='display:inline-block;padding:13px 20px;border-radius:8px;background:#6957e8;color:#fff;text-decoration:none;font-weight:700'>Review and approve your draft</a></p><h3>What to do</h3><ol><li>Check that the product information and image are accurate.</li><li>Confirm that you own or are authorized to represent this product.</li><li>Choose <strong>Approve &amp; publish</strong> to make the page public, or Decline if you do not want it published.</li></ol><p>This private approval link expires in 7 days. We will send one reminder during the final 48 hours if you have not responded. No account is required. After approval, you receive a public share link and a separate private edit link. The listing is free.</p><p>Need help? Reply to this email.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"
       });
       if(emailStatus!=="accepted"){
-        await env.DB.prepare("UPDATE directory_submissions SET owner_approval_status='not_sent',owner_approval_token_hash=NULL,owner_approval_expires_at=NULL WHERE id=?").bind(row.id).run();
-        return json({error:"email_not_accepted",message:"The private preview could not be emailed. No active approval link was created."},502);
+        await env.DB.prepare("UPDATE directory_submissions SET owner_approval_status='not_sent',owner_approval_token_hash=NULL,owner_reminder_token_hash=NULL,owner_approval_expires_at=NULL,owner_reminder_sent_at=NULL WHERE id=?").bind(row.id).run();
+        return json({error:"email_not_accepted",message:"The private draft could not be emailed. No active approval link was created."},502);
       }
-      return json({ok:true,email_status:emailStatus,expires_at:expiresAt,message:"Resend accepted the private preview email for delivery. The owner must approve before the listing becomes public."});
+      return json({ok:true,email_status:emailStatus,expires_at:expiresAt,message:"The private draft email was accepted by Resend. Publication remains blocked until the owner approves it."});
     }catch(error){return json({error:error.message||"owner_invite_failed"},error.status||500);}
   }
-  const ownerReviewMatch=path.match(/^\/api\/v2\/directory\/owner-review\/([a-f0-9]+)(?:\/(approve|decline))?$/i);
+  const ownerReviewMatch=path.match(/^\\/api\\/v2\\/directory\\/owner-review\\/([a-f0-9]+)(?:\\/(approve|decline))?$/i);
   if(ownerReviewMatch&&request.method==="GET"){
     const tokenHash=await sha256Hex(ownerReviewMatch[1]);
-    const row=await env.DB.prepare("SELECT id,website_url,website_name,category_slug,tagline,short_description,long_description,tags_json,features_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,owner_approval_expires_at FROM directory_submissions WHERE owner_approval_token_hash=? AND owner_approval_status='awaiting_owner' AND status='pending' AND datetime(owner_approval_expires_at)>datetime('now') LIMIT 1").bind(tokenHash).first();
-    if(!row)return json({error:"preview_link_invalid_or_expired",message:"This private preview link is invalid, expired or has already been used."},404);
+    const row=await env.DB.prepare("SELECT id,website_url,website_name,tagline,short_description,long_description,tags_json,features_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,owner_approval_expires_at FROM directory_submissions WHERE (owner_approval_token_hash=? OR owner_reminder_token_hash=?) AND owner_approval_status='awaiting_owner' AND status='pending' AND datetime(owner_approval_expires_at)>datetime('now') LIMIT 1").bind(tokenHash,tokenHash).first();
+    if(!row)return json({error:"preview_link_invalid_or_expired",message:"This private draft link is invalid, expired or has already been used."},404);
     return json({listing:row});
   }
   if(ownerReviewMatch&&request.method==="POST"&&ownerReviewMatch[2]){
     const tokenHash=await sha256Hex(ownerReviewMatch[1]);
-    const row=await env.DB.prepare("SELECT * FROM directory_submissions WHERE owner_approval_token_hash=? AND owner_approval_status='awaiting_owner' AND status='pending' AND datetime(owner_approval_expires_at)>datetime('now') LIMIT 1").bind(tokenHash).first();
-    if(!row)return json({error:"preview_link_invalid_or_expired",message:"This private preview link is invalid, expired or has already been used."},404);
+    const row=await env.DB.prepare("SELECT * FROM directory_submissions WHERE (owner_approval_token_hash=? OR owner_reminder_token_hash=?) AND owner_approval_status='awaiting_owner' AND status='pending' AND datetime(owner_approval_expires_at)>datetime('now') LIMIT 1").bind(tokenHash,tokenHash).first();
+    if(!row)return json({error:"preview_link_invalid_or_expired",message:"This private draft link is invalid, expired or has already been used."},404);
     if(ownerReviewMatch[2]==="decline"){
       const body=await request.json().catch(()=>({}));
       const note=String(body.note||"").trim().slice(0,500);
-      await env.DB.prepare("UPDATE directory_submissions SET status='rejected',owner_approval_status='declined',owner_declined_at=CURRENT_TIMESTAMP,owner_review_note=?,owner_approval_token_hash=NULL,owner_approval_expires_at=NULL,reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(note,row.id).run();
-      await sendDirectoryEmail(env,{to:row.contact_email,idempotencyKey:"discover-owner-declined-"+row.id,subject:"We recorded your Nexauren Discover decision",text:"Hello,\\n\\nWe recorded your decision not to publish "+row.website_name+" on Nexauren Discover. No public listing was created.\\n\\nIf you clicked this by mistake or need help, reply to this email.\\n\\nNexauren Discover Editorial Team",html:"<p>Hello,</p><p>We recorded your decision not to publish <strong>"+escapeHtml(row.website_name)+"</strong> on Nexauren Discover. No public listing was created.</p><p>If you clicked this by mistake or need help, reply to this email.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"});
-      return json({ok:true,message:"Your decision has been recorded. No public listing was created."});
+      await env.DB.prepare("UPDATE directory_submissions SET status='rejected',owner_approval_status='declined',owner_declined_at=CURRENT_TIMESTAMP,owner_review_note=?,owner_approval_token_hash=NULL,owner_reminder_token_hash=NULL,owner_approval_expires_at=NULL,reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(note,row.id).run();
+      await sendDirectoryEmail(env,{to:row.contact_email,idempotencyKey:"discover-owner-declined-"+row.id,subject:"We recorded your Nexauren Discover decision",text:"Hello,\\n\\nWe recorded your decision not to publish "+row.website_name+" on Nexauren Discover. No public product page was created.\\n\\nIf you clicked this by mistake or need help, reply to this email.\\n\\nNexauren Discover Editorial Team",html:"<p>Hello,</p><p>We recorded your decision not to publish <strong>"+escapeHtml(row.website_name)+"</strong> on Nexauren Discover. No public product page was created.</p><p>If you clicked this by mistake or need help, reply to this email.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"});
+      return json({ok:true,message:"Your decision has been recorded. No public product page was created."});
     }
     const id=crypto.randomUUID(),slug=makeSlug(row.website_name,id);
+    const editToken=crypto.randomUUID().replace(/-/g,"")+crypto.randomUUID().replace(/-/g,"");
+    const editTokenHash=await sha256Hex(editToken);
+    const editExpiresAt=new Date(Date.now()+180*24*60*60*1000).toISOString();
     const metadata=(()=>{try{return JSON.parse(row.metadata_json||"{}")}catch{return {}}})();
-    const language=String(row.detected_language||metadata.language_code||"en").slice(0,12);
+    const language="en";
     let existingListing=await env.DB.prepare("SELECT id,status FROM directory_sites WHERE source_submission_id=? LIMIT 1").bind(row.id).first();
     if(!existingListing)existingListing=await env.DB.prepare("SELECT id,status FROM directory_sites WHERE url_key=? AND status='hidden' LIMIT 1").bind(row.url_key).first();
     const publishStatement=existingListing
-      ?env.DB.prepare("UPDATE directory_sites SET slug=?,website_url=?,url_key=?,website_name=?,category_slug=?,description=?,tagline=?,short_description=?,long_description=?,tags_json=?,pricing_model=?,platforms_json=?,favicon_url=?,image_url=?,gallery_json=?,github_url=?,documentation_url=?,social_url=?,language_code=?,features_json=?,status='published',source_submission_id=?,published_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?")
-        .bind(slug,row.website_url,row.url_key,row.website_name,row.category_slug,row.short_description||row.description,row.tagline||"",row.short_description||row.description,row.long_description||"",row.tags_json||"[]",row.pricing_model||"unknown",row.platforms_json||"[]",row.favicon_url,row.image_url,row.gallery_json||"[]",row.github_url||null,row.documentation_url||null,row.social_url||null,language,row.features_json||"[]",row.id,existingListing.id)
-      :env.DB.prepare("INSERT INTO directory_sites (id,slug,website_url,url_key,website_name,category_slug,description,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,features_json,status,source_submission_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'published',?)")
-        .bind(id,slug,row.website_url,row.url_key,row.website_name,row.category_slug,row.short_description||row.description,row.tagline||"",row.short_description||row.description,row.long_description||"",row.tags_json||"[]",row.pricing_model||"unknown",row.platforms_json||"[]",row.favicon_url,row.image_url,row.gallery_json||"[]",row.github_url||null,row.documentation_url||null,row.social_url||null,language,row.features_json||"[]",row.id);
+      ?env.DB.prepare("UPDATE directory_sites SET slug=?,website_url=?,url_key=?,website_name=?,category_slug=?,description=?,tagline=?,short_description=?,long_description=?,tags_json=?,pricing_model=?,platforms_json=?,favicon_url=?,image_url=?,gallery_json=?,github_url=?,documentation_url=?,social_url=?,language_code=?,features_json=?,owner_email=?,owner_edit_token_hash=?,owner_edit_expires_at=?,owner_edit_issued_at=CURRENT_TIMESTAMP,status='published',source_submission_id=?,published_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        .bind(slug,row.website_url,row.url_key,row.website_name,row.category_slug,row.short_description||row.description,row.tagline||"",row.short_description||row.description,row.long_description||"",row.tags_json||"[]",row.pricing_model||"unknown",row.platforms_json||"[]",row.favicon_url,row.image_url,row.gallery_json||"[]",row.github_url||null,row.documentation_url||null,row.social_url||null,language,row.features_json||"[]",row.contact_email,editTokenHash,editExpiresAt,row.id,existingListing.id)
+      :env.DB.prepare("INSERT INTO directory_sites (id,slug,website_url,url_key,website_name,category_slug,description,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,features_json,owner_email,owner_edit_token_hash,owner_edit_expires_at,owner_edit_issued_at,status,source_submission_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,'published',?)")
+        .bind(id,slug,row.website_url,row.url_key,row.website_name,row.category_slug,row.short_description||row.description,row.tagline||"",row.short_description||row.description,row.long_description||"",row.tags_json||"[]",row.pricing_model||"unknown",row.platforms_json||"[]",row.favicon_url,row.image_url,row.gallery_json||"[]",row.github_url||null,row.documentation_url||null,row.social_url||null,language,row.features_json||"[]",row.contact_email,editTokenHash,editExpiresAt,row.id);
     await env.DB.batch([
       publishStatement,
-      env.DB.prepare("UPDATE directory_submissions SET status='published',owner_approval_status='approved',owner_approved_at=CURRENT_TIMESTAMP,owner_approval_token_hash=NULL,owner_approval_expires_at=NULL,reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending' AND owner_approval_status='awaiting_owner'").bind(row.id)
+      env.DB.prepare("UPDATE directory_submissions SET status='published',owner_approval_status='approved',owner_approved_at=CURRENT_TIMESTAMP,owner_approval_token_hash=NULL,owner_reminder_token_hash=NULL,owner_approval_expires_at=NULL,reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending' AND owner_approval_status='awaiting_owner'").bind(row.id)
     ]);
     const publicUrl=siteOrigin(env,new URL(request.url))+"/website/"+encodeURIComponent(slug);
-    const emailStatus=await sendDirectoryEmail(env,{to:row.contact_email,idempotencyKey:"discover-owner-published-"+row.id,subject:"Your project is now live on Nexauren Discover",text:"Hello,\\n\\nThank you for reviewing and approving your Nexauren Discover listing. "+row.website_name+" is now public:\\n"+publicUrl+"\\n\\nYou can share this page with your audience, add it to your website and include it in your launch announcements. The listing links directly to your official website.\\n\\nIf you notice an issue later, reply to this email and our editorial team will help.\\n\\nThank you for helping people discover independent projects.\\nNexauren Discover Editorial Team",html:"<p>Hello,</p><p>Thank you for reviewing and approving your Nexauren Discover listing. <strong>"+escapeHtml(row.website_name)+"</strong> is now public.</p><p><a href='"+escapeHtml(publicUrl)+"'>"+escapeHtml(publicUrl)+"</a></p><p>Share this page with your audience, add it to your website and include it in your launch announcements. The listing links directly to your official website.</p><p>If you notice an issue later, reply to this email and our editorial team will help.</p><p>Thank you for helping people discover independent projects.<br>Nexauren Discover Editorial Team</p>"});
+    const manageUrl=siteOrigin(env,new URL(request.url))+"/manage/"+editToken;
+    const emailStatus=await sendDirectoryEmail(env,{to:row.contact_email,idempotencyKey:"discover-owner-published-"+row.id,subject:"Your product page is live — share it and keep it updated",text:"Hello,\\n\\nThank you for approving your Nexauren Discover page. "+row.website_name+" is now public.\\n\\nPublic share link: "+publicUrl+"\\n\\nPrivate edit link: "+manageUrl+"\\n\\nShare the public link with your audience. Use the private edit link whenever you need to update the name, tagline, description, tags or key features. Keep the private edit link secure; anyone with it can edit this page. It expires in 180 days. No account is required.\\n\\nIf you need a new private edit link, reply to this email.\\n\\nNexauren Discover Editorial Team",html:"<p>Hello,</p><p>Thank you for approving your Nexauren Discover page. <strong>"+escapeHtml(row.website_name)+"</strong> is now public.</p><p><strong>Public share link</strong><br><a href='"+escapeHtml(publicUrl)+"'>"+escapeHtml(publicUrl)+"</a></p><p><strong>Private edit link</strong><br><a href='"+escapeHtml(manageUrl)+"'>Edit your product page</a></p><p>Share the public link with your audience. Use the private edit link whenever you need to update the name, tagline, description, tags or key features. Keep the private edit link secure; anyone with it can edit this page. It expires in 180 days. No account is required.</p><p>If you need a new private edit link, reply to this email.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"});
     await env.DB.prepare("UPDATE directory_submissions SET email_status=?,email_sent_at=CASE WHEN ?='accepted' THEN CURRENT_TIMESTAMP ELSE email_sent_at END WHERE id=?").bind(emailStatus,emailStatus,row.id).run();
-    return json({ok:true,public_url:publicUrl,email_status:emailStatus,message:"Thank you. Your listing is now published. Resend accepted the confirmation email for delivery; final inbox delivery is not yet confirmed."});
+    return json({ok:true,public_url:publicUrl,manage_url:manageUrl,email_status:emailStatus,message:"Your product page is now published. Save the private edit link and share the public page."});
   }
   const rejectMatch=path.match(/^\/api\/v2\/directory\/admin\/submissions\/([0-9a-f-]+)\/reject$/i);
   if(rejectMatch&&request.method==="POST"){
