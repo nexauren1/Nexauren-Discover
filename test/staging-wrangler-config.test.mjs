@@ -48,12 +48,12 @@ test("staging deployment automation is isolated to develop and the guarded stagi
   assert.match(workflow,/nexauren-discover-staging/);
 });
 
-test("staging workflow verifies the new five-field directory experience on mobile",()=>{
+test("staging workflow verifies the rich Portuguese directory experience on mobile",()=>{
   const workflow=readFileSync(new URL("../.github/workflows/deploy-staging.yml",import.meta.url),"utf8");
   const browserTest=readFileSync(new URL("../scripts/verify-staging-browser.mjs",import.meta.url),"utf8");
   assert.match(workflow,/Verify discovery navigation in a real mobile browser/);
   assert.match(workflow,/node scripts\/verify-staging-browser\.mjs/);
-  for(const token of ["#directory-search","/category/tools-software","#submission-form","website_url","contact_email","input[type=\"file\"]","horizontal overflow"])assert.ok(browserTest.includes(token),token);
+  for(const token of ["#directory-search","/category/tools-software","#submission-form","website_url","tagline","short_description","long_description","contact_email","#admin-dashboard","#admin-listings","input[type=\"file\"]","horizontal overflow"])assert.ok(browserTest.includes(token),token);
 });
 
 test("production deployment uses a dedicated Worker config, separate from staging",()=>{
@@ -77,20 +77,45 @@ test("production D1 preflight prepares the persistent Admin inbox before deploym
  const sync=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
  for(const token of ["admin_inbox_notifications","idx_admin_inbox_user_unread","event_key","target_url","requiredFirebaseValues","FIREBASE_WEB_APP_ID","IMAGEKIT_PRIVATE_KEY"])assert.ok(sync.includes(token),token);
 });
-test("Discover admin interface uses mobile-compatible Google popup sign-in and does not request a password",()=>{
+test("Discover admin workspace uses Portuguese labels, popup sign-in and rich listing editors",()=>{
  const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
  const frontend=readFileSync(new URL("../directory-site/js/app.js",import.meta.url),"utf8");
+ const validation=readFileSync(new URL("../worker/directory/validation.js",import.meta.url),"utf8");
  assert.ok(api.includes('appId:env.FIREBASE_WEB_APP_ID||""'));
  assert.ok(api.includes('id="admin-google-signin"'));
+ assert.ok(api.includes('id="admin-dashboard"'));
+ assert.ok(api.includes('id="admin-stats"'));
+ assert.ok(api.includes('id="admin-listings"'));
+ assert.ok(api.includes("PATCH"));
+ assert.ok(api.includes("firstContentImage"));
+ assert.ok(api.includes('metaValue(html,"og:image")'));
+ assert.ok(api.includes("image_url"));
+ assert.ok(api.includes("favicon_url"));
+ assert.ok(api.includes("site-card-cover"));
  assert.ok(frontend.includes("signInWithPopup"));
  assert.ok(!frontend.includes("signInWithRedirect"));
  assert.ok(!frontend.includes("getRedirectResult"));
  assert.ok(frontend.includes("getIdToken(true)"));
  assert.ok(frontend.includes('reason==="admin_access_required"'));
+ assert.ok(frontend.includes("admin-editor-form"));
+ assert.ok(frontend.includes("Guardar alterações"));
+ assert.ok(frontend.includes("Aprovar e publicar"));
+ assert.ok(frontend.includes("Conta Google:"));
+ assert.ok(validation.includes("short_description"));
+ assert.ok(validation.includes("tags_json"));
+ assert.ok(validation.includes("github_url"));
  assert.ok(api.includes('url.pathname==="/admin"?"no-store"'));
  assert.ok(frontend.includes("GoogleAuthProvider"));
  assert.ok(!frontend.includes("signInWithPassword"));
  assert.ok(!api.includes('id="admin-password"'));
+});
+test("Discover rich listing migration adds editorial fields and localizes directory categories",()=>{
+ const migration=readFileSync(new URL("../migrations/0007_directory_rich_listing_fields.sql",import.meta.url),"utf8");
+ for(const column of ["tagline","short_description","long_description","tags_json","pricing_model","platforms_json","gallery_json","favicon_url","image_url","github_url","documentation_url","social_url"]){
+   assert.ok(migration.includes(column),column);
+ }
+ assert.ok(migration.includes("Ferramentas e software"));
+ assert.ok(migration.includes("Educação e aprendizagem"));
 });
 test("Discover transactional email uses the product sender and Resend idempotency",()=>{
  const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");

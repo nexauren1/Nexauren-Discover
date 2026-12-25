@@ -76,3 +76,33 @@ test("enforces input length boundaries", () => {
   longDescription.description = "x".repeat(601);
   assert.equal(validateDirectorySubmission(longDescription).ok, false);
 });
+
+test("accepts rich editorial fields, normalizes tags and preserves optional resource links",()=>{
+  const input=validInput();
+  input.tagline="A practical workspace for small teams";
+  input.short_description=input.description;
+  input.long_description="A longer explanation of the product, its features, audience and main benefits.";
+  input.tags=["productivity","team work","productivity"];
+  input.pricing_model="freemium";
+  input.platforms=["Web","Android"];
+  input.github_url="https://github.com/example/project";
+  input.documentation_url="https://docs.example.com/";
+  input.social_url="https://www.linkedin.com/company/example/";
+  const result=validateDirectorySubmission(input);
+  assert.equal(result.ok,true);
+  assert.equal(result.value.tagline,input.tagline);
+  assert.deepEqual(JSON.parse(result.value.tags_json),["productivity","team work"]);
+  assert.equal(result.value.pricing_model,"freemium");
+  assert.deepEqual(JSON.parse(result.value.platforms_json),["Web","Android"]);
+  assert.equal(result.value.github_url,input.github_url);
+  assert.equal(result.value.documentation_url,input.documentation_url);
+  assert.equal(result.value.social_url,input.social_url);
+});
+test("rejects invalid optional links and enforces the full description length",()=>{
+  const invalidLink=validInput();invalidLink.github_url="javascript:alert(1)";
+  assert.equal(validateDirectorySubmission(invalidLink).field,"github_url");
+  const tooLong=validInput();tooLong.description="x".repeat(601);
+  assert.equal(validateDirectorySubmission(tooLong).ok,false);
+  const tooLongName=validInput();tooLongName.website_name="x".repeat(81);
+  assert.equal(validateDirectorySubmission(tooLongName).ok,false);
+});

@@ -72,11 +72,11 @@ const health = await healthResponse.json().catch(() => ({}));
 if (!homeResponse.ok || !homeHtml.includes('id="app"')) {
   throw new Error("Directory homepage did not return its server-rendered shell.");
 }
-if (Number(health.published_sites || 0) < 8) {
-  if (!homeHtml.includes("Good projects deserve") || !homeHtml.includes('href="/submit"') || homeHtml.includes('id="directory-search"')) {
+if (Number(health.published_sites || 0) < 1) {
+  if (!homeHtml.includes("Projetos úteis merecem") || !homeHtml.includes('href="/submit"') || homeHtml.includes('id="directory-search"')) {
     throw new Error("The empty-catalogue homepage must invite submissions without showing an empty catalogue.");
   }
-} else if (!homeHtml.includes("Find something") || !homeHtml.includes('id="directory-search"')) {
+} else if (!homeHtml.includes("Encontra algo") || !homeHtml.includes('id="directory-search"')) {
   throw new Error("The populated directory homepage did not return its search form.");
 }
 if (!homeHtml.includes('name="robots" content="noindex,nofollow"') || !homeResponse.headers.get("x-robots-tag")?.includes("noindex")) {
@@ -87,13 +87,25 @@ const appPath = homeHtml.match(/src="([^"]*\/js\/app\.js[^"]*)"/)?.[1];
 if (!cssPath || !appPath) throw new Error("Directory shell is missing its CSS or application module.");
 const [cssResponse, appResponse] = await Promise.all([fetch(base + cssPath), fetch(base + appPath)]);
 const [cssSource, appSource] = await Promise.all([cssResponse.text(), appResponse.text()]);
-if (!cssResponse.ok || !cssSource.includes(".hero-search") || !cssSource.includes(".site-card") || !cssSource.includes(".category-card")) {
+if (!cssResponse.ok || !cssSource.includes(".hero-search") || !cssSource.includes(".site-card-cover") || !cssSource.includes(".admin-dashboard") || !cssSource.includes(".admin-editor-form") || !cssSource.includes(".category-card")) {
   throw new Error("Directory CSS did not return the expected responsive components.");
 }
-if (!appResponse.ok || !appSource.includes("initSubmission") || !appSource.includes("initSearch") || !appSource.includes("initAdmin") || !appSource.includes("signInWithPopup") || appSource.includes("signInWithRedirect") || appSource.includes("getRedirectResult")) {
+if (!appResponse.ok || !appSource.includes("initSubmission") || !appSource.includes("initSearch") || !appSource.includes("initAdmin") || !appSource.includes("signInWithPopup") || !appSource.includes("admin-editor-form") || appSource.includes("signInWithRedirect") || appSource.includes("getRedirectResult")) {
   throw new Error("Directory frontend module is missing the form, search or admin behaviours.");
 }
 console.log("PASS directory frontend assets");
+const adminPageResponse = await fetch(base + "/admin", { headers: { accept: "text/html" } });
+const adminPageHtml = await adminPageResponse.text();
+if (!adminPageResponse.ok || !adminPageHtml.includes('id="admin-dashboard"') || !adminPageHtml.includes('id="admin-stats"') || !adminPageHtml.includes('id="admin-listings"') || !adminPageHtml.includes("Painel administrativo")) {
+  throw new Error("The Portuguese administration workspace is missing its dashboard structure.");
+}
+const submitPageResponse = await fetch(base + "/submit", { headers: { accept: "text/html" } });
+const submitPageHtml = await submitPageResponse.text();
+for (const field of ["tagline","short_description","long_description","tags","pricing_model","platforms","github_url","documentation_url","social_url"]) {
+  if (!submitPageResponse.ok || !submitPageHtml.includes('name="' + field + '"')) throw new Error("Submission form is missing rich listing field " + field + ".");
+}
+console.log("PASS Portuguese admin dashboard and rich listing fields");
+
 const robotsResponse = await fetch(base + "/robots.txt");
 const robotsText = await robotsResponse.text();
 if (!robotsResponse.ok || !robotsText.includes("Sitemap: https://test.nexaurenstory.com/sitemap.xml") || !robotsText.includes("Disallow: /api/")) {
@@ -108,7 +120,7 @@ if (!sitemapResponse.ok || !sitemapText.includes("<urlset") || !sitemapText.incl
 if (Number(health.published_sites || 0) >= 8 && !sitemapText.includes("/category/tools-software")) {
   throw new Error("A populated directory sitemap should include its active categories.");
 }
-if (Number(health.published_sites || 0) < 8 && sitemapText.includes("/category/tools-software")) {
+if (Number(health.published_sites || 0) < 1 && sitemapText.includes("/category/tools-software")) {
   throw new Error("Empty category pages must stay out of the pre-launch sitemap.");
 }
 console.log("PASS directory sitemap");
