@@ -644,7 +644,7 @@ async function renderPublicPage(request,env,url) {
     title="Nexauren Discover — Your product deserves a polished page";
     description="Submit one website URL. Nexauren Discover prepares a private English draft for the owner to review and approve before publication.";
     content='<section class="hero hero-waitlist"><div class="hero-copy"><p class="eyebrow">A BETTER WAY TO SHARE YOUR PRODUCT</p><h1>Your product deserves a <span>clear, polished page.</span></h1><p class="hero-text">Share your website with Nexauren Discover. We collect the key public information, prepare a well-structured English product page and send it to you privately for approval.</p><div class="hero-actions"><a class="button button-primary" href="/submit">Submit your product <span aria-hidden="true">↗</span></a><a class="button button-quiet" href="/about">How it works</a></div><div class="hero-note"><span class="status-dot"></span>Free to submit · No account required · Nothing public before approval</div></div><div class="hero-visual" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit-center"><span>N</span><small>DISCOVER</small></div><div class="orbit-node node-one">SUBMIT</div><div class="orbit-node node-two">APPROVE</div><div class="orbit-node node-three">SHARE</div></div></section><section class="section-block workflow-section"><div class="section-heading"><div><p class="eyebrow">SIMPLE OWNER-APPROVAL FLOW</p><h2>From website URL to a page you can share.</h2></div></div><div class="workflow-steps"><article class="workflow-step"><span>01</span><h3>Submit your website</h3><p>Provide your product website and an email address where we can reach the owner. No account is needed.</p></article><article class="workflow-step"><span>02</span><h3>Review your private draft</h3><p>We gather the available details, organise the description in English and send you a private preview. Nothing is published yet.</p></article><article class="workflow-step"><span>03</span><h3>Approve, publish and share</h3><p>Approve the draft when it is accurate. We publish your page and email you a public share link and a separate private edit link.</p></article></div></section><section class="submit-banner"><div><p class="eyebrow">READY TO INTRODUCE YOUR PROJECT?</p><h2>Start with one website address.</h2><p>You can review and approve the page before anyone else can see it.</p></div><a class="button button-primary" href="/submit">Submit your website <span aria-hidden="true">↗</span></a></section>';
-    jsonLd={"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":siteOrigin(env,url)+"/#organization","name":"Nexauren","url":"https://www.nexaurenstory.com/","logo":{"@type":"ImageObject","url":siteOrigin(env,url)+"/brand-icon.png","width":96,"height":96}},{"@type":"WebSite","@id":siteOrigin(env,url)+"/#website","name":"Nexauren Discover","url":siteOrigin(env,url)+"/","description":description,"publisher":{"@id":siteOrigin(env,url)+"/#organization"}}]};
+    jsonLd={"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":siteOrigin(env,url)+"/#organization","name":"Nexauren","url":"https://www.nexaurenstory.com/","logo":{"@type":"ImageObject","url":siteOrigin(env,url)+"/brand-icon.png?v=20261226","width":256,"height":256}},{"@type":"WebSite","@id":siteOrigin(env,url)+"/#website","name":"Nexauren Discover","url":siteOrigin(env,url)+"/","description":description,"publisher":{"@id":siteOrigin(env,url)+"/#organization"}}]};
   } else if(path.startsWith("/website/")) {
     const slug=decodeURIComponent(path.slice("/website/".length));
     const site=await env.DB.prepare("SELECT s.id,s.slug,s.website_url,s.website_name,s.description,s.tagline,s.short_description,s.long_description,s.tags_json,s.features_json,s.platforms_json,s.favicon_url,s.image_url,s.gallery_json,s.github_url,s.documentation_url,s.social_url,s.language_code,s.published_at,s.updated_at FROM directory_sites s INNER JOIN directory_submissions source ON source.id=s.source_submission_id AND source.status='published' AND source.owner_approval_status='approved' WHERE s.slug=? AND s.status='published' LIMIT 1").bind(slug).first();
@@ -683,7 +683,7 @@ async function renderPublicPage(request,env,url) {
       '<label class="checkbox-row"><input id="confirmation" name="confirmation" type="checkbox" required><span>I own this product or am authorised to represent it, and I agree to receive product-review emails from Nexauren Discover.</span></label>'+
       '<p class="form-message" id="form-message" role="status" aria-live="polite"></p><button class="button button-primary button-submit" type="submit">Submit website <span aria-hidden="true">↗</span></button>'+
       '<p class="form-smallprint">Free to submit. No account is required. Your page is not published until you approve the private draft.</p></form>'+
-      '<aside class="form-aside"><img class="aside-mark" src="/brand-icon.png" alt="" width="42" height="42" loading="lazy"><h2>We prepare the draft for you.</h2><p>Our team gathers available public information and organises it into a clear English product page.</p><ul><li>Product name and summary</li><li>Product logo and preview image</li><li>Structured description and key features</li><li>Private owner approval link</li></ul><div class="auto-detect-note">After approval, you receive a public share link and a separate private link to edit your page. No account is required.</div></aside></div>';
+      '<aside class="form-aside"><img class="aside-mark" src="/brand-icon.png?v=20261226" alt="" width="42" height="42" loading="lazy"><h2>We prepare the draft for you.</h2><p>Our team gathers available public information and organises it into a clear English product page.</p><ul><li>Product name and summary</li><li>Product logo and preview image</li><li>Structured description and key features</li><li>Private owner approval link</li></ul><div class="auto-detect-note">After approval, you receive a public share link and a separate private link to edit your page. No account is required.</div></aside></div>';
   } else if(path==="/about") {
     title="How Nexauren Discover works";
     description="A submission-first workflow for creating useful product pages with owner approval.";
@@ -759,6 +759,20 @@ async function renderPublicPage(request,env,url) {
 }
 export async function handleDirectoryRequest(request,env) {
   const url=new URL(request.url);
+  // Never let browser icon/image requests fall through to the SPA HTML shell.
+  if(url.pathname==="/favicon.ico") {
+    return Response.redirect(new URL("/brand-icon.png?v=20261226",url),308);
+  }
+  if(url.pathname==="/brand-icon.png"||url.pathname==="/social-preview.jpg") {
+    if(!env.ASSETS) return new Response("Image assets unavailable",{status:503,headers:{"cache-control":"no-store"}});
+    const asset=await env.ASSETS.fetch(request);
+    const expected=url.pathname==="/brand-icon.png"?"image/png":"image/jpeg";
+    const actual=String(asset.headers.get("content-type")||"").toLowerCase();
+    if(!asset.ok||!actual.startsWith(expected)) {
+      return new Response("Image asset not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
+    }
+    return asset;
+  }
   if(url.pathname.startsWith("/discovery/")) {
     return new Response("This legacy product page is no longer available.",{status:410,headers:{"content-type":"text/plain; charset=utf-8","x-robots-tag":"noindex,nofollow","cache-control":"no-store"}});
   }
