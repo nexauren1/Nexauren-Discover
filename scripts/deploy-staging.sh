@@ -34,13 +34,18 @@ node --check worker/discover/api.js
 node --check worker/discover/auth.js
 node --check worker/discover/uploads.js
 node --check worker/discover/push.js
+node --check worker/directory/api.js
+node --check worker/directory/screenshot.js
+node --check worker/directory/validation.js
+node --check worker/directory/translation.js
+node --input-type=module --check < directory-site/js/app.js
 node --test test/*.test.mjs
 
 echo "Applying versioned migrations to the dedicated staging D1 database..."
 npx wrangler d1 migrations apply discover-test-db --remote --config wrangler.jsonc
 
 echo "Checking the current Discover schema..."
-npx wrangler d1 execute discover-test-db --remote --config wrangler.jsonc --command "SELECT (SELECT COUNT(*) FROM discover_categories WHERE is_active=1) AS active_categories, (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('discover_users','creator_profiles','discoveries','discovery_media','discovery_edit_submissions','moderation_events','admin_memberships','discover_rate_limits')) AS core_tables;"
+npx wrangler d1 execute discover-test-db --remote --config wrangler.jsonc --command "SELECT (SELECT COUNT(*) FROM discover_categories WHERE is_active=1) AS active_categories, (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('discover_users','creator_profiles','discoveries','discovery_media','discovery_edit_submissions','moderation_events','admin_memberships','discover_rate_limits','directory_categories','directory_submissions','directory_sites')) AS core_tables;"
 
 echo "Deploying only the staging Worker..."
 npx wrangler deploy --config wrangler.jsonc
@@ -49,152 +54,139 @@ echo "Checking staging API and runtime Firebase configuration..."
 node --input-type=module <<'NODE'
 const base = "https://test.nexaurenstory.com";
 const checks = [
-  { path: "/api/v1/discover/health", valid: data => data.ok === true },
-  { path: "/api/v1/discover/public/categories", valid: data => Array.isArray(data.categories) && data.categories.length >= 8 },
-  { path: "/api/v1/discover/public/discoveries?limit=5", valid: data => Array.isArray(data.items) },
-  { path: "/api/v1/discover/public/creators?limit=5", valid: data => Array.isArray(data.creators) }
+  { path: "/api/v2/directory/health", valid: data => data.ok === true },
+  { path: "/api/v2/directory/categories", valid: data => Array.isArray(data.categories) && data.categories.length === 8 },
+  { path: "/api/v2/directory/sites?limit=5", valid: data => Array.isArray(data.items) && typeof data.total === "number" }
+
 ];
-
 for (const check of checks) {
-  let lastError = null;
-  for (let attempt = 1; attempt <= 5; attempt += 1) {
-    try {
-      const response = await fetch(base + check.path, { headers: { accept: "application/json" } });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || data.error || !check.valid(data)) {
-        throw new Error("HTTP " + response.status + " " + JSON.stringify(data).slice(0, 400));
-      }
-      console.log("PASS " + check.path);
-      lastError = null;
-      break;
-    } catch (error) {
-      lastError = error;
-      if (attempt < 5) await new Promise(resolve => setTimeout(resolve, 2000));
-    }
+  const response = await fetch(base + check.path, { headers: { accept: "application/json" } });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.error || !check.valid(data)) {
+    throw new Error("Staging API check failed for " + check.path + ": HTTP " + response.status + " " + JSON.stringify(data).slice(0, 400));
   }
-  if (lastError) throw new Error("Staging API check failed for " + check.path + ": " + lastError.message);
+  console.log("PASS " + check.path);
 }
-
-async function fetchText(path, accept = "application/javascript") {
-  const response = await fetch(base + path, { headers: { accept } });
-  if (!response.ok) throw new Error(path + " returned HTTP " + response.status);
-  return response.text();
+const assetResponse = await fetch(base + "/index.html", { headers: { accept: "text/html" } });
+const assetHtml = await assetResponse.text();
+if (!assetResponse.ok || !/<html\b[^>]*\blang=["']en["']/i.test(assetHtml)) {
+  throw new Error("The static directory index.html is not the expected English shell: HTTP " + assetResponse.status +
+    " " + (assetResponse.headers.get("content-type") || "unknown content type") + " " + assetHtml.slice(0, 240));
 }
-
-
-// Verify the deployed frontend shell, consolidated CSS and direct discovery refresh route.
 const homeResponse = await fetch(base + "/", { headers: { accept: "text/html" } });
 const homeHtml = await homeResponse.text();
-if (!homeResponse.ok || !homeHtml.includes('id="app"') || !homeHtml.includes('class="seo-prerender"')) {
-  throw new Error("Staging homepage did not return the English server-rendered Discover content.");
+if (!homeResponse.ok || !/<html\b[^>]*\blang=["']en["']/i.test(homeHtml)) {
+  throw new Error("The server-rendered directory shell is not English: HTTP " + homeResponse.status +
+    " " + (homeResponse.headers.get("content-type") || "unknown content type") + " " + homeHtml.slice(0, 360));
+}
+const healthResponse = await fetch(base + "/api/v2/directory/health");
+const health = await healthResponse.json().catch(() => ({}));
+if (!homeResponse.ok || !homeHtml.includes('id="app"')) {
+  throw new Error("Directory homepage did not return its server-rendered shell.");
+}
+if (Number(health.published_sites || 0) < 1) {
+  if (!homeHtml.includes("Useful projects deserve") || !homeHtml.includes('href="/submit"') || homeHtml.includes('id="directory-search"')) {
+    throw new Error("The empty-catalogue homepage must invite submissions without showing an empty catalogue.");
+  }
+} else if (!homeHtml.includes("Find something") || !homeHtml.includes('id="directory-search"')) {
+  throw new Error("The populated directory homepage did not return its search form.");
+}
+if (!homeHtml.includes('name="robots" content="noindex,nofollow"') || !homeResponse.headers.get("x-robots-tag")?.includes("noindex")) {
+  throw new Error("Staging homepage must remain noindex.");
 }
 const cssPath = homeHtml.match(/href="([^"]*\/css\/styles\.css[^"]*)"/)?.[1];
 const appPath = homeHtml.match(/src="([^"]*\/js\/app\.js[^"]*)"/)?.[1];
-if (!cssPath || !appPath) throw new Error("Staging shell is missing its canonical CSS or app module.");
-const [cssSource, appSource] = await Promise.all([
-  fetchText(cssPath, "text/css"),
-  fetchText(appPath, "application/javascript")
-]);
-const cssChecks = {
-  bytes: cssSource.length,
-  hasSeoHandoff: cssSource.includes("html.js .seo-prerender"),
-  hasDiscoveryCards: cssSource.includes(".discover-card")
-};
-console.log("Staging CSS check: " + JSON.stringify(cssChecks));
-if (!cssChecks.hasSeoHandoff || !cssChecks.hasDiscoveryCards) {
-  throw new Error("Consolidated Discover stylesheet did not return its expected CSS content.");
+if (!cssPath || !appPath) throw new Error("Directory shell is missing its CSS or application module.");
+const [cssResponse, appResponse] = await Promise.all([fetch(base + cssPath), fetch(base + appPath)]);
+const [cssSource, appSource] = await Promise.all([cssResponse.text(), appResponse.text()]);
+if (!cssResponse.ok || !cssSource.includes(".hero-search") || !cssSource.includes(".site-card-cover") || !cssSource.includes(".admin-dashboard") || !cssSource.includes(".admin-preview-details") || !cssSource.includes(".admin-candidate-form") || !cssSource.includes(".owner-review-card") || !cssSource.includes(".category-card")) {
+  throw new Error("Directory CSS did not return the expected responsive components.");
 }
-if (!appSource.includes("function navigationSnapshot") || !appSource.includes("state.detailLoading=true")) {
-  throw new Error("Staging app does not contain the SPA route recovery changes.");
+if (!appResponse.ok || !appSource.includes("initSubmission") || !appSource.includes("initSearch") || !appSource.includes("initAdmin") || !appSource.includes("signInWithPopup") || !appSource.includes("listingPreview") || !appSource.includes("admin-candidate-form") || !appSource.includes("initOwnerReview") || appSource.includes("admin-editor-form") || appSource.includes("PATCH") || appSource.includes("signInWithRedirect") || appSource.includes("getRedirectResult")) {
+  throw new Error("Directory frontend module is missing the form, search or admin behaviours.");
 }
-console.log("PASS consolidated frontend assets and route recovery");
+console.log("PASS directory frontend assets");
+const adminPageResponse = await fetch(base + "/admin", { headers: { accept: "text/html" } });
+const adminPageHtml = await adminPageResponse.text();
+if (!adminPageResponse.ok || !adminPageHtml.includes('id="admin-dashboard"') || !adminPageHtml.includes('id="admin-stats"') || !adminPageHtml.includes('id="admin-listings"') || !adminPageHtml.includes("Admin dashboard") || !adminPageHtml.includes('id="admin-candidate-form"') || !adminPageHtml.includes("source website may be in any language")) {
+  throw new Error("The English read-only administration workspace is missing its dashboard structure or language guidance.");
+}
+if ((adminPageHtml.match(/data-status=/g)||[]).length !== 4) {
+  throw new Error("The editorial dashboard must provide four status tabs.");
+}
+const submitPageResponse = await fetch(base + "/submit", { headers: { accept: "text/html" } });
+const submitPageHtml = await submitPageResponse.text();
+for (const field of ["tagline","short_description","long_description","tags","pricing_model","platforms","github_url","documentation_url","social_url"]) {
+  if (!submitPageResponse.ok || !submitPageHtml.includes('name="' + field + '"')) throw new Error("Submission form is missing rich listing field " + field + ".");
+}
+console.log("PASS English read-only admin dashboard and rich listing fields");
 
 const robotsResponse = await fetch(base + "/robots.txt");
 const robotsText = await robotsResponse.text();
-if (!robotsResponse.ok || !robotsText.includes("Sitemap: https://discover.nexaurenstory.com/sitemap.xml") ||
-    !robotsText.includes("Disallow: /api/")) {
-  throw new Error("Staging robots.txt is missing the canonical sitemap or API crawl rule.");
+if (!robotsResponse.ok || !robotsText.includes("Sitemap: https://test.nexaurenstory.com/sitemap.xml") || !robotsText.includes("Disallow: /api/")) {
+  throw new Error("Staging robots.txt is missing its sitemap or API crawl rule.");
 }
 console.log("PASS robots.txt");
-
 const sitemapResponse = await fetch(base + "/sitemap.xml");
 const sitemapText = await sitemapResponse.text();
-if (!sitemapResponse.ok || !sitemapText.includes("<sitemapindex") ||
-    !sitemapText.includes("sitemap-static.xml") || !sitemapText.includes("sitemap-categories.xml")) {
-  throw new Error("Staging sitemap index is missing static or category sitemaps.");
+if (!sitemapResponse.ok || !sitemapText.includes("<urlset") || !sitemapText.includes(base + "/submit")) {
+  throw new Error("Directory sitemap is missing its public pages.");
 }
-console.log("PASS sitemap index");
-const sitemapLocations=[...sitemapText.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match=>match[1]).filter(url=>url.includes("/sitemap-"));
-const publicFeedForSitemap=await fetch(base+"/api/v1/discover/public/discoveries?limit=1");
-const publicFeedData=await publicFeedForSitemap.json().catch(()=>({}));
-const hasPublishedDiscovery=Array.isArray(publicFeedData.items)&&publicFeedData.items.length>0;
-if(hasPublishedDiscovery&&!sitemapLocations.some(url=>url.includes("/sitemap-discoveries-"))) {
-  throw new Error("Sitemap index omits the automatic published-discoveries sitemap.");
+if (Number(health.published_sites || 0) >= 8 && !sitemapText.includes("/category/tools-software")) {
+  throw new Error("A populated directory sitemap should include its active categories.");
 }
-for(const sitemapUrl of sitemapLocations.slice(0,8)) {
-  const childPath=new URL(sitemapUrl).pathname;
-  const childResponse=await fetch(base+childPath);
-  const childText=await childResponse.text();
-  if(!childResponse.ok||!childText.includes("<urlset")||!childText.includes("</urlset>")) {
-    throw new Error("Invalid child sitemap: "+childPath);
-  }
+if (Number(health.published_sites || 0) < 1 && sitemapText.includes("/category/tools-software")) {
+  throw new Error("Empty category pages must stay out of the pre-launch sitemap.");
 }
-console.log("PASS dynamic sitemap child documents ("+sitemapLocations.length+" referenced)");
-
-for (const path of ["/categories", "/info"]) {
+console.log("PASS directory sitemap");
+for (const path of ["/categories","/category/tools-software","/submit","/about","/privacy","/terms","/admin"]) {
   const response = await fetch(base + path, { headers: { accept: "text/html" } });
-  const source = await response.text();
-  if (!response.ok || !source.includes('class="seo-prerender"') ||
-      !source.includes('rel="canonical"') ||
-      !source.includes('name="robots" content="index,follow"') ||
-      !source.includes('name="googlebot" content="index,follow"')) {
-    throw new Error("Public SEO route did not return its English indexable pre-render: " + path);
+  const html = await response.text();
+  if (!response.ok || !html.includes('rel="canonical"') || !html.includes('id="app"') || !html.includes('name="robots" content="noindex,nofollow"')) {
+    throw new Error("Directory page failed its server-rendered SEO shell check: " + path);
   }
+  console.log("PASS page " + path);
 }
-console.log("PASS pre-rendered categories and information routes");
-
-const publicFeedResponse = await fetch(base + "/api/v1/discover/public/discoveries?limit=1");
-const publicFeed = await publicFeedResponse.json().catch(() => ({}));
-const firstDiscovery = Array.isArray(publicFeed.items) ? publicFeed.items[0] : null;
-if (firstDiscovery?.slug) {
-  const routeResponse = await fetch(base + "/discovery/" + encodeURIComponent(firstDiscovery.slug), {
-    headers: { accept: "text/html", "user-agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36" }
-  });
-  const routeHtml = await routeResponse.text();
-  if (!routeResponse.ok || !routeHtml.includes('class="seo-prerender"') ||
-      !routeHtml.includes('document.documentElement.classList.add("js")') ||
-      !routeHtml.includes('id="app"')) {
-    throw new Error("Direct discovery refresh did not return the SPA shell with its SEO handoff.");
-  }
-  console.log("PASS direct discovery refresh route: " + firstDiscovery.slug);
-} else {
-  console.log("SKIP direct discovery route smoke test: no published discoveries are available.");
+const submitCheck = await fetch(base + "/api/v2/directory/submissions", {
+  method:"POST", headers:{"content-type":"application/json","origin":base}, body:JSON.stringify({})
+});
+const submitPayload = await submitCheck.json().catch(()=>({}));
+if (submitCheck.status !== 422 || submitPayload.error !== "validation_error") {
+  throw new Error("Submission validation did not reject an incomplete form safely.");
 }
-
-const configSource = await fetchText("/js/firebase-config.js");
-const configPrefix = "export const firebaseConfig = Object.freeze(";
-const configStart = configSource.indexOf(configPrefix);
-if (configStart < 0) throw new Error("Firebase runtime module did not export its configuration.");
-const jsonStart = configStart + configPrefix.length;
-const jsonEnd = configSource.indexOf(");", jsonStart);
-if (jsonEnd < 0) throw new Error("Firebase runtime configuration is not closed correctly.");
-const firebaseConfig = JSON.parse(configSource.slice(jsonStart, jsonEnd));
-const requiredConfig = ["apiKey", "authDomain", "projectId", "storageBucket", "messagingSenderId", "appId"];
-for (const key of requiredConfig) {
-  if (typeof firebaseConfig[key] !== "string" || !firebaseConfig[key].trim()) {
-    throw new Error("Firebase runtime configuration is missing " + key + ".");
-  }
+console.log("PASS submission validation (no record created)");
+const nonEnglishCheck = await fetch(base + "/api/v2/directory/submissions", {
+  method:"POST", headers:{"content-type":"application/json","origin":base},
+  body:JSON.stringify({
+    website_url:"https://example.com",
+    website_name:"Example Tool",
+    category:"tools-software",
+    language_code:"en",
+    short_description:"Conheça a plataforma que permite criar e gerir ferramentas online para trabalhar melhor.",
+    contact_email:"qa@example.com",
+    confirmation:true
+  })
+});
+const nonEnglishPayload = await nonEnglishCheck.json().catch(()=>({}));
+if (nonEnglishCheck.status !== 422 || nonEnglishPayload.error !== "validation_error") {
+  throw new Error("The English-only submission policy did not reject Portuguese listing copy.");
 }
-if (firebaseConfig.projectId !== "studio-5739835328-3b0c7" ||
-    firebaseConfig.appId !== "1:905571797091:web:ae41bfedcea8bd0363d056") {
-  throw new Error("Firebase runtime config does not match the test Discover Web app.");
+console.log("PASS English-only listing validation");
+const privateReview = await fetch(base + "/review/" + "a".repeat(64), {headers:{accept:"text/html"}});
+const privateReviewHtml = await privateReview.text();
+if (!privateReview.ok || !privateReviewHtml.includes("Private listing review") || privateReview.headers.get("cache-control") !== "no-store") {
+  throw new Error("The private owner review route must be noindex and excluded from cache.");
 }
-console.log("PASS /js/firebase-config.js (runtime variables)");
-
-const serviceWorker = await fetchText("/firebase-messaging-sw.js");
-if (serviceWorker.includes("__FIREBASE_CONFIG__") ||
-    !serviceWorker.includes('"appId":"1:905571797091:web:ae41bfedcea8bd0363d056"')) {
-  throw new Error("Firebase messaging service worker does not contain the runtime test-app configuration.");
+console.log("PASS private owner preview is never cached");
+const clientConfigResponse = await fetch(base + "/api/v2/directory/client-config");
+const clientConfig = await clientConfigResponse.json().catch(()=>({}));
+if (!clientConfigResponse.ok || clientConfig.projectId !== "studio-5739835328-3b0c7" || clientConfig.appId !== "1:905571797091:web:ae41bfedcea8bd0363d056" || !clientConfig.apiKey) {
+  throw new Error("Admin sign-in client configuration is not available.");
 }
-console.log("PASS /firebase-messaging-sw.js (runtime variables)");
+console.log("PASS admin auth client configuration");
+const favicon = await fetch(base + "/favicon.svg");
+if (!favicon.ok || !(favicon.headers.get("content-type")||"").includes("image/svg+xml")) {
+  throw new Error("Directory favicon is not being served correctly.");
+}
+console.log("PASS favicon");
 NODE
