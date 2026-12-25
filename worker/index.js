@@ -1,5 +1,5 @@
 import { handleDiscoverApi } from "./discover/api.js";
-import { handleDirectoryRequest } from "./directory/api.js";
+import { handleDirectoryRequest, runDirectoryOwnerReminders } from "./directory/api.js";
 
 
 const SITE_ORIGIN = "https://discover.nexaurenstory.com";
@@ -910,8 +910,17 @@ function suspendedDiscoverResponse(request, url) {
 
 export default {
   async scheduled(controller, env) {
-    // Do not run cleanup jobs while the production platform is suspended.
-    if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") return;
+    // Submission-first Discover runs one owner reminder pass per daily cron.
+    if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") {
+      try {
+        const result = await runDirectoryOwnerReminders(env);
+        console.log("Discover owner reminder pass completed", result);
+      } catch (error) {
+        console.warn("Discover owner reminder pass failed", error?.message || "unknown_error");
+      }
+      return;
+    }
+    // Do not run legacy cleanup jobs while the production platform is suspended.
     if (String(env.DISCOVER_SUSPENDED || "").toLowerCase() === "true") return;
     if (!env.DB) return;
     try {
