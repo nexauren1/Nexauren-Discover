@@ -77,12 +77,17 @@ test("production D1 preflight prepares the persistent Admin inbox before deploym
  const sync=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
  for(const token of ["admin_inbox_notifications","idx_admin_inbox_user_unread","event_key","target_url","requiredFirebaseValues","FIREBASE_WEB_APP_ID","IMAGEKIT_PRIVATE_KEY"])assert.ok(sync.includes(token),token);
 });
-test("Discover admin interface uses Google sign-in and does not request a password",()=>{
+test("Discover admin interface uses mobile-compatible Google popup sign-in and does not request a password",()=>{
  const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
  const frontend=readFileSync(new URL("../directory-site/js/app.js",import.meta.url),"utf8");
  assert.ok(api.includes('appId:env.FIREBASE_WEB_APP_ID||""'));
  assert.ok(api.includes('id="admin-google-signin"'));
- assert.ok(frontend.includes("signInWithRedirect"));
+ assert.ok(frontend.includes("signInWithPopup"));
+ assert.ok(!frontend.includes("signInWithRedirect"));
+ assert.ok(!frontend.includes("getRedirectResult"));
+ assert.ok(frontend.includes("getIdToken(true)"));
+ assert.ok(frontend.includes('reason==="admin_access_required"'));
+ assert.ok(api.includes('url.pathname==="/admin"?"no-store"'));
  assert.ok(frontend.includes("GoogleAuthProvider"));
  assert.ok(!frontend.includes("signInWithPassword"));
  assert.ok(!api.includes('id="admin-password"'));
