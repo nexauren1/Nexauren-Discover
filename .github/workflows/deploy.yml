@@ -119,8 +119,8 @@ jobs:
           const home = await request("/");
           const homeHtml = await home.text();
           if (!homeHtml.includes("Nexauren Discover") || !homeHtml.includes('rel="canonical"') ||
-              !homeHtml.includes('property="og:image"') || !homeHtml.includes("social-preview.jpg") ||
-              !homeHtml.includes("brand-icon.png") || !homeHtml.includes('name="twitter:card"')) {
+              !homeHtml.includes('property="og:image"') || !homeHtml.includes("brand-icon.png") ||
+              homeHtml.includes("social-preview.jpg") || !homeHtml.includes('name="twitter:card"')) {
             failures.push("Homepage SEO or social metadata is missing.");
           }
           for (const phrase of ["Your product deserves", "Submit your product", "Review your private draft", "Approve, publish and share"]) {
@@ -145,7 +145,7 @@ jobs:
 
           const favicon = await request("/favicon.ico");
           if (!(favicon.headers.get("content-type") || "").includes("image/png") ||
-              !favicon.url.endsWith("/brand-icon.png?v=20261226")) {
+              new URL(favicon.url).pathname !== "/brand-icon.png") {
             failures.push("The browser favicon does not resolve to the supplied compass PNG.");
           }
           const brand = await request("/brand-icon.png?v=20261226");
@@ -155,8 +155,10 @@ jobs:
             failures.push("The header logo is not returning a valid PNG image.");
           }
           const social = await request("/social-preview.jpg");
+          const socialBytes = new Uint8Array(await social.arrayBuffer());
           if (!(social.headers.get("content-type") || "").includes("image/png") ||
-              !social.url.endsWith("/brand-icon.png?v=20261226")) {
+              new URL(social.url).pathname !== "/brand-icon.png" ||
+              socialBytes[0] !== 0x89 || socialBytes[1] !== 0x50 || socialBytes[2] !== 0x4e || socialBytes[3] !== 0x47) {
             failures.push("The legacy social image URL does not resolve to the supplied compass image.");
           }
           if (!homeHtml.includes('property="og:image:secure_url"') ||
