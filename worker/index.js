@@ -914,7 +914,7 @@ export default {
     // The daily cron handles owner reminders and an activity digest. The
     // five-minute cron retries queued admin notifications until Resend accepts them.
     if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") {
-      if (String(controller?.cron || "") === "0 7 * * *") {
+      if (String(controller?.cron || "") === "3 7 * * *") {
         try {
           const result = await runDirectoryOwnerReminders(env);
           console.log("Discover owner reminder pass completed", result);
