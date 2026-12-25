@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeWebsiteUrl, validateDirectorySubmission } from "../worker/directory/validation.js";
+import { detectTextLanguage, normalizeWebsiteUrl, validateDirectorySubmission } from "../worker/directory/validation.js";
 
 const validInput = () => ({
   website_url: "https://www.example.com/",
@@ -105,4 +105,42 @@ test("rejects invalid optional links and enforces the full description length",(
   assert.equal(validateDirectorySubmission(tooLong).ok,false);
   const tooLongName=validInput();tooLongName.website_name="x".repeat(81);
   assert.equal(validateDirectorySubmission(tooLongName).ok,false);
+});
+
+
+test("detects the language of product copy instead of trusting the HTML lang attribute",()=>{
+  assert.equal(detectTextLanguage("A useful online workspace that helps independent teams organize their projects."),"en");
+  assert.equal(detectTextLanguage("Conheça a plataforma que permite criar e gerir ferramentas online para trabalhar melhor."),"pt");
+  assert.equal(detectTextLanguage("Una plataforma gratuita para crear y gestionar proyectos y herramientas online."),"es");
+  assert.equal(detectTextLanguage("Une plateforme simple pour créer et gérer vos projets en ligne."),"fr");
+  assert.equal(detectTextLanguage("Eine einfache Plattform zum Erstellen und Verwalten von Projekten."),"de");
+});
+
+test("rejects Portuguese and other non-English product submissions even when language_code claims English",()=>{
+  for(const description of [
+    "Conheça a plataforma que permite criar e gerir ferramentas online para trabalhar melhor.",
+    "Una plataforma gratuita para crear y gestionar proyectos y herramientas online.",
+    "Une plateforme simple pour créer et gérer vos projets en ligne."
+  ]){
+    const input=validInput();
+    input.language_code="en";
+    input.description=description;
+    input.short_description=description;
+    assert.equal(validateDirectorySubmission(input).ok,false,description);
+  }
+});
+
+test("rejects submissions that explicitly declare a non-English language",()=>{
+  const input=validInput();
+  input.language_code="pt";
+  assert.equal(validateDirectorySubmission(input).ok,false);
+  assert.equal(validateDirectorySubmission(input).field,"language_code");
+});
+
+test("accepts English copy and marks the listing language as English",()=>{
+  const input=validInput();
+  input.language_code="en";
+  const result=validateDirectorySubmission(input);
+  assert.equal(result.ok,true);
+  assert.equal(result.value.language_code,"en");
 });

@@ -67,16 +67,17 @@ for (const check of checks) {
 }
 const homeResponse = await fetch(base + "/", { headers: { accept: "text/html" } });
 const homeHtml = await homeResponse.text();
+if (!homeHtml.includes('<html lang="en"')) throw new Error("The directory shell must declare English as its primary language.");
 const healthResponse = await fetch(base + "/api/v2/directory/health");
 const health = await healthResponse.json().catch(() => ({}));
 if (!homeResponse.ok || !homeHtml.includes('id="app"')) {
   throw new Error("Directory homepage did not return its server-rendered shell.");
 }
 if (Number(health.published_sites || 0) < 1) {
-  if (!homeHtml.includes("Projetos úteis merecem") || !homeHtml.includes('href="/submit"') || homeHtml.includes('id="directory-search"')) {
+  if (!homeHtml.includes("Useful projects deserve") || !homeHtml.includes('href="/submit"') || homeHtml.includes('id="directory-search"')) {
     throw new Error("The empty-catalogue homepage must invite submissions without showing an empty catalogue.");
   }
-} else if (!homeHtml.includes("Encontra algo") || !homeHtml.includes('id="directory-search"')) {
+} else if (!homeHtml.includes("Find something") || !homeHtml.includes('id="directory-search"')) {
   throw new Error("The populated directory homepage did not return its search form.");
 }
 if (!homeHtml.includes('name="robots" content="noindex,nofollow"') || !homeResponse.headers.get("x-robots-tag")?.includes("noindex")) {
@@ -87,24 +88,27 @@ const appPath = homeHtml.match(/src="([^"]*\/js\/app\.js[^"]*)"/)?.[1];
 if (!cssPath || !appPath) throw new Error("Directory shell is missing its CSS or application module.");
 const [cssResponse, appResponse] = await Promise.all([fetch(base + cssPath), fetch(base + appPath)]);
 const [cssSource, appSource] = await Promise.all([cssResponse.text(), appResponse.text()]);
-if (!cssResponse.ok || !cssSource.includes(".hero-search") || !cssSource.includes(".site-card-cover") || !cssSource.includes(".admin-dashboard") || !cssSource.includes(".admin-editor") || !cssSource.includes(".category-card")) {
+if (!cssResponse.ok || !cssSource.includes(".hero-search") || !cssSource.includes(".site-card-cover") || !cssSource.includes(".admin-dashboard") || !cssSource.includes(".admin-preview-details") || !cssSource.includes(".admin-candidate-form") || !cssSource.includes(".owner-review-card") || !cssSource.includes(".category-card")) {
   throw new Error("Directory CSS did not return the expected responsive components.");
 }
-if (!appResponse.ok || !appSource.includes("initSubmission") || !appSource.includes("initSearch") || !appSource.includes("initAdmin") || !appSource.includes("signInWithPopup") || !appSource.includes("admin-editor-form") || appSource.includes("signInWithRedirect") || appSource.includes("getRedirectResult")) {
+if (!appResponse.ok || !appSource.includes("initSubmission") || !appSource.includes("initSearch") || !appSource.includes("initAdmin") || !appSource.includes("signInWithPopup") || !appSource.includes("listingPreview") || !appSource.includes("admin-candidate-form") || !appSource.includes("initOwnerReview") || appSource.includes("admin-editor-form") || appSource.includes("PATCH") || appSource.includes("signInWithRedirect") || appSource.includes("getRedirectResult")) {
   throw new Error("Directory frontend module is missing the form, search or admin behaviours.");
 }
 console.log("PASS directory frontend assets");
 const adminPageResponse = await fetch(base + "/admin", { headers: { accept: "text/html" } });
 const adminPageHtml = await adminPageResponse.text();
-if (!adminPageResponse.ok || !adminPageHtml.includes('id="admin-dashboard"') || !adminPageHtml.includes('id="admin-stats"') || !adminPageHtml.includes('id="admin-listings"') || !adminPageHtml.includes("Painel administrativo")) {
-  throw new Error("The Portuguese administration workspace is missing its dashboard structure.");
+if (!adminPageResponse.ok || !adminPageHtml.includes('id="admin-dashboard"') || !adminPageHtml.includes('id="admin-stats"') || !adminPageHtml.includes('id="admin-listings"') || !adminPageHtml.includes("Admin dashboard") || !adminPageHtml.includes('id="admin-candidate-form"')) {
+  throw new Error("The English read-only administration workspace is missing its dashboard structure.");
+}
+if ((adminPageHtml.match(/data-status=/g)||[]).length !== 4) {
+  throw new Error("The editorial dashboard must provide four status tabs.");
 }
 const submitPageResponse = await fetch(base + "/submit", { headers: { accept: "text/html" } });
 const submitPageHtml = await submitPageResponse.text();
 for (const field of ["tagline","short_description","long_description","tags","pricing_model","platforms","github_url","documentation_url","social_url"]) {
   if (!submitPageResponse.ok || !submitPageHtml.includes('name="' + field + '"')) throw new Error("Submission form is missing rich listing field " + field + ".");
 }
-console.log("PASS Portuguese admin dashboard and rich listing fields");
+console.log("PASS English read-only admin dashboard and rich listing fields");
 
 const robotsResponse = await fetch(base + "/robots.txt");
 const robotsText = await robotsResponse.text();
@@ -140,6 +144,29 @@ if (submitCheck.status !== 422 || submitPayload.error !== "validation_error") {
   throw new Error("Submission validation did not reject an incomplete form safely.");
 }
 console.log("PASS submission validation (no record created)");
+const nonEnglishCheck = await fetch(base + "/api/v2/directory/submissions", {
+  method:"POST", headers:{"content-type":"application/json","origin":base},
+  body:JSON.stringify({
+    website_url:"https://example.com",
+    website_name:"Example Tool",
+    category:"tools-software",
+    language_code:"en",
+    short_description:"Conheça a plataforma que permite criar e gerir ferramentas online para trabalhar melhor.",
+    contact_email:"qa@example.com",
+    confirmation:true
+  })
+});
+const nonEnglishPayload = await nonEnglishCheck.json().catch(()=>({}));
+if (nonEnglishCheck.status !== 422 || nonEnglishPayload.error !== "validation_error") {
+  throw new Error("The English-only submission policy did not reject Portuguese listing copy.");
+}
+console.log("PASS English-only listing validation");
+const privateReview = await fetch(base + "/review/" + "a".repeat(64), {headers:{accept:"text/html"}});
+const privateReviewHtml = await privateReview.text();
+if (!privateReview.ok || !privateReviewHtml.includes("Private listing review") || privateReview.headers.get("cache-control") !== "no-store") {
+  throw new Error("The private owner review route must be noindex and excluded from cache.");
+}
+console.log("PASS private owner preview is never cached");
 const clientConfigResponse = await fetch(base + "/api/v2/directory/client-config");
 const clientConfig = await clientConfigResponse.json().catch(()=>({}));
 if (!clientConfigResponse.ok || clientConfig.projectId !== "studio-5739835328-3b0c7" || clientConfig.appId !== "1:905571797091:web:ae41bfedcea8bd0363d056" || !clientConfig.apiKey) {

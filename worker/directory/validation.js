@@ -3,12 +3,14 @@ const CATEGORY_SLUGS = new Set([
   "business-services","education-resources","design-creativity","other"
 ]);
 const PRICING_MODELS = new Set(["unknown","free","freemium","paid","open-source"]);
+
 function cleanText(value,max=600) {
   return typeof value==="string"?value.trim().replace(/\r\n/g,"\n").slice(0,max):"";
 }
 function cleanList(value,maxItems,maxLength) {
   const values=Array.isArray(value)?value:(typeof value==="string"?value.split(","):[]);
-  return [...new Set(values.map(item=>String(item||"").trim().replace(/\s+/g," ")).filter(Boolean))].slice(0,maxItems).map(item=>item.slice(0,maxLength));
+  return [...new Set(values.map(item=>String(item||"").trim().replace(/\s+/g," ")).filter(Boolean))]
+    .slice(0,maxItems).map(item=>item.slice(0,maxLength));
 }
 function safeOptionalUrl(value) {
   if(!value)return null;
@@ -20,6 +22,26 @@ function safeOptionalUrl(value) {
     if(host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||host.endsWith(".internal")||host.includes(":")||/^(\d{1,3}\.){3}\d{1,3}$/.test(host))return null;
     return url.toString();
   }catch{return null;}
+}
+export function detectTextLanguage(value) {
+  const text=" "+String(value||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g," ").replace(/[^a-z0-9]+/g," ")+" ";
+  const markers={
+    pt:[" para "," com "," uma "," que "," este "," esta "," sobre "," site "," ferramentas "," aplicacoes "," servicos "," gratuito "," ajuda "," permite "," atraves "," voce "," seus "," sua "," mais "," como "," conhecer "," aprender "," trabalho "," melhor "," noticias "," artigos "," e um "," e uma "," tambem "],
+    es:[" para "," con "," una "," que "," este "," esta "," sobre "," herramientas "," aplicaciones "," servicios "," gratis "," ayuda "," permite "," mediante "," usted "," sus "," como "," aprender "," proyecto "," gratuito "],
+    fr:[" avec "," une "," des "," pour "," votre "," outil "," outils "," logiciel "," gratuite "," gratuit "," permet "," apprendre "," comment "," vous "," nous "," site web "],
+    de:[" und "," mit "," eine "," der "," die "," das "," fur "," ihre "," kostenlos "," werkzeug "," software "," konnen "," hilft "," website "]
+  };
+  const english=[" the "," and "," with "," for "," your "," you "," this "," that "," from "," helps "," allows "," makes "," create "," manage "," build "," online "," platform "," website "," tool "," tools "," app "," software "," designed "," users "," teams "," work "," use "," used "," provides "," lets "," simple "," easy "," free "," product "," solution "," business "," service "," productivity "," features "," data "," files "," image "," image "," improve "," helps you "," designed to "," built for "," helps teams "," a way to "," an online "];
+  const scores=Object.fromEntries(Object.entries(markers).map(([language,words])=>[
+    language,words.reduce((score,word)=>score+(text.includes(word)?1:0),0)
+  ]));
+  const englishScore=english.reduce((score,word)=>score+(text.includes(word)?1:0),0);
+  const sorted=Object.entries(scores).sort((a,b)=>b[1]-a[1]);
+  const foreign=sorted[0];
+  if(foreign[1]>=2&&foreign[1]>=englishScore)return foreign[0];
+  if(englishScore>=2&&foreign[1]===0)return "en";
+  if(englishScore>=3&&englishScore>foreign[1])return "en";
+  return "unknown";
 }
 export function normalizeWebsiteUrl(value) {
   if(typeof value!=="string"||value.length>2048)return null;
@@ -37,29 +59,37 @@ export function normalizeWebsiteUrl(value) {
   }catch{return null;}
 }
 export function validateDirectorySubmission(input) {
-  if(!input||typeof input!=="object"||Array.isArray(input))return {ok:false,error:"Verifica os dados enviados."};
-  if(typeof input.website_url!=="string"||!input.website_url.trim())return {ok:false,field:"website_url",error:"Introduz o endereço do site."};
+  if(!input||typeof input!=="object"||Array.isArray(input))return {ok:false,error:"Please check the submitted information."};
+  if(typeof input.website_url!=="string"||!input.website_url.trim())return {ok:false,field:"website_url",error:"Enter your website URL."};
   const normalized=normalizeWebsiteUrl(input.website_url);
-  if(!normalized)return {ok:false,field:"website_url",error:"Introduz um endereço HTTPS válido."};
-  const rawName=typeof input.website_name==="string"?input.website_name.trim().replace(/\s+/g," "):"";
-  if(rawName.length<2||rawName.length>80)return {ok:false,field:"website_name",error:"O nome deve ter entre 2 e 80 caracteres."};
+  if(!normalized)return {ok:false,field:"website_url",error:"Enter a valid HTTPS website address."};
+  const websiteName=cleanText(input.website_name,80).replace(/\s+/g," ");
+  if(websiteName.length<2||websiteName.length>80)return {ok:false,field:"website_name",error:"The product name must contain between 2 and 80 characters."};
   const category=cleanText(input.category,40);
-  if(!CATEGORY_SLUGS.has(category))return {ok:false,field:"category",error:"Escolhe uma categoria disponível."};
-  const rawDescription=typeof (input.short_description||input.description)==="string"?(input.short_description||input.description).trim().replace(/\r\n/g,"\n"):"";
-  if(rawDescription.length<40||rawDescription.length>600)return {ok:false,field:"short_description",error:"A descrição curta deve ter entre 40 e 600 caracteres."};
-  const tagline=cleanText(input.tagline,100),longDescription=cleanText(input.long_description,4000);
-  const tags=cleanList(input.tags,5,28),platforms=cleanList(input.platforms,6,32);
+  if(!CATEGORY_SLUGS.has(category))return {ok:false,field:"category",error:"Choose one of the available categories."};
+  const shortDescription=cleanText(input.short_description||input.description,600);
+  if(shortDescription.length<40||shortDescription.length>600)return {ok:false,field:"short_description",error:"The short description must contain between 40 and 600 characters."};
+  const tagline=cleanText(input.tagline,100);
+  const longDescription=cleanText(input.long_description,4000);
+  const tags=cleanList(input.tags,5,28);
+  const platforms=cleanList(input.platforms,6,32);
   const pricingModel=PRICING_MODELS.has(input.pricing_model)?input.pricing_model:"unknown";
   const contactEmail=cleanText(input.contact_email,254).toLowerCase();
-  if(contactEmail.length>254||!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(contactEmail))return {ok:false,field:"contact_email",error:"Introduz um email de contacto válido."};
-  for(const field of ["github_url","documentation_url","social_url"])if(input[field]&&!safeOptionalUrl(input[field]))return {ok:false,field,error:"Introduz um link HTTPS válido."};
-  if(String(input.company_website||"").trim())return {ok:false,error:"O envio não pôde ser aceite."};
-  if(input.confirmation!==true)return {ok:false,field:"confirmation",error:"Confirma que os dados são corretos e que tens autorização para enviar este site."};
+  if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(contactEmail))return {ok:false,field:"contact_email",error:"Enter a valid contact email address."};
+  for(const field of ["github_url","documentation_url","social_url"]){
+    if(input[field]&&!safeOptionalUrl(input[field]))return {ok:false,field,error:"Enter a valid HTTPS link."};
+  }
+  const declaredLanguage=String(input.language_code||"").trim().toLowerCase();
+  if(declaredLanguage&&!/^en(?:-|$)/.test(declaredLanguage))return {ok:false,field:"language_code",error:"Nexauren Discover currently accepts English-language projects only."};
+  const copy=[websiteName,tagline,shortDescription,longDescription,tags.join(" ")].filter(Boolean).join(" ");
+  if(detectTextLanguage(copy)!=="en")return {ok:false,field:"short_description",error:"Please submit all product information in English. Other languages are not accepted at this time."};
+  if(String(input.company_website||"").trim())return {ok:false,error:"Submission could not be accepted."};
+  if(input.confirmation!==true)return {ok:false,field:"confirmation",error:"Confirm that you are authorized to represent this product and that all submitted information is in English."};
   return {ok:true,value:{
-    website_url:normalized.url,url_key:normalized.key,website_name:rawName,category_slug:category,
-    description:rawDescription,short_description:rawDescription,tagline,long_description:longDescription,
+    website_url:normalized.url,url_key:normalized.key,website_name:websiteName,category_slug:category,
+    description:shortDescription,short_description:shortDescription,tagline,long_description:longDescription,
     tags_json:JSON.stringify(tags),pricing_model:pricingModel,platforms_json:JSON.stringify(platforms),
     github_url:safeOptionalUrl(input.github_url),documentation_url:safeOptionalUrl(input.documentation_url),
-    social_url:safeOptionalUrl(input.social_url),contact_email:contactEmail
+    social_url:safeOptionalUrl(input.social_url),contact_email:contactEmail,language_code:"en"
   }};
 }
