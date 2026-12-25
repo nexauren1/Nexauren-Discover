@@ -42,6 +42,7 @@ jobs:
           node --check worker/directory/translation.js
           node --check worker/directory/screenshot.js
           node --test test/*.test.mjs
+          python scripts/test_production_directory_migration.py
 
       - name: Install Wrangler
         run: npm install --global wrangler@4
@@ -85,6 +86,7 @@ jobs:
           grep -Fq '"DIRECTORY_V1": "true"' wrangler.production.jsonc
           ! grep -Fq '"pattern": "test.nexaurenstory.com"' wrangler.production.jsonc
           ! grep -Fq '"database_name": "discover-test-db"' wrangler.production.jsonc
+          grep -Fq '"migrations_dir": "migrations/production-directory"' wrangler.production.jsonc
           wrangler deploy --config "$WRANGLER_CONFIG"
 
       - name: Verify production directory, existing products and SEO
@@ -125,20 +127,20 @@ jobs:
 
           const healthResponse = await request("/api/v2/directory/health");
           const health = await healthResponse.json();
-          if (!health.ok || Number(health.published_sites) < 2) {
+          if (!health.ok || Number(health.published_sites) < 4) {
             failures.push("The public directory does not contain both preserved product listings.");
           }
 
           const feedResponse = await request("/api/v2/directory/sites?limit=10");
           const feed = await feedResponse.json();
           const slugs = new Set((feed.items || []).map(item => item.slug));
-          for (const slug of ["free-image-compressor", "image-tools-android"]) {
+          for (const slug of ["free-image-compressor", "image-tools-android", "make-digital-work-flow-one-workspace-107-useful-b16373", "free-business-tools-better-business-decisions-2573af"]) {
             if (!slugs.has(slug)) failures.push("Missing preserved listing: " + slug);
           }
 
           const sitemap = await request("/sitemap.xml");
           const sitemapText = await sitemap.text();
-          for (const path of ["/website/free-image-compressor", "/website/image-tools-android"]) {
+          for (const path of ["/website/free-image-compressor", "/website/image-tools-android", "/website/make-digital-work-flow-one-workspace-107-useful-b16373", "/website/free-business-tools-better-business-decisions-2573af"]) {
             if (!sitemapText.includes(base + path)) failures.push("Sitemap is missing " + path);
           }
 
