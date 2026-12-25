@@ -1,10 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import {
   buildDirectoryAdminEmail,
   queueDirectoryAdminNotification,
   runDirectoryAdminNotifications
 } from "../worker/directory/notifications.js";
+
+const directoryApi=await readFile(new URL("../worker/directory/api.js",import.meta.url),"utf8");
+const workerSource=await readFile(new URL("../worker/index.js",import.meta.url),"utf8");
+const productionConfig=await readFile(new URL("../wrangler.production.jsonc",import.meta.url),"utf8");
 
 test("new submission notification includes the owner and private editorial queue", () => {
   const email=buildDirectoryAdminEmail("new_submission",{
@@ -156,4 +161,16 @@ test("failed admin email delivery remains queued for an automatic retry", async 
   }finally{
     globalThis.fetch=originalFetch;
   }
+});
+
+test("submission, owner decisions and email failures are wired to admin alerts", () => {
+  for (const event of ["new_submission","approval_email_sent","owner_approved","owner_declined","editorial_rejected","email_delivery_failed"]) {
+    assert.ok(directoryApi.includes('eventType:"'+event+'"'),"missing admin alert for "+event);
+  }
+  assert.ok(directoryApi.includes("admin_email_configured:Boolean(env.DIRECTORY_ADMIN_EMAIL)"));
+  assert.ok(workerSource.includes("runDirectoryAdminNotifications(env,{limit:15})"));
+  assert.ok(workerSource.includes("queueDirectoryDailyDigest(env)"));
+  assert.ok(productionConfig.includes('"DIRECTORY_ADMIN_EMAIL": "nexaurenstore@gmail.com"'));
+  assert.ok(productionConfig.includes('"*/5 * * * *"'));
+  assert.ok(productionConfig.includes('"3 7 * * *"'));
 });
