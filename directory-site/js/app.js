@@ -50,21 +50,19 @@ function initSubmission(){
     if(!form.reportValidity())return;
     const data=new FormData(form);
     const payload={
-      website_url:data.get("website_url"),website_name:data.get("website_name"),category:data.get("category"),
-      tagline:data.get("tagline"),short_description:data.get("short_description"),long_description:data.get("long_description"),
-      tags:splitList(data.get("tags")),pricing_model:data.get("pricing_model"),platforms:splitList(data.get("platforms")),
-      github_url:data.get("github_url"),documentation_url:data.get("documentation_url"),social_url:data.get("social_url"),
-      contact_email:data.get("contact_email"),language_code:"en",
-      confirmation:form.querySelector('[name="confirmation"]').checked,company_website:data.get("company_website")
+      website_url:data.get("website_url"),
+      contact_email:data.get("contact_email"),
+      confirmation:form.querySelector('[name="confirmation"]').checked,
+      company_website:data.get("company_website")
     };
     submit.disabled=true;submit.textContent="Submitting…";status.className="form-message";
     try{
       const result=await api("/submissions",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
       status.className="form-message is-visible is-success";
-      status.innerHTML='<div class="submission-confirmation"><strong>Submission received</strong><p>Your project is now in our editorial review queue. The listing information must be in English, but your official website may be in any language. We will review the copy and images before sending your private preview.</p><p>Nothing is published until you receive and approve your private preview link.</p><small>Receipt email status: '+escapeHtml(result.email_status||"not available")+'</small></div>';
+      status.innerHTML='<div class="submission-confirmation"><strong>Submission received</strong><p>Your website is now in our private editorial queue. We will prepare an English draft and email it to the owner contact for approval.</p><p>Nothing is published until the owner approves the draft. No account is required. After approval, the owner receives a public share link and a separate private edit link.</p></div>';
       form.reset();
     }catch(error){message(status,error.message,"error");}
-    finally{submit.disabled=false;submit.innerHTML='Submit for editorial review <span aria-hidden="true">↗</span>';}
+    finally{submit.disabled=false;submit.innerHTML='Submit website <span aria-hidden="true">↗</span>';}
   });
 }
 function initSearch(){
@@ -239,21 +237,60 @@ async function initOwnerReview(){
   const status=document.querySelector("#owner-review-message");
   const finish=async(action)=>{
     approve.disabled=true;decline.disabled=true;
-    if(action==="decline"&&!confirm("Decline this listing? No public page will be created.")){approve.disabled=false;decline.disabled=false;return;}
+    if(action==="decline"&&!confirm("Decline this product page? Nothing will be published.")){approve.disabled=false;decline.disabled=false;return;}
     try{
       const result=await api("/owner-review/"+encodeURIComponent(token)+"/"+action,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({})});
       message(status,result.message||"Your decision has been recorded.","success");
       approve.hidden=true;decline.hidden=true;
       if(action==="approve"&&result.public_url){
-        status.insertAdjacentHTML("beforeend",'<p><a href="'+escapeHtml(result.public_url)+'">View your published listing ↗</a></p>');
+        const publicLink=document.createElement("p");
+        publicLink.innerHTML='<strong>Public share link</strong><br><a href="'+escapeHtml(result.public_url)+'">'+escapeHtml(result.public_url)+'</a>';
+        status.append(publicLink);
+        if(result.manage_url){
+          const manageLink=document.createElement("p");
+          manageLink.innerHTML='<strong>Private edit link</strong><br><a href="'+escapeHtml(result.manage_url)+'">Edit your product page ↗</a><br><small>Keep this private link secure. It allows anyone who has it to edit your page.</small>';
+          status.append(manageLink);
+        }
       }
     }catch(error){message(status,error.message,"error");approve.disabled=false;decline.disabled=false;}
   };
   approve?.addEventListener("click",()=>void finish("approve"));
   decline?.addEventListener("click",()=>void finish("decline"));
 }
+function initOwnerManage(){
+  const form=document.querySelector("#owner-edit-form");
+  if(!form)return;
+  const token=decodeURIComponent(location.pathname.split("/").filter(Boolean).pop()||"");
+  const status=document.querySelector("#owner-edit-message");
+  const submit=form.querySelector('button[type="submit"]');
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(!form.reportValidity())return;
+    const data=new FormData(form);
+    const payload={
+      website_name:data.get("website_name"),
+      tagline:data.get("tagline"),
+      short_description:data.get("short_description"),
+      long_description:data.get("long_description"),
+      tags:splitList(data.get("tags")),
+      features:splitList(data.get("features")),
+      platforms:splitList(data.get("platforms"))
+    };
+    submit.disabled=true;submit.textContent="Saving…";
+    try{
+      const result=await api("/owner-manage/"+encodeURIComponent(token),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
+      message(status,result.message||"Your product page has been updated.","success");
+      if(result.public_url){
+        const link=document.createElement("p");
+        link.innerHTML='<a href="'+escapeHtml(result.public_url)+'" target="_blank" rel="noopener noreferrer">View your public page ↗</a>';
+        status.append(link);
+      }
+    }catch(error){message(status,error.message,"error");}
+    finally{submit.disabled=false;submit.textContent="Save changes";}
+  });
+}
 function init(){
   const year=document.querySelector("#year");if(year)year.textContent=String(new Date().getFullYear());
-  setActiveNav();initSubmission();initSearch();initAdmin();initOwnerReview();
+  setActiveNav();initSubmission();initSearch();initAdmin();initOwnerReview();initOwnerManage();
 }
 init();
