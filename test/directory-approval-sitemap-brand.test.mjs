@@ -26,12 +26,22 @@ test("automatic product sitemap includes only published owner-approved listings"
   assert.equal((source.match(/const SITEMAP_PAGE_SIZE/g) || []).length, 1);
 });
 
-test("Discover uses the compass icon and a raster social preview", () => {
-  assert.match(html, /rel="icon" href="\/brand-icon\.png"/);
-  assert.match(html, /property="og:image" content="https:\/\/discover\.nexaurenstory\.com\/social-preview\.jpg"/);
-  assert.match(html, /property="og:image:secure_url"/);
+test("Discover uses the supplied compass image for favicon, header and social sharing", () => {
+  assert.match(html, /rel="icon" href="\\/favicon\\.ico\\?v=20261226"/);
+  assert.match(html, /rel="icon" href="\\/brand-icon\\.png\\?v=20261226"/);
+  assert.match(html, /rel="apple-touch-icon" href="\\/brand-icon\\.png\\?v=20261226"/);
+  assert.match(html, /class="brand-mark-image" src="\\/brand-icon\\.png\\?v=20261226"/);
+  assert.match(html, /property="og:image" content="https:\\/\\/discover\\.nexaurenstory\\.com\\/brand-icon\\.png\\?v=20261226"/);
+  assert.match(html, /property="og:image:type" content="image\\/png"/);
+  assert.match(html, /name="twitter:card" content="summary"/);
+  assert.match(html, /name="twitter:image" content="https:\\/\\/discover\\.nexaurenstory\\.com\\/brand-icon\\.png\\?v=20261226"/);
+  assert.doesNotMatch(html, /social-preview\\.(?:jpg|svg)/);
   assert.match(html, /"@type":"Organization"/);
   assert.match(html, /"@type":"WebSite"/);
-  assert.match(workflow, /directory-site\/brand-icon\.png/);
-  assert.match(workflow, /directory-site\/social-preview\.jpg/);
+  assert.match(source, /brandAliasPaths=.*social-preview\\.jpg.*social-preview\\.svg/);
+  assert.match(source, /Response\\.redirect\\(new URL\\("\\/brand-icon\\.png\\?v=20261226"/);
+  assert.match(source, /actual\\.startsWith\\("image\\/png"\\)/);
+  assert.match(workflow, /assets-source\\/discover\\/brand-icon\\.png\\.b64/);
+  assert.match(workflow, /bytes\\(\[137, 80, 78, 71, 13, 10, 26, 10\]\)/);
+  assert.match(workflow, /directory-site\\/brand-icon\\.png/);
 });
