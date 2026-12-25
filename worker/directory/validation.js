@@ -60,38 +60,17 @@ export function normalizeWebsiteUrl(value) {
 }
 export function validateDirectorySubmission(input) {
   if(!input||typeof input!=="object"||Array.isArray(input))return {ok:false,error:"Please check the submitted information."};
-  if(typeof input.website_url!=="string"||!input.website_url.trim())return {ok:false,field:"website_url",error:"Enter your website URL."};
   const normalized=normalizeWebsiteUrl(input.website_url);
   if(!normalized)return {ok:false,field:"website_url",error:"Enter a valid HTTPS website address."};
-  const websiteName=cleanText(input.website_name).replace(/\s+/g," ");
-  if(websiteName.length<2||websiteName.length>80)return {ok:false,field:"website_name",error:"The product name must contain between 2 and 80 characters."};
-  const category=cleanText(input.category);
-  if(!CATEGORY_SLUGS.has(category))return {ok:false,field:"category",error:"Choose one of the available categories."};
-  const shortDescription=cleanText(input.short_description||input.description);
-  if(shortDescription.length<40||shortDescription.length>600)return {ok:false,field:"short_description",error:"The short description must contain between 40 and 600 characters."};
-  const tagline=cleanText(input.tagline);
-  if(tagline.length>100)return {ok:false,field:"tagline",error:"The tagline must not exceed 100 characters."};
-  const longDescription=cleanText(input.long_description);
-  if(longDescription.length>4000)return {ok:false,field:"long_description",error:"The full description must not exceed 4,000 characters."};
-  const tags=cleanList(input.tags,5,28);
-  const platforms=cleanList(input.platforms,6,32);
-  const pricingModel=PRICING_MODELS.has(input.pricing_model)?input.pricing_model:"unknown";
   const contactEmail=cleanText(input.contact_email).toLowerCase();
-  if(contactEmail.length>254||!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(contactEmail))return {ok:false,field:"contact_email",error:"Enter a valid contact email address."};
-  for(const field of ["github_url","documentation_url","social_url"]){
-    if(input[field]&&!safeOptionalUrl(input[field]))return {ok:false,field,error:"Enter a valid HTTPS link."};
+  if(contactEmail.length>254||!/^ [^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+ $/.test(" "+contactEmail+" ")) {
+    return {ok:false,field:"contact_email",error:"Enter a valid contact email address."};
   }
-  const declaredLanguage=String(input.language_code||"").trim().toLowerCase();
-  if(declaredLanguage.length>12||declaredLanguage&&!/^en(?:-|$)/.test(declaredLanguage))return {ok:false,field:"language_code",error:"Nexauren Discover currently accepts English-language projects only."};
-  const copy=[websiteName,tagline,shortDescription,longDescription,tags.join(" ")].filter(Boolean).join(" ");
-  if(detectTextLanguage(copy)!=="en")return {ok:false,field:"short_description",error:"Please submit all product information in English. Other languages are not accepted at this time."};
   if(String(input.company_website||"").trim())return {ok:false,error:"Submission could not be accepted."};
-  if(input.confirmation!==true)return {ok:false,field:"confirmation",error:"Confirm that you are authorized to represent this product and that all submitted information is in English."};
+  if(input.confirmation!==true)return {ok:false,field:"confirmation",error:"Confirm that you are authorized to represent this product."};
   return {ok:true,value:{
-    website_url:normalized.url,url_key:normalized.key,website_name:websiteName,category_slug:category,
-    description:shortDescription,short_description:shortDescription,tagline,long_description:longDescription,
-    tags_json:JSON.stringify(tags),pricing_model:pricingModel,platforms_json:JSON.stringify(platforms),
-    github_url:safeOptionalUrl(input.github_url),documentation_url:safeOptionalUrl(input.documentation_url),
-    social_url:safeOptionalUrl(input.social_url),contact_email:contactEmail,language_code:"en"
+    website_url:normalized.url,
+    url_key:normalized.key,
+    contact_email:contactEmail
   }};
 }
