@@ -120,6 +120,16 @@ for index in ("idx_directory_owner_reminder_token_hash","idx_directory_owner_edi
     if index not in indexes:
         raise SystemExit(f"Missing private token uniqueness index: {index}")
 
+notification_columns = {
+    row[1] for row in db.execute("PRAGMA table_info(directory_admin_notifications)")
+}
+for column in ("event_type","submission_id","recipient","payload_json","idempotency_key","status","attempt_count","next_attempt_at","locked_at","last_error","created_at","sent_at"):
+    if column not in notification_columns:
+        raise SystemExit(f"Missing admin notification outbox field: {column}")
+for index in ("idx_directory_admin_notifications_due","idx_directory_admin_notifications_submission"):
+    if index not in indexes:
+        raise SystemExit(f"Missing admin notification outbox index: {index}")
+
 owner = db.execute(
     "SELECT role FROM admin_memberships WHERE user_id='owner-user'"
 ).fetchone()
@@ -130,4 +140,4 @@ fk_errors = db.execute("PRAGMA foreign_key_check").fetchall()
 if fk_errors:
     raise SystemExit(f"Production directory migration failed foreign-key validation: {fk_errors[:5]}")
 
-print("Production migration test passed: legacy Discover users, profiles, admin roles, discoveries and media remain intact; old directory products are removed, categories disabled, and private owner reminder/edit fields are added.")
+print("Production migration test passed: legacy Discover users, profiles, admin roles, discoveries and media remain intact; old directory products are removed, categories disabled, private owner reminder/edit fields and the durable admin email notification outbox are added.")
