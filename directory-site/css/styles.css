@@ -23,7 +23,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 ::selection{background:rgba(121,101,245,.45);color:#fff}
 .site-header{height:76px;padding:0 clamp(20px,5vw,76px);display:flex;align-items:center;gap:46px;border-bottom:1px solid var(--line);background:rgba(11,18,32,.94);position:sticky;top:0;z-index:20;backdrop-filter:blur(18px)}
 .brand{display:inline-flex;align-items:center;gap:11px;flex-shrink:0}
-.brand-mark{height:35px;width:35px;border-radius:11px;background:linear-gradient(140deg,var(--violet),#5547c7 62%,var(--cyan));display:grid;place-items:center;color:#fff;font-size:19px;font-weight:850;box-shadow:0 8px 26px rgba(121,101,245,.2)}
+.brand-mark-image{height:38px;width:38px;border-radius:12px;object-fit:cover;display:block;flex-shrink:0;box-shadow:0 8px 26px rgba(121,101,245,.22)}
 .brand-name{font-size:15px;line-height:1.15;font-weight:800;letter-spacing:-.045em}
 .brand-name span{display:block;color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;margin-top:3px}
 .main-nav{display:flex;align-items:center;gap:32px;margin-right:auto;height:100%}
@@ -131,7 +131,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 .form-message.is-success{background:rgba(86,214,177,.1);color:#8ce4cb;border:1px solid rgba(86,214,177,.22)}
 .form-message.is-error{background:rgba(239,110,110,.09);color:#ffb4b4;border:1px solid rgba(239,110,110,.2)}
 .form-aside{padding:25px;position:sticky;top:96px}
-.aside-mark{width:42px;height:42px;border-radius:14px;background:linear-gradient(140deg,var(--violet),#5145bc 62%,var(--cyan));display:grid;place-items:center;font-size:22px;font-weight:850;margin-bottom:19px}
+.aside-mark{width:42px;height:42px;border-radius:14px;object-fit:cover;display:block;flex-shrink:0;margin-bottom:19px;box-shadow:0 8px 24px rgba(121,101,245,.2)}
 .form-aside h2{font-size:20px;line-height:1.25;letter-spacing:-.04em;margin:0 0 9px}
 .form-aside p{color:var(--muted);font-size:11px;line-height:1.75;margin:0}
 .form-aside ul{padding:0 0 0 17px;margin:19px 0 0;color:var(--soft);font-size:11px;line-height:2.1}
@@ -168,7 +168,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 @media(max-width:650px){
   .site-header{height:64px;padding:0 17px;gap:12px}
   .brand{gap:8px}
-  .brand-mark{width:32px;height:32px;font-size:17px;border-radius:10px}
+  .brand-mark-image{width:32px;height:32px;border-radius:10px}
   .brand-name{font-size:13px}
   .main-nav{display:none}
   .header-submit{margin-left:auto;padding:9px 10px;font-size:10px}

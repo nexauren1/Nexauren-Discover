@@ -31,6 +31,8 @@ jobs:
           test -s directory-site/index.html
           test -s directory-site/favicon.svg
           test -s directory-site/social-preview.svg
+          test -s directory-site/brand-icon.png
+          test -s directory-site/social-preview.jpg
           test -s directory-site/css/styles.css
           test -s directory-site/js/app.js
           node --input-type=module --check < directory-site/js/app.js
@@ -103,7 +105,8 @@ jobs:
           const home = await request("/");
           const homeHtml = await home.text();
           if (!homeHtml.includes("Nexauren Discover") || !homeHtml.includes('rel="canonical"') ||
-              !homeHtml.includes('property="og:image"') || !homeHtml.includes('name="twitter:card"')) {
+              !homeHtml.includes('property="og:image"') || !homeHtml.includes("social-preview.jpg") ||
+              !homeHtml.includes("brand-icon.png") || !homeHtml.includes('name="twitter:card"')) {
             failures.push("Homepage SEO or social metadata is missing.");
           }
           for (const phrase of ["Your product deserves", "Submit your product", "Review your private draft", "Approve, publish and share"]) {
@@ -126,11 +129,11 @@ jobs:
             await request(path, 410);
           }
 
-          const favicon = await request("/favicon.svg");
-          if (!(favicon.headers.get("content-type") || "").includes("image/svg+xml")) failures.push("The production favicon is not served as SVG.");
-          const social = await request("/social-preview.svg");
-          if (!(social.headers.get("content-type") || "").includes("image/svg+xml")) failures.push("The social preview asset is unavailable.");
-
+          const favicon = await request("/brand-icon.png");
+          if (!(favicon.headers.get("content-type") || "").includes("image/png")) failures.push("The production compass favicon is unavailable.");
+          const social = await request("/social-preview.jpg");
+          if (!(social.headers.get("content-type") || "").includes("image/jpeg")) failures.push("The social preview image is unavailable.");
+          if (!homeHtml.includes('property="og:image:secure_url"')) failures.push("Open Graph secure image metadata is missing.");
           const robots = await request("/robots.txt");
           const robotsText = await robots.text();
           for (const directive of ["Allow: /", "Disallow: /api/", "Disallow: /admin", "Disallow: /review/", "Disallow: /manage/", "Sitemap: " + base + "/sitemap.xml"]) {
@@ -139,11 +142,21 @@ jobs:
 
           const sitemap = await request("/sitemap.xml");
           const sitemapText = await sitemap.text();
-          for (const path of ["/", "/submit", "/about", "/privacy", "/terms"]) {
-            if (!sitemapText.includes(base + path)) failures.push("Sitemap is missing " + path);
+          if (!sitemapText.includes("<sitemapindex") || !sitemapText.includes(base + "/sitemap-static.xml")) {
+            failures.push("The automatic sitemap index is missing its static sitemap.");
           }
-          if (/\/website\/|\/category\//.test(sitemapText)) failures.push("Sitemap still exposes product catalogue or category URLs.");
-
+          const staticSitemap = await request("/sitemap-static.xml");
+          const staticSitemapText = await staticSitemap.text();
+          for (const path of ["/", "/submit", "/about", "/privacy", "/terms"]) {
+            if (!staticSitemapText.includes(base + path)) failures.push("Static sitemap is missing " + path);
+          }
+          if (/\/website\/|\/category\//.test(staticSitemapText)) failures.push("The static sitemap must not expose product catalogue URLs.");
+          const productSitemapPaths = [...sitemapText.matchAll(/<loc>([^<]*sitemap-products-\d+\.xml)<\/loc>/g)].map(match => match[1]);
+          for (const productPath of productSitemapPaths) {
+            const productMap = await request(productPath.replace(base, ""));
+            const productMapText = await productMap.text();
+            if (!productMapText.includes("<urlset")) failures.push("An approved-product sitemap could not be read.");
+          }
           const submit = await request("/submit");
           const submitHtml = await submit.text();
           for (const field of ['name="website_url"', 'name="contact_email"', 'name="confirmation"']) {
