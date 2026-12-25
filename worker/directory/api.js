@@ -774,7 +774,7 @@ export async function handleDirectoryRequest(request,env) {
     return new Response(body,{headers:{"content-type":"text/plain; charset=utf-8","cache-control":"public, max-age=300"}});
   }
   const SITEMAP_PAGE_SIZE = 45000;
-  const sitemapHeaders={"content-type":"application/xml; charset=utf-8","cache-control":"public, max-age=300, s-maxage=900"};
+  const sitemapHeaders={"content-type":"application/xml; charset=utf-8","cache-control":"no-store, max-age=0, must-revalidate","x-content-type-options":"nosniff"};
   const approvedListingFilter="s.status='published' AND source.status='published' AND source.owner_approval_status='approved'";
   if(url.pathname==="/sitemap.xml") {
     try {
