@@ -140,6 +140,10 @@ function card(site) {
   const tags=jsonArray(site.tags_json).slice(0,3).map(tag=>'<span class="tag-chip">'+escapeHtml(tag)+'</span>').join("");
   return '<article class="site-card">'+cover+'<div class="site-card-content"><div class="site-card-top"><div class="site-icon">'+icon+'<span>'+escapeHtml((site.website_name||"N").slice(0,1).toUpperCase())+'</span></div><span class="category-pill">'+category+'</span></div><h3><a href="/website/'+slug+'">'+name+'</a></h3>'+(tagline?'<p class="site-tagline">'+tagline+'</p>':"")+'<p class="site-host">'+host+'</p><p class="site-description">'+description+'</p><div class="site-card-tags">'+tags+'</div><div class="site-card-bottom"><span class="pricing-pill">'+pricingLabel(site.pricing_model)+'</span><a class="text-link" href="/website/'+slug+'">Ver projeto <span aria-hidden="true">↗</span></a></div></div></article>';
 }
+function categoryCard(category,count=0) {
+  return '<a class="category-card" href="/category/'+encodeURIComponent(category.slug)+'"><span class="category-symbol">'+escapeHtml(String(category.name||"").slice(0,1))+'</span><span class="category-name">'+escapeHtml(category.name)+'</span><span class="category-count">'+Number(count)+' '+(Number(count)===1?"projeto":"projetos")+'</span><span class="category-arrow" aria-hidden="true">↗</span></a>';
+}
+
 async function getCategories(db) {
   try {
     const result=await db.prepare("SELECT slug,name,description FROM directory_categories WHERE is_active=1 ORDER BY sort_order,name").all();

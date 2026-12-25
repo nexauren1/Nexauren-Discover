@@ -117,6 +117,14 @@ test("Discover rich listing migration adds editorial fields and localizes direct
  assert.ok(migration.includes("Ferramentas e software"));
  assert.ok(migration.includes("Educação e aprendizagem"));
 });
+test("Directory homepage and categories include every server-rendered component",()=>{
+ const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
+ assert.ok(api.includes("function categoryCard("));
+ assert.ok(api.includes("function card(site)"));
+ assert.ok(api.includes("function siteGrid("));
+ assert.ok(api.includes("categories.map(category=>categoryCard("));
+ assert.ok(api.includes("categories.map(item=>categoryCard("));
+});
 test("Discover transactional email uses the product sender and Resend idempotency",()=>{
  const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
  assert.ok(api.includes("Nexauren Discover <discover@mail.nexaurenstory.com>"));
