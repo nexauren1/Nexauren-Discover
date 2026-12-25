@@ -635,7 +635,7 @@ async function renderPublicPage(request,env,url) {
   let description="Submit your website. We prepare a polished English draft, send it privately for your approval and publish only after you approve.";
   let canonical=siteOrigin(env,url)+path;
   let robots="index,follow";
-  const jsonLd={"@context":"https://schema.org","@type":"WebSite","name":"Nexauren Discover","url":siteOrigin(env,url)+"/","description":description,"publisher":{"@type":"Organization","name":"Nexauren","url":"https://www.nexaurenstory.com/"}};
+  let jsonLd={"@context":"https://schema.org","@type":"WebSite","name":"Nexauren Discover","url":siteOrigin(env,url)+"/","description":description,"publisher":{"@type":"Organization","name":"Nexauren","url":"https://www.nexaurenstory.com/"}};
   if(path==="/") {
     title="Nexauren Discover — Your product deserves a polished page";
     description="Submit one website URL. Nexauren Discover prepares a private English draft for the owner to review and approve before publication.";
