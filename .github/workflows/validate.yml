@@ -34,6 +34,7 @@ jobs:
           node --check worker/directory/translation.js
           node --check worker/directory/screenshot.js
           node --input-type=module --check < directory-site/js/app.js
+          node --input-type=module --check < directory-site/js/analytics.js
       - name: Run application tests
         run: node --test test/*.test.mjs
       - name: Validate additive production migrations
