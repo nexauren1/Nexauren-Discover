@@ -50,6 +50,7 @@ jobs:
           test -s directory-site/css/styles.css
           test -s directory-site/js/app.js
           node --input-type=module --check < directory-site/js/app.js
+          node --input-type=module --check < directory-site/js/analytics.js
           node --check worker/index.js
           node --check worker/discover/api.js
           node --check worker/discover/auth.js
