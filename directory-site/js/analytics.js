@@ -120,6 +120,7 @@ if (location.hostname === PRODUCTION_HOST && !PRIVATE_ROUTE.test(location.pathna
       ]);
 
       if (!(await loadedAnalyticsSdk.isSupported())) return false;
+      if (consent !== "accepted") return false;
 
       const appName = "nexauren-discover-analytics";
       const firebaseConfig = {
