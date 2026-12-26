@@ -444,7 +444,14 @@ async function apiRequest(request,env,url) {
     return json({ok:true,service:"nexauren-directory",mode:"submission-first",notifications:{admin_email_configured:Boolean(env.DIRECTORY_ADMIN_EMAIL),resend_configured:Boolean(env.RESEND_API_KEY)}});
   }
   if(path==="/api/v2/directory/client-config") {
-    return json({apiKey:env.FIREBASE_API_KEY||"",authDomain:env.FIREBASE_AUTH_DOMAIN||"",projectId:env.FIREBASE_PROJECT_ID||"",appId:env.FIREBASE_WEB_APP_ID||""});
+    return json({
+      apiKey:env.FIREBASE_API_KEY||"",
+      authDomain:env.FIREBASE_AUTH_DOMAIN||"",
+      projectId:env.FIREBASE_PROJECT_ID||"",
+      appId:env.FIREBASE_WEB_APP_ID||"",
+      analyticsAppId:"1:905571797091:web:f5a46cde59ff2bf663d056",
+      measurementId:"G-4N8P7EJW4D"
+    });
   }
   if(path==="/api/v2/directory/categories" || path==="/api/v2/directory/sites") {
     return json({error:"public_catalog_disabled",message:"Nexauren Discover is currently accepting private submissions only."},410,{"cache-control":"no-store"});
@@ -740,7 +747,7 @@ async function renderPublicPage(request,env,url) {
     title="Privacy | Nexauren Discover";
     description="How Nexauren Discover uses website details, owner contact emails and private access links.";
     content=pageIntro("POLICIES","Privacy","We use only the information needed to prepare, review, publish and maintain a product page.")+
-      '<div class="content-panel"><h2>Website information</h2><p>We retrieve public product information such as the product name, descriptions, logo, images, tags and feature details to prepare the draft.</p><h2>Owner contact</h2><p>The contact email submitted by the owner is private. It is used for the draft, approval reminder, publication confirmation and support. It is never displayed on the public product page.</p><h2>Private approval link</h2><p>The approval link is a private bearer link, expires after seven days and allows the recipient to approve or decline the draft. We send one reminder during the final 48 hours if no decision has been recorded.</p><h2>Private edit link</h2><p>After publication, the owner receives a separate private edit link that remains valid for 180 days. Anyone with that link can edit the public product details, so it should be kept confidential. No account is required.</p><h2>Publication</h2><p>We do not create a public product page until an owner approves the prepared draft.</p><h2>Support</h2><p>Owners can reply to our emails to request assistance, correction or removal.</p></div>';
+      '<div class="content-panel"><h2>Website information</h2><p>We retrieve public product information such as the product name, descriptions, logo, images, tags and feature details to prepare the draft.</p><h2>Owner contact</h2><p>The contact email submitted by the owner is private. It is used for the draft, approval reminder, publication confirmation and support. It is never displayed on the public product page.</p><h2>Private approval link</h2><p>The approval link is a private bearer link, expires after seven days and allows the recipient to approve or decline the draft. We send one reminder during the final 48 hours if no decision has been recorded.</p><h2>Private edit link</h2><p>After publication, the owner receives a separate private edit link that remains valid for 180 days. Anyone with that link can edit the public product details, so it should be kept confidential. No account is required.</p><h2>Publication</h2><p>We do not create a public product page until an owner approves the prepared draft.</p><h2>Analytics and preferences</h2><p>Google Analytics is optional. On the public Discover website, Firebase Analytics is loaded only after a visitor explicitly selects “Accept analytics”. Until then, no Google Analytics events are sent. If analytics is rejected, the website remains fully usable. The preference is stored locally in the browser and can be changed at any time using the Analytics preferences link in the footer. When enabled, Google Analytics receives general usage information such as page views and browser or device details to help us understand how the public website is used. Analytics is not loaded on private administration, review or owner-management pages.</p><h2>Support</h2><p>Owners can reply to our emails to request assistance, correction or removal.</p></div>';
   } else if(path==="/terms") {
     title="Submission guidelines | Nexauren Discover";
     description="Guidelines for submitting and approving product pages on Nexauren Discover.";
