@@ -925,7 +925,7 @@ export async function handleDirectoryRequest(request,env) {
     catch(error) { return json({error:error.message||"request_failed"},error.status||500); }
   }
   if(url.pathname==="/robots.txt") {
-    const body="User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /review/\nDisallow: /manage/\nSitemap: "+siteOrigin(env,url)+"/sitemap.xml\n";
+    const body="User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /mcp\nDisallow: /admin\nDisallow: /review/\nDisallow: /manage/\nSitemap: "+siteOrigin(env,url)+"/sitemap.xml\n";
     return new Response(body,{headers:{"content-type":"text/plain; charset=utf-8","cache-control":"public, max-age=300"}});
   }
   const SITEMAP_PAGE_SIZE = 45000;
