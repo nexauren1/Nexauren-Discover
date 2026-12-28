@@ -142,10 +142,19 @@ test("OAuth consent uses Google sign-in and never asks for an email password", a
   const page = await response.text();
   assert.equal(response.status, 200);
   assert.match(page, /Continue with Google/);
-  assert.match(page, /GoogleAuthProvider/);
-  assert.match(page, /signInWithPopup/);
+  assert.match(page, /import \* as firebase from "\/js\/firebase\.js"/);
+  assert.match(page, /new firebase\.GoogleAuthProvider\(\)/);
+  assert.match(page, /firebase\.signInWithPopup\(firebase\.auth,provider\)/);
+  assert.match(page, /firebase\.setPersistence\(firebase\.auth,firebase\.browserLocalPersistence\)/);
+  assert.match(page, /firebase\.auth\.authStateReady\(\)/);
+  assert.match(page, /fetch\("\/mcp\/oauth\/authorize"/);
+  assert.doesNotMatch(page, /firebasejs\/10\.12\.2/);
+  assert.doesNotMatch(page, /initializeApp\(/);
   assert.doesNotMatch(page, /type="password"/);
   assert.doesNotMatch(page, /signInWithEmailAndPassword/);
+  const csp = response.headers.get("content-security-policy") || "";
+  assert.match(csp, /script-src 'self'/);
+  assert.match(csp, /connect-src 'self'/);
 });
 
 
