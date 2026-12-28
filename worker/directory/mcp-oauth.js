@@ -59,8 +59,8 @@ async function prepareAuthentication(){
   initializing=(async()=>{
     try{
       status.textContent="Preparing secure Google sign-in…";
-      // Reuse the exact Firebase module loaded by the Discover admin UI.
-      // This keeps the same project, default app, SDK version and auth instance.
+      // Use the auth-only browser module shipped with the public Discover assets.
+      // Its runtime config and Firebase SDK project match the Discover admin UI.
       firebase=await import("/js/firebase.js");
       if(!firebase.configured||!firebase.auth){
         throw new Error("The Discover Firebase Web configuration is incomplete. Check the Firebase settings used by the admin site.");
