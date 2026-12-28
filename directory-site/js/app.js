@@ -198,7 +198,6 @@ async function loadAdminQueue(token,status="pending"){
           await api("/admin/submissions/"+encodeURIComponent(id),{method:"PATCH",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify(payload)});
           const result=await api("/admin/submissions/"+encodeURIComponent(id)+"/publish",{method:"POST",headers:{authorization:"Bearer "+token}});
           if(messageNode)messageNode.textContent=result.public_url?"Published: "+result.public_url:"Listing published.";
-          currentStatus="published";
           await loadAdminQueue(token,"published");
         }else{
           const note=prompt("Internal editorial note (optional):","")||"";
