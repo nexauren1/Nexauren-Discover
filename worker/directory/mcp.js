@@ -18,7 +18,7 @@ const TOOLS = [
   },
   {
     name: "search_catalogue",
-    description: "Search the public Nexauren Discover catalogue for already published listings.",
+    description: "Search the public Nexauren Discover catalogue for already published listings. Results include category_slug, image_url and favicon_url when available.",
     inputSchema: {
       type: "object",
       properties: {
@@ -259,11 +259,11 @@ export async function handleDiscoverMcpRequest(request, env) {
   if (request.method !== "POST") return response({ error: "method_not_allowed" }, 405, { allow: "POST, OPTIONS" });
   const authorization = request.headers.get("authorization") || "";
   const supplied = authorization.replace(/^Bearer\\s+/i, "");
-  const access = await validateMcpAccessToken(supplied, env) || (
-    env.DISCOVER_MCP_API_KEY && secureEqual(supplied, env.DISCOVER_MCP_API_KEY)
-      ? { scope: "discover.read discover.write", user_id: "legacy-mcp-service" }
-      : null
-  );
+  let access = null;
+  try { access = await validateMcpAccessToken(supplied, env); } catch {}
+  if (!access && env.DISCOVER_MCP_API_KEY && secureEqual(supplied, env.DISCOVER_MCP_API_KEY)) {
+    access = { scope: "discover.read discover.write", user_id: "legacy-mcp-service" };
+  }
   if (!access) return response({ error: "unauthorized" }, 401, {
     "www-authenticate": 'Bearer resource_metadata="https://discover.nexaurenstory.com/.well-known/oauth-protected-resource/mcp"'
   });
