@@ -179,6 +179,21 @@ jobs:
               new URL(favicon.url).pathname !== "/brand-icon.png") {
             failures.push("The browser favicon does not resolve to the supplied compass PNG.");
           }
+          const oauthMetadataResponse = await request("/.well-known/oauth-authorization-server");
+          const oauthMetadata = await oauthMetadataResponse.json().catch(() => ({}));
+          if (oauthMetadata.issuer !== base || oauthMetadata.authorization_endpoint !== base + "/mcp/oauth/authorize" ||
+              oauthMetadata.token_endpoint !== base + "/mcp/oauth/token" ||
+              !Array.isArray(oauthMetadata.code_challenge_methods_supported) ||
+              !oauthMetadata.code_challenge_methods_supported.includes("S256")) {
+            failures.push("MCP OAuth 2.1 authorization-code/PKCE discovery metadata is invalid.");
+          }
+          const mcpMetadataResponse = await request("/mcp/metadata.json");
+          const mcpMetadata = await mcpMetadataResponse.json().catch(() => ({}));
+          if (mcpMetadata.icon !== base + "/brand-icon.png" ||
+              !Array.isArray(mcpMetadata.categories) ||
+              !mcpMetadata.categories.includes("Research & Discovery")) {
+            failures.push("MCP plugin metadata is missing its image or product categories.");
+          }
           const brand = await request("/brand-icon.png");
           const brandBytes = new Uint8Array(await brand.arrayBuffer());
           if (!(brand.headers.get("content-type") || "").includes("image/png") ||
