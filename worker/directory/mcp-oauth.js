@@ -66,7 +66,7 @@ export async function handleMcpOAuthRequest(request, env) {
     const method = String(url.searchParams.get("code_challenge_method") || "");
     const state = String(url.searchParams.get("state") || "");
     const responseType = String(url.searchParams.get("response_type") || "");
-    const scope = String(url.searchParams.get("scope") || "discover.read");
+    const scope = String(url.searchParams.get("scope") || "discover.read discover.write");
     const client = await env.DB.prepare("SELECT client_name,redirect_uris_json FROM mcp_oauth_clients WHERE client_id=?").bind(clientId).first();
     let redirects = []; try { redirects = JSON.parse(client?.redirect_uris_json || "[]"); } catch {}
     if (!client || !redirects.includes(redirectUri) || !safeRedirect(redirectUri) || responseType !== "code" || method !== "S256" || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge) || !state || scope.split(" ").some(value => !SCOPES.includes(value))) return json({ error: "invalid_authorization_request" }, 400);
@@ -89,9 +89,10 @@ export async function handleMcpOAuthRequest(request, env) {
     if (String(user.email || "").toLowerCase() !== String(env.DIRECTORY_ADMIN_EMAIL || "nexaurenstore@gmail.com").toLowerCase()) return json({ error: "administrator_account_required" }, 403);
     const membership = await env.DB.prepare("SELECT role FROM admin_memberships WHERE user_id=? AND is_active=1 LIMIT 1").bind(user.id).first();
     if (!membership || !["owner", "administrator"].includes(membership.role)) return json({ error: "admin_access_required" }, 403);
+    const consumedRequest = await env.DB.prepare("DELETE FROM mcp_oauth_pending WHERE request_id_hash=? AND expires_at>datetime('now')").bind(await hash(requestId)).run();
+    if (Number(consumedRequest?.meta?.changes || 0) !== 1) return json({ error: "authorization_request_expired" }, 400);
     const code = randomToken(32);
     await env.DB.prepare("INSERT INTO mcp_oauth_codes (code_hash,client_id,redirect_uri,code_challenge,scope,user_id,email,expires_at) VALUES (?,?,?,?,?,?,?,datetime('now','+90 seconds'))").bind(await hash(code), pending.client_id, pending.redirect_uri, pending.code_challenge, pending.scope, user.id, user.email).run();
-    await env.DB.prepare("DELETE FROM mcp_oauth_pending WHERE request_id_hash=?").bind(await hash(requestId)).run();
     const redirect = new URL(pending.redirect_uri);
     redirect.searchParams.set("code", code);
     redirect.searchParams.set("state", pending.state);
@@ -110,7 +111,8 @@ export async function handleMcpOAuthRequest(request, env) {
     if (!row) return json({ error: "invalid_grant" }, 400);
     const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
     if (challenge !== row.code_challenge) return json({ error: "invalid_grant" }, 400);
-    await env.DB.prepare("UPDATE mcp_oauth_codes SET used_at=CURRENT_TIMESTAMP WHERE code_hash=? AND used_at IS NULL").bind(await hash(code)).run();
+    const consumedCode = await env.DB.prepare("UPDATE mcp_oauth_codes SET used_at=CURRENT_TIMESTAMP WHERE code_hash=? AND used_at IS NULL AND expires_at>datetime('now')").bind(await hash(code)).run();
+    if (Number(consumedCode?.meta?.changes || 0) !== 1) return json({ error: "invalid_grant" }, 400);
     const accessToken = randomToken(32);
     await env.DB.prepare("INSERT INTO mcp_oauth_tokens (token_hash,client_id,user_id,email,scope,expires_at) VALUES (?,?,?,?,?,datetime('now','+1 hour'))").bind(await hash(accessToken), clientId, row.user_id, row.email, row.scope).run();
     return json({ access_token: accessToken, token_type: "Bearer", expires_in: 3600, scope: row.scope });
