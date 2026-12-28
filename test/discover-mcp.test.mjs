@@ -77,5 +77,5 @@ test("MCP notifications are acknowledged without producing a JSON-RPC response",
 test("MCP endpoint accepts preflight but requires authentication on POST",async()=>{
   const response=await handleDiscoverMcpRequest(new Request("https://discover.nexaurenstory.com/mcp",{method:"OPTIONS"}),makeEnv());
   assert.equal(response.status,204);
-  assert.match(response.headers.get("access-control-allow-methods")||"","POST");
+  assert.ok((response.headers.get("access-control-allow-methods")||"").includes("POST"));
 });
