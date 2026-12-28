@@ -32,7 +32,7 @@ function safeRedirect(uri) {
   } catch { return null; }
 }
 function scopes(value) {
-  const requested = [...new Set(String(value || "discover.read").split(/\s+/).filter(Boolean))];
+  const requested = [...new Set(String(value || DEFAULT_SCOPES.join(" ")).split(/\s+/).filter(Boolean))];
   return requested.length && requested.every(scope => DEFAULT_SCOPES.includes(scope)) ? requested : null;
 }
 function html(value) {
@@ -139,12 +139,14 @@ async function consent(request, env) {
   if (!pending) return json({ error: "authorization_request_expired" }, 400);
   try {
     const user = await adminUserFromFirebaseToken(request, env, idToken);
+    const now = Math.floor(Date.now() / 1000);
+    const consumed = await env.DB.prepare("UPDATE discover_mcp_oauth_requests SET consumed_at=? WHERE request_id=? AND consumed_at IS NULL AND expires_at>?")
+      .bind(now, requestId, now).run();
+    if (Number(consumed?.meta?.changes || 0) !== 1) return json({ error: "authorization_request_already_used" }, 409);
     const code = randomToken(32);
     await env.DB.prepare(
       "INSERT INTO discover_mcp_oauth_codes (code_hash,client_id,redirect_uri,code_challenge,code_challenge_method,user_id,scope,expires_at) VALUES (?,?,?,?, 'S256',?,?,?)"
-    ).bind(await hash(code), pending.client_id, pending.redirect_uri, pending.code_challenge, user.id, pending.scope, Math.floor(Date.now() / 1000) + 90).run();
-    await env.DB.prepare("UPDATE discover_mcp_oauth_requests SET consumed_at=? WHERE request_id=? AND consumed_at IS NULL")
-      .bind(Math.floor(Date.now() / 1000), requestId).run();
+    ).bind(await hash(code), pending.client_id, pending.redirect_uri, pending.code_challenge, user.id, pending.scope, now + 90).run();
     const redirect = new URL(pending.redirect_uri);
     redirect.searchParams.set("code", code);
     if (pending.state) redirect.searchParams.set("state", pending.state);
@@ -172,7 +174,9 @@ async function token(request, env) {
   if (challenge !== row.code_challenge) return json({ error: "invalid_grant" }, 400);
   const now = Math.floor(Date.now() / 1000);
   const accessToken = randomToken(32);
-  await env.DB.prepare("UPDATE discover_mcp_oauth_codes SET consumed_at=? WHERE code_hash=? AND consumed_at IS NULL").bind(now, row.code_hash).run();
+  const consumed = await env.DB.prepare("UPDATE discover_mcp_oauth_codes SET consumed_at=? WHERE code_hash=? AND consumed_at IS NULL AND expires_at>?")
+    .bind(now, row.code_hash, now).run();
+  if (Number(consumed?.meta?.changes || 0) !== 1) return json({ error: "invalid_grant" }, 400);
   await env.DB.prepare("INSERT INTO discover_mcp_oauth_tokens (token_hash,client_id,user_id,scope,expires_at) VALUES (?,?,?,?,?)")
     .bind(await hash(accessToken), clientId, row.user_id, row.scope, now + 3600).run();
   return json({ access_token: accessToken, token_type: "Bearer", expires_in: 3600, scope: row.scope });
