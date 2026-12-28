@@ -257,7 +257,7 @@ function rpcError(id, code, message, protocolVersion) {
 function sseReadyResponse(protocolVersion) {
   const body = new ReadableStream({
     start(controller) {
-      controller.enqueue(new TextEncoder().encode(": Nexauren Discover MCP event stream ready\\n\\n"));
+      controller.enqueue(new TextEncoder().encode(": Nexauren Discover MCP event stream ready" + String.fromCharCode(10, 10)));
       // This server currently sends every tool result in its POST response and
       // has no server-initiated notifications. A short, valid SSE stream keeps
       // Streamable HTTP GET discovery compatible without holding an idle Worker.
