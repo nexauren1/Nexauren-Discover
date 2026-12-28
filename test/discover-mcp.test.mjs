@@ -147,3 +147,43 @@ test("OAuth consent uses Google sign-in and never asks for an email password", a
   assert.doesNotMatch(page, /type="password"/);
   assert.doesNotMatch(page, /signInWithEmailAndPassword/);
 });
+
+
+test("MCP Streamable HTTP GET opens an authenticated SSE stream", async () => {
+  const request = new Request("https://discover.nexaurenstory.com/mcp", {
+    method: "GET",
+    headers: {
+      authorization: "Bearer " + TOKEN,
+      accept: "text/event-stream",
+      "MCP-Protocol-Version": "2025-11-25"
+    }
+  });
+  const response = await handleDiscoverMcpRequest(request, makeEnv());
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") || "", /^text\/event-stream(?:;|$)/);
+  assert.equal(response.headers.get("MCP-Protocol-Version"), "2025-11-25");
+  assert.match(await response.text(), /Nexauren Discover MCP event stream ready/);
+});
+
+test("MCP Streamable HTTP GET still requires a valid OAuth bearer token", async () => {
+  const request = new Request("https://discover.nexaurenstory.com/mcp", {
+    method: "GET",
+    headers: { accept: "text/event-stream" }
+  });
+  const response = await handleDiscoverMcpRequest(request, makeEnv());
+  const body = await response.json();
+  assert.equal(response.status, 401);
+  assert.equal(body.error, "unauthorized");
+  assert.match(response.headers.get("www-authenticate") || "", /oauth-protected-resource/);
+});
+
+test("MCP HEAD performs an authenticated endpoint readiness check", async () => {
+  const request = new Request("https://discover.nexaurenstory.com/mcp", {
+    method: "HEAD",
+    headers: { authorization: "Bearer " + TOKEN }
+  });
+  const response = await handleDiscoverMcpRequest(request, makeEnv());
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("allow"), "GET, HEAD, POST, OPTIONS");
+  assert.equal(await response.text(), "");
+});
