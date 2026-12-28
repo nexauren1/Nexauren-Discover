@@ -912,7 +912,7 @@ function suspendedDiscoverResponse(request, url) {
 
 export default {
   async scheduled(controller, env) {
-    // The daily cron handles owner reminders and an activity digest. The
+    // The daily cron handles the activity digest. The
     // five-minute cron retries queued admin notifications until Resend accepts them.
     if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") {
       if (String(controller?.cron || "") === "3 7 * * *") {
