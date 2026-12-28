@@ -111,7 +111,7 @@ function response(data, status = 200, headers = {}) {
       "x-content-type-options": "nosniff",
       "x-robots-tag": "noindex, nofollow",
       "access-control-allow-origin": "*",
-      "access-control-allow-methods": "POST, OPTIONS",
+      "access-control-allow-methods": "GET, HEAD, POST, OPTIONS",
       "access-control-allow-headers": "Authorization, Content-Type, MCP-Protocol-Version, MCP-Session-Id",
       "access-control-expose-headers": "MCP-Protocol-Version",
       ...headers
@@ -254,12 +254,61 @@ function rpcError(id, code, message, protocolVersion) {
   return response({ jsonrpc: "2.0", id, error: { code, message } }, 200, { "MCP-Protocol-Version": protocolVersion });
 }
 
+function sseReadyResponse(protocolVersion) {
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(": Nexauren Discover MCP event stream ready\\n\\n"));
+      // This server currently sends every tool result in its POST response and
+      // has no server-initiated notifications. A short, valid SSE stream keeps
+      // Streamable HTTP GET discovery compatible without holding an idle Worker.
+      controller.close();
+    }
+  });
+  return new Response(body, {
+    status: 200,
+    headers: {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-store, no-cache, no-transform",
+      "x-content-type-options": "nosniff",
+      "x-robots-tag": "noindex, nofollow",
+      "x-accel-buffering": "no",
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "GET, HEAD, POST, OPTIONS",
+      "access-control-allow-headers": "Authorization, Content-Type, MCP-Protocol-Version, MCP-Session-Id",
+      "access-control-expose-headers": "MCP-Protocol-Version",
+      "MCP-Protocol-Version": protocolVersion,
+      "allow": "GET, HEAD, POST, OPTIONS"
+    }
+  });
+}
+
+function unauthorizedMcpResponse() {
+  return response(
+    { error: "unauthorized" },
+    401,
+    { "www-authenticate": 'Bearer resource_metadata="https://discover.nexaurenstory.com/.well-known/oauth-protected-resource/mcp"' }
+  );
+}
+
 export async function handleDiscoverMcpRequest(request, env) {
-  if (request.method === "OPTIONS") return response(null, 204);
-  if (request.method !== "POST") return response({ error: "method_not_allowed" }, 405, { allow: "POST, OPTIONS" });
+  if (request.method === "OPTIONS") {
+    return response(null, 204, { allow: "GET, HEAD, POST, OPTIONS" });
+  }
+  if (!["GET", "HEAD", "POST"].includes(request.method)) {
+    return response({ error: "method_not_allowed" }, 405, { allow: "GET, HEAD, POST, OPTIONS" });
+  }
   if (!env.DB) return response({ error: "database_unavailable" }, 503);
+
   const oauthIdentity = await authenticateMcpOAuthToken(request, env);
-  if (!oauthIdentity) return response({ error: "unauthorized" }, 401, { "www-authenticate": `Bearer resource_metadata="https://discover.nexaurenstory.com/.well-known/oauth-protected-resource/mcp"` });
+  if (!oauthIdentity) return unauthorizedMcpResponse();
+
+  if (request.method === "HEAD") {
+    return response(null, 200, { allow: "GET, HEAD, POST, OPTIONS" });
+  }
+  if (request.method === "GET") {
+    const requestedVersion = String(request.headers.get("MCP-Protocol-Version") || PROTOCOL_VERSION);
+    return sseReadyResponse(requestedVersion);
+  }
   const contentType = String(request.headers.get("content-type") || "").toLowerCase();
   if (!contentType.includes("application/json")) return response({ error: "application_json_required" }, 415);
   let message;
