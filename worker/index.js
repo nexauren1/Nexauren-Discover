@@ -1,5 +1,6 @@
 import { handleDiscoverApi } from "./discover/api.js";
 import { handleDirectoryRequest } from "./directory/api.js";
+import { handleDiscoverMcpRequest } from "./directory/mcp.js";
 import { runDirectoryAdminNotifications, queueDirectoryDailyDigest, notifyDirectoryAdmin } from "./directory/notifications.js";
 
 
@@ -978,6 +979,10 @@ export default {
   },
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname === "/mcp") {
+      return secure(await handleDiscoverMcpRequest(request, env), url);
+    }
 
     // Serve the new public directory when its release flag is enabled.
     if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") {
