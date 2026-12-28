@@ -34,8 +34,7 @@
       "IMAGEKIT_PRIVATE_KEY",
       "IMAGEKIT_PUBLIC_KEY",
       "IMAGEKIT_URL_ENDPOINT",
-      "RESEND_API_KEY",
-      "DISCOVER_MCP_API_KEY"
+      "RESEND_API_KEY"
     ]
   },
   "triggers": { "crons": ["3 7 * * *", "*/5 * * * *"] },
