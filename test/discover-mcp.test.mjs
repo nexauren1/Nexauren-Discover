@@ -111,3 +111,39 @@ test("OAuth endpoints reject unsupported grant types", async () => {
   assert.equal(response.status, 400);
   assert.equal(body.error, "unsupported_grant_type");
 });
+
+test("OAuth consent uses Google sign-in and never asks for an email password", async () => {
+  const env = makeEnv();
+  env.FIREBASE_API_KEY = "test-firebase-api-key";
+  env.DB.prepare = function(sql) {
+    return {
+      values: [],
+      bind(...values) { this.values = values; return this; },
+      async first() {
+        if (sql.includes("FROM mcp_oauth_clients")) return {
+          client_name: "ChatGPT",
+          redirect_uris_json: JSON.stringify(["https://chatgpt.com/connector/oauth/callback"])
+        };
+        return null;
+      },
+      async run() { return { success: true }; }
+    };
+  };
+  const url = new URL("https://discover.nexaurenstory.com/mcp/oauth/authorize");
+  url.searchParams.set("client_id", "registered-client");
+  url.searchParams.set("redirect_uri", "https://chatgpt.com/connector/oauth/callback");
+  url.searchParams.set("code_challenge", "A".repeat(43));
+  url.searchParams.set("code_challenge_method", "S256");
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("state", "test-state");
+  url.searchParams.set("scope", "discover.read discover.write");
+  url.searchParams.set("resource", "https://discover.nexaurenstory.com/mcp");
+  const response = await handleMcpOAuthRequest(new Request(url), env);
+  const page = await response.text();
+  assert.equal(response.status, 200);
+  assert.match(page, /Continue with Google/);
+  assert.match(page, /GoogleAuthProvider/);
+  assert.match(page, /signInWithPopup/);
+  assert.doesNotMatch(page, /type="password"/);
+  assert.doesNotMatch(page, /signInWithEmailAndPassword/);
+});
