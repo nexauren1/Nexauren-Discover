@@ -989,20 +989,8 @@ export default {
       return secure(await handleDiscoverMcpRequest(request, env), url);
     }
 
-    // Serve the new public directory when its release flag is enabled.
-    if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") {
-      return secure(await handleDirectoryRequest(request, env), url);
-    }
-
-    // Production-only maintenance switch. The production Wrangler config sets
-    // DISCOVER_SUSPENDED=true; staging deliberately leaves it unset.
-    if (String(env.DISCOVER_SUSPENDED || "").toLowerCase() === "true") {
-      return secure(suspendedDiscoverResponse(request, url), url);
-    }
-
-    // Firebase configuration is injected at request time from Worker runtime
-    // variables. This keeps one source of truth in Cloudflare's upper settings
-    // panel and avoids requiring duplicate Cloudflare Build variables.
+    // Firebase runtime routes must be handled before the public-directory
+    // catch-all so the MCP consent page can load its Firebase configuration.
     if (url.pathname === "/js/firebase-config.js") {
       if (request.method !== "GET" && request.method !== "HEAD") {
         return secure(new Response(null, { status: 405, headers: { allow: "GET, HEAD" } }), url);
@@ -1021,6 +1009,18 @@ export default {
       return request.method === "HEAD"
         ? secure(new Response(null, { status: serviceWorkerResponse.status, headers: serviceWorkerResponse.headers }), url)
         : secure(serviceWorkerResponse, url);
+    }
+
+
+    // Serve the new public directory when its release flag is enabled.
+    if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") {
+      return secure(await handleDirectoryRequest(request, env), url);
+    }
+
+    // Production-only maintenance switch. The production Wrangler config sets
+    // DISCOVER_SUSPENDED=true; staging deliberately leaves it unset.
+    if (String(env.DISCOVER_SUSPENDED || "").toLowerCase() === "true") {
+      return secure(suspendedDiscoverResponse(request, url), url);
     }
 
     const sitemapResponse = await sitemap(request, env, url.pathname);
