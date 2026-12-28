@@ -721,29 +721,15 @@ async function apiRequest(request,env,url) {
       await adminUser(request,env);
       const body=await request.json().catch(()=>({}));
       const note=String(body.note||"").trim().slice(0,500);
-      const row=await env.DB.prepare("SELECT id,contact_email,website_name FROM directory_submissions WHERE id=? AND status='pending' LIMIT 1").bind(rejectMatch[1]).first();
+      const row=await env.DB.prepare("SELECT id,contact_email,website_name,website_url FROM directory_submissions WHERE id=? AND status='pending' LIMIT 1").bind(rejectMatch[1]).first();
       if(!row)return json({error:"pending_submission_not_found"},404);
       await env.DB.prepare("UPDATE directory_submissions SET status='rejected',owner_approval_status='not_sent',review_note=?,reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(note,row.id).run();
-      const emailStatus=await sendDirectoryEmail(env,{
-        to:row.contact_email,idempotencyKey:"discover-editorial-rejection-"+row.id,
-        subject:"An update about your Nexauren Discover submission",
-        text:"Hello,\\n\\nThank you for considering Nexauren Discover for "+row.website_name+". After editorial review, we are unable to feature this listing at this time."+(note?"\\n\\nReview note: "+note:"")+"\\n\\nCommon reasons include a website that is not in English, missing product information or imagery, duplicate listings, or a page that is not accessible. You are welcome to contact us if you believe we have missed something.\\n\\nBest regards,\\nNexauren Discover Editorial Team",
-        html:"<p>Hello,</p><p>Thank you for considering Nexauren Discover for <strong>"+escapeHtml(row.website_name)+"</strong>. After editorial review, we are unable to feature this listing at this time.</p>"+(note?"<p><strong>Review note:</strong> "+escapeHtml(note)+"</p>":"")+"<p>Common reasons include a website that is not in English, missing product information or imagery, duplicate listings, or a page that is not accessible. You are welcome to contact us if you believe we have missed something.</p><p>Best regards,<br>Nexauren Discover Editorial Team</p>"
-      });
-      await env.DB.prepare("UPDATE directory_submissions SET email_status=?,email_sent_at=CASE WHEN ?='accepted' THEN CURRENT_TIMESTAMP ELSE email_sent_at END WHERE id=?").bind(emailStatus,emailStatus,row.id).run();
       await notifyDirectoryAdmin(env,{
         eventType:"editorial_rejected",submissionId:row.id,
         payload:{website_name:row.website_name,website_url:row.website_url,owner_email:row.contact_email,note},
         idempotencyKey:"discover-admin-editorial-rejected-"+row.id
       });
-      if(emailStatus!=="accepted"){
-        await notifyDirectoryAdmin(env,{
-          eventType:"email_delivery_failed",submissionId:row.id,
-          payload:{website_name:row.website_name,website_url:row.website_url,owner_email:row.contact_email,mail_type:"editorial rejection email"},
-          idempotencyKey:"discover-admin-email-failed-"+row.id+"-rejected"
-        });
-      }
-      return json({ok:true,email_status:emailStatus});
+      return json({ok:true,email_status:"not_sent",message:"The listing was declined. No email was sent."});
     }catch(error){return json({error:error.message||"reject_failed"},error.status||500);}
   }
   return json({error:"not_found"},404);
