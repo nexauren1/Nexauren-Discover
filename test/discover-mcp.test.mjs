@@ -162,7 +162,9 @@ test("MCP Streamable HTTP GET opens an authenticated SSE stream", async () => {
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") || "", /^text\/event-stream(?:;|$)/);
   assert.equal(response.headers.get("MCP-Protocol-Version"), "2025-11-25");
-  assert.match(await response.text(), /Nexauren Discover MCP event stream ready/);
+  const eventStream = await response.text();
+  assert.match(eventStream, /Nexauren Discover MCP event stream ready/);
+  assert.ok(eventStream.endsWith(String.fromCharCode(10, 10)), "SSE comment must end with a blank line");
 });
 
 test("MCP Streamable HTTP GET still requires a valid OAuth bearer token", async () => {
