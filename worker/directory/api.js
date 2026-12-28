@@ -678,7 +678,7 @@ async function renderPublicPage(request,env,url) {
     content=pageIntro("CATALOGUE CATEGORY",escapeHtml(category.name),description)+siteGrid(listings.items,"No listings in this category yet","We are reviewing new projects for this category. Check back soon.");
   } else if(path.startsWith("/website/")) {
     const slug=decodeURIComponent(path.slice("/website/".length));
-    const site=await env.DB.prepare("SELECT s.id,s.slug,s.website_url,s.website_name,s.description,s.tagline,s.short_description,s.long_description,s.tags_json,s.features_json,s.platforms_json,s.favicon_url,s.image_url,s.gallery_json,s.github_url,s.documentation_url,s.social_url,s.language_code,s.published_at,s.updated_at FROM directory_sites s INNER JOIN directory_submissions source ON source.id=s.source_submission_id AND source.status='published' AND source.owner_approval_status='approved' WHERE s.slug=? AND s.status='published' LIMIT 1").bind(slug).first();
+    const site=await env.DB.prepare("SELECT s.id,s.slug,s.website_url,s.website_name,s.description,s.tagline,s.short_description,s.long_description,s.tags_json,s.features_json,s.platforms_json,s.favicon_url,s.image_url,s.gallery_json,s.github_url,s.documentation_url,s.social_url,s.language_code,s.published_at,s.updated_at FROM directory_sites s LEFT JOIN directory_submissions source ON source.id=s.source_submission_id WHERE s.slug=? AND s.status='published' AND (s.source_submission_id IS NULL OR (source.status='published' AND source.owner_approval_status='approved')) LIMIT 1").bind(slug).first();
     if(!site)return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>Product page unavailable | Nexauren Discover</title></head><body><main><h1>Product page unavailable</h1><p>This page may have been removed or its address may have changed.</p><a href="/">Nexauren Discover</a></main></body></html>',{status:404,headers:{"content-type":"text/html; charset=utf-8","x-robots-tag":"noindex,nofollow","cache-control":"no-store","referrer-policy":"no-referrer"}});
     title=site.website_name+" | Nexauren Discover";
     description=site.short_description||site.description||"An independent product page on Nexauren Discover.";
@@ -829,11 +829,11 @@ export async function handleDirectoryRequest(request,env) {
   const SITEMAP_PAGE_SIZE = 45000;
   const sitemapHeaders={"content-type":"application/xml; charset=utf-8","cache-control":"no-store, max-age=0, must-revalidate","x-content-type-options":"nosniff"};
   const sitemapResponse=(xml,status=200)=>new Response(request.method==="HEAD"?null:xml,{status,headers:sitemapHeaders});
-  const approvedListingFilter="s.status='published' AND source.status='published' AND source.owner_approval_status='approved'";
+  const publicListingFilter="s.status='published' AND (s.source_submission_id IS NULL OR (source.status='published' AND source.owner_approval_status='approved'))";
   if(url.pathname==="/sitemap.xml") {
     try {
       const origin=siteOrigin(env,url);
-      const countRow=await env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites s INNER JOIN directory_submissions source ON source.id=s.source_submission_id WHERE "+approvedListingFilter).first();
+      const countRow=await env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites s LEFT JOIN directory_submissions source ON source.id=s.source_submission_id WHERE "+publicListingFilter).first();
       const productPages=Math.ceil(Number(countRow?.total||0)/SITEMAP_PAGE_SIZE);
       const children=["/sitemap-static.xml",...Array.from({length:productPages},(_,index)=>"/sitemap-products-"+(index+1)+".xml")];
       const entries=children.map(path=>"<sitemap><loc>"+escapeHtml(origin+path)+"</loc></sitemap>").join("");
@@ -853,10 +853,10 @@ export async function handleDirectoryRequest(request,env) {
   if(productSitemapMatch) {
     try {
       const origin=siteOrigin(env,url),page=Number(productSitemapMatch[1]);
-      const countRow=await env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites s INNER JOIN directory_submissions source ON source.id=s.source_submission_id WHERE "+approvedListingFilter).first();
+      const countRow=await env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites s LEFT JOIN directory_submissions source ON source.id=s.source_submission_id WHERE "+publicListingFilter).first();
       const total=Number(countRow?.total||0),pages=Math.ceil(total/SITEMAP_PAGE_SIZE);
       if(!Number.isSafeInteger(page)||page<1||page>pages)return new Response("Sitemap page not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","x-robots-tag":"noindex,nofollow"}});
-      const rows=await env.DB.prepare("SELECT s.slug,s.image_url,COALESCE(s.updated_at,s.published_at) AS lastmod FROM directory_sites s INNER JOIN directory_submissions source ON source.id=s.source_submission_id WHERE "+approvedListingFilter+" ORDER BY s.published_at DESC LIMIT ? OFFSET ?")
+      const rows=await env.DB.prepare("SELECT s.slug,s.image_url,COALESCE(s.updated_at,s.published_at) AS lastmod FROM directory_sites s LEFT JOIN directory_submissions source ON source.id=s.source_submission_id WHERE "+publicListingFilter+" ORDER BY s.published_at DESC LIMIT ? OFFSET ?")
         .bind(SITEMAP_PAGE_SIZE,(page-1)*SITEMAP_PAGE_SIZE).all();
       const entries=(rows.results||[]).map(row=>"<url><loc>"+escapeHtml(origin+"/website/"+encodeURIComponent(row.slug))+"</loc>"+(row.lastmod?"<lastmod>"+escapeHtml(String(row.lastmod).slice(0,10))+"</lastmod>":"")+(row.image_url?'<image:image><image:loc>'+escapeHtml(row.image_url)+'</image:loc></image:image>':"")+"</url>").join("");
       return sitemapResponse('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'+entries+"</urlset>");

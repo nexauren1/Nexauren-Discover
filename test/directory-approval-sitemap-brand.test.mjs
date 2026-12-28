@@ -19,8 +19,10 @@ test("editorial publication INSERT keeps D1 placeholders and values aligned", ()
 });
 
 test("automatic product sitemap includes only published owner-approved listings", () => {
-  assert.match(source, /const approvedListingFilter="s\.status='published' AND source\.status='published' AND source\.owner_approval_status='approved'"/);
-  assert.match(source, /INNER JOIN directory_submissions source ON source\.id=s\.source_submission_id AND source\.status='published' AND source\.owner_approval_status='approved'/);
+  assert.match(source, /const publicListingFilter="s\.status='published' AND \(s\.source_submission_id IS NULL OR \(source\.status='published' AND source\.owner_approval_status='approved'\)\)"/);
+  assert.match(source, /LEFT JOIN directory_submissions source ON source\.id=s\.source_submission_id/);
+  assert.match(source, /s\.source_submission_id IS NULL OR \(source\.status='published' AND source\.owner_approval_status='approved'\)/);
+  assert.match(source, /WHERE s\.slug=\? AND s\.status='published' AND \(s\.source_submission_id IS NULL OR \(source\.status='published' AND source\.owner_approval_status='approved'\)\)/);
   assert.match(source, /sitemap-products-/);
   assert.match(source, /sitemap-static\.xml/);
   assert.equal((source.match(/const SITEMAP_PAGE_SIZE/g) || []).length, 1);
