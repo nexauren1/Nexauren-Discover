@@ -110,7 +110,7 @@ button.addEventListener("click",async()=>{
     };
     const errorCode=String(error?.code||"");
     const message=messages[errorCode]||(errorCode==="auth/internal-error"
-      ?"Firebase returned an internal authentication error while opening Google sign-in. The consent page now uses the same Firebase module, SDK and configuration as the Discover admin. Check the browser console for the underlying Firebase response."
+      ?"Firebase returned an internal authentication error while opening Google sign-in. The consent page now uses the same Firebase Web configuration and SDK version as the Discover admin. Check the browser console for the underlying Firebase response."
       :(error?.message||"Unable to authorize with Google."));
     console.error("Discover MCP Google sign-in failed:",errorCode||"unknown_error",error?.message||"");
     showError(message);
