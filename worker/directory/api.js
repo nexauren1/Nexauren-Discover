@@ -309,7 +309,7 @@ function siteGrid(items,emptyTitle="The directory is just getting started",empty
 }
 function validMcpServiceRequest(request,env) {
   const expected=String(env.DISCOVER_MCP_API_KEY||"");
-  const supplied=String(request.headers.get("authorization")||"").replace(/^Bearer\\s+/i,"");
+  const supplied=String(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"");
   if(!expected||!supplied)return false;
   let difference=expected.length^supplied.length;
   const length=Math.max(expected.length,supplied.length);
