@@ -3,7 +3,7 @@ const CATEGORIES=[
   ["tools-software","Tools & Software"],["ai-technology","AI & Technology"],
   ["websites-platforms","Websites & Platforms"],["apps-games","Apps & Games"],
   ["business-services","Business & Services"],["education-resources","Education & Learning"],
-  ["design-creativity","Design & Creativity"],["other","Other Projects"]
+  ["design-creativity","Design & Creativity"],["ideas-inspiration","Ideas & Inspiration"],["other","Other Projects"]
 ];
 const PRICING={unknown:"Not specified",free:"Free",freemium:"Freemium",paid:"Paid","open-source":"Open source"};
 const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
@@ -59,7 +59,7 @@ function initSubmission(){
     try{
       const result=await api("/submissions",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
       status.className="form-message is-visible is-success";
-      status.innerHTML='<div class="submission-confirmation"><strong>Submission received</strong><p>Your website is now in our private editorial queue. We will prepare an English draft and email it to the owner contact for approval.</p><p>Nothing is published until the owner approves the draft. No account is required. After approval, the owner receives a public share link and a separate private edit link.</p></div>';
+      status.innerHTML='<div class="submission-confirmation"><strong>Submission received</strong><p>Your website is now in the editorial review queue. Our team will check the site, prepare its public preview and decide whether it belongs in the catalogue.</p><p>You will receive one email only if the listing is published, with a link to the public page. No approval emails or reminders are sent.</p></div>';
       form.reset();
     }catch(error){message(status,error.message,"error");}
     finally{submit.disabled=false;submit.innerHTML='Submit website <span aria-hidden="true">↗</span>';}
@@ -118,27 +118,35 @@ function listingPreview(item){
   const tags=parseArray(item.tags_json),features=parseArray(item.features_json);
   const favicon=item.favicon_url?'<img src="'+escapeHtml(item.favicon_url)+'" alt="" referrerpolicy="no-referrer" onerror="this.hidden=true">':'';
   const image=item.image_url?'<img src="'+escapeHtml(item.image_url)+'" alt="'+name+' product screenshot" referrerpolicy="no-referrer" onerror="this.hidden=true;this.nextElementSibling.hidden=false">':'';
-  const cover=image?'<div class="admin-preview-cover">'+image+'<div class="admin-preview-cover-fallback" hidden>No valid product image</div></div>':'<div class="admin-preview-cover admin-preview-cover-empty">'+favicon+'<span>No valid product screenshot detected</span></div>';
-  const tagHtml=tags.length?'<div class="admin-listing-tags">'+tags.slice(0,5).map(tag=>'<span>'+escapeHtml(tag)+'</span>').join("")+'</div>':'';
-  const featureHtml=features.length?'<ul>'+features.slice(0,5).map(feature=>'<li>'+escapeHtml(feature)+'</li>').join("")+'</ul>':'';
-  const statusLabel=item.owner_approval_status==="awaiting_owner"?"Awaiting owner approval":({pending:"Needs editorial review",published:"Published",rejected:"Declined"}[item.status]||item.status);
-  const imageReady=Boolean(item.image_url&&item.favicon_url&&item.detected_language==="en");
-  const actions=item.status==="pending"&&item.owner_approval_status==="awaiting_owner"
-    ?'<div class="admin-listing-actions"><button type="button" class="button button-quiet" data-action="invite" '+(imageReady?'':'disabled')+'>Resend private preview</button><span class="admin-status">Waiting for owner</span></div>'
-    :item.status==="pending"
-      ?'<div class="admin-listing-actions"><button type="button" class="button button-primary" data-action="invite" '+(imageReady?'':'disabled')+'>Send private owner preview</button><button type="button" class="button button-quiet" data-action="reject">Decline</button>'+(imageReady?'':'<p class="admin-blocker">A valid product image, favicon and English listing copy are required before an invitation can be sent.</p>')+'</div>'
-      :'';
+  const cover=image?'<div class="admin-preview-cover">'+image+'<div class="admin-preview-cover-fallback" hidden>No valid product image</div></div>':'<div class="admin-preview-cover admin-preview-cover-empty">'+favicon+'<span>No product screenshot detected</span></div>';
+  const statusLabel=({pending:"Needs editorial review",published:"Published",rejected:"Declined"}[item.status]||item.status);
+  const categoryOptions=CATEGORIES.map(([slug,label])=>'<option value="'+slug+'" '+(item.category_slug===slug?'selected':'')+'>'+escapeHtml(label)+'</option>').join("");
+  const pricingOptions=Object.entries(PRICING).map(([value,label])=>'<option value="'+value+'" '+((item.pricing_model||"unknown")===value?'selected':'')+'>'+escapeHtml(label)+'</option>').join("");
+  const editForm=item.status==="pending"
+    ?'<form class="admin-edit-form" data-edit-form>'+
+      '<label>Product name<input name="website_name" maxlength="80" required value="'+escapeHtml(item.website_name||"")+'"></label>'+
+      '<label>Tagline<input name="tagline" maxlength="100" value="'+escapeHtml(item.tagline||"")+'"></label>'+
+      '<label>Short description<textarea name="short_description" rows="4" minlength="40" maxlength="600" required>'+escapeHtml(item.short_description||item.description||"")+'</textarea></label>'+
+      '<label>Full description<textarea name="long_description" rows="7" maxlength="4000">'+escapeHtml(item.long_description||"")+'</textarea></label>'+
+      '<div class="admin-edit-two"><label>Category<select name="category_slug">'+categoryOptions+'</select></label><label>Pricing<select name="pricing_model">'+pricingOptions+'</select></label></div>'+
+      '<label>Tags<input name="tags" value="'+escapeHtml(tags.join(", "))+'" placeholder="productivity, free, online"></label>'+
+      '<label>Key features<textarea name="features" rows="3">'+escapeHtml(features.join(", "))+'</textarea></label>'+
+      '<label>Platforms<input name="platforms" value="'+escapeHtml(parseArray(item.platforms_json).join(", "))+'" placeholder="Web, Android, iOS"></label>'+
+      '<label>Product image URL<input name="image_url" type="url" value="'+escapeHtml(item.image_url||"")+'" placeholder="https://…"></label>'+
+      '<label>Favicon URL<input name="favicon_url" type="url" value="'+escapeHtml(item.favicon_url||"")+'" placeholder="https://…"></label>'+
+      '<div class="admin-listing-actions"><button type="button" class="button button-quiet" data-action="save">Save preview</button><button type="button" class="button button-primary" data-action="publish">Publish listing</button><button type="button" class="button button-quiet" data-action="reject">Decline</button></div>'+
+      '<p class="admin-edit-hint">The contact email is private. The owner receives one confirmation only after publication.</p></form>'
+    :'';
+  const actions=item.status==="pending"?editForm:'';
   return '<article class="admin-listing" data-id="'+escapeHtml(item.id)+'"><div class="admin-listing-visual">'+cover+'</div><div class="admin-listing-body"><div class="admin-listing-heading"><div class="admin-listing-logo">'+favicon+'</div><div class="admin-listing-title"><h4>'+name+'</h4><a href="'+escapeHtml(item.website_url)+'" target="_blank" rel="noopener noreferrer">'+host+' ↗</a></div><span class="admin-status">'+statusLabel+'</span></div>'+
     (item.tagline?'<p class="admin-listing-tagline">'+escapeHtml(item.tagline)+'</p>':'')+
     '<p class="admin-listing-description">'+escapeHtml(item.short_description||item.description||"No short description detected.")+'</p>'+
-    '<div class="admin-listing-meta"><span>'+escapeHtml(getCategoryName(item.category_slug))+'</span><span>'+escapeHtml(PRICING[item.pricing_model]||PRICING.unknown)+'</span><span>'+escapeHtml(item.contact_email)+'</span><span>Language: '+escapeHtml(item.detected_language||"unknown")+'</span></div>'+
-    '<details class="admin-preview-details"><summary>Open full listing preview</summary><div class="admin-preview-content">'+
-    (item.long_description?'<h5>Full description</h5><div class="admin-preview-description">'+adminDescriptionMarkup(item.long_description)+'</div>':'')+
-    (tagHtml?'<h5>Tags</h5>'+tagHtml:'')+(featureHtml?'<h5>Key features</h5>'+featureHtml:'')+
-    '<p><strong>Website:</strong> <a href="'+escapeHtml(item.website_url)+'" target="_blank" rel="noopener noreferrer">'+host+'</a></p>'+
+    '<div class="admin-listing-meta"><span>'+escapeHtml(getCategoryName(item.category_slug))+'</span><span>'+escapeHtml(PRICING[item.pricing_model]||PRICING.unknown)+'</span><span>'+escapeHtml(item.contact_email||"No contact email")+'</span><span>Language: '+escapeHtml(item.detected_language||"unknown")+'</span></div>'+
+    '<details class="admin-preview-details" open><summary>Preview and edit listing</summary><div class="admin-preview-content">'+
+    '<p><strong>Official website:</strong> <a href="'+escapeHtml(item.website_url)+'" target="_blank" rel="noopener noreferrer">'+host+'</a></p>'+
     '<p><strong>Submitted:</strong> '+escapeHtml(item.submitted_at||"—")+'</p>'+
-    (item.owner_approval_status?'<p><strong>Owner approval:</strong> '+escapeHtml(item.owner_approval_status)+'</p>':'')+
-    '</div></details>'+actions+'</div></article>';
+    (item.long_description?'<h5>Current full description</h5><div class="admin-preview-description">'+adminDescriptionMarkup(item.long_description)+'</div>':'')+
+    actions+'</div></details></div></article>';
 }
 async function loadAdminQueue(token,status="pending"){
   const dashboard=document.querySelector("#admin-dashboard"),list=document.querySelector("#admin-listings");
@@ -149,35 +157,55 @@ async function loadAdminQueue(token,status="pending"){
   dashboard.hidden=false;if(refresh)refresh.disabled=true;
   list.innerHTML='<div class="admin-loading"><span class="admin-spinner"></span><p>Loading listings…</p></div>';
   try{
-    const statuses=["pending","awaiting_owner","published","rejected"];
+    const statuses=["pending","published","rejected"];
     const results=await Promise.all(statuses.map(async value=>[value,await api("/admin/submissions?status="+value,{headers:{authorization:"Bearer "+token}})]));
     const collections=Object.fromEntries(results.map(([key,value])=>[key,value.submissions||[]]));
-    const labels={pending:"Listings to review",awaiting_owner:"Awaiting owner approval",published:"Published listings",rejected:"Declined listings"};
-    const statLabels={pending:["Needs review","Awaiting editorial review"],awaiting_owner:["Awaiting owner","Private preview sent"],published:["Published","Visible in the directory"],rejected:["Declined","Not approved"]};
+    const labels={pending:"Listings to review",published:"Published listings",rejected:"Declined listings"};
+    const statLabels={pending:["Needs review","Waiting for editorial decision"],published:["Published","Visible in the catalogue"],rejected:["Declined","Not added to the catalogue"]};
     if(stats)stats.innerHTML=statuses.map(value=>'<div class="admin-stat"><span>'+statLabels[value][0]+'</span><strong>'+collections[value].length+'</strong><small>'+statLabels[value][1]+'</small></div>').join("");
     document.querySelectorAll(".admin-tabs [data-status]").forEach(tab=>tab.classList.toggle("is-active",tab.dataset.status===status));
     if(title)title.textContent=labels[status]||labels.pending;
-    if(description)description.textContent=status==="pending"?"Preview each prepared listing and send a private approval link when it is ready.":status==="awaiting_owner"?"The project owner has received a private review link.":"Review the history of finished editorial decisions.";
+    if(description)description.textContent=status==="pending"?"Check the source website, refine the generated preview and publish when the listing is ready.":"Review the history of editorial decisions.";
     if(countNode)countNode.textContent=collections[status].length+" listings";
-    list.innerHTML=collections[status].length?collections[status].map(listingPreview).join(""):'<div class="admin-empty"><div>✓</div><h3>'+({pending:"Nothing to review",awaiting_owner:"No owner approvals pending",published:"No published listings yet",rejected:"No declined listings"}[status])+'</h3><p>'+({pending:"New projects will appear here after submission or research.",awaiting_owner:"Private approval links will appear here.",published:"Owner-approved products will appear here.",rejected:"Declined products will appear here."}[status])+'</p></div>';
+    list.innerHTML=collections[status].length?collections[status].map(listingPreview).join(""):'<div class="admin-empty"><div>✓</div><h3>'+({pending:"Nothing to review",published:"No published listings yet",rejected:"No declined listings"}[status])+'</h3><p>'+({pending:"New suggestions and curated discoveries will appear here.",published:"Published products will appear in the public catalogue.",rejected:"Declined suggestions are kept out of the public catalogue."}[status])+'</p></div>';
     list.querySelectorAll("[data-action]").forEach(button=>button.addEventListener("click",async()=>{
       const card=button.closest("[data-id]"),id=card?.dataset.id,action=button.dataset.action;
       if(!id)return;
-      let note="";
-      if(action==="reject"){
-        if(!confirm("Decline this listing?"))return;
-        note=prompt("Optional note for the owner:", "")||"";
-      }else if(!confirm("Send a private, seven-day approval link to this product contact?"))return;
-      button.disabled=true;const original=button.textContent;button.textContent=action==="invite"?"Sending…":"Declining…";
+      const editForm=card.querySelector("[data-edit-form]");
+      const data=editForm?new FormData(editForm):null;
+      const payload=data?{
+        website_name:data.get("website_name"),
+        tagline:data.get("tagline"),
+        short_description:data.get("short_description"),
+        long_description:data.get("long_description"),
+        category_slug:data.get("category_slug"),
+        pricing_model:data.get("pricing_model"),
+        tags:splitList(data.get("tags")),
+        features:splitList(data.get("features")),
+        platforms:splitList(data.get("platforms")),
+        image_url:data.get("image_url"),
+        favicon_url:data.get("favicon_url")
+      }:{};
+      if(action==="reject"&&!confirm("Decline this listing? No email will be sent."))return;
+      if(action==="publish"&&!confirm("Publish this listing to the public Discover catalogue? The contact receives one confirmation email after publication."))return;
+      button.disabled=true;const original=button.textContent;button.textContent=action==="publish"?"Publishing…":action==="save"?"Saving…":"Declining…";
       try{
-        if(action==="invite"){
-          const result=await api("/admin/submissions/"+encodeURIComponent(id)+"/invite",{method:"POST",headers:{authorization:"Bearer "+token}});
-          if(messageNode)messageNode.textContent=result.message||"Private approval link sent.";
+        if(action==="save"){
+          const result=await api("/admin/submissions/"+encodeURIComponent(id),{method:"PATCH",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify(payload)});
+          if(messageNode)messageNode.textContent=result.message||"Preview saved.";
+          await loadAdminQueue(token,"pending");
+        }else if(action==="publish"){
+          await api("/admin/submissions/"+encodeURIComponent(id),{method:"PATCH",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify(payload)});
+          const result=await api("/admin/submissions/"+encodeURIComponent(id)+"/publish",{method:"POST",headers:{authorization:"Bearer "+token}});
+          if(messageNode)messageNode.textContent=result.public_url?"Published: "+result.public_url:"Listing published.";
+          currentStatus="published";
+          await loadAdminQueue(token,"published");
         }else{
+          const note=prompt("Internal editorial note (optional):","")||"";
           await api("/admin/submissions/"+encodeURIComponent(id)+"/reject",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({note})});
-          if(messageNode)messageNode.textContent="The listing was declined and the owner was notified by email.";
+          if(messageNode)messageNode.textContent="The listing was declined. No email was sent.";
+          await loadAdminQueue(token,"pending");
         }
-        await loadAdminQueue(token,status);
       }catch(error){if(messageNode)messageNode.textContent=adminAuthError(error);button.disabled=false;button.textContent=original;}
     }));
     if(messageNode&&messageNode.textContent==="Loading listings…")messageNode.textContent="Dashboard ready.";
