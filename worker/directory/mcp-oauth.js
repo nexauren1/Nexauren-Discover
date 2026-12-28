@@ -1,0 +1,127 @@
+import { verifyFirebaseIdToken } from "../discover/auth.js";
+
+const ORIGIN = "https://discover.nexaurenstory.com";
+const ISSUER = ORIGIN;
+const RESOURCE = ORIGIN + "/mcp";
+const SCOPES = ["discover.read", "discover.write"];
+const NO_STORE = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
+
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", ...NO_STORE, ...headers } });
+}
+function html(body, status = 200) {
+  return new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", ...NO_STORE, "content-security-policy": "default-src 'none'; script-src 'unsafe-inline' https://www.gstatic.com; style-src 'unsafe-inline'; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } });
+}
+function randomToken(bytes = 32) {
+  const data = crypto.getRandomValues(new Uint8Array(bytes));
+  return [...data].map(value => value.toString(16).padStart(2, "0")).join("");
+}
+async function hash(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value)));
+  return [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
+}
+function safeRedirect(uri) {
+  try {
+    const url = new URL(uri);
+    return url.protocol === "https:" || url.hostname === "localhost" || url.hostname === "127.0.0.1";
+  } catch { return false; }
+}
+function formBody(request) {
+  return request.formData();
+}
+function loginPage(requestId, clientName, apiKey) {
+  const safeId = String(requestId).replace(/[^a-f0-9]/g, "");
+  const safeName = String(clientName).replace(/[&<>"']/g, "");
+  const config = JSON.stringify({ apiKey, authDomain: "studio-5739835328-3b0c7.firebaseapp.com" }).replace(/</g, "\\u003c");
+  return html(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect Nexauren Discover</title><style>*{box-sizing:border-box}body{margin:0;background:#090d18;color:#f5f7ff;font:16px system-ui;min-height:100vh;display:grid;place-items:center;padding:24px}.card{width:min(440px,100%);background:#121a2b;border:1px solid #293650;border-radius:22px;padding:28px;box-shadow:0 24px 80px #0008}img{width:64px;height:64px;border-radius:16px}h1{font-size:25px;margin:18px 0 8px}p{color:#aab6cb;line-height:1.55}label{display:block;margin:18px 0 7px;color:#dce4f4}input{width:100%;padding:14px;border:1px solid #34445f;border-radius:11px;background:#0b1220;color:white;font:inherit}button{width:100%;margin-top:20px;padding:14px;border:0;border-radius:11px;background:#8b7cff;color:#080b14;font-weight:750;font-size:16px;cursor:pointer}button:disabled{opacity:.55}#status{min-height:24px;color:#ffc6a5;font-size:14px}</style><main class="card"><img src="/brand-icon.png" alt="Nexauren Discover"><h1>Connect Nexauren Discover</h1><p><b>${safeName || "ChatGPT"}</b> is requesting access to the Nexauren Discover catalogue and editorial tools. Sign in with the verified administrator account to continue.</p><form id="login"><label for="email">Administrator email</label><input id="email" type="email" autocomplete="username" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button id="submit" type="submit">Sign in and authorize</button></form><p id="status" role="status"></p><small>Access is limited to authorized Nexauren Discover administrators. You can revoke access by revoking the connection.</small></main><script type="module">import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";import { getAuth, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";const cfg=${config};const auth=getAuth(initializeApp({apiKey:cfg.apiKey,authDomain:cfg.authDomain,projectId:"studio-5739835328-3b0c7"}));document.getElementById("login").addEventListener("submit",async e=>{e.preventDefault();const button=document.getElementById("submit"),status=document.getElementById("status");button.disabled=true;status.textContent="Verifying administrator account…";try{const credential=await signInWithEmailAndPassword(auth,document.getElementById("email").value,document.getElementById("password").value);const idToken=await credential.user.getIdToken(true);const response=await fetch("/mcp/oauth/authorize",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({request_id:"${safeId}",id_token:idToken})});const result=await response.json();if(!response.ok)throw new Error(result.error||"Authorization failed");location.assign(result.redirect);}catch(error){status.textContent=error.message||"Unable to authorize.";button.disabled=false;}});</script></html>`);
+}
+
+export async function handleMcpOAuthRequest(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "Authorization, Content-Type" } });
+
+  if (path === "/.well-known/oauth-protected-resource/mcp" || path === "/.well-known/oauth-protected-resource") {
+    return json({ resource: RESOURCE, authorization_servers: [ISSUER], scopes_supported: SCOPES, bearer_methods_supported: ["header"], resource_documentation: ORIGIN + "/info" });
+  }
+  if (path === "/.well-known/oauth-authorization-server") {
+    return json({ issuer: ISSUER, authorization_endpoint: ISSUER + "/mcp/oauth/authorize", token_endpoint: ISSUER + "/mcp/oauth/token", registration_endpoint: ISSUER + "/mcp/oauth/register", response_types_supported: ["code"], response_modes_supported: ["query"], grant_types_supported: ["authorization_code"], token_endpoint_auth_methods_supported: ["none"], code_challenge_methods_supported: ["S256"], scopes_supported: SCOPES, service_documentation: ORIGIN + "/info" });
+  }
+  if (path === "/mcp/metadata.json") {
+    return json({ name: "Nexauren Discover", description: "Research and manage the Nexauren Discover directory: discover websites, inspect listings, classify categories, prepare editorial previews and publish approved submissions.", icon: ORIGIN + "/brand-icon.png", icons: [{ src: ORIGIN + "/brand-icon.png", mimeType: "image/png", sizes: ["96x96"] }], categories: ["Research & Discovery", "Web Directory", "Editorial Management"], server_url: RESOURCE, oauth: true });
+  }
+  if (path === "/mcp/oauth/register" && request.method === "POST") {
+    const body = await request.json().catch(() => ({}));
+    const redirects = Array.isArray(body.redirect_uris) ? body.redirect_uris : [];
+    if (!redirects.length || redirects.length > 10 || redirects.some(uri => typeof uri !== "string" || !safeRedirect(uri))) return json({ error: "invalid_redirect_uri" }, 400, { "www-authenticate": 'Bearer error="invalid_client_metadata"' });
+    const clientId = randomToken(24);
+    const clientName = String(body.client_name || "MCP client").slice(0, 120);
+    await env.DB.prepare("INSERT INTO mcp_oauth_clients (client_id,client_name,redirect_uris_json) VALUES (?,?,?)").bind(clientId, clientName, JSON.stringify([...new Set(redirects)])).run();
+    return json({ client_id: clientId, client_name: clientName, redirect_uris: [...new Set(redirects)], token_endpoint_auth_method: "none", grant_types: ["authorization_code"], response_types: ["code"] }, 201);
+  }
+  if (path === "/mcp/oauth/authorize" && request.method === "GET") {
+    const clientId = String(url.searchParams.get("client_id") || "");
+    const redirectUri = String(url.searchParams.get("redirect_uri") || "");
+    const challenge = String(url.searchParams.get("code_challenge") || "");
+    const method = String(url.searchParams.get("code_challenge_method") || "");
+    const state = String(url.searchParams.get("state") || "");
+    const responseType = String(url.searchParams.get("response_type") || "");
+    const scope = String(url.searchParams.get("scope") || "discover.read");
+    const client = await env.DB.prepare("SELECT client_name,redirect_uris_json FROM mcp_oauth_clients WHERE client_id=?").bind(clientId).first();
+    let redirects = []; try { redirects = JSON.parse(client?.redirect_uris_json || "[]"); } catch {}
+    if (!client || !redirects.includes(redirectUri) || !safeRedirect(redirectUri) || responseType !== "code" || method !== "S256" || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge) || !state || scope.split(" ").some(value => !SCOPES.includes(value))) return json({ error: "invalid_authorization_request" }, 400);
+    const requestId = randomToken(24);
+    await env.DB.prepare("INSERT INTO mcp_oauth_pending (request_id_hash,client_id,redirect_uri,state,code_challenge,scope,expires_at) VALUES (?,?,?,?,?,?,datetime('now','+10 minutes'))").bind(await hash(requestId), clientId, redirectUri, state, challenge, scope).run();
+    return loginPage(requestId, client.client_name, String(env.FIREBASE_API_KEY || ""));
+  }
+  if (path === "/mcp/oauth/authorize" && request.method === "POST") {
+    const form = await formBody(request);
+    const requestId = String(form.get("request_id") || "");
+    const idToken = String(form.get("id_token") || "");
+    const pending = await env.DB.prepare("SELECT * FROM mcp_oauth_pending WHERE request_id_hash=? AND expires_at>datetime('now') LIMIT 1").bind(await hash(requestId)).first();
+    if (!pending) return json({ error: "authorization_request_expired" }, 400);
+    let claims;
+    try { claims = await verifyFirebaseIdToken(idToken, env.FIREBASE_PROJECT_ID || "studio-5739835328-3b0c7"); } catch { return json({ error: "invalid_identity_token" }, 401); }
+    if (claims.email_verified !== true || String(claims.email || "").toLowerCase() !== String(env.DIRECTORY_ADMIN_EMAIL || "nexaurenstore@gmail.com").toLowerCase()) return json({ error: "administrator_account_required" }, 403);
+    const membership = await env.DB.prepare("SELECT role FROM admin_memberships WHERE user_id=(SELECT id FROM discover_users WHERE auth_subject=? LIMIT 1) AND is_active=1 LIMIT 1").bind(claims.sub).first();
+    if (!membership || !["owner", "administrator"].includes(membership.role)) return json({ error: "admin_access_required" }, 403);
+    const code = randomToken(32);
+    await env.DB.prepare("INSERT INTO mcp_oauth_codes (code_hash,client_id,redirect_uri,code_challenge,scope,user_id,email,expires_at) VALUES (?,?,?,?,?,?,?,datetime('now','+90 seconds'))").bind(await hash(code), pending.client_id, pending.redirect_uri, pending.code_challenge, pending.scope, claims.sub, claims.email).run();
+    await env.DB.prepare("DELETE FROM mcp_oauth_pending WHERE request_id_hash=?").bind(await hash(requestId)).run();
+    const redirect = new URL(pending.redirect_uri);
+    redirect.searchParams.set("code", code);
+    redirect.searchParams.set("state", pending.state);
+    return json({ redirect: redirect.toString() });
+  }
+  if (path === "/mcp/oauth/token" && request.method === "POST") {
+    const form = await formBody(request);
+    const grant = String(form.get("grant_type") || "");
+    if (grant !== "authorization_code") return json({ error: "unsupported_grant_type" }, 400);
+    const code = String(form.get("code") || "");
+    const clientId = String(form.get("client_id") || "");
+    const redirectUri = String(form.get("redirect_uri") || "");
+    const verifier = String(form.get("code_verifier") || "");
+    if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return json({ error: "invalid_grant" }, 400);
+    const row = await env.DB.prepare("SELECT * FROM mcp_oauth_codes WHERE code_hash=? AND client_id=? AND redirect_uri=? AND used_at IS NULL AND expires_at>datetime('now') LIMIT 1").bind(await hash(code), clientId, redirectUri).first();
+    if (!row) return json({ error: "invalid_grant" }, 400);
+    const expected = await hash(verifier);
+    const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    if (challenge !== row.code_challenge) return json({ error: "invalid_grant" }, 400);
+    await env.DB.prepare("UPDATE mcp_oauth_codes SET used_at=CURRENT_TIMESTAMP WHERE code_hash=? AND used_at IS NULL").bind(await hash(code)).run();
+    const accessToken = randomToken(32);
+    await env.DB.prepare("INSERT INTO mcp_oauth_tokens (token_hash,client_id,user_id,email,scope,expires_at) VALUES (?,?,?,?,?,datetime('now','+1 hour'))").bind(await hash(accessToken), clientId, row.user_id, row.email, row.scope).run();
+    return json({ access_token: accessToken, token_type: "Bearer", expires_in: 3600, scope: row.scope });
+  }
+  return json({ error: "not_found" }, 404);
+}
+
+export async function authenticateMcpOAuthToken(request, env) {
+  const match = String(request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i);
+  if (!match) return null;
+  const tokenHash = await hash(match[1]);
+  const token = await env.DB.prepare("SELECT user_id,email,scope FROM mcp_oauth_tokens WHERE token_hash=? AND revoked_at IS NULL AND expires_at>datetime('now') LIMIT 1").bind(tokenHash).first();
+  if (!token) return null;
+  const membership = await env.DB.prepare("SELECT role FROM admin_memberships WHERE user_id=? AND is_active=1 LIMIT 1").bind(token.user_id).first();
+  if (!membership || !["owner", "administrator"].includes(membership.role)) return null;
+  return { user_id: token.user_id, email: token.email, scope: token.scope };
+}
