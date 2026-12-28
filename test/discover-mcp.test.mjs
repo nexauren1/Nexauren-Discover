@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { handleDiscoverMcpRequest } from "../worker/directory/mcp.js";
 import { handleMcpOAuthRequest } from "../worker/directory/mcp-oauth.js";
 
@@ -110,6 +111,17 @@ test("OAuth endpoints reject unsupported grant types", async () => {
   const body = await response.json();
   assert.equal(response.status, 400);
   assert.equal(body.error, "unsupported_grant_type");
+});
+
+test("Production static assets include the Firebase auth module required by MCP consent", async () => {
+  const source = await readFile(new URL("../directory-site/js/firebase.js", import.meta.url), "utf8");
+  assert.match(source, /firebasejs\\/13\\.4\\.0\\/firebase-app\\.js/);
+  assert.match(source, /firebasejs\\/13\\.4\\.0\\/firebase-auth\\.js/);
+  assert.match(source, /from "\\.\\/firebase-config\\.js"/);
+  assert.match(source, /export const auth = getAuth\\(app\\)/);
+  assert.match(source, /export const configured = Boolean/);
+  assert.match(source, /GoogleAuthProvider/);
+  assert.match(source, /signInWithPopup/);
 });
 
 test("OAuth consent uses Google sign-in and never asks for an email password", async () => {
