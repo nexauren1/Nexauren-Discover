@@ -6,6 +6,7 @@ on:
     paths:
       - "site/**"
       - "directory-site/**"
+      - "test/**"
       - "migrations/production-directory/**"
       - "worker/**"
       - "scripts/**"
