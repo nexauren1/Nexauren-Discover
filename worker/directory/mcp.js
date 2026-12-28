@@ -1,4 +1,5 @@
 import { handleDirectoryRequest } from "./api.js";
+import { validateMcpAccessToken } from "./oauth.js";
 
 const PROTOCOL_VERSION = "2025-03-26";
 const TOOLS = [
@@ -286,7 +287,14 @@ export async function handleDiscoverMcpRequest(request, env) {
     const toolName = String(message.params?.name || "");
     const args = message.params?.arguments && typeof message.params.arguments === "object" ? message.params.arguments : {};
     try {
-      const result = await executeTool(toolName, args, env, env.DISCOVER_MCP_API_KEY);
+      const requiredScope = ["search_websites", "search_catalogue"].includes(toolName) ? "discover.read" : "discover.write";
+      if (!String(access.scope || "").split(/\\s+/).includes(requiredScope)) {
+        return rpcResult(id, { content: [{ type: "text", text: "The access token does not include " + requiredScope + "." }], isError: true }, version);
+      }
+      if (!env.DISCOVER_MCP_API_KEY && !["search_websites", "search_catalogue"].includes(toolName)) {
+        throw new Error("The Discover internal service credential is not configured.");
+      }
+      const result = await executeTool(toolName, args, env, env.DISCOVER_MCP_API_KEY || "");
       return rpcResult(id, {
         content: [{ type: "text", text: JSON.stringify(result) }],
         structuredContent: result,
