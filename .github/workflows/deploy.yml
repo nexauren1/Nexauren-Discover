@@ -199,7 +199,7 @@ jobs:
               !firebaseModule.includes("signInWithPopup")) {
             failures.push("The production Firebase authentication module is missing or is not served as JavaScript.");
           }
-          const firebaseConfigResponse = await request("/js/firebase-config.js");
+          const firebaseConfigResponse = await request("/js/firebase-config.js", 200, "follow", body => body.includes("export const firebaseConfig") && body.includes("projectId"));
           const firebaseConfigModule = await firebaseConfigResponse.text();
           if (!firebaseConfigModule.includes("export const firebaseConfig") ||
               !firebaseConfigModule.includes("projectId")) {
