@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import worker from "../worker/index.js";
 
 const firebaseEnv = {
+  DIRECTORY_V1: "true",
   FIREBASE_API_KEY: "AIzaSyTestPublicClientKey",
   FIREBASE_AUTH_DOMAIN: "studio-5739835328-3b0c7.firebaseapp.com",
   FIREBASE_PROJECT_ID: "studio-5739835328-3b0c7",
