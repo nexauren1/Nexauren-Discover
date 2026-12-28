@@ -34,24 +34,29 @@ test("production deploy config keeps the existing production Worker, route and D
   assert.ok(production.triggers?.crons?.includes("*/5 * * * *"));
 });
 
-test("public experience is submission-first and exposes no catalogue navigation",()=>{
+test("public experience exposes the searchable editorial catalogue",()=>{
   assert.ok(html.includes('href="/about" data-nav="about">How it works</a>'));
-  assert.ok(!html.includes('href="/categories"'));
-  assert.ok(api.includes("SIMPLE OWNER-APPROVAL FLOW"));
-  assert.ok(api.includes('path==="/categories"||path.startsWith("/category/")'));
-  assert.ok(api.includes("public_catalog_disabled"));
+  assert.ok(html.includes('href="/categories" data-nav="categories">Explore</a>'));
+  assert.ok(api.includes("Discover useful tools"));
+  assert.ok(api.includes("ideas-inspiration"));
+  assert.ok(api.includes("public-catalog-editorial"));
+  assert.ok(api.includes("/api/v2/directory/categories"));
+  assert.ok(api.includes("/api/v2/directory/sites"));
   assert.ok(api.includes('Disallow: /manage/'));
   assert.ok(api.includes('Disallow: /review/'));
-  assert.ok(api.includes('const paths=["/","/submit","/about","/privacy","/terms"]'));
+  assert.ok(api.includes('Disallow: /mcp'));
+  assert.ok(api.includes('const paths=["/","/categories","/submit","/about","/privacy","/terms"]'));
 });
 
-test("public submission needs only website URL, owner email and authorisation",()=>{
+test("public submission collects only website URL, contact email and editorial authorisation",()=>{
   const submit=api.slice(api.indexOf("async function submitWebsite"),api.indexOf("async function apiRequest"));
   assert.ok(submit.includes("value.website_url"));
   assert.ok(submit.includes("value.contact_email"));
   assert.ok(submit.includes("prepareEnglishListingMetadata(env.AI,rawMetadata)"));
   assert.ok(submit.includes("'pending'"));
-  assert.ok(submit.includes("No account is required"));
+  assert.ok(submit.includes("You will receive one email only after it is published"));
+  assert.ok(submit.includes("receipt_email_status='not_sent'"));
+  assert.ok(!submit.includes("sendDirectoryEmail"));
   assert.ok(!submit.includes("value.short_description"));
   assert.ok(validation.includes("input.confirmation!==true"));
   assert.ok(validation.includes("contact_email"));
@@ -83,28 +88,35 @@ test("owner approval creates a public share URL and private account-free edit UR
   assert.ok(api.includes('privatePage? "no-store"')||api.includes('privatePage?"no-store"'));
 });
 
-test("owner approval reminder sends once in the final 48-hour window",()=>{
+test("owner approval emails and reminders are disabled; editorial publication remains authenticated",()=>{
   assert.ok(api.includes("runDirectoryOwnerReminders"));
-  assert.ok(api.includes("owner_reminder_sent_at IS NULL"));
-  assert.ok(api.includes("datetime(owner_approval_expires_at)<=datetime('now','+48 hours')"));
-  assert.ok(api.includes("owner_reminder_token_hash"));
-  assert.ok(api.includes("OR owner_reminder_token_hash=?"));
+  assert.ok(api.includes('reason:"owner_approval_flow_disabled"'));
+  assert.ok(api.includes("owner_approval_disabled"));
+  assert.ok(api.includes("owner_review_disabled"));
+  assert.ok(api.includes("discover-publication-confirmation-"));
+  assert.ok(api.includes("email_status='not_sent'"));
+  assert.ok(api.includes("owner_email=NULL"));
   const worker=readFileSync(new URL("../worker/index.js",import.meta.url),"utf8");
-  assert.ok(worker.includes("runDirectoryOwnerReminders(env)"));
+  assert.ok(worker.includes("queueDirectoryDailyDigest(env)"));
+  assert.ok(!worker.includes("runDirectoryOwnerReminders(env)"));
+  assert.ok(worker.includes('url.pathname === "/mcp"'));
+  assert.ok(readFileSync(new URL("../worker/directory/mcp.js",import.meta.url),"utf8").includes("DISCOVER_MCP_API_KEY"));
 });
 
-test("submission-first migration removes previous public directory products and preserves legacy Discover tables",()=>{
+test("historical owner migration is unchanged and new catalogue migration is additive",()=>{
   const productionMigration=readFileSync(new URL("../migrations/production-directory/0011_submission_first_owner_management.sql",import.meta.url),"utf8");
   const stagingMigration=readFileSync(new URL("../migrations/0012_submission_first_owner_management.sql",import.meta.url),"utf8");
   for(const migration of [productionMigration,stagingMigration]){
-    assert.ok(migration.includes("DELETE FROM directory_sites"));
-    assert.ok(migration.includes("UPDATE directory_categories SET is_active=0"));
     assert.ok(migration.includes("owner_reminder_token_hash"));
     assert.ok(migration.includes("owner_edit_token_hash"));
     assert.ok(!migration.includes("DELETE FROM discoveries"));
     assert.ok(!migration.includes("DELETE FROM discover_users"));
     assert.ok(!migration.includes("DELETE FROM creator_profiles"));
   }
+  const catalogueMigration=readFileSync(new URL("../migrations/production-directory/0013_reactivate_catalog.sql",import.meta.url),"utf8");
+  assert.match(catalogueMigration,/UPDATE directory_categories[\\s\\S]*is_active = 1/);
+  assert.match(catalogueMigration,/Ideas & Inspiration/);
+  assert.doesNotMatch(catalogueMigration,/DELETE FROM|DROP TABLE|TRUNCATE/i);
 });
 
 test("staging deployment automation remains isolated to develop and tests the new workflow",()=>{
