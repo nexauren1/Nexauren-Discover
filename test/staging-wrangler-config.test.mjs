@@ -114,7 +114,7 @@ test("historical owner migration is unchanged and new catalogue migration is add
     assert.ok(!migration.includes("DELETE FROM creator_profiles"));
   }
   const catalogueMigration=readFileSync(new URL("../migrations/production-directory/0013_reactivate_catalog.sql",import.meta.url),"utf8");
-  assert.match(catalogueMigration,/UPDATE directory_categories[\\s\\S]*is_active = 1/);
+  assert.ok(catalogueMigration.includes("UPDATE directory_categories\nSET is_active = 1"));
   assert.match(catalogueMigration,/Ideas & Inspiration/);
   assert.doesNotMatch(catalogueMigration,/DELETE FROM|DROP TABLE|TRUNCATE/i);
 });
