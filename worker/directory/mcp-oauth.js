@@ -44,27 +44,35 @@ function loginPage(requestId, clientName) {
   const safeId = String(requestId).replace(/[^a-f0-9]/g, "");
   const safeName = String(clientName).replace(/[&<>"']/g, "");
   return html(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect Nexauren Discover</title><style>*{box-sizing:border-box}body{margin:0;background:#090d18;color:#f5f7ff;font:16px system-ui;min-height:100vh;display:grid;place-items:center;padding:24px}.card{width:min(440px,100%);background:#121a2b;border:1px solid #293650;border-radius:22px;padding:28px;box-shadow:0 24px 80px #0008}img{width:64px;height:64px;border-radius:16px}h1{font-size:25px;margin:18px 0 8px}p{color:#aab6cb;line-height:1.55}button{width:100%;margin-top:20px;padding:14px;border:1px solid #43516b;border-radius:11px;background:#fff;color:#202124;font-weight:650;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:12px}button:disabled{opacity:.55;cursor:not-allowed}button img{width:20px;height:20px}#status{min-height:24px;color:#ffc6a5;font-size:14px}</style><main class="card"><img src="/brand-icon.png" alt="Nexauren Discover"><h1>Connect Nexauren Discover</h1><p><b>${safeName || "ChatGPT"}</b> is requesting access to the Nexauren Discover catalogue and editorial tools. Continue with the Google account that administers Nexauren Discover. You can search the public catalogue, review submissions, prepare and edit listing previews, and publish or decline listings.</p><button id="google" type="button" disabled><img alt="" src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg">Continue with Google</button><p id="status" role="status">Preparing secure Google sign-in…</p><small>Only the authorized Nexauren Discover administrator account can approve this connection. Access tokens expire after one hour. Disconnecting the integration revokes its active token.</small></main><script type="module">
-import * as firebase from "/js/firebase.js";
+import { firebaseConfig } from "/js/firebase-config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import {
+  getAuth, setPersistence, browserLocalPersistence, indexedDBLocalPersistence,
+  GoogleAuthProvider, signInWithPopup
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+const app=initializeApp(firebaseConfig);
+const auth=getAuth(app);
+const firebaseConfigured=Boolean(firebaseConfig.apiKey&&firebaseConfig.projectId&&firebaseConfig.messagingSenderId&&firebaseConfig.appId);
 const button=document.getElementById("google");
 const status=document.getElementById("status");
 const showError=(message)=>{status.textContent=message;button.disabled=false;};
 async function prepareAuthentication(){
   try{
-    if(!firebase.configured || !firebase.auth || !firebase.auth.app?.options?.authDomain){
-      throw new Error("The shared Discover Firebase Web configuration is incomplete. Check FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID and FIREBASE_WEB_APP_ID.");
+    if(!firebaseConfigured || !auth || !firebaseConfig.authDomain){
+      throw new Error("The Discover Firebase Web configuration is incomplete. Check FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID and FIREBASE_WEB_APP_ID.");
     }
     try{
-      await firebase.setPersistence(firebase.auth,firebase.browserLocalPersistence);
+      await setPersistence(auth,browserLocalPersistence);
     }catch(localError){
       console.warn("Firebase local persistence unavailable; trying IndexedDB persistence.",localError);
-      await firebase.setPersistence(firebase.auth,firebase.indexedDBLocalPersistence);
+      await setPersistence(auth,indexedDBLocalPersistence);
     }
-    await firebase.auth.authStateReady();
+    await auth.authStateReady();
     button.disabled=false;
     status.textContent="";
   }catch(error){
     console.error("Discover Firebase initialization failed:",error?.code||"initialization_error",error?.message||"");
-    showError(error?.message||"Could not initialize the shared Discover Firebase authentication.");
+    showError(error?.message||"Could not initialize the Discover Firebase authentication.");
   }
 }
 button.addEventListener("click",async()=>{
@@ -72,11 +80,11 @@ button.addEventListener("click",async()=>{
   button.disabled=true;
   status.textContent="Opening Google sign-in…";
   try{
-    const provider=new firebase.GoogleAuthProvider();
+    const provider=new GoogleAuthProvider();
     provider.setCustomParameters({prompt:"select_account"});
-    // Call the same initialized Firebase Auth instance and SDK as the admin.
-    // No setup await occurs before signInWithPopup, preserving the user gesture.
-    const credential=await firebase.signInWithPopup(firebase.auth,provider);
+    // Match the admin web flow: call signInWithPopup directly from the click
+    // handler after Firebase initialization has already completed.
+    const credential=await signInWithPopup(auth,provider);
     if(!credential.user)throw new Error("Google did not return an authenticated user.");
     const idToken=await credential.user.getIdToken(true);
     status.textContent="Verifying administrator permissions…";
