@@ -83,10 +83,12 @@ export async function handleMcpOAuthRequest(request, env) {
     let claims;
     try { claims = await verifyFirebaseIdToken(idToken, env.FIREBASE_PROJECT_ID || "studio-5739835328-3b0c7"); } catch { return json({ error: "invalid_identity_token" }, 401); }
     if (claims.email_verified !== true || String(claims.email || "").toLowerCase() !== String(env.DIRECTORY_ADMIN_EMAIL || "nexaurenstore@gmail.com").toLowerCase()) return json({ error: "administrator_account_required" }, 403);
-    const membership = await env.DB.prepare("SELECT role FROM admin_memberships WHERE user_id=(SELECT id FROM discover_users WHERE auth_subject=? LIMIT 1) AND is_active=1 LIMIT 1").bind(claims.sub).first();
+    const discoverUser = await env.DB.prepare("SELECT id FROM discover_users WHERE auth_subject=? LIMIT 1").bind(claims.sub).first();
+    if (!discoverUser?.id) return json({ error: "discover_admin_account_not_initialized" }, 403);
+    const membership = await env.DB.prepare("SELECT role FROM admin_memberships WHERE user_id=? AND is_active=1 LIMIT 1").bind(discoverUser.id).first();
     if (!membership || !["owner", "administrator"].includes(membership.role)) return json({ error: "admin_access_required" }, 403);
     const code = randomToken(32);
-    await env.DB.prepare("INSERT INTO mcp_oauth_codes (code_hash,client_id,redirect_uri,code_challenge,scope,user_id,email,expires_at) VALUES (?,?,?,?,?,?,?,datetime('now','+90 seconds'))").bind(await hash(code), pending.client_id, pending.redirect_uri, pending.code_challenge, pending.scope, claims.sub, claims.email).run();
+    await env.DB.prepare("INSERT INTO mcp_oauth_codes (code_hash,client_id,redirect_uri,code_challenge,scope,user_id,email,expires_at) VALUES (?,?,?,?,?,?,?,datetime('now','+90 seconds'))").bind(await hash(code), pending.client_id, pending.redirect_uri, pending.code_challenge, pending.scope, discoverUser.id, claims.email).run();
     await env.DB.prepare("DELETE FROM mcp_oauth_pending WHERE request_id_hash=?").bind(await hash(requestId)).run();
     const redirect = new URL(pending.redirect_uri);
     redirect.searchParams.set("code", code);
@@ -104,7 +106,6 @@ export async function handleMcpOAuthRequest(request, env) {
     if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return json({ error: "invalid_grant" }, 400);
     const row = await env.DB.prepare("SELECT * FROM mcp_oauth_codes WHERE code_hash=? AND client_id=? AND redirect_uri=? AND used_at IS NULL AND expires_at>datetime('now') LIMIT 1").bind(await hash(code), clientId, redirectUri).first();
     if (!row) return json({ error: "invalid_grant" }, 400);
-    const expected = await hash(verifier);
     const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
     if (challenge !== row.code_challenge) return json({ error: "invalid_grant" }, 400);
     await env.DB.prepare("UPDATE mcp_oauth_codes SET used_at=CURRENT_TIMESTAMP WHERE code_hash=? AND used_at IS NULL").bind(await hash(code)).run();
