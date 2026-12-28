@@ -143,7 +143,7 @@ test("OAuth consent uses Google sign-in and never asks for an email password", a
   assert.equal(response.status, 200);
   assert.match(page, /Continue with Google/);
   assert.match(page, /<button id="google" type="button">/);
-  assert.match(page, /import \{ firebaseConfig \} from "\/js\/firebase-config\.js"/);
+  assert.match(page, /import\("\/js\/firebase-config\.js"\)/);
   assert.match(page, /firebase-app\.js/);
   assert.match(page, /firebase-auth\.js/);
   assert.match(page, /firebasejs\/13\.5\.1/);
