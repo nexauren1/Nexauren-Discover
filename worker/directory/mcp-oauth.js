@@ -88,7 +88,12 @@ async function prepareAuthentication(){
   return initializing;
 }
 button.addEventListener("click",async()=>{
-  if(button.disabled||!initialized)return;
+  if(button.disabled)return;
+  if(!initialized){
+    button.disabled=true;
+    await prepareAuthentication();
+    return;
+  }
   button.disabled=true;
   status.textContent="Opening Google sign-in…";
   try{
