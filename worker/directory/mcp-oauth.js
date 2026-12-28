@@ -1,4 +1,4 @@
-import { verifyFirebaseIdToken } from "../discover/auth.js";
+import { requireDiscoverUser } from "../discover/auth.js";
 
 const ORIGIN = "https://discover.nexaurenstory.com";
 const ISSUER = ORIGIN;
@@ -80,15 +80,17 @@ export async function handleMcpOAuthRequest(request, env) {
     const idToken = String(form.get("id_token") || "");
     const pending = await env.DB.prepare("SELECT * FROM mcp_oauth_pending WHERE request_id_hash=? AND expires_at>datetime('now') LIMIT 1").bind(await hash(requestId)).first();
     if (!pending) return json({ error: "authorization_request_expired" }, 400);
-    let claims;
-    try { claims = await verifyFirebaseIdToken(idToken, env.FIREBASE_PROJECT_ID || "studio-5739835328-3b0c7"); } catch { return json({ error: "invalid_identity_token" }, 401); }
-    if (claims.email_verified !== true || String(claims.email || "").toLowerCase() !== String(env.DIRECTORY_ADMIN_EMAIL || "nexaurenstore@gmail.com").toLowerCase()) return json({ error: "administrator_account_required" }, 403);
-    const discoverUser = await env.DB.prepare("SELECT id FROM discover_users WHERE auth_subject=? LIMIT 1").bind(claims.sub).first();
-    if (!discoverUser?.id) return json({ error: "discover_admin_account_not_initialized" }, 403);
-    const membership = await env.DB.prepare("SELECT role FROM admin_memberships WHERE user_id=? AND is_active=1 LIMIT 1").bind(discoverUser.id).first();
+    let user;
+    try {
+      user = await requireDiscoverUser(new Request(ORIGIN + "/mcp/oauth/authorize", { headers: { authorization: "Bearer " + idToken } }), env);
+    } catch {
+      return json({ error: "verified_administrator_login_required" }, 401);
+    }
+    if (String(user.email || "").toLowerCase() !== String(env.DIRECTORY_ADMIN_EMAIL || "nexaurenstore@gmail.com").toLowerCase()) return json({ error: "administrator_account_required" }, 403);
+    const membership = await env.DB.prepare("SELECT role FROM admin_memberships WHERE user_id=? AND is_active=1 LIMIT 1").bind(user.id).first();
     if (!membership || !["owner", "administrator"].includes(membership.role)) return json({ error: "admin_access_required" }, 403);
     const code = randomToken(32);
-    await env.DB.prepare("INSERT INTO mcp_oauth_codes (code_hash,client_id,redirect_uri,code_challenge,scope,user_id,email,expires_at) VALUES (?,?,?,?,?,?,?,datetime('now','+90 seconds'))").bind(await hash(code), pending.client_id, pending.redirect_uri, pending.code_challenge, pending.scope, discoverUser.id, claims.email).run();
+    await env.DB.prepare("INSERT INTO mcp_oauth_codes (code_hash,client_id,redirect_uri,code_challenge,scope,user_id,email,expires_at) VALUES (?,?,?,?,?,?,?,datetime('now','+90 seconds'))").bind(await hash(code), pending.client_id, pending.redirect_uri, pending.code_challenge, pending.scope, user.id, user.email).run();
     await env.DB.prepare("DELETE FROM mcp_oauth_pending WHERE request_id_hash=?").bind(await hash(requestId)).run();
     const redirect = new URL(pending.redirect_uri);
     redirect.searchParams.set("code", code);
