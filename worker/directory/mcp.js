@@ -276,7 +276,7 @@ export async function handleDiscoverMcpRequest(request, env) {
     return rpcResult(id, {
       protocolVersion: message.params?.protocolVersion || PROTOCOL_VERSION,
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: "nexauren-discover", title: "Nexauren Discover", version: "2.0.0", icons: [{ src: "https://discover.nexaurenstory.com/brand-icon.png", mimeType: "image/png", sizes: ["96x96"] }] },
+      serverInfo: { name: "nexauren-discover", title: "Nexauren Discover", version: "2.0.0", websiteUrl: "https://discover.nexaurenstory.com", icons: [{ src: "https://discover.nexaurenstory.com/brand-icon.png", mimeType: "image/png", sizes: ["96x96"] }], _meta: { "com.nexauren.plugin/categories": ["Research & Discovery", "Web Directory", "Editorial Management"] } },
       instructions: "Use search_websites to find candidates. Create a pending preview before publication. Publish only after an explicit editorial instruction."
     }, version);
   }
