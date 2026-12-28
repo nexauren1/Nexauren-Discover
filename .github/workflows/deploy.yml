@@ -49,7 +49,9 @@ jobs:
           test -s directory-site/social-preview.jpg
           test -s directory-site/css/styles.css
           test -s directory-site/js/app.js
+          test -s directory-site/js/firebase.js
           node --input-type=module --check < directory-site/js/app.js
+          node --input-type=module --check < directory-site/js/firebase.js
           node --input-type=module --check < directory-site/js/analytics.js
           node --check worker/index.js
           node --check worker/discover/api.js
@@ -186,6 +188,22 @@ jobs:
               !Array.isArray(oauthMetadata.code_challenge_methods_supported) ||
               !oauthMetadata.code_challenge_methods_supported.includes("S256")) {
             failures.push("MCP OAuth 2.1 authorization-code/PKCE discovery metadata is invalid.");
+          }
+          const firebaseModuleResponse = await request("/js/firebase.js");
+          const firebaseModuleContentType = (firebaseModuleResponse.headers.get("content-type") || "").toLowerCase();
+          const firebaseModule = await firebaseModuleResponse.text();
+          if (!firebaseModuleContentType.includes("javascript") ||
+              !firebaseModule.includes("firebasejs/13.4.0/firebase-app.js") ||
+              !firebaseModule.includes("firebasejs/13.4.0/firebase-auth.js") ||
+              !firebaseModule.includes("GoogleAuthProvider") ||
+              !firebaseModule.includes("signInWithPopup")) {
+            failures.push("The production Firebase authentication module is missing or is not served as JavaScript.");
+          }
+          const firebaseConfigResponse = await request("/js/firebase-config.js");
+          const firebaseConfigModule = await firebaseConfigResponse.text();
+          if (!firebaseConfigModule.includes("export const firebaseConfig") ||
+              !firebaseConfigModule.includes("projectId")) {
+            failures.push("The runtime Firebase configuration module is not being served.");
           }
           const mcpMetadataResponse = await request("/mcp/metadata.json");
           const mcpMetadata = await mcpMetadataResponse.json().catch(() => ({}));
