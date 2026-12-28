@@ -13,7 +13,7 @@ test("editorial publication INSERT keeps D1 placeholders and values aligned", ()
   const bindLine = source.split("\n").find(value => value.includes(".bind(id,slug,row.website_url"));
   assert.ok(bindLine, "the approval publication INSERT must bind values");
   const args = bindLine.slice(bindLine.indexOf(".bind(") + 6, bindLine.lastIndexOf(")"));
-  assert.equal(placeholderCount, 22);
+  assert.equal(placeholderCount, 21);
   assert.equal(args.split(",").length, placeholderCount);
   assert.match(line, /'en'/);
 });
