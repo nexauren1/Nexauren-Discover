@@ -6,14 +6,14 @@ const source = await readFile(new URL("../worker/directory/api.js", import.meta.
 const html = await readFile(new URL("../directory-site/index.html", import.meta.url), "utf8");
 const workflow = await readFile(new URL("../.github/workflows/deploy.yml", import.meta.url), "utf8");
 
-test("owner approval INSERT has matching D1 placeholders and values", () => {
-  const line = source.split("\n").find(value => value.includes("INSERT INTO directory_sites") && value.includes("VALUES"));
+test("editorial publication INSERT keeps D1 placeholders and values aligned", () => {
+  const line = source.split("\n").find(value => value.includes("INSERT INTO directory_sites") && value.includes("VALUES") && value.includes("'published'"));
   assert.ok(line, "the approval publication INSERT must exist");
   const placeholderCount = (line.match(/\?/g) || []).length;
   const bindLine = source.split("\n").find(value => value.includes(".bind(id,slug,row.website_url"));
   assert.ok(bindLine, "the approval publication INSERT must bind values");
   const args = bindLine.slice(bindLine.indexOf(".bind(") + 6, bindLine.lastIndexOf(")"));
-  assert.equal(placeholderCount, 24);
+  assert.equal(placeholderCount, 21);
   assert.equal(args.split(",").length, placeholderCount);
   assert.match(line, /'en'/);
 });
@@ -26,23 +26,24 @@ test("automatic product sitemap includes only published owner-approved listings"
   assert.equal((source.match(/const SITEMAP_PAGE_SIZE/g) || []).length, 1);
 });
 
-test("Discover uses the supplied compass image for favicon, header and social sharing", () => {
-  assert.ok(html.includes('rel="icon" href="/favicon.ico?v=20261226"'));
-  assert.ok(html.includes('rel="icon" href="/brand-icon.png?v=20261226"'));
-  assert.ok(html.includes('rel="apple-touch-icon" href="/brand-icon.png?v=20261226"'));
-  assert.ok(html.includes('class="brand-mark-image" src="/brand-icon.png?v=20261226"'));
-  assert.ok(html.includes('property="og:image" content="https://discover.nexaurenstory.com/brand-icon.png?v=20261226"'));
+test("Discover exposes the supplied compass image directly for Google and social sharing", () => {
+  assert.ok(html.includes('rel="icon" href="/brand-icon.png" type="image/png" sizes="256x256"'));
+  assert.ok(html.includes('rel="shortcut icon" href="/brand-icon.png" type="image/png"'));
+  assert.ok(html.includes('rel="apple-touch-icon" href="/brand-icon.png"'));
+  assert.ok(html.includes('class="brand-mark-image" src="/brand-icon.png"'));
+  assert.ok(html.includes('property="og:image" content="https://discover.nexaurenstory.com/brand-icon.png"'));
   assert.ok(html.includes('property="og:image:type" content="image/png"'));
   assert.ok(html.includes('name="twitter:card" content="summary"'));
-  assert.ok(html.includes('name="twitter:image" content="https://discover.nexaurenstory.com/brand-icon.png?v=20261226"'));
+  assert.ok(html.includes('name="twitter:image" content="https://discover.nexaurenstory.com/brand-icon.png"'));
   assert.ok(!html.includes("social-preview.jpg"));
   assert.ok(!html.includes("social-preview.svg"));
   assert.ok(html.includes('"@type":"Organization"'));
   assert.ok(html.includes('"@type":"WebSite"'));
   assert.ok(source.includes('"/social-preview.jpg"'));
   assert.ok(source.includes('"/social-preview.svg"'));
-  assert.ok(source.includes('Response.redirect(new URL("/brand-icon.png?v=20261226"'));
+  assert.ok(source.includes('Response.redirect(new URL("/brand-icon.png",url)'));
   assert.ok(source.includes('actual.startsWith("image/png")'));
+  assert.ok(source.includes('headers.set("content-type","image/png")'));
   assert.ok(workflow.includes("assets-source/discover/brand-icon.png.b64"));
   assert.ok(workflow.includes("bytes([137, 80, 78, 71, 13, 10, 26, 10])"));
   assert.ok(workflow.includes("directory-site/brand-icon.png"));

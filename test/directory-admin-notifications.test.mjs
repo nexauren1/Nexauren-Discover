@@ -192,13 +192,14 @@ test("failed admin email delivery remains queued for an automatic retry", async 
   }
 });
 
-test("submission, owner decisions and email failures are wired to admin alerts", () => {
-  for (const event of ["new_submission","approval_email_sent","owner_approved","owner_declined","editorial_rejected","email_delivery_failed"]) {
+test("submission and delivery failures are wired to admin alerts while the daily digest remains", () => {
+  for (const event of ["new_submission","email_delivery_failed"]) {
     assert.ok(directoryApi.includes('eventType:"'+event+'"'),"missing admin alert for "+event);
   }
   assert.ok(directoryApi.includes("admin_email_configured:Boolean(env.DIRECTORY_ADMIN_EMAIL)"));
   assert.ok(workerSource.includes("runDirectoryAdminNotifications(env,{limit:15})"));
   assert.ok(workerSource.includes("queueDirectoryDailyDigest(env)"));
+  assert.ok(!workerSource.includes("runDirectoryOwnerReminders(env)"));
   assert.ok(productionConfig.includes('"DIRECTORY_ADMIN_EMAIL": "nexaurenstore@gmail.com"'));
   assert.ok(productionConfig.includes('"*/5 * * * *"'));
   assert.ok(productionConfig.includes('"3 7 * * *"'));

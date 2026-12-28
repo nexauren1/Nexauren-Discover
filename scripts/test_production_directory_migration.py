@@ -70,6 +70,32 @@ before_counts = {
 
 for migration in sorted(MIGRATIONS.glob("*.sql")):
     db.executescript(migration.read_text(encoding="utf-8"))
+    if migration.name == "0011_submission_first_owner_management.sql":
+        # Model the live catalogue immediately before the reactivation migration.
+        # These are the three existing production listings and must survive 0013.
+        db.executemany(
+            """
+            INSERT INTO directory_sites (
+                id,slug,website_url,url_key,website_name,category_slug,description,
+                status,source_submission_id
+            ) VALUES (?,?,?,?,?,?,?,'published',NULL)
+            """,
+            [
+                ("live-artist-tool","free-audio-to-midi-converter-bdecef",
+                 "https://artist.nexaurenstory.com/tools/audio-to-midi",
+                 "https://artist.nexaurenstory.com/tools/audio-to-midi",
+                 "Free Audio to MIDI Converter","tools-software",
+                 "Convert audio melodies into MIDI in your browser."),
+                ("live-artist","nexauren-artist-14c9fd",
+                 "https://artist.nexaurenstory.com/","https://artist.nexaurenstory.com/",
+                 "Nexauren Artist","design-creativity",
+                 "Creative tools for independent musicians."),
+                ("live-business","free-business-tools-better-business-decisions-587183",
+                 "https://business.nexaurenstory.com/","https://business.nexaurenstory.com/",
+                 "Free Business Tools","business-services",
+                 "Practical tools for small business operations."),
+            ],
+        )
 
 after_tables = {
     row[0] for row in db.execute(
@@ -92,14 +118,25 @@ for table in ("discoveries_legacy_0001","creator_profiles_legacy_0001"):
 rows = db.execute(
     "SELECT id,slug,status FROM directory_sites ORDER BY slug"
 ).fetchall()
-if rows:
-    raise SystemExit(f"Submission-first migration must remove old public product pages: {rows}")
+expected_slugs = {
+    "free-audio-to-midi-converter-bdecef",
+    "nexauren-artist-14c9fd",
+    "free-business-tools-better-business-decisions-587183",
+}
+actual_slugs = {row[1] for row in rows}
+if actual_slugs != expected_slugs or len(rows) != 3:
+    raise SystemExit(f"Existing public catalogue rows were not preserved: {rows}")
 
 category_count = db.execute(
     "SELECT COUNT(*) FROM directory_categories WHERE is_active=1"
 ).fetchone()[0]
-if category_count != 0:
-    raise SystemExit(f"Public categories must be disabled, got {category_count} active categories.")
+if category_count != 9:
+    raise SystemExit(f"Expected 9 active catalogue categories after reactivation, got {category_count}.")
+ideas = db.execute(
+    "SELECT name,is_active FROM directory_categories WHERE slug='ideas-inspiration'"
+).fetchone()
+if ideas != ("Ideas & Inspiration", 1):
+    raise SystemExit(f"Ideas & Inspiration category was not activated: {ideas}")
 
 submission_columns = {
     row[1] for row in db.execute("PRAGMA table_info(directory_submissions)")
@@ -140,4 +177,4 @@ fk_errors = db.execute("PRAGMA foreign_key_check").fetchall()
 if fk_errors:
     raise SystemExit(f"Production directory migration failed foreign-key validation: {fk_errors[:5]}")
 
-print("Production migration test passed: legacy Discover users, profiles, admin roles, discoveries and media remain intact; old directory products are removed, categories disabled, private owner reminder/edit fields and the durable admin email notification outbox are added.")
+print("Production migration test passed: existing Discover users, profiles, admin roles, discoveries, media and all three directory listings remain intact; nine public categories are active and Ideas & Inspiration is available.")

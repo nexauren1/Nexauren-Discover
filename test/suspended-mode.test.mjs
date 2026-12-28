@@ -17,7 +17,8 @@ function makeEnv(overrides={}) {
         async run(){return {success:true};}
       };
     },
-    async batch(){return [];}
+    async batch(){return [];},
+    async exec(){return {success:true};}
   };
   return {
     DIRECTORY_V1:"true",
@@ -32,7 +33,7 @@ async function request(path,env=makeEnv(),options={}) {
   return worker.fetch(new Request(site+path,options),env);
 }
 
-test("production config enables the submission-first site and uses the existing production Worker",()=>{
+test("production config enables the public catalogue and existing production Worker",()=>{
   const config=JSON.parse(readFileSync(new URL("../wrangler.production.jsonc",import.meta.url),"utf8"));
   assert.equal(config.name,"discover-prod");
   assert.equal(config.assets?.directory,"./directory-site");
@@ -45,41 +46,51 @@ test("production config enables the submission-first site and uses the existing 
   assert.ok(config.secrets?.required?.includes("RESEND_API_KEY"));
 });
 
-test("homepage explains submit, private draft, owner approval and sharing without a catalogue",async()=>{
+test("homepage exposes the public catalogue, categories, search and new discoveries",async()=>{
   const response=await request("/");
   const html=await response.text();
   assert.equal(response.status,200);
-  for(const phrase of ["Submit your product","Review your private draft","Approve, publish and share","No account required"])assert.ok(html.includes(phrase),phrase);
-  assert.doesNotMatch(html,/Browse categories|New discoveries|Explore the directory|site-card|category-grid/i);
-  assert.doesNotMatch(html,/href=["']\/categories|href=["']\/category\//i);
+  for(const phrase of ["Discover useful tools","Find your next idea","Explore the catalogue","Fresh discoveries","directory-search"])assert.ok(html.includes(phrase),phrase);
+  assert.match(html,/href=["']\/categories["']/i);
+  assert.match(html,/href=["']\/submit["']/i);
   assert.match(html,/<html lang=["']en["']/i);
 });
 
-test("public category and catalogue APIs are intentionally disabled",async()=>{
-  for(const path of ["/api/v2/directory/categories","/api/v2/directory/sites?limit=10"]) {
+test("public catalogue API and category pages are enabled",async()=>{
+  const categoriesResponse=await request("/api/v2/directory/categories");
+  const categories=await categoriesResponse.json();
+  assert.equal(categoriesResponse.status,200);
+  assert.equal(categories.categories.length,9);
+  assert.ok(categories.categories.some(item=>item.slug==="ideas-inspiration"));
+
+  const sitesResponse=await request("/api/v2/directory/sites?limit=10");
+  const sites=await sitesResponse.json();
+  assert.equal(sitesResponse.status,200);
+  assert.deepEqual(sites.items,[]);
+  assert.equal(sites.total,0);
+  assert.equal(sites.next_offset,null);
+
+  for(const path of ["/categories","/category/tools-software","/category/ideas-inspiration"]) {
     const response=await request(path);
-    const body=await response.json();
-    assert.equal(response.status,410,path);
-    assert.equal(body.error,"public_catalog_disabled");
-  }
-  for(const path of ["/categories","/category/tools-software"]) {
-    const response=await request(path);
-    assert.equal(response.status,410,path);
-    assert.match(response.headers.get("x-robots-tag")||"",/noindex,nofollow/);
+    const html=await response.text();
+    assert.equal(response.status,200,path);
+    assert.match(html,/Nexauren Discover/);
+    assert.match(html,/canonical/);
   }
 });
 
-test("submission page collects only website, owner email and authorisation",async()=>{
+test("submission page collects website, contact email and editorial authorisation",async()=>{
   const response=await request("/submit");
   const html=await response.text();
   assert.equal(response.status,200);
   for(const field of ['name="website_url"','name="contact_email"','name="confirmation"'])assert.ok(html.includes(field),field);
   for(const field of ['name="website_name"','name="category"','name="short_description"','name="long_description"','name="tags"'])assert.ok(!html.includes(field),field);
   assert.match(html,/No account is required/);
-  assert.match(html,/not published until you approve/i);
+  assert.match(html,/single confirmation email if it goes live/i);
+  assert.doesNotMatch(html,/private draft.*approval reminder|approval reminder.*page links/i);
 });
 
-test("private owner approval pages are noindex and non-cacheable",async()=>{
+test("legacy owner approval pages remain private and non-cacheable",async()=>{
   const response=await request("/review/invalid-token");
   const html=await response.text();
   assert.equal(response.status,200);
@@ -89,7 +100,7 @@ test("private owner approval pages are noindex and non-cacheable",async()=>{
   assert.match(html,/This draft link is unavailable/);
 });
 
-test("private owner edit pages are noindex and non-cacheable",async()=>{
+test("legacy owner edit pages remain private and non-cacheable",async()=>{
   const response=await request("/manage/invalid-token");
   const html=await response.text();
   assert.equal(response.status,200);
@@ -99,12 +110,13 @@ test("private owner edit pages are noindex and non-cacheable",async()=>{
   assert.match(html,/This edit link is unavailable/);
 });
 
-test("robots and sitemap expose only public static pages and block private workflows",async()=>{
+test("robots and sitemap expose public pages while blocking private workflows and MCP",async()=>{
   const robots=await request("/robots.txt");
   const robotsText=await robots.text();
   assert.equal(robots.status,200);
   assert.match(robotsText,/Allow: \/\n/);
   assert.match(robotsText,/Disallow: \/api\//);
+  assert.match(robotsText,/Disallow: \/mcp/);
   assert.match(robotsText,/Disallow: \/admin/);
   assert.match(robotsText,/Disallow: \/review\//);
   assert.match(robotsText,/Disallow: \/manage\//);
@@ -119,9 +131,8 @@ test("robots and sitemap expose only public static pages and block private workf
   const staticSitemap=await request("/sitemap-static.xml");
   const staticSitemapText=await staticSitemap.text();
   assert.equal(staticSitemap.status,200);
-  for(const path of ["/","/submit","/about","/privacy","/terms"])assert.ok(staticSitemapText.includes(site+path),path);
+  for(const path of ["/","/categories","/submit","/about","/privacy","/terms"])assert.ok(staticSitemapText.includes(site+path),path);
   assert.doesNotMatch(staticSitemapText,/\/website\/|\/category\//);
-  assert.doesNotMatch(sitemapText,/\/website\/|\/category\//);
 });
 
 test("legacy catalogue links are retired instead of redirecting to public products",async()=>{
@@ -130,36 +141,50 @@ test("legacy catalogue links are retired instead of redirecting to public produc
   assert.match(response.headers.get("x-robots-tag")||"",/noindex,nofollow/);
 });
 
-test("health endpoint reports submission-first mode, not a public catalogue count",async()=>{
+test("health endpoint reports the public editorial catalogue mode",async()=>{
   const response=await request("/api/v2/directory/health");
   const body=await response.json();
   assert.equal(response.status,200);
   assert.equal(body.ok,true);
   assert.equal(body.service,"nexauren-directory");
-  assert.equal(body.mode,"submission-first");
+  assert.equal(body.mode,"public-catalog-editorial");
   assert.equal("published_sites" in body,false);
 });
 
-test("daily scheduled execution runs only private owner reminders while directory mode is enabled",async()=>{
-  let queries=[];
-  const DB={
-    prepare(sql){queries.push(sql);return {async all(){return {results:[]};},bind(){return this;}};}
-  };
-  await worker.scheduled({cron:"3 7 * * *"}, {DIRECTORY_V1:"true",DB,RESEND_API_KEY:"test"});
-  assert.equal(queries.length,1);
-  assert.match(queries[0],/owner_approval_status='awaiting_owner'/);
-  assert.doesNotMatch(queries.join(" "),/DELETE FROM discover_search_interests|discover_imagekit_cleanup_queue/);
+test("daily schedule keeps the activity digest and no longer runs owner reminders",async()=>{
+  const env=makeEnv();
+  await worker.scheduled({cron:"3 7 * * *"},env);
+  const workerSource=readFileSync(new URL("../worker/index.js",import.meta.url),"utf8");
+  assert.ok(workerSource.includes("queueDirectoryDailyDigest(env)"));
+  assert.doesNotMatch(workerSource,/runDirectoryOwnerReminders/);
 });
 
-test("owner approval, reminder token and private edit workflows are implemented",()=>{
+test("editorial publishing replaces owner approvals and sends confirmation only after publication",()=>{
   const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
+  const workerSource=readFileSync(new URL("../worker/index.js",import.meta.url),"utf8");
   const translation=readFileSync(new URL("../worker/directory/translation.js",import.meta.url),"utf8");
-  assert.ok(api.includes("owner_reminder_token_hash"));
-  assert.ok(api.includes("owner_reminder_sent_at"));
-  assert.ok(api.includes("owner_edit_token_hash"));
-  assert.ok(api.includes("runDirectoryOwnerReminders"));
-  assert.ok(api.includes("datetime('now','+48 hours')"));
-  assert.ok(api.includes("owner_edit_expires_at"));
-  assert.ok(api.includes("descriptionHtml(row.long_description"));
+  assert.ok(api.includes('reason:"owner_approval_flow_disabled"'));
+  assert.ok(api.includes("discover-publication-confirmation-"));
+  assert.ok(api.includes('receipt_email_status=\'not_sent\''));
+  assert.ok(api.includes("owner_approval_disabled"));
+  assert.ok(api.includes("owner_review_disabled"));
+  assert.ok(api.includes("owner_email=NULL"));
+  assert.match(api,/status='published',category_slug=/);
+  assert.ok(workerSource.includes("handleDiscoverMcpRequest"));
   assert.ok(translation.includes("preserveParagraphs"));
+});
+
+test("MCP endpoint is private and routed on the production Worker",()=>{
+  const api=readFileSync(new URL("../worker/directory/mcp.js",import.meta.url),"utf8");
+  const workerSource=readFileSync(new URL("../worker/index.js",import.meta.url),"utf8");
+  for(const tool of ["search_websites","search_catalogue","list_submissions","create_listing_preview","edit_listing_preview","publish_listing","decline_listing"])assert.ok(api.includes(tool),tool);
+  assert.ok(api.includes("DISCOVER_MCP_API_KEY"));
+  assert.match(workerSource,/url\.pathname === ["']\/mcp["']/);
+});
+
+test("publication migration reactivates categories without deleting existing catalogue rows",()=>{
+  const migration=readFileSync(new URL("../migrations/production-directory/0013_reactivate_catalog.sql",import.meta.url),"utf8");
+  assert.match(migration,/UPDATE directory_categories[\s\S]*is_active = 1/);
+  assert.match(migration,/Ideas & Inspiration/);
+  assert.doesNotMatch(migration,/DELETE FROM|DROP TABLE|TRUNCATE/i);
 });

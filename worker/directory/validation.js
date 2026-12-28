@@ -1,6 +1,6 @@
 const CATEGORY_SLUGS = new Set([
   "tools-software","ai-technology","websites-platforms","apps-games",
-  "business-services","education-resources","design-creativity","other"
+  "business-services","education-resources","design-creativity","ideas-inspiration","other"
 ]);
 const PRICING_MODELS = new Set(["unknown","free","freemium","paid","open-source"]);
 

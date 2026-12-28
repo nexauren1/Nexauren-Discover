@@ -505,3 +505,23 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 .owner-edit-form textarea{min-height:7rem}
 .owner-review-card .detail-description-structured{margin-top:1rem}
 @media(max-width:760px){.workflow-steps{grid-template-columns:1fr}.workflow-step{padding:1.1rem}.workflow-step h3{margin-top:.75rem}}
+
+
+/* Public catalogue search and editorial preview controls */
+.directory-search{display:flex;gap:10px;max-width:620px;margin:22px 0 0}
+.directory-search input{flex:1;min-width:0;min-height:48px;padding:12px 15px;border:1px solid var(--line-strong);border-radius:11px;background:rgba(8,15,27,.86);color:var(--text);font:inherit}
+.search-results{scroll-margin-top:90px}
+.category-section{padding-top:32px}
+.admin-edit-form{display:grid;gap:11px;margin-top:16px;padding:15px;border:1px solid var(--line-strong);border-radius:12px;background:rgba(4,11,22,.34)}
+.admin-edit-form label{display:grid;gap:6px;color:var(--soft);font-size:11px;font-weight:750}
+.admin-edit-form input,.admin-edit-form textarea,.admin-edit-form select{width:100%;min-width:0;min-height:40px;padding:10px 11px;border:1px solid var(--line-strong);border-radius:8px;background:#0d1728;color:var(--text);font:inherit;font-size:12px}
+.admin-edit-form textarea{resize:vertical;line-height:1.6}
+.admin-edit-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.admin-edit-hint{margin:0;color:var(--muted);font-size:10px;line-height:1.55}
+@media(max-width:760px){
+  .directory-search{display:grid;grid-template-columns:1fr}
+  .admin-edit-two{grid-template-columns:1fr}
+  .admin-edit-form{padding:12px}
+  .admin-edit-form .admin-listing-actions{display:grid;grid-template-columns:1fr}
+  .admin-edit-form .admin-listing-actions .button{width:100%}
+}
