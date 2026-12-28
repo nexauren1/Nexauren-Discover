@@ -307,7 +307,19 @@ function siteGrid(items,emptyTitle="The directory is just getting started",empty
     ? '<div class="site-grid">'+items.map(card).join("")+'</div>'
     : '<div class="empty-state"><div class="empty-icon">✳</div><h2>'+escapeHtml(emptyTitle)+'</h2><p>'+escapeHtml(emptyText)+'</p><a class="button button-primary" href="/submit">Submit a website</a></div>';
 }
+function validMcpServiceRequest(request,env) {
+  const expected=String(env.DISCOVER_MCP_API_KEY||"");
+  const supplied=String(request.headers.get("authorization")||"").replace(/^Bearer\\s+/i,"");
+  if(!expected||!supplied)return false;
+  let difference=expected.length^supplied.length;
+  const length=Math.max(expected.length,supplied.length);
+  for(let index=0;index<length;index+=1)difference|=(expected.charCodeAt(index)||0)^(supplied.charCodeAt(index)||0);
+  return difference===0;
+}
 async function adminUser(request,env) {
+  if(validMcpServiceRequest(request,env)) {
+    return {id:"discover-mcp-service",email:env.DIRECTORY_ADMIN_EMAIL||"mcp@discover.nexaurenstory.com",role:"administrator",auth_method:"mcp_api_key"};
+  }
   const user=await requireDiscoverUser(request,env);
   const membership=await env.DB.prepare("SELECT role FROM admin_memberships WHERE user_id=? AND is_active=1 LIMIT 1").bind(user.id).first();
   if(!membership || !["owner","administrator"].includes(membership.role)) {
