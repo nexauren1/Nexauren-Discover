@@ -1,4 +1,5 @@
 import { handleDirectoryRequest } from "./api.js";
+import { authenticateMcpOAuthToken } from "./mcp-oauth.js";
 
 const PROTOCOL_VERSION = "2025-03-26";
 const TOOLS = [
@@ -276,7 +277,7 @@ export async function handleDiscoverMcpRequest(request, env) {
     return rpcResult(id, {
       protocolVersion: message.params?.protocolVersion || PROTOCOL_VERSION,
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: "nexauren-discover", version: "1.0.0" },
+      serverInfo: { name: "nexauren-discover", title: "Nexauren Discover", version: "2.0.0", icons: [{ src: "https://discover.nexaurenstory.com/brand-icon.png", mimeType: "image/png", sizes: ["96x96"] }] },
       instructions: "Use search_websites to find candidates. Create a pending preview before publication. Publish only after an explicit editorial instruction."
     }, version);
   }
@@ -286,6 +287,8 @@ export async function handleDiscoverMcpRequest(request, env) {
     const toolName = String(message.params?.name || "");
     const args = message.params?.arguments && typeof message.params.arguments === "object" ? message.params.arguments : {};
     try {
+      const readOnly = toolName === "search_websites" || toolName === "search_catalogue";
+      if (!readOnly && !String(oauthIdentity.scope || "").split(" ").includes("discover.write")) throw new Error("insufficient_scope: discover.write is required for editorial operations.");
       const result = await executeTool(toolName, args, env, env.DISCOVER_MCP_API_KEY);
       return rpcResult(id, {
         content: [{ type: "text", text: JSON.stringify(result) }],
