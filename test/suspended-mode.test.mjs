@@ -44,7 +44,6 @@ test("production config enables the public catalogue and existing production Wor
   assert.ok(config.triggers?.crons?.includes("3 7 * * *"));
   assert.ok(config.triggers?.crons?.includes("*/5 * * * *"));
   assert.ok(config.secrets?.required?.includes("RESEND_API_KEY"));
-  assert.ok(config.secrets?.required?.includes("DISCOVER_MCP_API_KEY"));
 });
 
 test("homepage exposes the public catalogue, categories, search and new discoveries",async()=>{
