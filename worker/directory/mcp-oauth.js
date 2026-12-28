@@ -57,7 +57,7 @@ export async function handleMcpOAuthRequest(request, env) {
     const clientId = randomToken(24);
     const clientName = String(body.client_name || "MCP client").slice(0, 120);
     await env.DB.prepare("INSERT INTO mcp_oauth_clients (client_id,client_name,redirect_uris_json) VALUES (?,?,?)").bind(clientId, clientName, JSON.stringify([...new Set(redirects)])).run();
-    return json({ client_id: clientId, client_name: clientName, redirect_uris: [...new Set(redirects)], token_endpoint_auth_method: "none", grant_types: ["authorization_code"], response_types: ["code"] }, 201);
+    return json({ client_id: clientId, client_id_issued_at: Math.floor(Date.now() / 1000), client_name: clientName, redirect_uris: [...new Set(redirects)], token_endpoint_auth_method: "none", grant_types: ["authorization_code"], response_types: ["code"] }, 201);
   }
   if (path === "/mcp/oauth/authorize" && request.method === "GET") {
     const clientId = String(url.searchParams.get("client_id") || "");
@@ -67,9 +67,10 @@ export async function handleMcpOAuthRequest(request, env) {
     const state = String(url.searchParams.get("state") || "");
     const responseType = String(url.searchParams.get("response_type") || "");
     const scope = String(url.searchParams.get("scope") || "discover.read discover.write");
+    const resource = String(url.searchParams.get("resource") || RESOURCE);
     const client = await env.DB.prepare("SELECT client_name,redirect_uris_json FROM mcp_oauth_clients WHERE client_id=?").bind(clientId).first();
     let redirects = []; try { redirects = JSON.parse(client?.redirect_uris_json || "[]"); } catch {}
-    if (!client || !redirects.includes(redirectUri) || !safeRedirect(redirectUri) || responseType !== "code" || method !== "S256" || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge) || !state || scope.split(" ").some(value => !SCOPES.includes(value))) return json({ error: "invalid_authorization_request" }, 400);
+    if (!client || resource !== RESOURCE || !redirects.includes(redirectUri) || !safeRedirect(redirectUri) || responseType !== "code" || method !== "S256" || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge) || !state || scope.split(" ").some(value => !SCOPES.includes(value))) return json({ error: "invalid_authorization_request" }, 400);
     const requestId = randomToken(24);
     await env.DB.prepare("INSERT INTO mcp_oauth_pending (request_id_hash,client_id,redirect_uri,state,code_challenge,scope,expires_at) VALUES (?,?,?,?,?,?,datetime('now','+10 minutes'))").bind(await hash(requestId), clientId, redirectUri, state, challenge, scope).run();
     return loginPage(requestId, client.client_name, String(env.FIREBASE_API_KEY || ""));
