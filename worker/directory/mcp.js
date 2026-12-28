@@ -258,7 +258,7 @@ export async function handleDiscoverMcpRequest(request, env) {
   if (request.method === "OPTIONS") return response(null, 204);
   if (request.method !== "POST") return response({ error: "method_not_allowed" }, 405, { allow: "POST, OPTIONS" });
   const authorization = request.headers.get("authorization") || "";
-  const supplied = authorization.replace(/^Bearer\\s+/i, "");
+  const supplied = authorization.replace(/^Bearer\s+/i, "");
   let access = null;
   try { access = await validateMcpAccessToken(supplied, env); } catch {}
   if (!access && env.DISCOVER_MCP_API_KEY && secureEqual(supplied, env.DISCOVER_MCP_API_KEY)) {
@@ -294,7 +294,7 @@ export async function handleDiscoverMcpRequest(request, env) {
     const args = message.params?.arguments && typeof message.params.arguments === "object" ? message.params.arguments : {};
     try {
       const requiredScope = ["search_websites", "search_catalogue"].includes(toolName) ? "discover.read" : "discover.write";
-      if (!String(access.scope || "").split(/\\s+/).includes(requiredScope)) {
+      if (!String(access.scope || "").split(/\s+/).includes(requiredScope)) {
         return rpcResult(id, { content: [{ type: "text", text: "The access token does not include " + requiredScope + "." }], isError: true }, version);
       }
       if (!env.DISCOVER_MCP_API_KEY && !["search_websites", "search_catalogue"].includes(toolName)) {
