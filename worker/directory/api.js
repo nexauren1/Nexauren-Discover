@@ -621,9 +621,9 @@ async function apiRequest(request,env,url) {
       return json({ok:true,status:"published",public_url:publicUrl,email_status:emailStatus,message:"The listing is public. The owner receives one confirmation email with the public link."});
     }catch(error){return json({error:error.message||"publication_failed"},error.status||500);}
   }
-  const inviteMatch=path.match(/^\\/api\\/v2\\/directory\\/admin\\/submissions\\/([0-9a-f-]+)\\/invite$/i);
+  const inviteMatch=path.match(/^\/api\/v2\/directory\/admin\/submissions\/([0-9a-f-]+)\/invite$/i);
   if(inviteMatch&&request.method==="POST")return json({error:"owner_approval_disabled",message:"Nexauren Discover now publishes through editorial review. No owner approval email is sent."},410);
-  const ownerReviewMatch=path.match(/^\\/api\\/v2\\/directory\\/owner-review\\/([a-f0-9]+)(?:\\/(approve|decline))?$/i);
+  const ownerReviewMatch=path.match(/^\/api\/v2\/directory\/owner-review\/([a-f0-9]+)(?:\/(approve|decline))?$/i);
   if(ownerReviewMatch)return json({error:"owner_review_disabled",message:"This legacy owner approval flow has been retired."},410);
   const rejectMatch=path.match(/^\/api\/v2\/directory\/admin\/submissions\/([0-9a-f-]+)\/reject$/i);
   if(rejectMatch&&request.method==="POST"){
