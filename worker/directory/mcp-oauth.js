@@ -43,49 +43,66 @@ function formBody(request) {
 function loginPage(requestId, clientName) {
   const safeId = String(requestId).replace(/[^a-f0-9]/g, "");
   const safeName = String(clientName).replace(/[&<>"']/g, "");
-  return html(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect Nexauren Discover</title><style>*{box-sizing:border-box}body{margin:0;background:#090d18;color:#f5f7ff;font:16px system-ui;min-height:100vh;display:grid;place-items:center;padding:24px}.card{width:min(440px,100%);background:#121a2b;border:1px solid #293650;border-radius:22px;padding:28px;box-shadow:0 24px 80px #0008}img{width:64px;height:64px;border-radius:16px}h1{font-size:25px;margin:18px 0 8px}p{color:#aab6cb;line-height:1.55}button{width:100%;margin-top:20px;padding:14px;border:1px solid #43516b;border-radius:11px;background:#fff;color:#202124;font-weight:650;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:12px}button:disabled{opacity:.55;cursor:not-allowed}button img{width:20px;height:20px}#status{min-height:24px;color:#ffc6a5;font-size:14px}</style><main class="card"><img src="/brand-icon.png" alt="Nexauren Discover"><h1>Connect Nexauren Discover</h1><p><b>${safeName || "ChatGPT"}</b> is requesting access to the Nexauren Discover catalogue and editorial tools. Continue with the Google account that administers Nexauren Discover. You can search the public catalogue, review submissions, prepare and edit listing previews, and publish or decline listings.</p><button id="google" type="button" disabled><img alt="" src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg">Continue with Google</button><p id="status" role="status">Preparing secure Google sign-in…</p><small>Only the authorized Nexauren Discover administrator account can approve this connection. Access tokens expire after one hour. Disconnecting the integration revokes its active token.</small></main><script type="module">
-import { firebaseConfig } from "/js/firebase-config.js";
-import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
-import {
-  getAuth, setPersistence, browserLocalPersistence, indexedDBLocalPersistence,
-  GoogleAuthProvider, signInWithPopup
-} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-const app=initializeApp(firebaseConfig);
-const auth=getAuth(app);
-const firebaseConfigured=Boolean(firebaseConfig.apiKey&&firebaseConfig.projectId&&firebaseConfig.messagingSenderId&&firebaseConfig.appId);
+  return html(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect Nexauren Discover</title><style>*{box-sizing:border-box}body{margin:0;background:#090d18;color:#f5f7ff;font:16px system-ui;min-height:100vh;display:grid;place-items:center;padding:24px}.card{width:min(440px,100%);background:#121a2b;border:1px solid #293650;border-radius:22px;padding:28px;box-shadow:0 24px 80px #0008}img{width:64px;height:64px;border-radius:16px}h1{font-size:25px;margin:18px 0 8px}p{color:#aab6cb;line-height:1.55}button{width:100%;margin-top:20px;padding:14px;border:1px solid #43516b;border-radius:11px;background:#fff;color:#202124;font-weight:650;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:12px}button:disabled{opacity:.55;cursor:not-allowed}button img{width:20px;height:20px}#status{min-height:24px;color:#ffc6a5;font-size:14px}</style><main class="card"><img src="/brand-icon.png" alt="Nexauren Discover"><h1>Connect Nexauren Discover</h1><p><b>${safeName || "ChatGPT"}</b> is requesting access to the Nexauren Discover catalogue and editorial tools. Continue with the Google account that administers Nexauren Discover. You can search the public catalogue, review submissions, prepare and edit listing previews, and publish or decline listings.</p><button id="google" type="button" disabled><img alt="" src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg">Continue with Google</button><p id="status" role="status">Preparing secure Google sign-in…</p><small>Only the authorized Nexauren Discover administrator account can approve this connection. Access tokens expire after one hour. Disconnecting the integration revokes its active token.</small></main><script>
 const button=document.getElementById("google");
 const status=document.getElementById("status");
+let auth=null;
+let GoogleAuthProvider=null;
+let signInWithPopup=null;
+let firebase=null;
+let initialized=false;
+let initializing=null;
 const showError=(message)=>{status.textContent=message;button.disabled=false;};
 async function prepareAuthentication(){
-  try{
-    if(!firebaseConfigured || !auth || !firebaseConfig.authDomain){
-      throw new Error("The Discover Firebase Web configuration is incomplete. Check FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID and FIREBASE_WEB_APP_ID.");
-    }
+  if(initialized)return;
+  if(initializing)return initializing;
+  initializing=(async()=>{
     try{
-      await setPersistence(auth,browserLocalPersistence);
-    }catch(localError){
-      console.warn("Firebase local persistence unavailable; trying IndexedDB persistence.",localError);
-      await setPersistence(auth,indexedDBLocalPersistence);
+      status.textContent="Preparing secure Google sign-in…";
+      // Reuse the exact Firebase module loaded by the Discover admin UI.
+      // This keeps the same project, default app, SDK version and auth instance.
+      firebase=await import("/js/firebase.js");
+      if(!firebase.configured||!firebase.auth){
+        throw new Error("The Discover Firebase Web configuration is incomplete. Check the Firebase settings used by the admin site.");
+      }
+      auth=firebase.auth;
+      GoogleAuthProvider=firebase.GoogleAuthProvider;
+      signInWithPopup=firebase.signInWithPopup;
+      try{
+        await firebase.setPersistence(auth,firebase.browserLocalPersistence);
+      }catch(localError){
+        console.warn("Firebase local persistence unavailable; trying IndexedDB persistence.",localError);
+        await firebase.setPersistence(auth,firebase.indexedDBLocalPersistence);
+      }
+      await auth.authStateReady();
+      initialized=true;
+      button.disabled=false;
+      status.textContent="";
+    }catch(error){
+      console.error("Discover MCP Firebase initialization failed:",error?.code||"initialization_error",error?.message||"");
+      showError(error?.message||"Could not initialize the Discover Firebase authentication.");
+    }finally{
+      initializing=null;
     }
-    await auth.authStateReady();
-    button.disabled=false;
-    status.textContent="";
-  }catch(error){
-    console.error("Discover Firebase initialization failed:",error?.code||"initialization_error",error?.message||"");
-    showError(error?.message||"Could not initialize the Discover Firebase authentication.");
-  }
+  })();
+  return initializing;
 }
 button.addEventListener("click",async()=>{
   if(button.disabled)return;
+  if(!initialized){
+    button.disabled=true;
+    await prepareAuthentication();
+    return;
+  }
   button.disabled=true;
   status.textContent="Opening Google sign-in…";
   try{
     const provider=new GoogleAuthProvider();
     provider.setCustomParameters({prompt:"select_account"});
-    // Match the admin web flow: call signInWithPopup directly from the click
-    // handler after Firebase initialization has already completed.
+    // Match the admin interface: launch the Google popup directly in the
+    // click handler after Firebase auth initialization has completed.
     const credential=await signInWithPopup(auth,provider);
-    if(!credential.user)throw new Error("Google did not return an authenticated user.");
+    if(!credential?.user)throw new Error("Google did not return an authenticated user.");
     const idToken=await credential.user.getIdToken(true);
     status.textContent="Verifying administrator permissions…";
     const response=await fetch("/mcp/oauth/authorize",{
@@ -94,30 +111,27 @@ button.addEventListener("click",async()=>{
       body:new URLSearchParams({request_id:"${safeId}",id_token:idToken})
     });
     const result=await response.json().catch(()=>({}));
-    if(!response.ok)throw new Error(result.error||"Authorization failed.");
+    if(!response.ok)throw new Error(result.error||"Administrator authorization failed.");
     if(typeof result.redirect!=="string"||!result.redirect.startsWith("https://chatgpt.com/connector/oauth/callback")){
       throw new Error("The authorization server returned an invalid callback URL.");
     }
     location.assign(result.redirect);
   }catch(error){
+    const code=String(error?.code||"");
     const messages={
       "auth/popup-blocked":"The browser blocked the Google sign-in window. Allow pop-ups for this site and try again.",
       "auth/popup-closed-by-user":"Google sign-in was closed before completion.",
       "auth/unauthorized-domain":"The Discover domain is not authorized in Firebase Authentication.",
       "auth/operation-not-allowed":"Google sign-in is not enabled in Firebase Authentication.",
-      "auth/account-exists-with-different-credential":"This Google account is registered with another sign-in method.",
       "auth/network-request-failed":"Firebase could not reach its authentication service. Check the connection and try again."
     };
-    const errorCode=String(error?.code||"");
-    const message=messages[errorCode]||(errorCode==="auth/internal-error"
-      ?"Firebase returned an internal authentication error while opening Google sign-in. The consent page now uses the same Firebase Web configuration and SDK version as the Discover admin. Check the browser console for the underlying Firebase response."
-      :(error?.message||"Unable to authorize with Google."));
-    console.error("Discover MCP Google sign-in failed:",errorCode||"unknown_error",error?.message||"");
+    const message=messages[code]||error?.message||"Unable to authorize with Google.";
+    console.error("Discover MCP Google sign-in failed:",code||"unknown_error",error?.message||"");
     showError(message);
   }
 });
 prepareAuthentication();
-</script></html>`);
+</script></html></html>`);
 }
 
 export async function handleMcpOAuthRequest(request, env) {
