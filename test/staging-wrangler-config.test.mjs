@@ -75,17 +75,14 @@ test("English draft generation preserves paragraphs and uses source feature list
   assert.ok(api.includes('unknown:"Pricing not specified"'));
 });
 
-test("owner approval creates a public share URL and private account-free edit URL",()=>{
-  assert.ok(api.includes("owner_edit_token_hash"));
-  assert.ok(api.includes("owner_edit_expires_at"));
-  assert.ok(api.includes("const manageUrl=origin+\"/manage/\"+editToken"));
-  assert.ok(api.includes("manage_url:manageUrl"));
-  assert.ok(api.includes("ownerManageMatch"));
-  assert.ok(frontend.includes("initOwnerManage"));
-  assert.ok(frontend.includes("owner-edit-form"));
-  assert.ok(frontend.includes('initOwnerManage();'));
-  assert.ok(api.includes('url.pathname.startsWith("/manage/")'));
-  assert.ok(api.includes('privatePage? "no-store"')||api.includes('privatePage?"no-store"'));
+test("editorial publication creates a public URL without issuing owner edit links",()=>{
+  assert.ok(api.includes('const publishMatch=path.match'));
+  assert.ok(api.includes('owner_email=NULL'));
+  assert.ok(api.includes('discover-publication-confirmation-'));
+  assert.ok(api.includes("public_url:publicUrl"));
+  assert.ok(!api.includes("const manageUrl=origin+\"/manage/\"+editToken"));
+  assert.ok(!api.includes("manage_url:manageUrl"));
+  assert.ok(!api.includes("const editToken=randomToken()"));
 });
 
 test("owner approval emails and reminders are disabled; editorial publication remains authenticated",()=>{
