@@ -1,4 +1,5 @@
 import { handleDirectoryRequest } from "./api.js";
+import { authenticateMcpOAuthToken } from "./mcp-oauth.js";
 
 const PROTOCOL_VERSION = "2025-03-26";
 const TOOLS = [
@@ -256,10 +257,9 @@ function rpcError(id, code, message, protocolVersion) {
 export async function handleDiscoverMcpRequest(request, env) {
   if (request.method === "OPTIONS") return response(null, 204);
   if (request.method !== "POST") return response({ error: "method_not_allowed" }, 405, { allow: "POST, OPTIONS" });
-  if (!env.DISCOVER_MCP_API_KEY) return response({ error: "mcp_not_configured" }, 503);
-  const authorization = request.headers.get("authorization") || "";
-  const supplied = authorization.replace(/^Bearer\s+/i, "");
-  if (!secureEqual(supplied, env.DISCOVER_MCP_API_KEY)) return response({ error: "unauthorized" }, 401, { "www-authenticate": "Bearer" });
+  if (!env.DB) return response({ error: "database_unavailable" }, 503);
+  const oauthIdentity = await authenticateMcpOAuthToken(request, env);
+  if (!oauthIdentity) return response({ error: "unauthorized" }, 401, { "www-authenticate": `Bearer resource_metadata="https://discover.nexaurenstory.com/.well-known/oauth-protected-resource/mcp"` });
   const contentType = String(request.headers.get("content-type") || "").toLowerCase();
   if (!contentType.includes("application/json")) return response({ error: "application_json_required" }, 415);
   let message;
@@ -276,7 +276,7 @@ export async function handleDiscoverMcpRequest(request, env) {
     return rpcResult(id, {
       protocolVersion: message.params?.protocolVersion || PROTOCOL_VERSION,
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: "nexauren-discover", version: "1.0.0" },
+      serverInfo: { name: "nexauren-discover", title: "Nexauren Discover", version: "2.0.0", websiteUrl: "https://discover.nexaurenstory.com", icons: [{ src: "https://discover.nexaurenstory.com/brand-icon.png", mimeType: "image/png", sizes: ["256x256"] }], _meta: { "com.nexauren.plugin/categories": ["Research & Discovery", "Web Directory", "Editorial Management"] } },
       instructions: "Use search_websites to find candidates. Create a pending preview before publication. Publish only after an explicit editorial instruction."
     }, version);
   }
@@ -286,6 +286,8 @@ export async function handleDiscoverMcpRequest(request, env) {
     const toolName = String(message.params?.name || "");
     const args = message.params?.arguments && typeof message.params.arguments === "object" ? message.params.arguments : {};
     try {
+      const readOnly = toolName === "search_websites" || toolName === "search_catalogue";
+      if (!readOnly && !String(oauthIdentity.scope || "").split(" ").includes("discover.write")) throw new Error("insufficient_scope: discover.write is required for editorial operations.");
       const result = await executeTool(toolName, args, env, env.DISCOVER_MCP_API_KEY);
       return rpcResult(id, {
         content: [{ type: "text", text: JSON.stringify(result) }],
