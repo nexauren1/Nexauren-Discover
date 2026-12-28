@@ -48,7 +48,7 @@ export async function handleMcpOAuthRequest(request, env) {
     return json({ issuer: ISSUER, authorization_endpoint: ISSUER + "/mcp/oauth/authorize", token_endpoint: ISSUER + "/mcp/oauth/token", revocation_endpoint: ISSUER + "/mcp/oauth/revoke", registration_endpoint: ISSUER + "/mcp/oauth/register", revocation_endpoint_auth_methods_supported: ["none"], response_types_supported: ["code"], response_modes_supported: ["query"], grant_types_supported: ["authorization_code"], token_endpoint_auth_methods_supported: ["none"], code_challenge_methods_supported: ["S256"], scopes_supported: SCOPES, service_documentation: ORIGIN + "/info" });
   }
   if (path === "/mcp/metadata.json") {
-    return json({ name: "Nexauren Discover", description: "Research and manage the Nexauren Discover directory: discover websites, inspect listings, classify categories, prepare editorial previews and publish approved submissions.", icon: ORIGIN + "/brand-icon.png", icons: [{ src: ORIGIN + "/brand-icon.png", mimeType: "image/png", sizes: ["96x96"] }], categories: ["Research & Discovery", "Web Directory", "Editorial Management"], server_url: RESOURCE, oauth: true });
+    return json({ name: "Nexauren Discover", description: "Research and manage the Nexauren Discover directory: discover websites, inspect listings, classify categories, prepare editorial previews and publish approved submissions.", icon: ORIGIN + "/brand-icon.png", icons: [{ src: ORIGIN + "/brand-icon.png", mimeType: "image/png", sizes: ["256x256"] }], categories: ["Research & Discovery", "Web Directory", "Editorial Management"], server_url: RESOURCE, oauth: true });
   }
   if (path === "/mcp/oauth/register" && request.method === "POST") {
     const body = await request.json().catch(() => ({}));
