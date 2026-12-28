@@ -257,10 +257,9 @@ function rpcError(id, code, message, protocolVersion) {
 export async function handleDiscoverMcpRequest(request, env) {
   if (request.method === "OPTIONS") return response(null, 204);
   if (request.method !== "POST") return response({ error: "method_not_allowed" }, 405, { allow: "POST, OPTIONS" });
-  if (!env.DISCOVER_MCP_API_KEY) return response({ error: "mcp_not_configured" }, 503);
-  const authorization = request.headers.get("authorization") || "";
-  const supplied = authorization.replace(/^Bearer\s+/i, "");
-  if (!secureEqual(supplied, env.DISCOVER_MCP_API_KEY)) return response({ error: "unauthorized" }, 401, { "www-authenticate": "Bearer" });
+  if (!env.DB) return response({ error: "database_unavailable" }, 503);
+  const oauthIdentity = await authenticateMcpOAuthToken(request, env);
+  if (!oauthIdentity) return response({ error: "unauthorized" }, 401, { "www-authenticate": `Bearer resource_metadata="https://discover.nexaurenstory.com/.well-known/oauth-protected-resource/mcp"` });
   const contentType = String(request.headers.get("content-type") || "").toLowerCase();
   if (!contentType.includes("application/json")) return response({ error: "application_json_required" }, 415);
   let message;
