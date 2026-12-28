@@ -1,5 +1,5 @@
 import { handleDiscoverApi } from "./discover/api.js";
-import { handleDirectoryRequest, runDirectoryOwnerReminders } from "./directory/api.js";
+import { handleDirectoryRequest } from "./directory/api.js";
 import { runDirectoryAdminNotifications, queueDirectoryDailyDigest, notifyDirectoryAdmin } from "./directory/notifications.js";
 
 
@@ -915,18 +915,7 @@ export default {
     // five-minute cron retries queued admin notifications until Resend accepts them.
     if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") {
       if (String(controller?.cron || "") === "3 7 * * *") {
-        try {
-          const result = await runDirectoryOwnerReminders(env);
-          console.log("Discover owner reminder pass completed", result);
-        } catch (error) {
-          const message=String(error?.message||"unknown_error").slice(0,240);
-          console.warn("Discover owner reminder pass failed", message);
-          await notifyDirectoryAdmin(env,{
-            eventType:"system_error",
-            payload:{area:"Owner reminder scheduler",error:message},
-            idempotencyKey:"discover-admin-system-error-owner-reminders-"+new Date().toISOString().slice(0,10)
-          });
-        }
+        // Owner approval emails and reminders have been retired. The daily activity digest remains unchanged.
         try {
           const digest=await queueDirectoryDailyDigest(env);
           console.log("Discover daily activity digest",digest);
