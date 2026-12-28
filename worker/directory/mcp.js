@@ -1,4 +1,5 @@
 import { handleDirectoryRequest } from "./api.js";
+import { validateMcpAccessToken } from "./oauth.js";
 
 const PROTOCOL_VERSION = "2025-03-26";
 const TOOLS = [
@@ -17,7 +18,7 @@ const TOOLS = [
   },
   {
     name: "search_catalogue",
-    description: "Search the public Nexauren Discover catalogue for already published listings.",
+    description: "Search the public Nexauren Discover catalogue for already published listings. Results include category_slug, image_url and favicon_url when available.",
     inputSchema: {
       type: "object",
       properties: {
@@ -256,10 +257,16 @@ function rpcError(id, code, message, protocolVersion) {
 export async function handleDiscoverMcpRequest(request, env) {
   if (request.method === "OPTIONS") return response(null, 204);
   if (request.method !== "POST") return response({ error: "method_not_allowed" }, 405, { allow: "POST, OPTIONS" });
-  if (!env.DISCOVER_MCP_API_KEY) return response({ error: "mcp_not_configured" }, 503);
   const authorization = request.headers.get("authorization") || "";
   const supplied = authorization.replace(/^Bearer\s+/i, "");
-  if (!secureEqual(supplied, env.DISCOVER_MCP_API_KEY)) return response({ error: "unauthorized" }, 401, { "www-authenticate": "Bearer" });
+  let access = null;
+  try { access = await validateMcpAccessToken(supplied, env); } catch {}
+  if (!access && env.DISCOVER_MCP_API_KEY && secureEqual(supplied, env.DISCOVER_MCP_API_KEY)) {
+    access = { scope: "discover.read discover.write", user_id: "legacy-mcp-service" };
+  }
+  if (!access) return response({ error: "unauthorized" }, 401, {
+    "www-authenticate": 'Bearer resource_metadata="https://discover.nexaurenstory.com/.well-known/oauth-protected-resource/mcp"'
+  });
   const contentType = String(request.headers.get("content-type") || "").toLowerCase();
   if (!contentType.includes("application/json")) return response({ error: "application_json_required" }, 415);
   let message;
@@ -286,7 +293,14 @@ export async function handleDiscoverMcpRequest(request, env) {
     const toolName = String(message.params?.name || "");
     const args = message.params?.arguments && typeof message.params.arguments === "object" ? message.params.arguments : {};
     try {
-      const result = await executeTool(toolName, args, env, env.DISCOVER_MCP_API_KEY);
+      const requiredScope = ["search_websites", "search_catalogue"].includes(toolName) ? "discover.read" : "discover.write";
+      if (!String(access.scope || "").split(/\s+/).includes(requiredScope)) {
+        return rpcResult(id, { content: [{ type: "text", text: "The access token does not include " + requiredScope + "." }], isError: true }, version);
+      }
+      if (!env.DISCOVER_MCP_API_KEY && !["search_websites", "search_catalogue"].includes(toolName)) {
+        throw new Error("The Discover internal service credential is not configured.");
+      }
+      const result = await executeTool(toolName, args, env, env.DISCOVER_MCP_API_KEY || "");
       return rpcResult(id, {
         content: [{ type: "text", text: JSON.stringify(result) }],
         structuredContent: result,

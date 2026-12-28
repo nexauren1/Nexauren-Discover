@@ -1,6 +1,7 @@
 import { handleDiscoverApi } from "./discover/api.js";
 import { handleDirectoryRequest } from "./directory/api.js";
 import { handleDiscoverMcpRequest } from "./directory/mcp.js";
+import { handleMcpOAuthRequest } from "./directory/oauth.js";
 import { runDirectoryAdminNotifications, queueDirectoryDailyDigest, notifyDirectoryAdmin } from "./directory/notifications.js";
 
 
@@ -979,6 +980,9 @@ export default {
   },
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    const oauthResponse = await handleMcpOAuthRequest(request, env);
+    if (oauthResponse) return secure(oauthResponse, url);
 
     if (url.pathname === "/mcp") {
       return secure(await handleDiscoverMcpRequest(request, env), url);
