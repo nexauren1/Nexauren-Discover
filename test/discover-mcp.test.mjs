@@ -78,6 +78,8 @@ test("OAuth discovery advertises authorization-code PKCE endpoints and supported
   assert.equal(body.authorization_endpoint, "https://discover.nexaurenstory.com/mcp/oauth/authorize");
   assert.equal(body.token_endpoint, "https://discover.nexaurenstory.com/mcp/oauth/token");
   assert.deepEqual(body.code_challenge_methods_supported, ["S256"]);
+  assert.ok(body.grant_types_supported.includes("authorization_code"));
+  assert.ok(body.grant_types_supported.includes("refresh_token"));
   assert.ok(body.scopes_supported.includes("discover.write"));
 });
 
@@ -104,13 +106,129 @@ test("MCP notifications are acknowledged without a JSON-RPC response", async () 
   assert.equal(response.status, 202);
 });
 
-test("OAuth endpoints reject unsupported grant types", async () => {
+test("OAuth refresh grant rotates its refresh token and issues a new one-hour access token", async () => {
+  const refreshToken = "refresh-token-to-rotate";
+  const refreshHash = createHash("sha256").update(refreshToken).digest("hex");
+  const writes = [];
+  const env = makeEnv();
+  env.DB = {
+    prepare(sql) {
+      let values = [];
+      return {
+        sql,
+        bind(...args) { values = args; return this; },
+        async first() {
+          if (sql.includes("FROM mcp_oauth_refresh_tokens")) {
+            return {
+              token_hash: refreshHash, client_id: "registered-client",
+              user_id: "admin-user", email: "nexaurenstore@gmail.com",
+              scope: "discover.read discover.write", token_family_id: "family-1",
+              expires_at: "2099-01-01 00:00:00", absolute_expires_at: "2099-03-01 00:00:00",
+              used_at: null, revoked_at: null
+            };
+          }
+          return null;
+        },
+        async run() {
+          if (sql.includes("SET used_at=CURRENT_TIMESTAMP")) return { meta: { changes: 1 } };
+          return { meta: { changes: 1 } };
+        }
+      };
+    },
+    async batch(statements) { writes.push(...statements.map(item => item.sql)); return []; }
+  };
   const response = await handleMcpOAuthRequest(new Request("https://discover.nexaurenstory.com/mcp/oauth/token", {
-    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "grant_type=refresh_token"
-  }), makeEnv());
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "refresh_token", client_id: "registered-client", refresh_token: refreshToken })
+  }), env);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.token_type, "Bearer");
+  assert.equal(body.expires_in, 3600);
+  assert.equal(body.scope, "discover.read discover.write");
+  assert.ok(body.access_token && body.access_token !== refreshToken);
+  assert.ok(body.refresh_token && body.refresh_token !== refreshToken);
+  assert.ok(writes.some(sql => sql.includes("INSERT INTO mcp_oauth_tokens") && sql.includes("token_family_id")));
+  assert.ok(writes.some(sql => sql.includes("INSERT INTO mcp_oauth_refresh_tokens")));
+});
+
+test("OAuth refresh-token replay revokes the complete token family", async () => {
+  const refreshToken = "already-used-refresh-token";
+  const refreshHash = createHash("sha256").update(refreshToken).digest("hex");
+  const writes = [];
+  const env = makeEnv();
+  env.DB = {
+    prepare(sql) {
+      let values = [];
+      return {
+        sql,
+        bind(...args) { values = args; return this; },
+        async first() {
+          if (sql.includes("FROM mcp_oauth_refresh_tokens")) {
+            return { token_family_id: "family-replay", used_at: "2026-12-29 12:00:00", revoked_at: null };
+          }
+          return null;
+        },
+        async run() { return { meta: { changes: 1 } }; }
+      };
+    },
+    async batch(statements) { writes.push(...statements.map(item => item.sql)); return []; }
+  };
+  const response = await handleMcpOAuthRequest(new Request("https://discover.nexaurenstory.com/mcp/oauth/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "refresh_token", client_id: "registered-client", refresh_token: refreshToken })
+  }), env);
   const body = await response.json();
   assert.equal(response.status, 400);
-  assert.equal(body.error, "unsupported_grant_type");
+  assert.equal(body.error, "invalid_grant");
+  assert.ok(writes.some(sql => sql.includes("UPDATE mcp_oauth_refresh_tokens") && sql.includes("token_family_id")));
+  assert.ok(writes.some(sql => sql.includes("UPDATE mcp_oauth_tokens") && sql.includes("token_family_id")));
+});
+
+test("OAuth authorization-code exchange issues both access and refresh tokens", async () => {
+  const code = "one-time-authorization-code";
+  const verifier = "A".repeat(43);
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const codeHash = createHash("sha256").update(code).digest("hex");
+  const writes = [];
+  const env = makeEnv();
+  env.DB = {
+    prepare(sql) {
+      let values = [];
+      return {
+        sql,
+        bind(...args) { values = args; return this; },
+        async first() {
+          if (sql.includes("FROM mcp_oauth_codes")) return {
+            code_hash: codeHash, client_id: "registered-client",
+            redirect_uri: "https://chatgpt.com/connector/oauth/callback",
+            code_challenge: challenge, scope: "discover.read discover.write",
+            user_id: "admin-user", email: "nexaurenstore@gmail.com",
+            used_at: null
+          };
+          return null;
+        },
+        async run() { return { meta: { changes: 1 } }; }
+      };
+    },
+    async batch(statements) { writes.push(...statements.map(item => item.sql)); return []; }
+  };
+  const response = await handleMcpOAuthRequest(new Request("https://discover.nexaurenstory.com/mcp/oauth/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code", client_id: "registered-client",
+      code, redirect_uri: "https://chatgpt.com/connector/oauth/callback", code_verifier: verifier
+    })
+  }), env);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.ok(body.access_token);
+  assert.ok(body.refresh_token);
+  assert.equal(body.expires_in, 3600);
+  assert.ok(writes.some(sql => sql.includes("INSERT INTO mcp_oauth_refresh_tokens")));
 });
 
 test("Production static assets include the Firebase auth module required by MCP consent", async () => {
@@ -141,6 +259,8 @@ test("OAuth client registration rejects unsafe callback schemes and permits HTTP
   const body = await safe.json();
   assert.equal(safe.status, 201);
   assert.deepEqual(body.redirect_uris, ["http://127.0.0.1:4567/callback", "https://chatgpt.com/connector/oauth/callback"]);
+  assert.ok(body.grant_types.includes("authorization_code"));
+  assert.ok(body.grant_types.includes("refresh_token"));
 });
 
 test("OAuth consent uses Google sign-in and never asks for an email password", async () => {
@@ -188,6 +308,7 @@ test("OAuth consent uses Google sign-in and never asks for an email password", a
   assert.ok(page.includes('fetch("/mcp/oauth/authorize"'));
   assert.ok(page.includes("callback=new URL(result.redirect);"));
   assert.ok(page.includes('callback.protocol!=="https:"&&!loopback'));
+  assert.ok(page.includes("Access tokens renew automatically. Sign in again after 90 days"));
   assert.equal(page.includes("https://chatgpt.com/connector/oauth/callback"), false);
   assert.doesNotMatch(page, /firebasejs\/10\.12\.2/);
   assert.doesNotMatch(page, /login_hint/);
