@@ -202,7 +202,7 @@ export async function runDirectoryOwnerReminders() {
 function iconUrl(websiteUrl) { try{return new URL("/favicon.ico",websiteUrl).toString();}catch{return "";} }
 function jsonArray(value) { try{const parsed=JSON.parse(value||"[]");return Array.isArray(parsed)?parsed:[];}catch{return [];} }
 function pricingLabel(value) { return ({free:"Free",freemium:"Freemium",paid:"Paid","open-source":"Open source",unknown:"Pricing not specified"})[value]||"Pricing not specified"; }
-function card(site) {
+function card(site,horizontal=false) {
   const name=escapeHtml(site.website_name),tagline=escapeHtml(site.tagline||""),description=escapeHtml(site.short_description||site.description||"");
   const category=escapeHtml(CATEGORY_MAP.get(site.category_slug)?.name||"Independent product");
   const host=escapeHtml(shortHost(site.website_url)),slug=encodeURIComponent(site.slug);
@@ -214,15 +214,23 @@ function card(site) {
   const featured=Number(site.is_featured||0)===1
     ?'<span class="editorial-chip">EDITOR’S PICK</span>'
     :"";
+  const title='<h3><a href="/website/'+slug+'">'+name+'</a></h3>';
+  const taglineMarkup=tagline?'<p class="site-tagline">'+tagline+'</p>':"";
+  const hostMarkup='<p class="site-host">'+host+'</p>';
+  const descriptionMarkup='<p class="site-description">'+description+'</p>';
+  const tagsMarkup='<div class="site-card-tags">'+tags+'</div>';
+  const bottom='<div class="site-card-bottom"><span class="pricing-pill">'+pricingLabel(site.pricing_model)+'</span><a class="card-cta button button-primary" href="/website/'+slug+'" aria-label="Explore '+name+'">Explore product <span aria-hidden="true">↗</span></a></div>';
+  if(horizontal) {
+    return '<article class="site-card site-card-featured site-card-horizontal">'+
+      '<div class="featured-card-visual"><div class="site-icon site-icon-featured"><span>'+initial+'</span>'+icon+'</div>'+featured+'</div>'+
+      '<div class="featured-card-content"><div class="featured-card-top"><span class="category-pill">'+category+'</span></div>'+
+      title+taglineMarkup+hostMarkup+descriptionMarkup+tagsMarkup+bottom+'</div>'+
+      '</article>';
+  }
   return '<article class="site-card'+(featured?' site-card-featured':'')+'">'+
     '<div class="site-card-head"><div class="site-icon"><span>'+initial+'</span>'+icon+'</div>'+
     '<div class="site-card-badges">'+featured+'<span class="category-pill">'+category+'</span></div></div>'+
-    '<h3><a href="/website/'+slug+'">'+name+'</a></h3>'+
-    (tagline?'<p class="site-tagline">'+tagline+'</p>':"")+
-    '<p class="site-host">'+host+'</p>'+
-    '<p class="site-description">'+description+'</p>'+
-    '<div class="site-card-tags">'+tags+'</div>'+
-    '<div class="site-card-bottom"><span class="pricing-pill">'+pricingLabel(site.pricing_model)+'</span><a class="text-link" href="/website/'+slug+'">Explore product ↗</a></div>'+
+    title+taglineMarkup+hostMarkup+descriptionMarkup+tagsMarkup+bottom+
     '</article>';
 }
 const CATEGORY_VISUALS={
@@ -334,9 +342,10 @@ async function htmlResponse(env,url,{title,description,content,canonical,robots,
 function pageIntro(eyebrow,title,description) {
   return '<section class="page-intro"><p class="eyebrow">'+escapeHtml(eyebrow)+'</p><h1>'+title+'</h1><p>'+escapeHtml(description)+'</p></section>';
 }
-function siteGrid(items,emptyTitle="The directory is just getting started",emptyText="Discover useful independent products and websites.") {
+function siteGrid(items,emptyTitle="The directory is just getting started",emptyText="Discover useful independent products and websites.",gridClass="site-grid") {
+  const horizontal=gridClass==="featured-grid";
   return items.length
-    ? '<div class="site-grid">'+items.map(card).join("")+'</div>'
+    ? '<div class="'+gridClass+'">'+items.map(item=>card(item,horizontal)).join("")+'</div>'
     : '<div class="empty-state"><div class="empty-icon">✳</div><h2>'+escapeHtml(emptyTitle)+'</h2><p>'+escapeHtml(emptyText)+'</p><a class="button button-primary" href="/submit">Submit a website</a></div>';
 }
 function validMcpServiceRequest(request,env) {
@@ -735,7 +744,7 @@ async function renderPublicPage(request,env,url) {
     const newest=await getSites(env.DB,{limit:8});
     title="Discover Useful Online Tools, AI Apps & Websites | Nexauren";
     description="Find useful online tools, AI products, creative apps and websites for work, study and creative projects. Explore categories and visit official sites.";
-    content='<section class="hero hero-redesigned"><div class="hero-copy"><p class="eyebrow">A BETTER WAY TO DISCOVER</p><h1>Find the right tool. <span>Make your next move.</span></h1><p class="hero-text">Explore useful software, independent websites and creative products, selected for what they help you do.</p><form id="directory-search" class="directory-search"><label class="sr-only" for="directory-search-input">Search the catalogue</label><span class="search-mark" aria-hidden="true">⌕</span><input id="directory-search-input" type="search" placeholder="What are you trying to find?" maxlength="120"><button class="button button-primary" type="submit">Search</button></form><div class="hero-actions"><a class="text-link" href="/categories">Browse all categories ↗</a><a class="text-link" href="/submit">Suggest a useful product ↗</a></div></div><div class="hero-side-card"><span class="hero-side-kicker">DISCOVER WITH PURPOSE</span><div class="hero-side-item"><span class="hero-side-icon">✦</span><div><strong>Explore</strong><small>Start with a category or a search.</small></div></div><div class="hero-side-item"><span class="hero-side-icon">◇</span><div><strong>Compare</strong><small>Review the purpose, details and pricing.</small></div></div><div class="hero-side-item"><span class="hero-side-icon">↗</span><div><strong>Go further</strong><small>Visit the official product website.</small></div></div><p>Independent editorial discovery. No paid rankings.</p></div></section><section class="section-block featured-section"><div class="section-heading"><div><p class="eyebrow">EDITOR’S SELECTION</p><h2>Worth a closer look.</h2><p>Handpicked products selected for useful features and clear use cases.</p></div></div>'+siteGrid(featured.results||[],"New highlights are on the way","Our editors are preparing a small selection of useful products.")+'</section><section class="section-block category-section"><div class="section-heading"><div><p class="eyebrow">FIND YOUR SPACE</p><h2>Explore by category.</h2><p>Choose an area and discover products built around it.</p></div><a class="text-link" href="/categories">View all ↗</a></div><div class="category-grid">'+categories.map(item=>categoryCard(item)).join("")+'</div></section><section id="search-results" class="section-block search-results" hidden><div class="section-heading"><div><p class="eyebrow">CATALOGUE SEARCH</p><h2 id="search-results-heading">Search results</h2></div></div><div id="site-results"></div></section><section class="section-block latest-section"><div class="section-heading"><div><p class="eyebrow">RECENTLY REVIEWED</p><h2>Fresh discoveries.</h2><p>New projects added to the catalogue.</p></div></div>'+siteGrid(newest.items,"The catalogue is getting started","New discoveries will appear here as they pass editorial review.")+'</section><section class="submit-banner"><div><p class="eyebrow">HAVE SOMETHING USEFUL?</p><h2>Put your project on the map.</h2><p>Suggest a website. Our editors prepare the listing and review it before publication.</p></div><a class="button button-primary" href="/submit">Suggest a product <span aria-hidden="true">↗</span></a></section>';
+    content='<section class="hero hero-redesigned"><div class="hero-copy"><p class="eyebrow">A BETTER WAY TO DISCOVER</p><h1>Find the right tool. <span>Make your next move.</span></h1><p class="hero-text">Explore useful software, independent websites and creative products, selected for what they help you do.</p><form id="directory-search" class="directory-search"><label class="sr-only" for="directory-search-input">Search the catalogue</label><span class="search-mark" aria-hidden="true">⌕</span><input id="directory-search-input" type="search" placeholder="What are you trying to find?" maxlength="120"><button class="button button-primary" type="submit">Search</button></form><div class="hero-actions"><a class="text-link" href="/categories">Browse all categories ↗</a><a class="text-link" href="/submit">Suggest a useful product ↗</a></div></div><div class="hero-side-card"><span class="hero-side-kicker">DISCOVER WITH PURPOSE</span><div class="hero-side-item"><span class="hero-side-icon">✦</span><div><strong>Explore</strong><small>Start with a category or a search.</small></div></div><div class="hero-side-item"><span class="hero-side-icon">◇</span><div><strong>Compare</strong><small>Review the purpose, details and pricing.</small></div></div><div class="hero-side-item"><span class="hero-side-icon">↗</span><div><strong>Go further</strong><small>Visit the official product website.</small></div></div><p>Independent editorial discovery. No paid rankings.</p></div></section><section class="section-block featured-section"><div class="section-heading"><div><p class="eyebrow">EDITOR’S SELECTION</p><h2>Worth a closer look.</h2><p>Handpicked products selected for useful features and clear use cases.</p></div></div>'+siteGrid(featured.results||[],"New highlights are on the way","Our editors are preparing a small selection of useful products.","featured-grid")+'</section><section class="section-block category-section"><div class="section-heading"><div><p class="eyebrow">FIND YOUR SPACE</p><h2>Explore by category.</h2><p>Choose an area and discover products built around it.</p></div><a class="text-link" href="/categories">View all ↗</a></div><div class="category-grid">'+categories.map(item=>categoryCard(item)).join("")+'</div></section><section id="search-results" class="section-block search-results" hidden><div class="section-heading"><div><p class="eyebrow">CATALOGUE SEARCH</p><h2 id="search-results-heading">Search results</h2></div></div><div id="site-results"></div></section><section class="section-block latest-section"><div class="section-heading"><div><p class="eyebrow">RECENTLY REVIEWED</p><h2>Fresh discoveries.</h2><p>New projects added to the catalogue.</p></div></div>'+siteGrid(newest.items,"The catalogue is getting started","New discoveries will appear here as they pass editorial review.")+'</section><section class="submit-banner"><div><p class="eyebrow">HAVE SOMETHING USEFUL?</p><h2>Put your project on the map.</h2><p>Suggest a website. Our editors prepare the listing and review it before publication.</p></div><a class="button button-primary" href="/submit">Suggest a product <span aria-hidden="true">↗</span></a></section>';
     jsonLd={"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":siteOrigin(env,url)+"/#organization","name":"Nexauren","url":"https://www.nexaurenstory.com/","logo":{"@type":"ImageObject","url":siteOrigin(env,url)+"/brand-icon.png","width":256,"height":256}},{"@type":"WebSite","@id":siteOrigin(env,url)+"/#website","name":"Nexauren Discover","url":siteOrigin(env,url)+"/","description":description,"publisher":{"@id":siteOrigin(env,url)+"/#organization"}}]};
   } else if(path==="/categories") {
     title="Explore all categories | Nexauren Discover";
@@ -888,7 +897,7 @@ async function renderPublicPage(request,env,url) {
 export async function handleDirectoryRequest(request,env,executionContext) {
   const url=new URL(request.url);
   // Keep every public brand endpoint on the supplied compass artwork.
-  const brandAliasPaths=["/favicon.ico","/favicon.svg","/apple-touch-icon.png","/social-preview.jpg","/social-preview.svg"];
+  const brandAliasPaths=["/favicon.svg","/apple-touch-icon.png","/social-preview.jpg","/social-preview.svg"];
   if(brandAliasPaths.includes(url.pathname)) {
     return Response.redirect(new URL("/brand-icon.png",url),308);
   }
