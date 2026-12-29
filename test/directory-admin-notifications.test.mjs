@@ -50,7 +50,7 @@ test("notification HTML escapes untrusted website and contact details", () => {
   assert.match(email.html,/&lt;script&gt;/);
 });
 
-test("daily digest includes traffic, catalogue searches and email delivery status", () => {
+test("daily digest includes traffic, no-result searches, audience breakdown and email delivery status", () => {
   const email=buildDirectoryAdminEmail("daily_digest",{
     page_views_24h:126,product_page_views_24h:44,searches_24h:19,zero_result_searches_24h:5,
     homepage_views_24h:31,category_page_views_24h:22,new_submissions:2,pending_review:1,
@@ -61,15 +61,19 @@ test("daily digest includes traffic, catalogue searches and email delivery statu
     top_searches:[{query_text:"pdf editor",searches:7,zero_results:1}],
     zero_result_searches:[{query_text:"free audio editor",searches:3}],
     top_categories:[{category_name:"Tools & Software",views:11}],
-    top_referrers:[{referrer_host:"google.com",visits:20}]
+    top_referrers:[{referrer_host:"google.com",visits:20}],
+    top_countries:[{country_code:"DE",visits:50}],
+    top_devices:[{device_type:"mobile",visits:70}]
   });
-  assert.match(email.subject,/Daily report/);
-  assert.match(email.text,/Public page views: 126/);
-  assert.match(email.text,/Searches with no matches: 5/);
-  assert.match(email.text,/Photopea — 18 views/);
-  assert.match(email.text,/free audio editor — 3 searches/);
-  assert.match(email.text,/google.com — 20 visits/);
-  assert.match(email.text,/Resend API configured: Yes/);
+  assert.match(email.subject,/Relatório diário/);
+  assert.match(email.text,/Visitas às páginas públicas: 126/);
+  assert.match(email.text,/Pesquisas sem resultados: 5/);
+  assert.match(email.text,/Photopea — 18 visualizações/);
+  assert.match(email.text,/free audio editor — 3 pesquisas/);
+  assert.match(email.text,/google.com — 20 visitas/);
+  assert.match(email.text,/DE — 50 visitas/);
+  assert.match(email.text,/mobile — 70 visitas/);
+  assert.match(email.text,/Resend configurado: Sim/);
 });
 
 test("admin notification events are persisted in the D1 outbox with an idempotency key", async () => {
