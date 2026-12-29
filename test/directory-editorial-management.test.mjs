@@ -122,5 +122,5 @@ test("pending preview edits do not read published-only highlight state before pu
   const pendingEditRoute=source.slice(start,end);
   assert.doesNotMatch(pendingEditRoute,/isFeatured/);
   assert.match(pendingEditRoute,/UPDATE directory_submissions SET/);
-  assert.match(source,/const publishMatch=path\\.match/);
+  assert.match(source,/const publishMatch=path\.match/);
 });
