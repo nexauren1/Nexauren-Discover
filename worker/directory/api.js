@@ -680,8 +680,20 @@ async function renderPublicPage(request,env,url) {
     const slug=decodeURIComponent(path.slice("/website/".length));
     const site=await env.DB.prepare("SELECT s.id,s.slug,s.website_url,s.website_name,s.description,s.tagline,s.short_description,s.long_description,s.tags_json,s.features_json,s.platforms_json,s.favicon_url,s.image_url,s.gallery_json,s.github_url,s.documentation_url,s.social_url,s.language_code,s.published_at,s.updated_at FROM directory_sites s LEFT JOIN directory_submissions source ON source.id=s.source_submission_id WHERE s.slug=? AND s.status='published' AND (s.source_submission_id IS NULL OR (source.status='published' AND source.owner_approval_status='approved')) LIMIT 1").bind(slug).first();
     if(!site)return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>Product page unavailable | Nexauren Discover</title></head><body><main><h1>Product page unavailable</h1><p>This page may have been removed or its address may have changed.</p><a href="/">Nexauren Discover</a></main></body></html>',{status:404,headers:{"content-type":"text/html; charset=utf-8","x-robots-tag":"noindex,nofollow","cache-control":"no-store","referrer-policy":"no-referrer"}});
-    title=site.website_name+" | Nexauren Discover";
-    description=site.short_description||site.description||"An independent product page on Nexauren Discover.";
+    const seoName=String(site.website_name||"").replace(/\s+/g," ").trim();
+    const seoBenefit=String(site.tagline||"").replace(/\s+/g," ").trim();
+    const titleSource=seoBenefit&&seoBenefit.toLowerCase()!==seoName.toLowerCase()
+      ? seoName+" – "+seoBenefit
+      : seoName;
+    title=titleSource.length>65
+      ? (titleSource.slice(0,62).replace(/\s+\S*$/,"").trim()||seoName.slice(0,65))
+      : titleSource;
+    const descriptionSource=String(site.short_description||site.description||"").replace(/\s+/g," ").trim();
+    description=descriptionSource
+      ? (descriptionSource.length>160
+          ? (descriptionSource.slice(0,157).replace(/\s+\S*$/,"").trim()+"…")
+          : descriptionSource)
+      : "Visit the official website to explore "+seoName+".";
     const host=shortHost(site.website_url);
     const tags=jsonArray(site.tags_json).slice(0,6),features=jsonArray(site.features_json).slice(0,8);
     const platforms=jsonArray(site.platforms_json).slice(0,6),gallery=jsonArray(site.gallery_json).slice(0,5);
