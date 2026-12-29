@@ -3,6 +3,7 @@ import { normalizeWebsiteUrl, validateDirectorySubmission, detectTextLanguage } 
 import { prepareEnglishListingMetadata } from "./translation.js";
 import { captureAndStoreWebsiteScreenshot } from "./screenshot.js";
 import { sendDirectoryEmail, notifyDirectoryAdmin } from "./notifications.js";
+import { recordDirectorySearch } from "./analytics.js";
 
 function siteOrigin(env,url) { try { return new URL(env.DIRECTORY_CANONICAL_ORIGIN || url.origin).origin; } catch { return url.origin; } }
 const CATEGORIES = [
@@ -205,16 +206,28 @@ function card(site) {
   const name=escapeHtml(site.website_name),tagline=escapeHtml(site.tagline||""),description=escapeHtml(site.short_description||site.description||"");
   const category=escapeHtml(CATEGORY_MAP.get(site.category_slug)?.name||"Independent product");
   const host=escapeHtml(shortHost(site.website_url)),slug=encodeURIComponent(site.slug);
-  const icon=site.favicon_url?'<img src="'+escapeHtml(site.favicon_url)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">':"";
-  const gallery=jsonArray(site.gallery_json),coverUrl=site.image_url||gallery[0]||"";
-  const cover=coverUrl
-    ?'<div class="site-card-cover-frame"><img class="site-card-cover" src="'+escapeHtml(coverUrl)+'" alt="'+name+' product image" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="site-card-cover-empty" hidden><span class="site-card-fallback-logo">'+icon+'</span><small>Product preview unavailable</small></div></div>'
-    :'<div class="site-card-cover site-card-cover-empty"><span class="site-card-fallback-logo">'+icon+'</span><small>Product preview</small></div>';
-  const tags=jsonArray(site.tags_json).slice(0,3).map(tag=>'<span class="tag-chip">'+escapeHtml(tag)+'</span>').join("");
-  return '<article class="site-card">'+cover+'<div class="site-card-content"><div class="site-card-top"><div class="site-icon">'+icon+'<span>'+escapeHtml((site.website_name||"N").slice(0,1).toUpperCase())+'</span></div><span class="category-pill">'+category+'</span></div><h3><a href="/website/'+slug+'">'+name+'</a></h3>'+(tagline?'<p class="site-tagline">'+tagline+'</p>':"")+'<p class="site-host">'+host+'</p><p class="site-description">'+description+'</p><div class="site-card-tags">'+tags+'</div><div class="site-card-bottom"><span class="pricing-pill">'+pricingLabel(site.pricing_model)+'</span><a class="text-link" href="/website/'+slug+'">View product ↗</a></div></div></article>';
+  const icon=site.favicon_url
+    ?'<img src="'+escapeHtml(site.favicon_url)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">'
+    :"";
+  const initial=escapeHtml((site.website_name||"N").slice(0,1).toUpperCase());
+  const tags=jsonArray(site.tags_json).slice(0,2).map(tag=>'<span class="tag-chip">'+escapeHtml(tag)+'</span>').join("");
+  const featured=Number(site.is_featured||0)===1
+    ?'<span class="editorial-chip">EDITOR’S PICK</span>'
+    :"";
+  return '<article class="site-card'+(featured?' site-card-featured':'')+'">'+
+    '<div class="site-card-head"><div class="site-icon"><span>'+initial+'</span>'+icon+'</div>'+
+    '<div class="site-card-badges">'+featured+'<span class="category-pill">'+category+'</span></div></div>'+
+    '<h3><a href="/website/'+slug+'">'+name+'</a></h3>'+
+    (tagline?'<p class="site-tagline">'+tagline+'</p>':"")+
+    '<p class="site-host">'+host+'</p>'+
+    '<p class="site-description">'+description+'</p>'+
+    '<div class="site-card-tags">'+tags+'</div>'+
+    '<div class="site-card-bottom"><span class="pricing-pill">'+pricingLabel(site.pricing_model)+'</span><a class="text-link" href="/website/'+slug+'">Explore product ↗</a></div>'+
+    '</article>';
 }
-function categoryCard(category,count=0) {
-  return '<a class="category-card" href="/category/'+encodeURIComponent(category.slug)+'"><span class="category-symbol">'+escapeHtml(String(category.name||"").slice(0,1))+'</span><span class="category-name">'+escapeHtml(category.name)+'</span><span class="category-count">'+Number(count)+' '+(Number(count)===1?"projeto":"projetos")+'</span><span class="category-arrow" aria-hidden="true">↗</span></a>';
+function categoryCard(category) {
+  const visual=CATEGORY_VISUALS[category.slug]||CATEGORY_VISUALS.other;
+  return '<a class="category-card" href="/category/'+encodeURIComponent(category.slug)+'"><span class="category-symbol" aria-hidden="true">'+visual[0]+'</span><span class="category-card-copy"><span class="category-name">'+escapeHtml(category.name)+'</span><span class="category-description">'+escapeHtml(category.description||visual[1])+'</span></span><span class="category-arrow" aria-hidden="true">↗</span></a>';
 }
 
 async function getCategories(db) {
@@ -230,9 +243,15 @@ async function getSites(db,{query="",category="",limit=12,offset=0}={}) {
   if(query){where.push("(website_name LIKE ? OR tagline LIKE ? OR short_description LIKE ? OR long_description LIKE ? OR description LIKE ? OR tags_json LIKE ? OR website_url LIKE ?)");const term="%"+query.replace(/[\\%_]/g,"")+"%";values.push(term,term,term,term,term,term,term);}
   const clause=where.join(" AND ");
   const totalRow=await db.prepare("SELECT COUNT(*) AS total FROM directory_sites WHERE "+clause).bind(...values).first();
-  const result=await db.prepare("SELECT id,slug,website_url,website_name,category_slug,description,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,published_at FROM directory_sites WHERE "+clause+" ORDER BY published_at DESC LIMIT ? OFFSET ?").bind(...values,limit,offset).all();
+  const result=await db.prepare("SELECT id,slug,website_url,website_name,category_slug,description,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,is_featured,featured_order,published_at FROM directory_sites WHERE "+clause+" ORDER BY published_at DESC LIMIT ? OFFSET ?").bind(...values,limit,offset).all();
   return {items:Array.isArray(result.results)?result.results:[],total:Number(totalRow?.total||0)};
 }
+async function getFeaturedSites(db,limit=4) {
+  const result=await db.prepare("SELECT id,slug,website_url,website_name,category_slug,description,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,is_featured,featured_order,published_at FROM directory_sites WHERE status='published' AND is_featured=1 ORDER BY featured_order ASC,published_at DESC LIMIT ?")
+    .bind(Math.max(1,Math.min(8,Number(limit)||4))).all();
+  return {items:Array.isArray(result.results)?result.results:[]};
+}
+
 async function shell(env,requestUrl) {
   if(!env.ASSETS) return null;
   const assetUrl=new URL("/index.html",requestUrl);
@@ -413,7 +432,7 @@ async function submitWebsite(request,env) {
   }
 }
 
-async function apiRequest(request,env,url) {
+async function apiRequest(request,env,url,executionContext) {
   if(!env.DB) return json({error:"database_unavailable"},503);
   const path=url.pathname;
   if(path==="/api/v2/directory/health") {
@@ -431,12 +450,7 @@ async function apiRequest(request,env,url) {
   }
   if(path==="/api/v2/directory/categories" && request.method==="GET") {
     const categories=await getCategories(env.DB);
-    const [counts,total]=await Promise.all([
-      env.DB.prepare("SELECT category_slug,COUNT(*) AS total FROM directory_sites WHERE status='published' GROUP BY category_slug").all(),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites WHERE status='published'").first()
-    ]);
-    const countMap=Object.fromEntries((counts.results||[]).map(item=>[item.category_slug,Number(item.total||0)]));
-    return json({categories:categories.map(item=>({...item,count:countMap[item.slug]||0})),total:Number(total?.total||0)},200,{"cache-control":"public, max-age=30, s-maxage=120"});
+    return json({categories},200,{"cache-control":"public, max-age=30, s-maxage=120"});
   }
   if(path==="/api/v2/directory/sites" && request.method==="GET") {
     const limit=Math.max(1,Math.min(48,Number.parseInt(url.searchParams.get("limit")||"12",10)||12));
@@ -445,7 +459,12 @@ async function apiRequest(request,env,url) {
     const category=String(url.searchParams.get("category")||"").trim();
     if(category && !CATEGORIES.some(item=>item[0]===category))return json({error:"invalid_category"},400);
     const result=await getSites(env.DB,{query,category,limit,offset});
-    return json({...result,limit,offset,next_offset:offset+result.items.length<result.total?offset+result.items.length:null},200,{"cache-control":"public, max-age=30, s-maxage=120"});
+    if(query) {
+      const record=recordDirectorySearch(env,request,query,result.items.length,category);
+      if(executionContext&&typeof executionContext.waitUntil==="function")executionContext.waitUntil(record);
+      else await record;
+    }
+    return json({items:result.items,limit,offset,next_offset:offset+result.items.length<result.total?offset+result.items.length:null},200,{"cache-control":"public, max-age=30, s-maxage=120"});
   }
   const detailMatch=path.match(/^\/api\/v2\/directory\/sites\/([a-z0-9-]+)$/i);
   if(detailMatch&&request.method==="GET"){
@@ -555,9 +574,12 @@ async function apiRequest(request,env,url) {
       const longDescription=String(body.long_description??row.long_description??"").replace(/\r/g,"").trim().slice(0,4000);
       const category=String(body.category_slug??row.category_slug);
       const pricing=String(body.pricing_model??row.pricing_model??"unknown");
+      const isFeatured=body.is_featured===undefined?Number(row.is_featured||0):(typeof body.is_featured==="boolean"?(body.is_featured?1:0):null);
+      const featuredOrder=body.featured_order===undefined?Number(row.featured_order||0):Math.max(0,Math.min(10,Number.parseInt(body.featured_order,10)||0));
       if(websiteName.length<2||shortDescription.length<40)return json({error:"invalid_listing",message:"Enter a product name and a short description of at least 40 characters."},422);
       if(!CATEGORIES.some(item=>item[0]===category))return json({error:"invalid_category",message:"Choose an active catalogue category."},422);
       if(!["unknown","free","freemium","paid","open-source"].includes(pricing))return json({error:"invalid_pricing_model"},422);
+      if(isFeatured===null)return json({error:"invalid_featured_flag",message:"is_featured must be a boolean."},422);
       if(detectTextLanguage([websiteName,tagline,shortDescription,longDescription].join(" "))!=="en")return json({error:"english_listing_required",message:"Keep the public listing in English."},422);
       const tags=cleanList(body.tags??jsonArray(row.tags_json));
       const features=cleanList(body.features??jsonArray(row.features_json));
@@ -596,8 +618,8 @@ async function apiRequest(request,env,url) {
       const platforms=cleanList(body.platforms,jsonArray(row.platforms_json),6);
       const sourceSubmissionId=row.source_submission_id||null;
       const statements=[
-        env.DB.prepare("UPDATE directory_sites SET website_name=?,description=?,tagline=?,short_description=?,long_description=?,category_slug=?,tags_json=?,features_json=?,platforms_json=?,pricing_model=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='published'")
-          .bind(websiteName,shortDescription,tagline,shortDescription,longDescription,category,JSON.stringify(tags),JSON.stringify(features),JSON.stringify(platforms),pricing,row.id)
+        env.DB.prepare("UPDATE directory_sites SET website_name=?,description=?,tagline=?,short_description=?,long_description=?,category_slug=?,tags_json=?,features_json=?,platforms_json=?,pricing_model=?,is_featured=?,featured_order=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='published'")
+          .bind(websiteName,shortDescription,tagline,shortDescription,longDescription,category,JSON.stringify(tags),JSON.stringify(features),JSON.stringify(platforms),pricing,isFeatured,isFeatured?featuredOrder:0,row.id)
       ];
       if(sourceSubmissionId)statements.push(env.DB.prepare("UPDATE directory_submissions SET website_name=?,description=?,tagline=?,short_description=?,long_description=?,category_slug=?,tags_json=?,features_json=?,platforms_json=?,pricing_model=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='published'")
         .bind(websiteName,shortDescription,tagline,shortDescription,longDescription,category,JSON.stringify(tags),JSON.stringify(features),JSON.stringify(platforms),pricing,sourceSubmissionId));
@@ -696,19 +718,17 @@ async function renderPublicPage(request,env,url) {
   let robots="index,follow";
   let jsonLd={"@context":"https://schema.org","@type":"WebPage","name":title,"url":canonical,"description":description,"isPartOf":{"@type":"WebSite","name":"Nexauren Discover","url":siteOrigin(env,url)+"/"}};
   const categories=await getCategories(env.DB);
-  const categoryCountsResult=await env.DB.prepare("SELECT category_slug,COUNT(*) AS total FROM directory_sites WHERE status='published' GROUP BY category_slug").all();
-  const categoryCounts=Object.fromEntries((categoryCountsResult.results||[]).map(item=>[item.category_slug,Number(item.total||0)]));
   if(path==="/") {
-    const newest=await getSites(env.DB,{limit:9});
-    const totalRow=await env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites WHERE status='published'").first();
+    const featured=await env.DB.prepare("SELECT id,slug,website_url,website_name,category_slug,description,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,is_featured,featured_order,published_at FROM directory_sites WHERE status='published' AND is_featured=1 ORDER BY featured_order ASC,published_at DESC LIMIT 4").all();
+    const newest=await getSites(env.DB,{limit:8});
     title="Discover Useful Online Tools, AI Apps & Websites | Nexauren";
     description="Find useful online tools, AI products, creative apps and websites for work, study and creative projects. Explore categories and visit official sites.";
-    content='<section class="hero hero-waitlist"><div class="hero-copy"><p class="eyebrow">THE NEXAUREN DIRECTORY</p><h1>Discover useful tools. <span>Find your next idea.</span></h1><p class="hero-text">A growing catalogue of practical websites, software, AI products and creative projects. Explore new discoveries, compare categories and go straight to the official site.</p><div class="hero-actions"><a class="button button-primary" href="/categories">Explore catalogue <span aria-hidden="true">↗</span></a><a class="button button-quiet" href="/submit">Suggest a website</a></div><div class="hero-note"><span class="status-dot"></span>'+Number(totalRow?.total||0)+' published discoveries · Editorially reviewed</div><form id="directory-search" class="directory-search"><label class="sr-only" for="directory-search-input">Search the catalogue</label><input id="directory-search-input" type="search" placeholder="Search tools, apps and websites…" maxlength="120"><button class="button button-primary" type="submit">Search <span aria-hidden="true">⌕</span></button></form></div><div class="hero-visual" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit-center"><span>N</span><small>DISCOVER</small></div><div class="orbit-node node-one">TOOLS</div><div class="orbit-node node-two">IDEAS</div><div class="orbit-node node-three">APPS</div></div></section><section class="section-block category-section"><div class="section-heading"><div><p class="eyebrow">BROWSE BY INTEREST</p><h2>Explore the catalogue.</h2><p>Find products by what they help you do.</p></div><a class="text-link" href="/categories">All categories ↗</a></div><div class="category-grid">'+categories.map(item=>categoryCard(item,categoryCounts[item.slug]||0)).join("")+'</div></section><section id="search-results" class="section-block search-results" hidden><div class="section-heading"><div><p class="eyebrow">CATALOGUE SEARCH</p><h2 id="search-results-heading">Search results</h2></div></div><div id="site-results"></div></section><section class="section-block"><div class="section-heading"><div><p class="eyebrow">JUST ADDED</p><h2>Fresh discoveries.</h2><p>Recently reviewed websites and products worth exploring.</p></div></div>'+siteGrid(newest.items,"The catalogue is getting started","New discoveries will appear here as they pass editorial review.")+'</section><section class="submit-banner"><div><p class="eyebrow">HAVE SOMETHING USEFUL?</p><h2>Put your project on the map.</h2><p>Submit a URL. Our editors prepare the listing and publish it after review.</p></div><a class="button button-primary" href="/submit">Suggest a website <span aria-hidden="true">↗</span></a></section>';
+    content='<section class="hero hero-redesigned"><div class="hero-copy"><p class="eyebrow">A BETTER WAY TO DISCOVER</p><h1>Find the right tool. <span>Make your next move.</span></h1><p class="hero-text">Explore useful software, independent websites and creative products, selected for what they help you do.</p><form id="directory-search" class="directory-search"><label class="sr-only" for="directory-search-input">Search the catalogue</label><span class="search-mark" aria-hidden="true">⌕</span><input id="directory-search-input" type="search" placeholder="What are you trying to find?" maxlength="120"><button class="button button-primary" type="submit">Search</button></form><div class="hero-actions"><a class="text-link" href="/categories">Browse all categories ↗</a><a class="text-link" href="/submit">Suggest a useful product ↗</a></div></div><div class="hero-side-card"><span class="hero-side-kicker">DISCOVER WITH PURPOSE</span><div class="hero-side-item"><span class="hero-side-icon">✦</span><div><strong>Explore</strong><small>Start with a category or a search.</small></div></div><div class="hero-side-item"><span class="hero-side-icon">◇</span><div><strong>Compare</strong><small>Review the purpose, details and pricing.</small></div></div><div class="hero-side-item"><span class="hero-side-icon">↗</span><div><strong>Go further</strong><small>Visit the official product website.</small></div></div><p>Independent editorial discovery. No paid rankings.</p></div></section><section class="section-block featured-section"><div class="section-heading"><div><p class="eyebrow">EDITOR’S SELECTION</p><h2>Worth a closer look.</h2><p>Handpicked products selected for useful features and clear use cases.</p></div></div>'+siteGrid(featured.results||[],"New highlights are on the way","Our editors are preparing a small selection of useful products.")+'</section><section class="section-block category-section"><div class="section-heading"><div><p class="eyebrow">FIND YOUR SPACE</p><h2>Explore by category.</h2><p>Choose an area and discover products built around it.</p></div><a class="text-link" href="/categories">View all ↗</a></div><div class="category-grid">'+categories.map(item=>categoryCard(item)).join("")+'</div></section><section id="search-results" class="section-block search-results" hidden><div class="section-heading"><div><p class="eyebrow">CATALOGUE SEARCH</p><h2 id="search-results-heading">Search results</h2></div></div><div id="site-results"></div></section><section class="section-block latest-section"><div class="section-heading"><div><p class="eyebrow">RECENTLY REVIEWED</p><h2>Fresh discoveries.</h2><p>New projects added to the catalogue.</p></div></div>'+siteGrid(newest.items,"The catalogue is getting started","New discoveries will appear here as they pass editorial review.")+'</section><section class="submit-banner"><div><p class="eyebrow">HAVE SOMETHING USEFUL?</p><h2>Put your project on the map.</h2><p>Suggest a website. Our editors prepare the listing and review it before publication.</p></div><a class="button button-primary" href="/submit">Suggest a product <span aria-hidden="true">↗</span></a></section>';
     jsonLd={"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":siteOrigin(env,url)+"/#organization","name":"Nexauren","url":"https://www.nexaurenstory.com/","logo":{"@type":"ImageObject","url":siteOrigin(env,url)+"/brand-icon.png","width":256,"height":256}},{"@type":"WebSite","@id":siteOrigin(env,url)+"/#website","name":"Nexauren Discover","url":siteOrigin(env,url)+"/","description":description,"publisher":{"@id":siteOrigin(env,url)+"/#organization"}}]};
   } else if(path==="/categories") {
     title="Explore all categories | Nexauren Discover";
     description="Browse the Nexauren Discover catalogue by tools, AI, business, education, apps, creativity and more.";
-    content=pageIntro("EXPLORE THE DIRECTORY","Browse all categories","Explore curated websites and products by the problems they help solve.")+'<div class="category-grid">'+categories.map(item=>categoryCard(item,categoryCounts[item.slug]||0)).join("")+'</div>';
+    content=pageIntro("EXPLORE THE DIRECTORY","Find your category","Start with the kind of product or task you have in mind.")+'<div class="category-grid category-grid-directory">'+categories.map(item=>categoryCard(item)).join("")+'</div>';
   } else if(path.startsWith("/category/")) {
     const slug=decodeURIComponent(path.slice("/category/".length));
     const category=categories.find(item=>item.slug===slug);
@@ -853,7 +873,7 @@ async function renderPublicPage(request,env,url) {
   }
   return htmlResponse(env,url,{title,description,content,canonical,robots,jsonLd,image});
 }
-export async function handleDirectoryRequest(request,env) {
+export async function handleDirectoryRequest(request,env,executionContext) {
   const url=new URL(request.url);
   // Keep every public brand endpoint on the supplied compass artwork.
   const brandAliasPaths=["/favicon.ico","/favicon.svg","/apple-touch-icon.png","/social-preview.jpg","/social-preview.svg"];
@@ -884,7 +904,7 @@ export async function handleDirectoryRequest(request,env) {
     return json({error:"legacy_api_retired",message:"This Discover build is now a website directory."},410);
   }
   if(url.pathname.startsWith("/api/v2/directory/")) {
-    try { return await apiRequest(request,env,url); }
+    try { return await apiRequest(request,env,url,executionContext); }
     catch(error) { return json({error:error.message||"request_failed"},error.status||500); }
   }
   if(url.pathname==="/robots.txt") {
