@@ -929,7 +929,8 @@ export default {
             env.DB.prepare("DELETE FROM mcp_oauth_pending WHERE expires_at<datetime('now','-1 day')"),
             env.DB.prepare("DELETE FROM mcp_oauth_codes WHERE expires_at<datetime('now','-1 day')"),
             env.DB.prepare("DELETE FROM mcp_oauth_tokens WHERE expires_at<datetime('now','-7 days') OR (revoked_at IS NOT NULL AND revoked_at<datetime('now','-90 days'))"),
-            env.DB.prepare("DELETE FROM mcp_oauth_refresh_tokens WHERE absolute_expires_at<datetime('now','-90 days') OR (revoked_at IS NOT NULL AND revoked_at<datetime('now','-90 days'))")
+            env.DB.prepare("DELETE FROM mcp_oauth_refresh_tokens WHERE absolute_expires_at<datetime('now','-90 days') OR (revoked_at IS NOT NULL AND revoked_at<datetime('now','-90 days'))"),
+            env.DB.prepare("DELETE FROM mcp_oauth_token_families WHERE absolute_expires_at<datetime('now','-90 days') OR (revoked_at IS NOT NULL AND revoked_at<datetime('now','-90 days'))")
           ]);
         } catch (error) {
           console.warn("Discover MCP OAuth retention cleanup failed",error?.message||"unknown_error");
