@@ -78,6 +78,27 @@ const TOOLS = [
     }
   },
   {
+    name: "edit_published_listing",
+    description: "Update an already-published catalogue entry through the authenticated editorial API. Supply original editorial copy written for Nexauren Discover (150–300 words), not scraped or copied site text. The existing public URL is preserved; this does not create, publish or email a new submission.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        listing_id: { type: "string", minLength: 8, maxLength: 64 },
+        website_name: { type: "string", minLength: 2, maxLength: 80 },
+        tagline: { type: "string", minLength: 5, maxLength: 100 },
+        short_description: { type: "string", minLength: 40, maxLength: 600 },
+        long_description: { type: "string", minLength: 900, maxLength: 4000 },
+        category_slug: { type: "string", maxLength: 64 },
+        pricing_model: { type: "string", enum: ["unknown", "free", "freemium", "paid", "open-source"] },
+        tags: { type: "array", items: { type: "string", maxLength: 120 }, maxItems: 8 },
+        features: { type: "array", items: { type: "string", maxLength: 120 }, maxItems: 8 },
+        platforms: { type: "array", items: { type: "string", maxLength: 120 }, maxItems: 6 }
+      },
+      required: ["listing_id", "website_name", "tagline", "short_description", "long_description", "category_slug", "pricing_model"],
+      additionalProperties: false
+    }
+  },
+  {
     name: "publish_listing",
     description: "Publish an existing pending Nexauren Discover listing after editorial review. This makes the listing public and triggers the single publication-confirmation email to its contact, if one is valid. Requires an explicit publication instruction.",
     inputSchema: {
@@ -228,6 +249,12 @@ async function executeTool(name, args, env, token) {
       if (!id) throw new Error("A submission ID is required.");
       const { submission_id, ...updates } = args;
       return await callDirectoryApi(env, "/api/v2/directory/admin/submissions/" + encodeURIComponent(id), "PATCH", updates, token);
+    }
+    case "edit_published_listing": {
+      const id = String(args.listing_id || "").trim();
+      if (!id) throw new Error("A published listing ID is required.");
+      const { listing_id, ...updates } = args;
+      return await callDirectoryApi(env, "/api/v2/directory/admin/sites/" + encodeURIComponent(id), "PATCH", updates, env.DISCOVER_MCP_API_KEY);
     }
     case "publish_listing": {
       const id = String(args.submission_id || "").trim();
