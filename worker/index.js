@@ -3,6 +3,7 @@ import { handleDirectoryRequest } from "./directory/api.js";
 import { handleDiscoverMcpRequest } from "./directory/mcp.js";
 import { handleMcpOAuthRequest } from "./directory/mcp-oauth.js";
 import { runDirectoryAdminNotifications, queueDirectoryDailyDigest, notifyDirectoryAdmin } from "./directory/notifications.js";
+import { recordDirectoryPageView } from "./directory/analytics.js";
 
 
 const SITE_ORIGIN = "https://discover.nexaurenstory.com";
@@ -917,7 +918,12 @@ export default {
     // five-minute cron retries queued admin notifications until Resend accepts them.
     if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") {
       if (String(controller?.cron || "") === "3 7 * * *") {
-        // Owner approval emails and reminders have been retired. The daily activity digest remains unchanged.
+        // Keep only 90 days of anonymous aggregate page/search events.
+        try {
+          await env.DB?.prepare("DELETE FROM directory_analytics_events WHERE created_at<datetime('now','-90 days')").run();
+        } catch (error) {
+          console.warn("Discover analytics retention cleanup failed",error?.message||"unknown_error");
+        }
         try {
           const digest=await queueDirectoryDailyDigest(env);
           console.log("Discover daily activity digest",digest);
@@ -978,7 +984,7 @@ export default {
       console.warn("ImageKit cleanup queue could not be processed",error?.message||"unknown_error");
     }
   },
-  async fetch(request, env) {
+  async fetch(request, env, executionContext) {
     const url = new URL(request.url);
 
     if (url.pathname.startsWith("/.well-known/oauth-") || url.pathname.startsWith("/mcp/oauth/") || url.pathname === "/mcp/metadata.json") {
@@ -1014,7 +1020,11 @@ export default {
 
     // Serve the new public directory when its release flag is enabled.
     if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") {
-      return secure(await handleDirectoryRequest(request, env), url);
+      const directoryResponse=await handleDirectoryRequest(request,env,executionContext);
+      const tracking=recordDirectoryPageView(env,request,directoryResponse);
+      if(executionContext&&typeof executionContext.waitUntil==="function")executionContext.waitUntil(tracking);
+      else await tracking;
+      return secure(directoryResponse,url);
     }
 
     // Production-only maintenance switch. The production Wrangler config sets
