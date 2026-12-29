@@ -50,7 +50,7 @@ test("homepage exposes the public catalogue, categories, search and new discover
   const response=await request("/");
   const html=await response.text();
   assert.equal(response.status,200);
-  for(const phrase of ["Discover useful tools","Find your next idea","Explore the catalogue","Fresh discoveries","directory-search"])assert.ok(html.includes(phrase),phrase);
+  for(const phrase of ["Find the right tool.","Make your next move.","Worth a closer look.","Fresh discoveries.","directory-search","EDITOR’S SELECTION"])assert.ok(html.includes(phrase),phrase);
   assert.match(html,/href=["']\/categories["']/i);
   assert.match(html,/href=["']\/submit["']/i);
   assert.match(html,/<html lang=["']en["']/i);
