@@ -109,8 +109,8 @@ test("daily report includes aggregate pages, products, zero-result searches and 
   });
   assert.match(email.subject,/Relatório diário/);
   assert.match(email.text,/Visitas às páginas públicas: 100/);
-  assert.match(email.text,/Páginas mais visitadas: 1\\. \/category\/tools-software — 20 visualizações/);
-  assert.match(email.text,/Produtos mais vistos: 1\\. PDF24 Tools — 15 visualizações/);
+  assert.ok(email.text.includes("Páginas mais visitadas: 1. /category/tools-software — 20 visualizações"));
+  assert.ok(email.text.includes("Produtos mais vistos: 1. PDF24 Tools — 15 visualizações"));
   assert.match(email.text,/Pesquisas sem resultados: 4/);
   assert.match(email.text,/offline pdf editor — 2 pesquisas/);
   assert.match(email.text,/google.com — 22 visitas/);
