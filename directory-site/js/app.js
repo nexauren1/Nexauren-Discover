@@ -18,14 +18,11 @@ async function api(path,options={}){
 }
 function siteCard(site){
   const name=escapeHtml(site.website_name||"Product");
-  const host=(()=>{try{return escapeHtml(new URL(site.website_url).hostname.replace(/^www\./,""));}catch{return "";}})();
-  const cover=site.image_url||parseArray(site.gallery_json)[0]||"";
+  const host=(()=>{try{return escapeHtml(new URL(site.website_url).hostname.replace(/^www\\./,""));}catch{return "";}})();
   const icon=site.favicon_url?'<img src="'+escapeHtml(site.favicon_url)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">':"";
-  const image=cover
-    ?'<div class="site-card-cover-frame"><img class="site-card-cover" src="'+escapeHtml(cover)+'" alt="'+name+' product image" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="site-card-cover-empty" hidden><span class="site-card-fallback-logo">'+icon+'</span><small>Product preview unavailable</small></div></div>'
-    :'<div class="site-card-cover site-card-cover-empty"><span class="site-card-fallback-logo">'+icon+'</span><small>Product preview</small></div>';
-  const tags=parseArray(site.tags_json).slice(0,3).map(tag=>'<span class="tag-chip">'+escapeHtml(tag)+'</span>').join("");
-  return '<article class="site-card">'+image+'<div class="site-card-content"><div class="site-card-top"><div class="site-icon">'+icon+'<span>'+escapeHtml(name.slice(0,1).toUpperCase())+'</span></div><span class="category-pill">'+escapeHtml(getCategoryName(site.category_slug))+'</span></div><h3><a href="/website/'+encodeURIComponent(site.slug)+'">'+name+'</a></h3>'+(site.tagline?'<p class="site-tagline">'+escapeHtml(site.tagline)+'</p>':"")+'<p class="site-host">'+host+'</p><p class="site-description">'+escapeHtml(site.short_description||site.description)+'</p><div class="site-card-tags">'+tags+'</div><div class="site-card-bottom"><span class="pricing-pill">'+escapeHtml(PRICING[site.pricing_model]||PRICING.unknown)+'</span><a class="text-link" href="/website/'+encodeURIComponent(site.slug)+'">View product ↗</a></div></div></article>';
+  const tags=parseArray(site.tags_json).slice(0,2).map(tag=>'<span class="tag-chip">'+escapeHtml(tag)+'</span>').join("");
+  const featured=Number(site.is_featured||0)===1?'<span class="editorial-chip">EDITOR’S PICK</span>':"";
+  return '<article class="site-card'+(featured?' site-card-featured':'')+'"><div class="site-card-head"><div class="site-icon"><span>'+escapeHtml(name.slice(0,1).toUpperCase())+'</span>'+icon+'</div><div class="site-card-badges">'+featured+'<span class="category-pill">'+escapeHtml(getCategoryName(site.category_slug))+'</span></div></div><h3><a href="/website/'+encodeURIComponent(site.slug)+'">'+name+'</a></h3>'+(site.tagline?'<p class="site-tagline">'+escapeHtml(site.tagline)+'</p>':"")+'<p class="site-host">'+host+'</p><p class="site-description">'+escapeHtml(site.short_description||site.description)+'</p><div class="site-card-tags">'+tags+'</div><div class="site-card-bottom"><span class="pricing-pill">'+escapeHtml(PRICING[site.pricing_model]||PRICING.unknown)+'</span><a class="text-link" href="/website/'+encodeURIComponent(site.slug)+'">Explore product ↗</a></div></div></article>';
 }
 function setActiveNav(){
   const path=location.pathname;
@@ -74,7 +71,7 @@ function initSearch(){
     const button=form.querySelector("button");if(section)section.hidden=false;button.disabled=true;button.textContent="Searching…";
     try{
       const data=await api("/sites?q="+encodeURIComponent(q)+"&limit=18");
-      if(heading)heading.textContent='Results for "'+q+'" · '+data.total;
+      if(heading)heading.textContent='Results for "'+q+'"';
       results.innerHTML=data.items.length?'<div class="site-grid">'+data.items.map(siteCard).join("")+'</div>':'<div class="empty-state"><div class="empty-icon">⌕</div><h2>No results found</h2><p>Try another search or explore the categories.</p><a class="button button-quiet" href="/categories">Browse categories</a></div>';
       results.scrollIntoView({behavior:"smooth",block:"start"});
     }catch(error){if(heading)heading.textContent=error.message;}
