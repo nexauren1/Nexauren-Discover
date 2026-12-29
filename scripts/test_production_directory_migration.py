@@ -165,6 +165,13 @@ for column in ("token_hash","client_id","user_id","email","scope","token_family_
     if column not in refresh_columns:
         raise SystemExit(f"Missing MCP OAuth refresh-token field: {column}")
 
+family_columns = {
+    row[1] for row in db.execute("PRAGMA table_info(mcp_oauth_token_families)")
+}
+for column in ("token_family_id","client_id","user_id","email","scope","absolute_expires_at","revoked_at","created_at"):
+    if column not in family_columns:
+        raise SystemExit(f"Missing MCP OAuth token-family field: {column}")
+
 indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
 for index in ("idx_directory_owner_reminder_token_hash","idx_directory_owner_edit_token_hash"):
     if index not in indexes:
