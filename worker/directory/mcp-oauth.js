@@ -31,6 +31,13 @@ async function hash(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value)));
   return [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
 }
+async function revokeTokenFamily(env, familyId) {
+  if (!familyId) return;
+  await env.DB.batch([
+    env.DB.prepare("UPDATE mcp_oauth_refresh_tokens SET revoked_at=COALESCE(revoked_at,CURRENT_TIMESTAMP) WHERE token_family_id=?").bind(familyId),
+    env.DB.prepare("UPDATE mcp_oauth_tokens SET revoked_at=COALESCE(revoked_at,CURRENT_TIMESTAMP) WHERE token_family_id=?").bind(familyId)
+  ]);
+}
 function safeRedirect(uri) {
   try {
     const url = new URL(uri);
@@ -43,7 +50,7 @@ function formBody(request) {
 function loginPage(requestId, clientName) {
   const safeId = String(requestId).replace(/[^a-f0-9]/g, "");
   const safeName = String(clientName).replace(/[&<>"']/g, "");
-  return html(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect Nexauren Discover</title><style>*{box-sizing:border-box}body{margin:0;background:#090d18;color:#f5f7ff;font:16px system-ui;min-height:100vh;display:grid;place-items:center;padding:24px}.card{width:min(440px,100%);background:#121a2b;border:1px solid #293650;border-radius:22px;padding:28px;box-shadow:0 24px 80px #0008}img{width:64px;height:64px;border-radius:16px}h1{font-size:25px;margin:18px 0 8px}p{color:#aab6cb;line-height:1.55}button{width:100%;margin-top:20px;padding:14px;border:1px solid #43516b;border-radius:11px;background:#fff;color:#202124;font-weight:650;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:12px}button:disabled{opacity:.55;cursor:not-allowed}button img{width:20px;height:20px}#status{min-height:24px;color:#ffc6a5;font-size:14px}</style><main class="card"><img src="/brand-icon.png" alt="Nexauren Discover"><h1>Connect Nexauren Discover</h1><p><b>${safeName || "ChatGPT"}</b> is requesting access to the Nexauren Discover catalogue and editorial tools. Continue with the Google account that administers Nexauren Discover. You can search the public catalogue, review submissions, prepare and edit listing previews, and publish or decline listings.</p><button id="google" type="button" disabled><img alt="" src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg">Continue with Google</button><p id="status" role="status">Preparing secure Google sign-in…</p><small>Only the authorized Nexauren Discover administrator account can approve this connection. Access tokens expire after one hour. Disconnecting the integration revokes its active token.</small></main><script>
+  return html(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect Nexauren Discover</title><style>*{box-sizing:border-box}body{margin:0;background:#090d18;color:#f5f7ff;font:16px system-ui;min-height:100vh;display:grid;place-items:center;padding:24px}.card{width:min(440px,100%);background:#121a2b;border:1px solid #293650;border-radius:22px;padding:28px;box-shadow:0 24px 80px #0008}img{width:64px;height:64px;border-radius:16px}h1{font-size:25px;margin:18px 0 8px}p{color:#aab6cb;line-height:1.55}button{width:100%;margin-top:20px;padding:14px;border:1px solid #43516b;border-radius:11px;background:#fff;color:#202124;font-weight:650;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:12px}button:disabled{opacity:.55;cursor:not-allowed}button img{width:20px;height:20px}#status{min-height:24px;color:#ffc6a5;font-size:14px}</style><main class="card"><img src="/brand-icon.png" alt="Nexauren Discover"><h1>Connect Nexauren Discover</h1><p><b>${safeName || "ChatGPT"}</b> is requesting access to the Nexauren Discover catalogue and editorial tools. Continue with the Google account that administers Nexauren Discover. You can search the public catalogue, review submissions, prepare and edit listing previews, and publish or decline listings.</p><button id="google" type="button" disabled><img alt="" src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg">Continue with Google</button><p id="status" role="status">Preparing secure Google sign-in…</p><small>Only the authorized Nexauren Discover administrator account can approve this connection. Access tokens renew automatically. Sign in again after 90 days or if administrator access is revoked.</small></main><script>
 const button=document.getElementById("google");
 const status=document.getElementById("status");
 let auth=null;
@@ -150,7 +157,7 @@ export async function handleMcpOAuthRequest(request, env) {
     return json({ resource: RESOURCE, authorization_servers: [ISSUER], scopes_supported: SCOPES, bearer_methods_supported: ["header"], resource_documentation: ORIGIN + "/info" });
   }
   if (path === "/.well-known/oauth-authorization-server") {
-    return json({ issuer: ISSUER, authorization_endpoint: ISSUER + "/mcp/oauth/authorize", token_endpoint: ISSUER + "/mcp/oauth/token", revocation_endpoint: ISSUER + "/mcp/oauth/revoke", registration_endpoint: ISSUER + "/mcp/oauth/register", revocation_endpoint_auth_methods_supported: ["none"], response_types_supported: ["code"], response_modes_supported: ["query"], grant_types_supported: ["authorization_code"], token_endpoint_auth_methods_supported: ["none"], code_challenge_methods_supported: ["S256"], scopes_supported: SCOPES, service_documentation: ORIGIN + "/info" });
+    return json({ issuer: ISSUER, authorization_endpoint: ISSUER + "/mcp/oauth/authorize", token_endpoint: ISSUER + "/mcp/oauth/token", revocation_endpoint: ISSUER + "/mcp/oauth/revoke", registration_endpoint: ISSUER + "/mcp/oauth/register", revocation_endpoint_auth_methods_supported: ["none"], response_types_supported: ["code"], response_modes_supported: ["query"], grant_types_supported: ["authorization_code", "refresh_token"], token_endpoint_auth_methods_supported: ["none"], code_challenge_methods_supported: ["S256"], scopes_supported: SCOPES, service_documentation: ORIGIN + "/info" });
   }
   if (path === "/mcp/metadata.json") {
     return json({ name: "Nexauren Discover", description: "Research and manage the Nexauren Discover directory: discover websites, inspect listings, classify categories, prepare editorial previews and publish approved submissions.", icon: ORIGIN + "/brand-icon.png", icons: [{ src: ORIGIN + "/brand-icon.png", mimeType: "image/png", sizes: ["256x256"] }], categories: ["Research & Discovery", "Web Directory", "Editorial Management"], server_url: RESOURCE, oauth: true });
@@ -162,7 +169,7 @@ export async function handleMcpOAuthRequest(request, env) {
     const clientId = randomToken(24);
     const clientName = String(body.client_name || "MCP client").slice(0, 120);
     await env.DB.prepare("INSERT INTO mcp_oauth_clients (client_id,client_name,redirect_uris_json) VALUES (?,?,?)").bind(clientId, clientName, JSON.stringify([...new Set(redirects)])).run();
-    return json({ client_id: clientId, client_id_issued_at: Math.floor(Date.now() / 1000), client_name: clientName, redirect_uris: [...new Set(redirects)], token_endpoint_auth_method: "none", grant_types: ["authorization_code"], response_types: ["code"] }, 201);
+    return json({ client_id: clientId, client_id_issued_at: Math.floor(Date.now() / 1000), client_name: clientName, redirect_uris: [...new Set(redirects)], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }, 201);
   }
   if (path === "/mcp/oauth/authorize" && request.method === "GET") {
     const clientId = String(url.searchParams.get("client_id") || "");
@@ -210,28 +217,85 @@ export async function handleMcpOAuthRequest(request, env) {
     const token = String(form.get("token") || "");
     const clientId = String(form.get("client_id") || "");
     if (token && clientId) {
-      await env.DB.prepare("UPDATE mcp_oauth_tokens SET revoked_at=CURRENT_TIMESTAMP WHERE token_hash=? AND client_id=? AND revoked_at IS NULL").bind(await hash(token), clientId).run();
+      const tokenHash = await hash(token);
+      const refreshRow = await env.DB.prepare("SELECT token_family_id FROM mcp_oauth_refresh_tokens WHERE token_hash=? AND client_id=? LIMIT 1").bind(tokenHash, clientId).first();
+      const accessRow = await env.DB.prepare("SELECT token_family_id FROM mcp_oauth_tokens WHERE token_hash=? AND client_id=? LIMIT 1").bind(tokenHash, clientId).first();
+      const familyId = refreshRow?.token_family_id || accessRow?.token_family_id;
+      if (familyId) {
+        await revokeTokenFamily(env, familyId);
+      } else {
+        await env.DB.batch([
+          env.DB.prepare("UPDATE mcp_oauth_tokens SET revoked_at=COALESCE(revoked_at,CURRENT_TIMESTAMP) WHERE token_hash=? AND client_id=?").bind(tokenHash, clientId),
+          env.DB.prepare("UPDATE mcp_oauth_refresh_tokens SET revoked_at=COALESCE(revoked_at,CURRENT_TIMESTAMP) WHERE token_hash=? AND client_id=?").bind(tokenHash, clientId)
+        ]);
+      }
     }
     return new Response(null, { status: 200, headers: NO_STORE });
   }
   if (path === "/mcp/oauth/token" && request.method === "POST") {
     const form = await formBody(request);
     const grant = String(form.get("grant_type") || "");
-    if (grant !== "authorization_code") return json({ error: "unsupported_grant_type" }, 400);
-    const code = String(form.get("code") || "");
     const clientId = String(form.get("client_id") || "");
-    const redirectUri = String(form.get("redirect_uri") || "");
-    const verifier = String(form.get("code_verifier") || "");
-    if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return json({ error: "invalid_grant" }, 400);
-    const row = await env.DB.prepare("SELECT * FROM mcp_oauth_codes WHERE code_hash=? AND client_id=? AND redirect_uri=? AND used_at IS NULL AND expires_at>datetime('now') LIMIT 1").bind(await hash(code), clientId, redirectUri).first();
-    if (!row) return json({ error: "invalid_grant" }, 400);
-    const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-    if (challenge !== row.code_challenge) return json({ error: "invalid_grant" }, 400);
-    const consumedCode = await env.DB.prepare("UPDATE mcp_oauth_codes SET used_at=CURRENT_TIMESTAMP WHERE code_hash=? AND used_at IS NULL AND expires_at>datetime('now')").bind(await hash(code)).run();
-    if (Number(consumedCode?.meta?.changes || 0) !== 1) return json({ error: "invalid_grant" }, 400);
-    const accessToken = randomToken(32);
-    await env.DB.prepare("INSERT INTO mcp_oauth_tokens (token_hash,client_id,user_id,email,scope,expires_at) VALUES (?,?,?,?,?,datetime('now','+1 hour'))").bind(await hash(accessToken), clientId, row.user_id, row.email, row.scope).run();
-    return json({ access_token: accessToken, token_type: "Bearer", expires_in: 3600, scope: row.scope });
+
+    if (grant === "authorization_code") {
+      const code = String(form.get("code") || "");
+      const redirectUri = String(form.get("redirect_uri") || "");
+      const verifier = String(form.get("code_verifier") || "");
+      if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return json({ error: "invalid_grant" }, 400);
+      const row = await env.DB.prepare("SELECT * FROM mcp_oauth_codes WHERE code_hash=? AND client_id=? AND redirect_uri=? AND used_at IS NULL AND expires_at>datetime('now') LIMIT 1").bind(await hash(code), clientId, redirectUri).first();
+      if (!row) return json({ error: "invalid_grant" }, 400);
+      const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+      if (challenge !== row.code_challenge) return json({ error: "invalid_grant" }, 400);
+      const consumedCode = await env.DB.prepare("UPDATE mcp_oauth_codes SET used_at=CURRENT_TIMESTAMP WHERE code_hash=? AND used_at IS NULL AND expires_at>datetime('now')").bind(await hash(code)).run();
+      if (Number(consumedCode?.meta?.changes || 0) !== 1) return json({ error: "invalid_grant" }, 400);
+
+      const accessToken = randomToken(32);
+      const refreshToken = randomToken(32);
+      const familyId = randomToken(16);
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO mcp_oauth_tokens (token_hash,client_id,user_id,email,scope,expires_at,token_family_id) VALUES (?,?,?,?,?,datetime('now','+1 hour'),?)")
+          .bind(await hash(accessToken), clientId, row.user_id, row.email, row.scope, familyId),
+        env.DB.prepare("INSERT INTO mcp_oauth_refresh_tokens (token_hash,client_id,user_id,email,scope,token_family_id,expires_at,absolute_expires_at) VALUES (?,?,?,?,?,?,datetime('now','+30 days'),datetime('now','+90 days'))")
+          .bind(await hash(refreshToken), clientId, row.user_id, row.email, row.scope, familyId)
+      ]);
+      return json({ access_token: accessToken, token_type: "Bearer", expires_in: 3600, refresh_token: refreshToken, scope: row.scope });
+    }
+
+    if (grant === "refresh_token") {
+      const refreshToken = String(form.get("refresh_token") || "");
+      if (!refreshToken || !clientId) return json({ error: "invalid_grant" }, 400);
+      const refreshHash = await hash(refreshToken);
+      const row = await env.DB.prepare("SELECT * FROM mcp_oauth_refresh_tokens WHERE token_hash=? AND client_id=? LIMIT 1").bind(refreshHash, clientId).first();
+      if (!row) return json({ error: "invalid_grant" }, 400);
+      if (row.used_at) {
+        // Reuse of a rotated refresh token signals a replay. Revoke the whole grant family.
+        await revokeTokenFamily(env, row.token_family_id);
+        return json({ error: "invalid_grant" }, 400);
+      }
+      if (row.revoked_at) return json({ error: "invalid_grant" }, 400);
+      const requestedScope = String(form.get("scope") || "");
+      if (requestedScope && requestedScope !== row.scope) return json({ error: "invalid_scope" }, 400);
+
+      const consumed = await env.DB.prepare("UPDATE mcp_oauth_refresh_tokens SET used_at=CURRENT_TIMESTAMP WHERE token_hash=? AND client_id=? AND used_at IS NULL AND revoked_at IS NULL AND expires_at>datetime('now') AND absolute_expires_at>datetime('now')")
+        .bind(refreshHash, clientId).run();
+      if (Number(consumed?.meta?.changes || 0) !== 1) {
+        const current = await env.DB.prepare("SELECT used_at,revoked_at,token_family_id FROM mcp_oauth_refresh_tokens WHERE token_hash=? AND client_id=? LIMIT 1").bind(refreshHash, clientId).first();
+        if (current?.used_at && !current?.revoked_at) await revokeTokenFamily(env, current.token_family_id);
+        return json({ error: "invalid_grant" }, 400);
+      }
+
+      const accessToken = randomToken(32);
+      const rotatedRefreshToken = randomToken(32);
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO mcp_oauth_tokens (token_hash,client_id,user_id,email,scope,expires_at,token_family_id) VALUES (?,?,?,?,?,datetime('now','+1 hour'),?)")
+          .bind(await hash(accessToken), clientId, row.user_id, row.email, row.scope, row.token_family_id),
+        env.DB.prepare("INSERT INTO mcp_oauth_refresh_tokens (token_hash,client_id,user_id,email,scope,token_family_id,expires_at,absolute_expires_at) VALUES (?,?,?,?,?,?,min(datetime('now','+30 days'),?),?)")
+          .bind(await hash(rotatedRefreshToken), clientId, row.user_id, row.email, row.scope, row.token_family_id, row.absolute_expires_at, row.absolute_expires_at)
+      ]);
+      return json({ access_token: accessToken, token_type: "Bearer", expires_in: 3600, refresh_token: rotatedRefreshToken, scope: row.scope });
+    }
+
+    return json({ error: "unsupported_grant_type" }, 400);
   }
   return json({ error: "not_found" }, 404);
 }
