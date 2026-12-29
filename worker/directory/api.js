@@ -535,7 +535,7 @@ async function apiRequest(request,env,url) {
       return json({error:code||"candidate_creation_failed",message:"The product draft could not be prepared. Please check the URL and contact email."},500);
     }
   }
-  const editMatch=path.match(/^\/api\/v2\/directory\/admin\/submissions\/([0-9a-f-]+)$/i);
+  const editMatch=path.match(/^\/api\/v2\/directory\/admin\/submissions\/([a-z0-9-]+)$/i);
   if(editMatch&&request.method==="PATCH") {
     try {
       await adminUser(request,env);
@@ -571,7 +571,7 @@ async function apiRequest(request,env,url) {
       return json({ok:true,message:"Editorial preview saved. Review it and publish when ready."});
     }catch(error){return json({error:error.message||"editorial_update_failed"},error.status||500);}
   }
-  const publishedEditMatch=path.match(/^\/api\/v2\/directory\/admin\/sites\/([0-9a-f-]+)$/i);
+  const publishedEditMatch=path.match(/^\/api\/v2\/directory\/admin\/sites\/([a-z0-9-]+)$/i);
   if(publishedEditMatch&&request.method==="PATCH") {
     try {
       await adminUser(request,env);
