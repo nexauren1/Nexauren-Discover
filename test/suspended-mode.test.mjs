@@ -62,12 +62,14 @@ test("public catalogue API and category pages are enabled",async()=>{
   assert.equal(categoriesResponse.status,200);
   assert.equal(categories.categories.length,10);
   assert.ok(categories.categories.some(item=>item.slug==="ideas-inspiration"));
+  assert.equal(Object.hasOwn(categories,"total"),false);
+  assert.ok(categories.categories.every(item=>!Object.hasOwn(item,"count")),"public category API must not expose product counts");
 
   const sitesResponse=await request("/api/v2/directory/sites?limit=10");
   const sites=await sitesResponse.json();
   assert.equal(sitesResponse.status,200);
   assert.deepEqual(sites.items,[]);
-  assert.equal(sites.total,0);
+  assert.equal(Object.hasOwn(sites,"total"),false,"public search API must not expose the catalogue inventory total");
   assert.equal(sites.next_offset,null);
 
   for(const path of ["/categories","/category/tools-software","/category/ideas-inspiration"]) {
