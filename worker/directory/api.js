@@ -598,7 +598,6 @@ async function apiRequest(request,env,url,executionContext) {
       if(websiteName.length<2||shortDescription.length<40)return json({error:"invalid_listing",message:"Enter a product name and a short description of at least 40 characters."},422);
       if(!CATEGORIES.some(item=>item[0]===category))return json({error:"invalid_category",message:"Choose an active catalogue category."},422);
       if(!["unknown","free","freemium","paid","open-source"].includes(pricing))return json({error:"invalid_pricing_model"},422);
-      if(isFeatured===null)return json({error:"invalid_featured_flag",message:"is_featured must be a boolean."},422);
       if(detectTextLanguage([websiteName,tagline,shortDescription,longDescription].join(" "))!=="en")return json({error:"english_listing_required",message:"Keep the public listing in English."},422);
       const tags=cleanList(body.tags??jsonArray(row.tags_json));
       const features=cleanList(body.features??jsonArray(row.features_json));

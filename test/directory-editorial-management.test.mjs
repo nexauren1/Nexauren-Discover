@@ -114,3 +114,13 @@ test("published listing editor rejects short or scraped-only descriptions before
   assert.equal(body.error,"editorial_length_required");
   assert.equal(DB.writes.length,0);
 });
+
+test("pending preview edits do not read published-only highlight state before publishing",()=>{
+  const start=source.indexOf("const editMatch=path.match");
+  const end=source.indexOf("const publishedEditMatch",start);
+  assert.ok(start>=0&&end>start,"pending edit route must exist");
+  const pendingEditRoute=source.slice(start,end);
+  assert.doesNotMatch(pendingEditRoute,/isFeatured/);
+  assert.match(pendingEditRoute,/UPDATE directory_submissions SET/);
+  assert.match(source,/const publishMatch=path\.match/);
+});

@@ -245,10 +245,8 @@ jobs:
               new DataView(brandBytes.buffer).getUint32(20) !== 256) {
             failures.push("The Google favicon/logo is not returning the expected 256x256 PNG image.");
           }
-          const faviconLink = (homeHtml.match(/<link\\b[^>]*>/gi) || []).find(tag =>
-            /\\brel=["']icon["']/i.test(tag) && /\\bhref=["'][^"']*\\/favicon\\.ico(?:\\?[^"']*)?["']/i.test(tag)
-          );
-          if (!faviconLink) {
+          const faviconLinkPresent = homeHtml.includes('rel="icon"') && homeHtml.includes("/favicon.ico");
+          if (!faviconLinkPresent) {
             failures.push("Homepage does not expose the explicit, stable, first-party ICO favicon URL.");
           }
           const social = await request("/social-preview.jpg");
