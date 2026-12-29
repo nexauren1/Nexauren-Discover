@@ -92,7 +92,7 @@ test("published listing editor preserves the URL and requires 150–300 words",a
   assert.ok(body.word_count>=150&&body.word_count<=300);
   assert.equal(DB.writes.length,1);
   assert.match(DB.writes[0].sql,/UPDATE directory_sites SET/);
-  assert.doesNotMatch(DB.writes[0].sql,/SET\\s+slug\\s*=/i,"published URL slug must not change");
+  assert.doesNotMatch(DB.writes[0].sql,/SET\s+slug\s*=/i,"published URL slug must not change");
 });
 
 test("published listing editor rejects short or scraped-only descriptions before writing",async()=>{
