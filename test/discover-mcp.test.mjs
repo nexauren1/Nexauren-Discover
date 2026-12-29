@@ -188,7 +188,7 @@ test("OAuth consent uses Google sign-in and never asks for an email password", a
   assert.ok(page.includes('fetch("/mcp/oauth/authorize"'));
   assert.ok(page.includes("callback=new URL(result.redirect);"));
   assert.ok(page.includes('callback.protocol!=="https:"&&!loopback'));
-  assert.doesNotMatch(page, /chatgpt\\.com\\/connector\\/oauth\\/callback/);
+  assert.equal(page.includes("https://chatgpt.com/connector/oauth/callback"), false);
   assert.doesNotMatch(page, /firebasejs\/10\.12\.2/);
   assert.doesNotMatch(page, /login_hint/);
   assert.doesNotMatch(page, /authDomain:\s*["']/);
