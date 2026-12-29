@@ -14,6 +14,7 @@ const CATEGORIES = [
   ["education-resources","Education & Learning","Learning platforms, guides and educational resources."],
   ["design-creativity","Design & Creativity","Design tools, creative resources and independent work."],
   ["ideas-inspiration","Ideas & Inspiration","Fresh ideas, practical discoveries and creative ways to work."],
+  ["marketplace","Marketplace","Platforms to discover, buy, sell and distribute digital products, creative assets and online services."],
   ["other","Other Projects","Interesting independent projects that do not fit another category."]
 ];
 const CATEGORY_MAP = new Map(CATEGORIES.map(([slug,name,description]) => [slug,{slug,name,description}]));
@@ -539,7 +540,13 @@ async function apiRequest(request,env,url) {
     try {
       await adminUser(request,env);
       const row=await env.DB.prepare("SELECT * FROM directory_submissions WHERE id=? AND status='pending' LIMIT 1").bind(editMatch[1]).first();
-      if(!row)return json({error:"pending_submission_not_found"},404);
+      if(!row) {
+        // Backward-compatible MCP path: allow the existing edit_listing_preview
+        // tool to target a published listing ID as well as a pending submission ID.
+        const target=new URL(request.url);
+        target.pathname="/api/v2/directory/admin/sites/"+encodeURIComponent(editMatch[1]);
+        return await apiRequest(new Request(target.toString(),request),env,target);
+      }
       const body=await request.json().catch(()=>({}));
       const cleanList=value=>[...new Set((Array.isArray(value)?value:String(value||"").split(",")).map(item=>String(item||"").trim().replace(/\s+/g," ")).filter(Boolean))].slice(0,8).map(item=>item.slice(0,120));
       const websiteName=String(body.website_name??row.website_name).trim().replace(/\s+/g," ").slice(0,80);
@@ -563,6 +570,40 @@ async function apiRequest(request,env,url) {
         .bind(websiteName,category,shortDescription,tagline,shortDescription,longDescription,JSON.stringify(tags),JSON.stringify(features),JSON.stringify(platforms),pricing,imageUrl,faviconUrl,JSON.stringify(imageUrl?[imageUrl]:[]),row.id).run();
       return json({ok:true,message:"Editorial preview saved. Review it and publish when ready."});
     }catch(error){return json({error:error.message||"editorial_update_failed"},error.status||500);}
+  }
+  const publishedEditMatch=path.match(/^\/api\/v2\/directory\/admin\/sites\/([0-9a-f-]+)$/i);
+  if(publishedEditMatch&&request.method==="PATCH") {
+    try {
+      await adminUser(request,env);
+      const row=await env.DB.prepare("SELECT * FROM directory_sites WHERE id=? AND status='published' LIMIT 1").bind(publishedEditMatch[1]).first();
+      if(!row)return json({error:"published_listing_not_found"},404);
+      const body=await request.json().catch(()=>({}));
+      const cleanList=(value,fallback,maxItems=8)=>[...new Set((value===undefined?fallback:(Array.isArray(value)?value:String(value||"").split(","))).map(item=>String(item||"").trim().replace(/\s+/g," ")).filter(Boolean))].slice(0,maxItems).map(item=>item.slice(0,120));
+      const websiteName=String(body.website_name??row.website_name).trim().replace(/\s+/g," ").slice(0,80);
+      const tagline=String(body.tagline??row.tagline??"").trim().replace(/\s+/g," ").slice(0,100);
+      const shortDescription=String(body.short_description??row.short_description??row.description??"").trim().replace(/\s+/g," ").slice(0,600);
+      const longDescription=String(body.long_description??row.long_description??"").replace(/\r/g,"").trim().slice(0,4000);
+      const category=String(body.category_slug??row.category_slug);
+      const pricing=String(body.pricing_model??row.pricing_model??"unknown");
+      const wordCount=(longDescription.match(/\b[\w'-]+\b/g)||[]).length;
+      if(websiteName.length<2||tagline.length<5||shortDescription.length<40)return json({error:"invalid_listing",message:"Add a clear product name, tagline and short description before saving."},422);
+      if(wordCount<150||wordCount>300)return json({error:"editorial_length_required",message:"The original editorial description must contain between 150 and 300 words. Current count: "+wordCount+"."},422);
+      if(!CATEGORIES.some(item=>item[0]===category))return json({error:"invalid_category",message:"Choose an active catalogue category."},422);
+      if(!["unknown","free","freemium","paid","open-source"].includes(pricing))return json({error:"invalid_pricing_model"},422);
+      if(detectTextLanguage([websiteName,tagline,shortDescription,longDescription].join(" "))!=="en")return json({error:"english_listing_required",message:"Keep public catalogue listings in English."},422);
+      const tags=cleanList(body.tags,jsonArray(row.tags_json));
+      const features=cleanList(body.features,jsonArray(row.features_json));
+      const platforms=cleanList(body.platforms,jsonArray(row.platforms_json),6);
+      const sourceSubmissionId=row.source_submission_id||null;
+      const statements=[
+        env.DB.prepare("UPDATE directory_sites SET website_name=?,description=?,tagline=?,short_description=?,long_description=?,category_slug=?,tags_json=?,features_json=?,platforms_json=?,pricing_model=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='published'")
+          .bind(websiteName,shortDescription,tagline,shortDescription,longDescription,category,JSON.stringify(tags),JSON.stringify(features),JSON.stringify(platforms),pricing,row.id)
+      ];
+      if(sourceSubmissionId)statements.push(env.DB.prepare("UPDATE directory_submissions SET website_name=?,description=?,tagline=?,short_description=?,long_description=?,category_slug=?,tags_json=?,features_json=?,platforms_json=?,pricing_model=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='published'")
+        .bind(websiteName,shortDescription,tagline,shortDescription,longDescription,category,JSON.stringify(tags),JSON.stringify(features),JSON.stringify(platforms),pricing,sourceSubmissionId));
+      await env.DB.batch(statements);
+      return json({ok:true,listing_id:row.id,slug:row.slug,category_slug:category,word_count:wordCount,updated_at:new Date().toISOString(),public_url:siteOrigin(env,url)+"/website/"+encodeURIComponent(row.slug),message:"Published listing updated. The existing public URL was preserved."});
+    }catch(error){return json({error:error.message||"published_listing_update_failed"},error.status||500);}
   }
   const publishMatch=path.match(/^\/api\/v2\/directory\/admin\/submissions\/([0-9a-f-]+)\/publish$/i);
   if(publishMatch&&request.method==="POST") {
@@ -673,9 +714,20 @@ async function renderPublicPage(request,env,url) {
     const category=categories.find(item=>item.slug===slug);
     if(!category)return new Response("Category not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","x-robots-tag":"noindex,nofollow"}});
     const listings=await getSites(env.DB,{category:slug,limit:48});
-    title=category.name+" | Nexauren Discover";
-    description=category.description||("Explore "+category.name+" on Nexauren Discover.");
-    content=pageIntro("CATALOGUE CATEGORY",escapeHtml(category.name),description)+siteGrid(listings.items,"No listings in this category yet","We are reviewing new projects for this category. Check back soon.");
+    const editorial=slug==="marketplace"?{
+      title:"Digital Product Marketplaces & Online Storefronts | Nexauren",
+      description:"Compare platforms for selling downloads, courses, creative work and digital services. Review storefront features, selling options and fees.",
+      heading:"Marketplaces for digital products and services",
+      intro:"Find platforms that help creators and businesses present, sell and deliver digital products, services and creative work.",
+      body:'<section class="category-editorial-copy"><h2>Choose a marketplace around the way you sell</h2><p>Some marketplaces focus on downloadable files and creator products; others support courses, memberships, services or physical goods. The right fit depends on the product, the customer journey and the seller tools you need. Compare storefront presentation, digital delivery, payment options, customer access, analytics and the ability to manage discounts or recurring purchases.</p><p>Check fees, payment availability in your country, tax handling, refund rules and seller requirements directly with each provider. A free starting plan does not always mean that every transaction is free, and features can differ between plans or regions. Review how customer information is handled and whether you can export the data you need before committing a full catalogue.</p><h2>What to compare before choosing</h2><p>Start by listing the formats you sell, such as templates, software, music, courses or subscriptions. Then check file limits, delivery controls, licensing options, checkout methods and support for your target market. Test a small product purchase before moving a large catalogue. The listings below are independent editorial summaries to help you discover possible platforms; they are not endorsements or guarantees. Confirm current pricing, terms and country support on each official website.</p></section>'
+    }:null;
+    title=editorial?.title||category.name+": Useful Websites, Tools & Apps | Nexauren";
+    description=editorial?.description||category.description||("Browse "+category.name.toLowerCase()+" selected for practical use.");
+    content=pageIntro("CATALOGUE CATEGORY",escapeHtml(editorial?.heading||category.name),editorial?.intro||description)+
+      (editorial?.body||"")+
+      siteGrid(listings.items,"No listings in this category yet","We are reviewing new projects for this category. Check back soon.")+
+      '<p class="category-footnote">Category pages and listings are independently reviewed by the Nexauren Discover editorial team. Check each provider for current features, pricing and terms.</p>';
+    jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical,"mainEntity":{"@type":"ItemList","itemListOrder":"https://schema.org/ItemListOrderAscending","numberOfItems":listings.items.length,"itemListElement":listings.items.map((item,index)=>({"@type":"ListItem","position":index+1,"item":{"@type":"WebSite","name":item.website_name,"url":siteOrigin(env,url)+"/website/"+encodeURIComponent(item.slug)}}))}};
   } else if(path.startsWith("/website/")) {
     const slug=decodeURIComponent(path.slice("/website/".length));
     const site=await env.DB.prepare("SELECT s.id,s.slug,s.website_url,s.website_name,s.description,s.tagline,s.short_description,s.long_description,s.tags_json,s.features_json,s.platforms_json,s.favicon_url,s.image_url,s.gallery_json,s.github_url,s.documentation_url,s.social_url,s.language_code,s.published_at,s.updated_at FROM directory_sites s LEFT JOIN directory_submissions source ON source.id=s.source_submission_id WHERE s.slug=? AND s.status='published' AND (s.source_submission_id IS NULL OR (source.status='published' AND source.owner_approval_status='approved')) LIMIT 1").bind(slug).first();
@@ -695,6 +747,7 @@ async function renderPublicPage(request,env,url) {
           : descriptionSource)
       : "Visit the official website to explore "+seoName+".";
     const host=shortHost(site.website_url);
+    const updatedDate=String(site.updated_at||site.published_at||"").slice(0,10);
     const tags=jsonArray(site.tags_json).slice(0,6),features=jsonArray(site.features_json).slice(0,8);
     const platforms=jsonArray(site.platforms_json).slice(0,6),gallery=jsonArray(site.gallery_json).slice(0,5);
     const heroImage=site.image_url||gallery[0]||"";
@@ -710,8 +763,8 @@ async function renderPublicPage(request,env,url) {
       '<div class="detail-actions"><a class="button button-primary" href="'+escapeHtml(site.website_url)+'" target="_blank" rel="noopener noreferrer">Visit official website <span aria-hidden="true">↗</span></a>'+links+'</div>'+
       (features.length?'<section class="detail-long-description"><h2>Key features</h2><ul>'+features.map(feature=>'<li>'+escapeHtml(feature)+'</li>').join("")+'</ul></section>':"")+
       (site.long_description?'<section class="detail-long-description"><h2>About this product</h2>'+descriptionHtml(site.long_description)+'</section>':"")+galleryHtml+
-      '<p class="detail-footnote">This listing was reviewed by the Nexauren Discover editorial team. Product details remain the responsibility of the official website.</p></article>';
-    jsonLd={"@context":"https://schema.org","@type":"WebPage","name":site.website_name,"url":siteOrigin(env,url)+"/website/"+encodeURIComponent(slug),"description":site.long_description||site.short_description||site.description,"image":site.image_url,"isPartOf":{"@type":"WebSite","name":"Nexauren Discover","url":siteOrigin(env,url)}};
+      '<p class="detail-footnote">'+(updatedDate?'<span>Last editorial update: '+escapeHtml(updatedDate)+'. </span>':"")+'This listing is an independent editorial summary. Check the official website for current features, pricing and terms.</p></article>';
+    jsonLd={"@context":"https://schema.org","@type":"WebPage","name":site.website_name,"url":siteOrigin(env,url)+"/website/"+encodeURIComponent(slug),"description":site.long_description||site.short_description||site.description,"image":site.image_url,...(updatedDate?{dateModified:updatedDate}:{}),"isPartOf":{"@type":"WebSite","name":"Nexauren Discover","url":siteOrigin(env,url)}};
     image=site.image_url||site.favicon_url;
   } else if(path==="/submit") {
     title="Submit your website | Nexauren Discover";
@@ -858,7 +911,9 @@ export async function handleDirectoryRequest(request,env) {
   if(url.pathname==="/sitemap-static.xml") {
     const origin=siteOrigin(env,url);
     const paths=["/","/categories","/submit","/about","/privacy","/terms"];
-    const entries=paths.map(path=>"<url><loc>"+escapeHtml(origin+path)+"</loc></url>").join("");
+    const categories=await getCategories(env.DB);
+    const publicPaths=[...paths,...categories.map(item=>"/category/"+encodeURIComponent(item.slug))];
+    const entries=publicPaths.map(path=>"<url><loc>"+escapeHtml(origin+path)+"</loc></url>").join("");
     return sitemapResponse('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+entries+"</urlset>");
   }
   const productSitemapMatch=url.pathname.match(/^\/sitemap-products-(\d+)\.xml$/);

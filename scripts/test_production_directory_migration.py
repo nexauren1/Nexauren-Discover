@@ -130,8 +130,8 @@ if actual_slugs != expected_slugs or len(rows) != 3:
 category_count = db.execute(
     "SELECT COUNT(*) FROM directory_categories WHERE is_active=1"
 ).fetchone()[0]
-if category_count != 9:
-    raise SystemExit(f"Expected 9 active catalogue categories after reactivation, got {category_count}.")
+if category_count != 10:
+    raise SystemExit(f"Expected 10 active catalogue categories after Marketplace was added, got {category_count}.")
 ideas = db.execute(
     "SELECT name,is_active FROM directory_categories WHERE slug='ideas-inspiration'"
 ).fetchone()
@@ -177,4 +177,4 @@ fk_errors = db.execute("PRAGMA foreign_key_check").fetchall()
 if fk_errors:
     raise SystemExit(f"Production directory migration failed foreign-key validation: {fk_errors[:5]}")
 
-print("Production migration test passed: existing Discover users, profiles, admin roles, discoveries, media and all three directory listings remain intact; nine public categories are active and Ideas & Inspiration is available.")
+print("Production migration test passed: existing Discover users, profiles, admin roles, discoveries, media and all three directory listings remain intact; ten public categories are active, including Marketplace and Ideas & Inspiration.")
