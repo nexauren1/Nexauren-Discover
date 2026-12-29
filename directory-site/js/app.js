@@ -18,7 +18,7 @@ async function api(path,options={}){
 }
 function siteCard(site){
   const name=escapeHtml(site.website_name||"Product");
-  const host=(()=>{try{return escapeHtml(new URL(site.website_url).hostname.replace(/^www\\./,""));}catch{return "";}})();
+  const host=(()=>{try{return escapeHtml(new URL(site.website_url).hostname.replace(/^www\./,""));}catch{return "";}})();
   const icon=site.favicon_url?'<img src="'+escapeHtml(site.favicon_url)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">':"";
   const tags=parseArray(site.tags_json).slice(0,2).map(tag=>'<span class="tag-chip">'+escapeHtml(tag)+'</span>').join("");
   const featured=Number(site.is_featured||0)===1?'<span class="editorial-chip">EDITOR’S PICK</span>':"";
