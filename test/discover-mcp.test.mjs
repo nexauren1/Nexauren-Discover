@@ -118,7 +118,7 @@ test("OAuth refresh grant rotates its refresh token and issues a new one-hour ac
         sql,
         bind(...args) { values = args; return this; },
         async first() {
-          if (sql.includes("FROM mcp_oauth_refresh_tokens")) {
+if (sql.includes("FROM mcp_oauth_refresh_tokens")) {
             return {
               token_hash: refreshHash, client_id: "registered-client",
               user_id: "admin-user", email: "nexaurenstore@gmail.com",
@@ -127,6 +127,7 @@ test("OAuth refresh grant rotates its refresh token and issues a new one-hour ac
               used_at: null, revoked_at: null
             };
           }
+          if (sql.includes("FROM mcp_oauth_token_families")) return { revoked_at: null, absolute_expires_at: "2099-03-01 00:00:00" };
           return null;
         },
         async run() {
@@ -168,6 +169,7 @@ test("OAuth refresh-token replay revokes the complete token family", async () =>
           if (sql.includes("FROM mcp_oauth_refresh_tokens")) {
             return { token_family_id: "family-replay", used_at: "2026-12-29 12:00:00", revoked_at: null };
           }
+          if (sql.includes("FROM mcp_oauth_token_families")) return { revoked_at: null, absolute_expires_at: "2099-03-01 00:00:00" };
           return null;
         },
         async run() { return { meta: { changes: 1 } }; }
@@ -183,6 +185,7 @@ test("OAuth refresh-token replay revokes the complete token family", async () =>
   const body = await response.json();
   assert.equal(response.status, 400);
   assert.equal(body.error, "invalid_grant");
+  assert.ok(writes.some(sql => sql.includes("UPDATE mcp_oauth_token_families") && sql.includes("token_family_id")));
   assert.ok(writes.some(sql => sql.includes("UPDATE mcp_oauth_refresh_tokens") && sql.includes("token_family_id")));
   assert.ok(writes.some(sql => sql.includes("UPDATE mcp_oauth_tokens") && sql.includes("token_family_id")));
 });
