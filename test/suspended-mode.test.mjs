@@ -132,7 +132,8 @@ test("robots and sitemap expose public pages while blocking private workflows an
   const staticSitemapText=await staticSitemap.text();
   assert.equal(staticSitemap.status,200);
   for(const path of ["/","/categories","/submit","/about","/privacy","/terms"])assert.ok(staticSitemapText.includes(site+path),path);
-  assert.doesNotMatch(staticSitemapText,/\/website\/|\/category\//);
+  assert.ok(staticSitemapText.includes(site+"/category/marketplace"),"Marketplace category is discoverable in the sitemap");
+  assert.doesNotMatch(staticSitemapText,/\/website\/|\/review\/|\/manage\/|\/admin/);
 });
 
 test("legacy catalogue links are retired instead of redirecting to public products",async()=>{
