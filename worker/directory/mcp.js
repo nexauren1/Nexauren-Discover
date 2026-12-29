@@ -56,7 +56,7 @@ const TOOLS = [
   },
   {
     name: "edit_listing_preview",
-    description: "Edit a pending Discover listing before publication. Provide the submission ID and only the fields that need changing.",
+    description: "Edit a pending submission by submission ID, or update an already-published catalogue listing by passing its published listing ID in submission_id. Published edits require 150–300 words of original editorial copy and preserve the public URL.",
     inputSchema: {
       type: "object",
       properties: {
