@@ -29,9 +29,9 @@ test("automatic product sitemap includes only published owner-approved listings"
 });
 
 test("Discover exposes the supplied compass image directly for Google and social sharing", () => {
-  assert.ok(html.includes('rel="icon" type="image/png" sizes="256x256" href="https://discover.nexaurenstory.com/brand-icon.png"'));
-  assert.ok(html.includes('rel="shortcut icon" type="image/png" href="https://discover.nexaurenstory.com/brand-icon.png"'));
-  assert.ok(html.includes('rel="apple-touch-icon" sizes="256x256" href="https://discover.nexaurenstory.com/brand-icon.png"'));
+  assert.ok(html.includes('rel="icon" type="image/x-icon" sizes="256x256" href="https://discover.nexaurenstory.com/favicon.ico"'));
+  assert.ok(!source.includes('const brandAliasPaths=["/favicon.ico"'));
+  assert.ok(html.includes('rel="apple-touch-icon" type="image/png" sizes="256x256" href="https://discover.nexaurenstory.com/brand-icon.png"'));
   assert.ok(html.includes('class="brand-mark-image" src="/brand-icon.png"'));
   assert.ok(html.includes('property="og:image" content="https://discover.nexaurenstory.com/brand-icon.png"'));
   assert.ok(html.includes('property="og:image:type" content="image/png"'));
@@ -49,4 +49,7 @@ test("Discover exposes the supplied compass image directly for Google and social
   assert.ok(workflow.includes("assets-source/discover/brand-icon.png.b64"));
   assert.ok(workflow.includes("bytes([137, 80, 78, 71, 13, 10, 26, 10])"));
   assert.ok(workflow.includes("directory-site/brand-icon.png"));
+  assert.ok(workflow.includes("directory-site/favicon.ico"));
+  assert.ok(workflow.includes("struct.pack(\"<HHH\", 0, 1, 1)"));
+  assert.ok(workflow.includes("faviconBytes[2] !== 1"));
 });

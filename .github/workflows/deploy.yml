@@ -36,7 +36,11 @@ jobs:
           png = Path("directory-site/brand-icon.png").read_bytes()
           assert png[:8] == bytes([137, 80, 78, 71, 13, 10, 26, 10]), "Discover brand icon is not a PNG"
           assert struct.unpack(">II", png[16:24]) == (256, 256), "Discover brand icon must be 256x256"
-          print("Verified supplied Discover compass icon (PNG, 256x256).")
+          ico = struct.pack("<HHH", 0, 1, 1) + struct.pack("<BBBBHHII", 0, 0, 0, 0, 1, 32, len(png), 22) + png
+          Path("directory-site/favicon.ico").write_bytes(ico)
+          assert ico[:6] == bytes([0, 0, 1, 0, 1, 0]), "Discover favicon must be a single-image ICO"
+          assert ico[22:30] == bytes([137, 80, 78, 71, 13, 10, 26, 10]), "ICO must contain the supplied PNG"
+          print("Verified supplied Discover compass icon and generated direct ICO favicon (256x256).")
           PY
 
       - name: Validate directory assets, Worker and tests
@@ -44,6 +48,7 @@ jobs:
           set -euo pipefail
           test -s directory-site/index.html
           test -s directory-site/favicon.svg
+          test -s directory-site/favicon.ico
           test -s directory-site/social-preview.svg
           test -s directory-site/brand-icon.png
           test -s directory-site/social-preview.jpg
@@ -150,6 +155,11 @@ jobs:
             if (!homeHtml.includes(phrase)) failures.push("Homepage is missing redesigned catalogue content: " + phrase);
           }
           if (/published discoveries|[0-9]+ products available/i.test(homeHtml)) failures.push("Homepage exposes a public catalogue inventory count.");
+          if (!homeHtml.includes('class="site-card site-card-featured site-card-horizontal"') ||
+              !homeHtml.includes('class="card-cta button button-primary"') ||
+              !homeHtml.includes("Explore product")) {
+            failures.push("Homepage is missing the horizontal editorial cards or their large product CTA.");
+          }
           if (!/href=["']\/categories/.test(homeHtml) || !/href=["']\/submit/.test(homeHtml)) {
             failures.push("The homepage is missing catalogue navigation or its suggestion path.");
           }
@@ -185,9 +195,16 @@ jobs:
           }
 
           const favicon = await request("/favicon.ico");
-          if (!(favicon.headers.get("content-type") || "").includes("image/png") ||
-              new URL(favicon.url).pathname !== "/brand-icon.png") {
-            failures.push("The browser favicon does not resolve to the supplied compass PNG.");
+          const faviconBytes = new Uint8Array(await favicon.arrayBuffer());
+          const faviconType = (favicon.headers.get("content-type") || "").toLowerCase();
+          if (!faviconType.includes("icon") ||
+              new URL(favicon.url).pathname !== "/favicon.ico" ||
+              faviconBytes[0] !== 0 || faviconBytes[1] !== 0 ||
+              faviconBytes[2] !== 1 || faviconBytes[3] !== 0 ||
+              faviconBytes[4] !== 1 || faviconBytes[5] !== 0 ||
+              faviconBytes[22] !== 0x89 || faviconBytes[23] !== 0x50 ||
+              faviconBytes[24] !== 0x4e || faviconBytes[25] !== 0x47) {
+            failures.push("The root favicon must be served directly as an ICO containing the supplied PNG, without redirecting.");
           }
           const oauthMetadataResponse = await request("/.well-known/oauth-authorization-server");
           const oauthMetadata = await oauthMetadataResponse.json().catch(() => ({}));
@@ -228,8 +245,8 @@ jobs:
               new DataView(brandBytes.buffer).getUint32(20) !== 256) {
             failures.push("The Google favicon/logo is not returning the expected 256x256 PNG image.");
           }
-          if (!homeHtml.includes('<link rel="icon" type="image/png" sizes="256x256" href="https://discover.nexaurenstory.com/brand-icon.png">')) {
-            failures.push("Homepage does not expose the explicit, stable absolute PNG favicon URL.");
+          if (!homeHtml.includes('<link rel="icon" type="image/x-icon" sizes="256x256" href="https://discover.nexaurenstory.com/favicon.ico">')) {
+            failures.push("Homepage does not expose the explicit, stable, first-party ICO favicon URL.");
           }
           const social = await request("/social-preview.jpg");
           const socialBytes = new Uint8Array(await social.arrayBuffer());

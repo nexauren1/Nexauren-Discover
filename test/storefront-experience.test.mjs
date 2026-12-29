@@ -101,7 +101,7 @@ test("the Discover site presents the public editorial catalogue",()=>{
  assert.ok(directoryIndex.includes('property="og:title"'));
  assert.ok(directoryIndex.includes('name="twitter:card"'));
  assert.ok(directoryIndex.includes('href="/categories"'));
- assert.ok(directoryIndex.includes('rel="icon" type="image/png" sizes="256x256" href="https://discover.nexaurenstory.com/brand-icon.png"'));
+ assert.ok(directoryIndex.includes('rel="icon" type="image/x-icon" sizes="256x256" href="https://discover.nexaurenstory.com/favicon.ico"'));
 });
 test("browser language is detected unless a visitor manually selected a language",()=>{
  assert.ok(locale.includes("navigator.languages"));
