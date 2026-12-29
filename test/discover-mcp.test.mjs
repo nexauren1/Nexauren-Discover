@@ -96,7 +96,7 @@ test("MCP catalogue search returns a safe empty result", async () => {
   const body = await response.json();
   assert.equal(body.result.isError, false);
   assert.deepEqual(body.result.structuredContent.items, []);
-  assert.equal(body.result.structuredContent.total, 0);
+  assert.equal(Object.hasOwn(body.result.structuredContent,"total"), false);
 });
 
 test("MCP notifications are acknowledged without a JSON-RPC response", async () => {
