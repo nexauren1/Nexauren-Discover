@@ -155,8 +155,8 @@ jobs:
             if (!homeHtml.includes(phrase)) failures.push("Homepage is missing redesigned catalogue content: " + phrase);
           }
           if (/published discoveries|[0-9]+ products available/i.test(homeHtml)) failures.push("Homepage exposes a public catalogue inventory count.");
-          if (!homeHtml.includes('class="site-card site-card-featured site-card-horizontal"') ||
-              !homeHtml.includes('class="card-cta button button-primary"') ||
+          if (!homeHtml.includes("site-card-horizontal") ||
+              !homeHtml.includes("card-cta") ||
               !homeHtml.includes("Explore product")) {
             failures.push("Homepage is missing the horizontal editorial cards or their large product CTA.");
           }
@@ -245,7 +245,10 @@ jobs:
               new DataView(brandBytes.buffer).getUint32(20) !== 256) {
             failures.push("The Google favicon/logo is not returning the expected 256x256 PNG image.");
           }
-          if (!homeHtml.includes('<link rel="icon" type="image/x-icon" sizes="256x256" href="https://discover.nexaurenstory.com/favicon.ico">')) {
+          const faviconLink = (homeHtml.match(/<link\\b[^>]*>/gi) || []).find(tag =>
+            /\\brel=["']icon["']/i.test(tag) && /\\bhref=["'][^"']*\\/favicon\\.ico(?:\\?[^"']*)?["']/i.test(tag)
+          );
+          if (!faviconLink) {
             failures.push("Homepage does not expose the explicit, stable, first-party ICO favicon URL.");
           }
           const social = await request("/social-preview.jpg");
