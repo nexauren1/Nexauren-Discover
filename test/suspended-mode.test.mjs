@@ -50,7 +50,7 @@ test("homepage exposes the public catalogue, categories, search and new discover
   const response=await request("/");
   const html=await response.text();
   assert.equal(response.status,200);
-  for(const phrase of ["Discover useful tools","Find your next idea","Explore the catalogue","Fresh discoveries","directory-search"])assert.ok(html.includes(phrase),phrase);
+  for(const phrase of ["Find the right tool.","Make your next move.","Worth a closer look.","Fresh discoveries.","directory-search","EDITOR’S SELECTION"])assert.ok(html.includes(phrase),phrase);
   assert.match(html,/href=["']\/categories["']/i);
   assert.match(html,/href=["']\/submit["']/i);
   assert.match(html,/<html lang=["']en["']/i);
@@ -62,12 +62,14 @@ test("public catalogue API and category pages are enabled",async()=>{
   assert.equal(categoriesResponse.status,200);
   assert.equal(categories.categories.length,10);
   assert.ok(categories.categories.some(item=>item.slug==="ideas-inspiration"));
+  assert.equal(Object.hasOwn(categories,"total"),false);
+  assert.ok(categories.categories.every(item=>!Object.hasOwn(item,"count")),"public category API must not expose product counts");
 
   const sitesResponse=await request("/api/v2/directory/sites?limit=10");
   const sites=await sitesResponse.json();
   assert.equal(sitesResponse.status,200);
   assert.deepEqual(sites.items,[]);
-  assert.equal(sites.total,0);
+  assert.equal(Object.hasOwn(sites,"total"),false,"public search API must not expose the catalogue inventory total");
   assert.equal(sites.next_offset,null);
 
   for(const path of ["/categories","/category/tools-software","/category/ideas-inspiration"]) {

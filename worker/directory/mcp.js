@@ -92,7 +92,9 @@ const TOOLS = [
         pricing_model: { type: "string", enum: ["unknown", "free", "freemium", "paid", "open-source"] },
         tags: { type: "array", items: { type: "string", maxLength: 120 }, maxItems: 8 },
         features: { type: "array", items: { type: "string", maxLength: 120 }, maxItems: 8 },
-        platforms: { type: "array", items: { type: "string", maxLength: 120 }, maxItems: 6 }
+        platforms: { type: "array", items: { type: "string", maxLength: 120 }, maxItems: 6 },
+        is_featured: { type: "boolean" },
+        featured_order: { type: "integer", minimum: 0, maximum: 10 }
       },
       required: ["listing_id", "website_name", "tagline", "short_description", "long_description", "category_slug", "pricing_model"],
       additionalProperties: false

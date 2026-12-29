@@ -88,7 +88,10 @@ test("the Discover site presents the public editorial catalogue",()=>{
  const directoryWorker=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
  const directoryIndex=readFileSync(new URL("../directory-site/index.html",import.meta.url),"utf8");
  assert.ok(directoryWorker.includes('if(path==="/")'));
- assert.ok(directoryWorker.includes("Discover useful tools"));
+ assert.ok(directoryWorker.includes("Find the right tool."));
+ assert.ok(directoryWorker.includes("EDITOR’S SELECTION"));
+ assert.ok(directoryWorker.includes("recordDirectorySearch"));
+ assert.ok(directoryWorker.includes("is_featured"));
  assert.ok(directoryWorker.includes("Ideas & Inspiration"));
  assert.ok(directoryWorker.includes("/api/v2/directory/categories"));
  assert.ok(directoryWorker.includes("/api/v2/directory/sites"));

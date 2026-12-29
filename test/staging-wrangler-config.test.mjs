@@ -37,7 +37,10 @@ test("production deploy config keeps the existing production Worker, route and D
 test("public experience exposes the searchable editorial catalogue",()=>{
   assert.ok(html.includes('href="/about" data-nav="about">How it works</a>'));
   assert.ok(html.includes('href="/categories" data-nav="categories">Explore</a>'));
-  assert.ok(api.includes("Discover useful tools"));
+  assert.ok(api.includes("Find the right tool."));
+  assert.ok(api.includes("EDITOR’S SELECTION"));
+  assert.ok(api.includes("is_featured"));
+  assert.ok(api.includes("recordDirectorySearch"));
   assert.ok(api.includes("ideas-inspiration"));
   assert.ok(api.includes("public-catalog-editorial"));
   assert.ok(api.includes("/api/v2/directory/categories"));

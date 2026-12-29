@@ -50,15 +50,30 @@ test("notification HTML escapes untrusted website and contact details", () => {
   assert.match(email.html,/&lt;script&gt;/);
 });
 
-test("daily digest includes queue status and delivery failures", () => {
+test("daily digest includes traffic, no-result searches, audience breakdown and email delivery status", () => {
   const email=buildDirectoryAdminEmail("daily_digest",{
-    new_submissions:2,pending_review:1,awaiting_owner:3,published_24h:1,
-    declined_24h:0,rejected_24h:0,email_failures:1,notification_failures:0
+    page_views_24h:126,product_page_views_24h:44,searches_24h:19,zero_result_searches_24h:5,
+    homepage_views_24h:31,category_page_views_24h:22,new_submissions:2,pending_review:1,
+    published_24h:1,declined_24h:0,rejected_24h:0,email_failures:1,notification_failures:1,
+    email_queue_pending:2,email_queue_failed:1,resend_configured:true,
+    top_pages:[{page_path:"/",views:31}],
+    top_products:[{website_name:"Photopea",views:18}],
+    top_searches:[{query_text:"pdf editor",searches:7,zero_results:1}],
+    zero_result_searches:[{query_text:"free audio editor",searches:3}],
+    top_categories:[{category_name:"Tools & Software",views:11}],
+    top_referrers:[{referrer_host:"google.com",visits:20}],
+    top_countries:[{country_code:"DE",visits:50}],
+    top_devices:[{device_type:"mobile",visits:70}]
   });
-  assert.match(email.subject,/Resumo diário/);
-  assert.match(email.text,/Novas submissões \(24h\): 2/);
-  assert.match(email.text,/À espera de aprovação do proprietário: 3/);
-  assert.match(email.text,/Falhas de envio para proprietários: 1/);
+  assert.match(email.subject,/Relatório diário/);
+  assert.match(email.text,/Visitas às páginas públicas: 126/);
+  assert.match(email.text,/Pesquisas sem resultados: 5/);
+  assert.match(email.text,/Photopea — 18 visualizações/);
+  assert.match(email.text,/free audio editor — 3 pesquisas/);
+  assert.match(email.text,/google.com — 20 visitas/);
+  assert.match(email.text,/DE — 50 visitas/);
+  assert.match(email.text,/mobile — 70 visitas/);
+  assert.match(email.text,/Resend configurado: Sim/);
 });
 
 test("admin notification events are persisted in the D1 outbox with an idempotency key", async () => {
@@ -185,7 +200,7 @@ test("failed admin email delivery remains queued for an automatic retry", async 
     const retry=updates.find(item=>item.sql.includes("SET status=?,locked_at=NULL,last_error=?"));
     assert.ok(retry);
     assert.equal(retry.values[0],"pending");
-    assert.equal(retry.values[1],"resend_failed");
+    assert.match(retry.values[1],/^resend_failed:503:/);
     assert.equal(retry.values[2],"+1 minutes");
   } finally {
     globalThis.fetch=originalFetch;
