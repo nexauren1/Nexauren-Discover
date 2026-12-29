@@ -3,7 +3,7 @@ const CATEGORIES=[
   ["tools-software","Tools & Software"],["ai-technology","AI & Technology"],
   ["websites-platforms","Websites & Platforms"],["apps-games","Apps & Games"],
   ["business-services","Business & Services"],["education-resources","Education & Learning"],
-  ["design-creativity","Design & Creativity"],["ideas-inspiration","Ideas & Inspiration"],["other","Other Projects"]
+  ["design-creativity","Design & Creativity"],["ideas-inspiration","Ideas & Inspiration"],["marketplace","Marketplace"],["other","Other Projects"]
 ];
 const PRICING={unknown:"Not specified",free:"Free",freemium:"Freemium",paid:"Paid","open-source":"Open source"};
 const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
@@ -22,7 +22,7 @@ function siteCard(site){
   const icon=site.favicon_url?'<img src="'+escapeHtml(site.favicon_url)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">':"";
   const tags=parseArray(site.tags_json).slice(0,2).map(tag=>'<span class="tag-chip">'+escapeHtml(tag)+'</span>').join("");
   const featured=Number(site.is_featured||0)===1?'<span class="editorial-chip">EDITOR’S PICK</span>':"";
-  return '<article class="site-card'+(featured?' site-card-featured':'')+'"><div class="site-card-head"><div class="site-icon"><span>'+escapeHtml(name.slice(0,1).toUpperCase())+'</span>'+icon+'</div><div class="site-card-badges">'+featured+'<span class="category-pill">'+escapeHtml(getCategoryName(site.category_slug))+'</span></div></div><h3><a href="/website/'+encodeURIComponent(site.slug)+'">'+name+'</a></h3>'+(site.tagline?'<p class="site-tagline">'+escapeHtml(site.tagline)+'</p>':"")+'<p class="site-host">'+host+'</p><p class="site-description">'+escapeHtml(site.short_description||site.description)+'</p><div class="site-card-tags">'+tags+'</div><div class="site-card-bottom"><span class="pricing-pill">'+escapeHtml(PRICING[site.pricing_model]||PRICING.unknown)+'</span><a class="text-link" href="/website/'+encodeURIComponent(site.slug)+'">Explore product ↗</a></div></article>';
+  return '<article class="site-card'+(featured?' site-card-featured':'')+'"><div class="site-card-head"><div class="site-icon"><span>'+escapeHtml(name.slice(0,1).toUpperCase())+'</span>'+icon+'</div><div class="site-card-badges">'+featured+'<span class="category-pill">'+escapeHtml(getCategoryName(site.category_slug))+'</span></div></div><h3><a href="/website/'+encodeURIComponent(site.slug)+'">'+name+'</a></h3>'+(site.tagline?'<p class="site-tagline">'+escapeHtml(site.tagline)+'</p>':"")+'<p class="site-host">'+host+'</p><p class="site-description">'+escapeHtml(site.short_description||site.description)+'</p><div class="site-card-tags">'+tags+'</div><div class="site-card-bottom"><span class="pricing-pill">'+escapeHtml(PRICING[site.pricing_model]||PRICING.unknown)+'</span><a class="card-cta button button-primary" href="/website/'+encodeURIComponent(site.slug)+'" aria-label="Explore '+name+'">Explore product <span aria-hidden="true">↗</span></a></div></article>';
 }
 function setActiveNav(){
   const path=location.pathname;
