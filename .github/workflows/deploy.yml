@@ -116,13 +116,13 @@ jobs:
           const base = "https://discover.nexaurenstory.com";
           const failures = [];
           const rolloutChecks = new Map([
-            ["/", body => body.includes("Find your next idea")],
+            ["/", body => ["Find the right tool.","Make your next move.","Worth a closer look.","EDITOR’S SELECTION"].every(phrase => body.includes(phrase)) && !/published discoveries|[0-9]+ products available/i.test(body)],
             ["/api/v2/directory/health", body => { try { return JSON.parse(body).mode === "public-catalog-editorial"; } catch { return false; } }],
-            ["/api/v2/directory/categories", body => { try { return Array.isArray(JSON.parse(body).categories) && JSON.parse(body).categories.length >= 9; } catch { return false; } }],
-            ["/api/v2/directory/sites?limit=10", body => { try { return Array.isArray(JSON.parse(body).items) && Number(JSON.parse(body).total || 0) >= 1; } catch { return false; } }],
-            ["/categories", body => body.includes("Explore all categories") || body.includes("Browse all categories")],
+            ["/api/v2/directory/categories", body => { try { const data=JSON.parse(body); return Array.isArray(data.categories) && data.categories.length >= 10 && data.categories.some(item => item.slug === "marketplace") && !Object.prototype.hasOwnProperty.call(data,"total") && data.categories.every(item => !Object.prototype.hasOwnProperty.call(item,"count")); } catch { return false; } }],
+            ["/api/v2/directory/sites?limit=10", body => { try { const data=JSON.parse(body); return Array.isArray(data.items) && data.items.length >= 1 && !Object.prototype.hasOwnProperty.call(data,"total"); } catch { return false; } }],
+            ["/categories", body => body.includes("Find your category")],
             ["/category/tools-software", body => body.includes("canonical") && body.includes("Tools &amp; Software")],
-            ["/sitemap-static.xml", body => body.includes(base + "/categories")]
+            ["/sitemap-static.xml", body => body.includes(base + "/categories") && body.includes(base + "/category/marketplace")]
           ]);
           async function request(path, expectedStatus = 200, redirect = "follow", predicate = rolloutChecks.get(path)) {
             let response, body = "";
