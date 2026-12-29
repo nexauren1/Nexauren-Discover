@@ -25,35 +25,37 @@ export async function sendDirectoryEmail(env,{to,subject,text,html,idempotencyKe
   }
 }
 function formatReportRows(rows,formatter) {
-  if(!Array.isArray(rows)||!rows.length)return "No recorded activity";
+  if(!Array.isArray(rows)||!rows.length)return "Sem actividade registada";
   return rows.slice(0,8).map((row,index)=>String(index+1)+". "+formatter(row)).join(" | ");
 }
 function dailyDigestLines(payload) {
   return [
-    ["Report period","Previous 24 hours"],
-    ["Public page views",payload.page_views_24h],
-    ["Product detail views",payload.product_page_views_24h],
-    ["Catalogue searches",payload.searches_24h],
-    ["Searches with no matches",payload.zero_result_searches_24h],
-    ["Homepage views",payload.homepage_views_24h],
-    ["Category page views",payload.category_page_views_24h],
-    ["New submissions",payload.new_submissions],
-    ["Pending editorial review",payload.pending_review],
-    ["Published in the last 24 hours",payload.published_24h],
-    ["Editorial rejections in the last 24 hours",payload.rejected_24h],
-    ["Owner declines in the last 24 hours",payload.declined_24h],
-    ["Failed owner emails",payload.email_failures],
-    ["Failed admin notifications",payload.notification_failures],
-    ["Pending email queue",payload.email_queue_pending],
-    ["Failed email queue",payload.email_queue_failed],
-    ["Resend API configured",payload.resend_configured?"Yes":"No"],
-    ["Latest email delivery error",payload.latest_email_error||"None recorded"],
-    ["Most visited pages",formatReportRows(payload.top_pages,row=>row.page_path+" — "+row.views+" views")],
-    ["Most viewed products",formatReportRows(payload.top_products,row=>row.website_name+" — "+row.views+" views")],
-    ["Most common searches",formatReportRows(payload.top_searches,row=>row.query_text+" — "+row.searches+" searches, "+row.zero_results+" without matches")],
-    ["Searches with no matches",formatReportRows(payload.zero_result_searches,row=>row.query_text+" — "+row.searches+" searches")],
-    ["Most visited categories",formatReportRows(payload.top_categories,row=>row.category_name+" — "+row.views+" views")],
-    ["Top referral sources",formatReportRows(payload.top_referrers,row=>row.referrer_host+" — "+row.visits+" visits")]
+    ["Período","Últimas 24 horas"],
+    ["Visitas às páginas públicas",payload.page_views_24h],
+    ["Visitas às páginas de produto",payload.product_page_views_24h],
+    ["Pesquisas no catálogo",payload.searches_24h],
+    ["Pesquisas sem resultados",payload.zero_result_searches_24h],
+    ["Visitas à página inicial",payload.homepage_views_24h],
+    ["Visitas às categorias",payload.category_page_views_24h],
+    ["Novas submissões",payload.new_submissions],
+    ["Em revisão editorial",payload.pending_review],
+    ["Publicadas nas últimas 24 horas",payload.published_24h],
+    ["Rejeitadas na revisão editorial",payload.rejected_24h],
+    ["Recusadas pelos proprietários",payload.declined_24h],
+    ["Emails a proprietários com falha",payload.email_failures],
+    ["Notificações administrativas com falha",payload.notification_failures],
+    ["Emails pendentes na fila",payload.email_queue_pending],
+    ["Emails falhados na fila",payload.email_queue_failed],
+    ["Resend configurado",payload.resend_configured?"Sim":"Não"],
+    ["Último erro de email",payload.latest_email_error||"Sem erros registados"],
+    ["Páginas mais visitadas",formatReportRows(payload.top_pages,row=>row.page_path+" — "+row.views+" visualizações")],
+    ["Produtos mais vistos",formatReportRows(payload.top_products,row=>row.website_name+" — "+row.views+" visualizações")],
+    ["Pesquisas mais frequentes",formatReportRows(payload.top_searches,row=>row.query_text+" — "+row.searches+" pesquisas, "+row.zero_results+" sem resultados")],
+    ["Pesquisas sem correspondências",formatReportRows(payload.zero_result_searches,row=>row.query_text+" — "+row.searches+" pesquisas")],
+    ["Categorias mais visitadas",formatReportRows(payload.top_categories,row=>row.category_name+" — "+row.views+" visualizações")],
+    ["Origens do tráfego",formatReportRows(payload.top_referrers,row=>row.referrer_host+" — "+row.visits+" visitas")],
+    ["Países com mais visitas",formatReportRows(payload.top_countries,row=>row.country_code+" — "+row.visits+" visitas")],
+    ["Dispositivos utilizados",formatReportRows(payload.top_devices,row=>row.device_type+" — "+row.visits+" visitas")]
   ];
 }
 
@@ -102,9 +104,9 @@ export function buildDirectoryAdminEmail(eventType,payload={},origin="https://di
     intro="Uma operação automática agendada do Discover reportou um erro.";
     lines.push(["Operação",String(payload.area||"Operação agendada")],["Erro",String(payload.error||"Erro desconhecido")]);
   }else if(eventType==="daily_digest"){
-    subject="Daily report — Nexauren Discover";
-    heading="Daily catalogue and traffic report";
-    intro="A summary of public catalogue activity, search demand, page traffic, editorial queue and email delivery for the previous 24 hours.";
+    subject="Relatório diário — Nexauren Discover";
+    heading="Relatório diário de tráfego e catálogo";
+    intro="Resumo das visitas, pesquisas, produtos, categorias, fila editorial e estado dos emails nas últimas 24 horas.";
     for(const [label,value] of dailyDigestLines(payload)) lines.push([label,String(value??0)]);
   }else{
     lines.push(["Evento",String(eventType||"desconhecido")]);
@@ -202,13 +204,15 @@ export async function queueDirectoryDailyDigest(env) {
     newSubmissions,pendingReview,published,declined,rejected,emailFailures,notificationFailures,emailQueuePending
   ]=await Promise.all([...analyticsQueries,...editorialQueries].map(query=>env.DB.prepare(query).first()));
 
-  const [topPages,topProducts,topSearches,zeroResultSearches,topCategories,topReferrers,lastEmailError]=await Promise.all([
+  const [topPages,topProducts,topSearches,zeroResultSearches,topCategories,topReferrers,topCountries,topDevices,lastEmailError]=await Promise.all([
     env.DB.prepare("SELECT page_path,COUNT(*) AS views FROM directory_analytics_events WHERE event_type='page_view' AND created_at>=datetime('now','-24 hours') GROUP BY page_path ORDER BY views DESC,page_path ASC LIMIT 8").all(),
     env.DB.prepare("SELECT COALESCE(s.website_name,a.product_slug) AS website_name,COUNT(*) AS views FROM directory_analytics_events a LEFT JOIN directory_sites s ON s.slug=a.product_slug WHERE a.event_type='page_view' AND a.page_type='product' AND a.created_at>=datetime('now','-24 hours') GROUP BY a.product_slug, s.website_name ORDER BY views DESC,website_name ASC LIMIT 8").all(),
-    env.DB.prepare("SELECT search_query AS query_text,COUNT(*) AS searches,SUM(CASE WHEN result_count=0 THEN 1 ELSE 0 END) AS zero_results FROM directory_analytics_events WHERE event_type='search' AND created_at>=datetime('now','-24 hours') GROUP BY lower(search_query) ORDER BY searches DESC,zero_results DESC LIMIT 8").all(),
-    env.DB.prepare("SELECT search_query AS query_text,COUNT(*) AS searches FROM directory_analytics_events WHERE event_type='search' AND result_count=0 AND created_at>=datetime('now','-24 hours') GROUP BY lower(search_query) ORDER BY searches DESC LIMIT 8").all(),
+    env.DB.prepare("SELECT MIN(search_query) AS query_text,COUNT(*) AS searches,SUM(CASE WHEN result_count=0 THEN 1 ELSE 0 END) AS zero_results FROM directory_analytics_events WHERE event_type='search' AND created_at>=datetime('now','-24 hours') GROUP BY lower(search_query) ORDER BY searches DESC,zero_results DESC LIMIT 8").all(),
+    env.DB.prepare("SELECT MIN(search_query) AS query_text,COUNT(*) AS searches FROM directory_analytics_events WHERE event_type='search' AND result_count=0 AND created_at>=datetime('now','-24 hours') GROUP BY lower(search_query) ORDER BY searches DESC LIMIT 8").all(),
     env.DB.prepare("SELECT c.name AS category_name,COUNT(*) AS views FROM directory_analytics_events a JOIN directory_categories c ON c.slug=a.category_slug WHERE a.event_type='page_view' AND a.page_type='category' AND a.created_at>=datetime('now','-24 hours') GROUP BY c.slug,c.name ORDER BY views DESC,category_name ASC LIMIT 8").all(),
     env.DB.prepare("SELECT referrer_host,COUNT(*) AS visits FROM directory_analytics_events WHERE event_type='page_view' AND referrer_host IS NOT NULL AND referrer_host!='' AND created_at>=datetime('now','-24 hours') GROUP BY referrer_host ORDER BY visits DESC,referrer_host ASC LIMIT 5").all(),
+    env.DB.prepare("SELECT country_code,COUNT(*) AS visits FROM directory_analytics_events WHERE event_type='page_view' AND country_code IS NOT NULL AND created_at>=datetime('now','-24 hours') GROUP BY country_code ORDER BY visits DESC,country_code ASC LIMIT 5").all(),
+    env.DB.prepare("SELECT device_type,COUNT(*) AS visits FROM directory_analytics_events WHERE event_type='page_view' AND device_type IS NOT NULL AND created_at>=datetime('now','-24 hours') GROUP BY device_type ORDER BY visits DESC,device_type ASC LIMIT 5").all(),
     env.DB.prepare("SELECT last_error FROM directory_admin_notifications WHERE status IN ('pending','failed') AND last_error IS NOT NULL ORDER BY created_at DESC LIMIT 1").first()
   ]);
   const payload={
@@ -234,7 +238,9 @@ export async function queueDirectoryDailyDigest(env) {
     top_searches:topSearches.results||[],
     zero_result_searches:zeroResultSearches.results||[],
     top_categories:topCategories.results||[],
-    top_referrers:topReferrers.results||[]
+    top_referrers:topReferrers.results||[],
+    top_countries:topCountries.results||[],
+    top_devices:topDevices.results||[]
   };
   const date=await env.DB.prepare("SELECT date('now') AS today").first();
   const idempotencyKey="discover-admin-daily-digest-"+String(date?.today||new Date().toISOString().slice(0,10));
