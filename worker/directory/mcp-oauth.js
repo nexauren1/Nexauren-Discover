@@ -34,6 +34,7 @@ async function hash(value) {
 async function revokeTokenFamily(env, familyId) {
   if (!familyId) return;
   await env.DB.batch([
+    env.DB.prepare("UPDATE mcp_oauth_token_families SET revoked_at=COALESCE(revoked_at,CURRENT_TIMESTAMP) WHERE token_family_id=?").bind(familyId),
     env.DB.prepare("UPDATE mcp_oauth_refresh_tokens SET revoked_at=COALESCE(revoked_at,CURRENT_TIMESTAMP) WHERE token_family_id=?").bind(familyId),
     env.DB.prepare("UPDATE mcp_oauth_tokens SET revoked_at=COALESCE(revoked_at,CURRENT_TIMESTAMP) WHERE token_family_id=?").bind(familyId)
   ]);
@@ -253,6 +254,8 @@ export async function handleMcpOAuthRequest(request, env) {
       const refreshToken = randomToken(32);
       const familyId = randomToken(16);
       await env.DB.batch([
+        env.DB.prepare("INSERT INTO mcp_oauth_token_families (token_family_id,client_id,user_id,email,scope,absolute_expires_at) VALUES (?,?,?,?,?,datetime('now','+90 days'))")
+          .bind(familyId, clientId, row.user_id, row.email, row.scope),
         env.DB.prepare("INSERT INTO mcp_oauth_tokens (token_hash,client_id,user_id,email,scope,expires_at,token_family_id) VALUES (?,?,?,?,?,datetime('now','+1 hour'),?)")
           .bind(await hash(accessToken), clientId, row.user_id, row.email, row.scope, familyId),
         env.DB.prepare("INSERT INTO mcp_oauth_refresh_tokens (token_hash,client_id,user_id,email,scope,token_family_id,expires_at,absolute_expires_at) VALUES (?,?,?,?,?,?,datetime('now','+30 days'),datetime('now','+90 days'))")
@@ -267,6 +270,8 @@ export async function handleMcpOAuthRequest(request, env) {
       const refreshHash = await hash(refreshToken);
       const row = await env.DB.prepare("SELECT * FROM mcp_oauth_refresh_tokens WHERE token_hash=? AND client_id=? LIMIT 1").bind(refreshHash, clientId).first();
       if (!row) return json({ error: "invalid_grant" }, 400);
+      const family = await env.DB.prepare("SELECT revoked_at,absolute_expires_at FROM mcp_oauth_token_families WHERE token_family_id=? AND client_id=? LIMIT 1").bind(row.token_family_id, clientId).first();
+      if (!family || family.revoked_at || !family.absolute_expires_at) return json({ error: "invalid_grant" }, 400);
       if (row.used_at) {
         // Reuse of a rotated refresh token signals a replay. Revoke the whole grant family.
         await revokeTokenFamily(env, row.token_family_id);
@@ -290,7 +295,7 @@ export async function handleMcpOAuthRequest(request, env) {
         env.DB.prepare("INSERT INTO mcp_oauth_tokens (token_hash,client_id,user_id,email,scope,expires_at,token_family_id) VALUES (?,?,?,?,?,datetime('now','+1 hour'),?)")
           .bind(await hash(accessToken), clientId, row.user_id, row.email, row.scope, row.token_family_id),
         env.DB.prepare("INSERT INTO mcp_oauth_refresh_tokens (token_hash,client_id,user_id,email,scope,token_family_id,expires_at,absolute_expires_at) VALUES (?,?,?,?,?,?,min(datetime('now','+30 days'),?),?)")
-          .bind(await hash(rotatedRefreshToken), clientId, row.user_id, row.email, row.scope, row.token_family_id, row.absolute_expires_at, row.absolute_expires_at)
+          .bind(await hash(rotatedRefreshToken), clientId, row.user_id, row.email, row.scope, row.token_family_id, family.absolute_expires_at, family.absolute_expires_at)
       ]);
       return json({ access_token: accessToken, token_type: "Bearer", expires_in: 3600, refresh_token: rotatedRefreshToken, scope: row.scope });
     }
@@ -304,7 +309,7 @@ export async function authenticateMcpOAuthToken(request, env) {
   const match = String(request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i);
   if (!match) return null;
   const tokenHash = await hash(match[1]);
-  const token = await env.DB.prepare("SELECT user_id,email,scope FROM mcp_oauth_tokens WHERE token_hash=? AND revoked_at IS NULL AND expires_at>datetime('now') LIMIT 1").bind(tokenHash).first();
+  const token = await env.DB.prepare("SELECT t.user_id,t.email,t.scope FROM mcp_oauth_tokens t LEFT JOIN mcp_oauth_token_families f ON f.token_family_id=t.token_family_id WHERE t.token_hash=? AND t.revoked_at IS NULL AND t.expires_at>datetime('now') AND (t.token_family_id IS NULL OR (f.token_family_id IS NOT NULL AND f.revoked_at IS NULL AND f.absolute_expires_at>datetime('now'))) LIMIT 1").bind(tokenHash).first();
   if (!token) return null;
   const membership = await env.DB.prepare("SELECT role FROM admin_memberships WHERE user_id=? AND is_active=1 LIMIT 1").bind(token.user_id).first();
   if (!membership || !["owner", "administrator"].includes(membership.role)) return null;
