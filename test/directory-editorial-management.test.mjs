@@ -20,7 +20,7 @@ function editorialText(){
 
 function makeDb(){
   const row={
-    id:"12345678-1234-4234-8234-123456789012",
+    id:"nxd-20261229-016",
     slug:"payhip-016",
     website_name:"Payhip",
     category_slug:"business-services",
@@ -69,7 +69,7 @@ test("static sitemap is generated from active categories, including Marketplace"
 
 test("published listing editor preserves the URL and requires 150–300 words",async()=>{
   const DB=makeDb();
-  const response=await handleDirectoryRequest(new Request("https://discover.nexaurenstory.com/api/v2/directory/admin/submissions/12345678-1234-4234-8234-123456789012",{
+  const response=await handleDirectoryRequest(new Request("https://discover.nexaurenstory.com/api/v2/directory/admin/submissions/nxd-20261229-016",{
     method:"PATCH",
     headers:{authorization:"Bearer test-service-key","content-type":"application/json"},
     body:JSON.stringify({
@@ -97,7 +97,7 @@ test("published listing editor preserves the URL and requires 150–300 words",a
 
 test("published listing editor rejects short or scraped-only descriptions before writing",async()=>{
   const DB=makeDb();
-  const response=await handleDirectoryRequest(new Request("https://discover.nexaurenstory.com/api/v2/directory/admin/sites/12345678-1234-4234-8234-123456789012",{
+  const response=await handleDirectoryRequest(new Request("https://discover.nexaurenstory.com/api/v2/directory/admin/sites/nxd-20261229-016",{
     method:"PATCH",
     headers:{authorization:"Bearer test-service-key","content-type":"application/json"},
     body:JSON.stringify({
