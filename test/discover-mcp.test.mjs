@@ -150,6 +150,7 @@ if (sql.includes("FROM mcp_oauth_refresh_tokens")) {
   assert.equal(body.scope, "discover.read discover.write");
   assert.ok(body.access_token && body.access_token !== refreshToken);
   assert.ok(body.refresh_token && body.refresh_token !== refreshToken);
+  assert.ok(writes.some(sql => sql.includes("INSERT INTO mcp_oauth_token_families")));
   assert.ok(writes.some(sql => sql.includes("INSERT INTO mcp_oauth_tokens") && sql.includes("token_family_id")));
   assert.ok(writes.some(sql => sql.includes("INSERT INTO mcp_oauth_refresh_tokens")));
 });
