@@ -69,7 +69,7 @@ test("static sitemap is generated from active categories, including Marketplace"
 
 test("published listing editor preserves the URL and requires 150–300 words",async()=>{
   const DB=makeDb();
-  const response=await handleDirectoryRequest(new Request("https://discover.nexaurenstory.com/api/v2/directory/admin/submissions/nxd-20261229-016",{
+  const response=await handleDirectoryRequest(new Request("https://discover.nexaurenstory.com/api/v2/directory/admin/sites/nxd-20261229-016",{
     method:"PATCH",
     headers:{authorization:"Bearer test-service-key","content-type":"application/json"},
     body:JSON.stringify({
@@ -85,7 +85,7 @@ test("published listing editor preserves the URL and requires 150–300 words",a
     })
   }),{DB,DISCOVER_MCP_API_KEY:"test-service-key",DIRECTORY_CANONICAL_ORIGIN:"https://discover.nexaurenstory.com"});
   const body=await response.json();
-  assert.equal(response.status,200);
+  assert.equal(response.status,200,JSON.stringify(body));
   assert.equal(body.ok,true);
   assert.equal(body.slug,"payhip-016");
   assert.equal(body.category_slug,"marketplace");
