@@ -69,7 +69,7 @@ test("static sitemap is generated from active categories, including Marketplace"
 
 test("published listing editor preserves the URL and requires 150–300 words",async()=>{
   const DB=makeDb();
-  const response=await handleDirectoryRequest(new Request("https://discover.nexaurenstory.com/api/v2/directory/admin/sites/12345678-1234-4234-8234-123456789012",{
+  const response=await handleDirectoryRequest(new Request("https://discover.nexaurenstory.com/api/v2/directory/admin/submissions/12345678-1234-4234-8234-123456789012",{
     method:"PATCH",
     headers:{authorization:"Bearer test-service-key","content-type":"application/json"},
     body:JSON.stringify({
