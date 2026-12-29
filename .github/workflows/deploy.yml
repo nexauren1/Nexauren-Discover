@@ -220,8 +220,8 @@ jobs:
               new DataView(brandBytes.buffer).getUint32(20) !== 256) {
             failures.push("The Google favicon/logo is not returning the expected 256x256 PNG image.");
           }
-          if (!homeHtml.includes('<link rel="icon" href="/brand-icon.png" type="image/png" sizes="256x256">')) {
-            failures.push("Homepage does not expose a direct, stable PNG favicon URL.");
+          if (!homeHtml.includes('<link rel="icon" type="image/png" sizes="256x256" href="https://discover.nexaurenstory.com/brand-icon.png">')) {
+            failures.push("Homepage does not expose the explicit, stable absolute PNG favicon URL.");
           }
           const social = await request("/social-preview.jpg");
           const socialBytes = new Uint8Array(await social.arrayBuffer());
@@ -256,7 +256,8 @@ jobs:
           for (const path of ["/", "/categories", "/submit", "/about", "/privacy", "/terms"]) {
             if (!staticSitemapText.includes(base + path)) failures.push("Static sitemap is missing " + path);
           }
-          if (/\/website\/|\/category\//.test(staticSitemapText)) failures.push("The static sitemap must not expose product catalogue URLs.");
+          if (!staticSitemapText.includes(base + "/category/marketplace")) failures.push("The static sitemap is missing the Marketplace category.");
+          if (/\/website\/|\/(?:admin|review|manage|api)\//.test(staticSitemapText)) failures.push("The static sitemap contains a product detail or private workflow URL.");
           const productSitemapPaths = [...sitemapText.matchAll(/<loc>([^<]*sitemap-products-\d+\.xml)<\/loc>/g)].map(match => match[1]);
           for (const productPath of productSitemapPaths) {
             const productMap = await request(productPath.replace(base, ""));
