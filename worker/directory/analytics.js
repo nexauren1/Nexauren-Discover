@@ -72,6 +72,8 @@ async function insertEvent(env, record) {
 
 export async function recordDirectoryPageView(env, request, response) {
   if (!env?.DB || request.method !== "GET" || response.status !== 200) return false;
+  const agent=String(request.headers.get("user-agent")||"").toLowerCase();
+  if(/bot|crawler|spider|slurp|headless|lighthouse|pagespeed|preview|facebookexternalhit|whatsapp|telegrambot|discordbot|twitterbot/.test(agent))return false;
   const contentType = String(response.headers.get("content-type") || "").toLowerCase();
   if (!contentType.includes("text/html")) return false;
   const url = new URL(request.url);
