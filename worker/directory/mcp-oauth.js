@@ -34,7 +34,7 @@ async function hash(value) {
 function safeRedirect(uri) {
   try {
     const url = new URL(uri);
-    return url.protocol === "https:" || url.hostname === "localhost" || url.hostname === "127.0.0.1";
+    return url.protocol === "https:" || (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname));
   } catch { return false; }
 }
 function formBody(request) {
@@ -112,10 +112,17 @@ button.addEventListener("click",async()=>{
     });
     const result=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(result.error||"Administrator authorization failed.");
-    if(typeof result.redirect!=="string"||!result.redirect.startsWith("https://chatgpt.com/connector/oauth/callback")){
+    let callback;
+    try {
+      callback=new URL(result.redirect);
+    } catch {
       throw new Error("The authorization server returned an invalid callback URL.");
     }
-    location.assign(result.redirect);
+    const loopback=callback.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(callback.hostname);
+    if(callback.protocol!=="https:"&&!loopback){
+      throw new Error("The authorization server returned an invalid callback URL.");
+    }
+    location.assign(callback.toString());
   }catch(error){
     const code=String(error?.code||"");
     const messages={

@@ -124,6 +124,25 @@ test("Production static assets include the Firebase auth module required by MCP 
   assert.ok(source.includes("signInWithPopup"));
 });
 
+test("OAuth client registration rejects unsafe callback schemes and permits HTTPS/loopback callbacks", async () => {
+  const unsafe = await handleMcpOAuthRequest(new Request("https://discover.nexaurenstory.com/mcp/oauth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ client_name: "unsafe-client", redirect_uris: ["javascript://localhost/callback"] })
+  }), makeEnv());
+  assert.equal(unsafe.status, 400);
+  assert.equal((await unsafe.json()).error, "invalid_redirect_uri");
+
+  const safe = await handleMcpOAuthRequest(new Request("https://discover.nexaurenstory.com/mcp/oauth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ client_name: "local-client", redirect_uris: ["http://127.0.0.1:4567/callback", "https://chatgpt.com/connector/oauth/callback"] })
+  }), makeEnv());
+  const body = await safe.json();
+  assert.equal(safe.status, 201);
+  assert.deepEqual(body.redirect_uris, ["http://127.0.0.1:4567/callback", "https://chatgpt.com/connector/oauth/callback"]);
+});
+
 test("OAuth consent uses Google sign-in and never asks for an email password", async () => {
   const env = makeEnv();
   env.FIREBASE_API_KEY = "test-firebase-api-key";
@@ -167,6 +186,9 @@ test("OAuth consent uses Google sign-in and never asks for an email password", a
   assert.ok(page.includes("prepareAuthentication()"));
   assert.ok(page.includes('button.addEventListener("click"'));
   assert.ok(page.includes('fetch("/mcp/oauth/authorize"'));
+  assert.ok(page.includes("callback=new URL(result.redirect);"));
+  assert.ok(page.includes('callback.protocol!=="https:"&&!loopback'));
+  assert.equal(page.includes("https://chatgpt.com/connector/oauth/callback"), false);
   assert.doesNotMatch(page, /firebasejs\/10\.12\.2/);
   assert.doesNotMatch(page, /login_hint/);
   assert.doesNotMatch(page, /authDomain:\s*["']/);
