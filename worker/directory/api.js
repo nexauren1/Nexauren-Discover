@@ -540,7 +540,13 @@ async function apiRequest(request,env,url) {
     try {
       await adminUser(request,env);
       const row=await env.DB.prepare("SELECT * FROM directory_submissions WHERE id=? AND status='pending' LIMIT 1").bind(editMatch[1]).first();
-      if(!row)return json({error:"pending_submission_not_found"},404);
+      if(!row) {
+        // Backward-compatible MCP path: allow the existing edit_listing_preview
+        // tool to target a published listing ID as well as a pending submission ID.
+        const target=new URL(request.url);
+        target.pathname="/api/v2/directory/admin/sites/"+encodeURIComponent(editMatch[1]);
+        return await apiRequest(new Request(target.toString(),request),env,target);
+      }
       const body=await request.json().catch(()=>({}));
       const cleanList=value=>[...new Set((Array.isArray(value)?value:String(value||"").split(",")).map(item=>String(item||"").trim().replace(/\s+/g," ")).filter(Boolean))].slice(0,8).map(item=>item.slice(0,120));
       const websiteName=String(body.website_name??row.website_name).trim().replace(/\s+/g," ").slice(0,80);
