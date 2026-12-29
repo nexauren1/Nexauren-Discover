@@ -209,7 +209,7 @@ export async function queueDirectoryDailyDigest(env) {
     env.DB.prepare("SELECT search_query AS query_text,COUNT(*) AS searches FROM directory_analytics_events WHERE event_type='search' AND result_count=0 AND created_at>=datetime('now','-24 hours') GROUP BY lower(search_query) ORDER BY searches DESC LIMIT 8").all(),
     env.DB.prepare("SELECT c.name AS category_name,COUNT(*) AS views FROM directory_analytics_events a JOIN directory_categories c ON c.slug=a.category_slug WHERE a.event_type='page_view' AND a.page_type='category' AND a.created_at>=datetime('now','-24 hours') GROUP BY c.slug,c.name ORDER BY views DESC,category_name ASC LIMIT 8").all(),
     env.DB.prepare("SELECT referrer_host,COUNT(*) AS visits FROM directory_analytics_events WHERE event_type='page_view' AND referrer_host IS NOT NULL AND referrer_host!='' AND created_at>=datetime('now','-24 hours') GROUP BY referrer_host ORDER BY visits DESC,referrer_host ASC LIMIT 5").all(),
-    env.DB.prepare("SELECT last_error FROM directory_admin_notifications WHERE status='failed' AND last_error IS NOT NULL ORDER BY created_at DESC LIMIT 1").first()
+    env.DB.prepare("SELECT last_error FROM directory_admin_notifications WHERE status IN ('pending','failed') AND last_error IS NOT NULL ORDER BY created_at DESC LIMIT 1").first()
   ]);
   const payload={
     page_views_24h:Number(pageViews?.total||0),
