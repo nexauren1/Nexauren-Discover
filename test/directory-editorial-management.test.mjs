@@ -15,7 +15,7 @@ function editorialText(){
     "The most useful evaluation starts with one realistic task, checks the output, and records any restrictions that affect everyday use.",
     "Pricing, feature availability, data handling and regional support can change, so readers should confirm current terms with the official provider before making a decision."
   ];
-  return Array.from({length:32},(_,i)=>sentences[i%sentences.length]).join(" ");
+  return Array.from({length:9},(_,i)=>sentences[i%sentences.length]).join(" ");
 }
 
 function makeDb(){
