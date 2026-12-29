@@ -61,14 +61,18 @@ test("public product page views are recorded without a visitor or IP identifier"
   assert.ok(!event.sql.includes("visitor_id"));
 });
 
-test("private page views and non-HTML responses are excluded",async()=>{
+test("private, API, non-HTML and crawler page views are excluded",async()=>{
   const DB=makeDb();
   const privateRequest=new Request("https://discover.nexaurenstory.com/admin");
   const apiRequest=new Request("https://discover.nexaurenstory.com/api/v2/directory/sites");
+  const crawlerRequest=new Request("https://discover.nexaurenstory.com/website/photopea-001",{
+    headers:{"user-agent":"Googlebot/2.1 (+http://www.google.com/bot.html)"}
+  });
   const html=new Response("<html></html>",{headers:{"content-type":"text/html"}});
   const json=new Response("{}",{headers:{"content-type":"application/json"}});
   assert.equal(await recordDirectoryPageView({DB},privateRequest,html),false);
   assert.equal(await recordDirectoryPageView({DB},apiRequest,json),false);
+  assert.equal(await recordDirectoryPageView({DB},crawlerRequest,html),false);
   assert.equal(DB.events.length,0);
 });
 
