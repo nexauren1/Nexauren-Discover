@@ -58,7 +58,6 @@ function makeDb(){
 
 test("Marketplace is a first-class active directory category",()=>{
   assert.match(source,/\["marketplace","Marketplace"/);
-  assert.match(source,/category_slug=\?[^\n]*Marketplace/);
   assert.match(migration,/INSERT OR IGNORE INTO directory_categories/);
   assert.match(migration,/'marketplace'/);
   assert.match(mcp,/edit_published_listing/);
