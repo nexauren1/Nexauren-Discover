@@ -225,6 +225,18 @@ function card(site) {
     '<div class="site-card-bottom"><span class="pricing-pill">'+pricingLabel(site.pricing_model)+'</span><a class="text-link" href="/website/'+slug+'">Explore product ↗</a></div>'+
     '</article>';
 }
+const CATEGORY_VISUALS={
+  "tools-software":["⚙","Practical utilities for everyday tasks."],
+  "ai-technology":["✧","AI products, models and developer platforms."],
+  "websites-platforms":["◉","Useful online destinations and services."],
+  "apps-games":["▣","Mobile apps, desktop software and games."],
+  "business-services":["↗","Tools and services for independent businesses."],
+  "education-resources":["▤","Courses, learning platforms and study resources."],
+  "design-creativity":["◒","Creative software, design and visual resources."],
+  "ideas-inspiration":["✦","New ideas, launches and useful discoveries."],
+  "marketplace":["◈","Places to sell, buy and deliver digital products."],
+  "other":["◇","Other useful independent projects."]
+};
 function categoryCard(category) {
   const visual=CATEGORY_VISUALS[category.slug]||CATEGORY_VISUALS.other;
   return '<a class="category-card" href="/category/'+encodeURIComponent(category.slug)+'"><span class="category-symbol" aria-hidden="true">'+visual[0]+'</span><span class="category-card-copy"><span class="category-name">'+escapeHtml(category.name)+'</span><span class="category-description">'+escapeHtml(category.description||visual[1])+'</span></span><span class="category-arrow" aria-hidden="true">↗</span></a>';
@@ -574,8 +586,6 @@ async function apiRequest(request,env,url,executionContext) {
       const longDescription=String(body.long_description??row.long_description??"").replace(/\r/g,"").trim().slice(0,4000);
       const category=String(body.category_slug??row.category_slug);
       const pricing=String(body.pricing_model??row.pricing_model??"unknown");
-      const isFeatured=body.is_featured===undefined?Number(row.is_featured||0):(typeof body.is_featured==="boolean"?(body.is_featured?1:0):null);
-      const featuredOrder=body.featured_order===undefined?Number(row.featured_order||0):Math.max(0,Math.min(10,Number.parseInt(body.featured_order,10)||0));
       if(websiteName.length<2||shortDescription.length<40)return json({error:"invalid_listing",message:"Enter a product name and a short description of at least 40 characters."},422);
       if(!CATEGORIES.some(item=>item[0]===category))return json({error:"invalid_category",message:"Choose an active catalogue category."},422);
       if(!["unknown","free","freemium","paid","open-source"].includes(pricing))return json({error:"invalid_pricing_model"},422);
@@ -607,6 +617,8 @@ async function apiRequest(request,env,url,executionContext) {
       const longDescription=String(body.long_description??row.long_description??"").replace(/\r/g,"").trim().slice(0,4000);
       const category=String(body.category_slug??row.category_slug);
       const pricing=String(body.pricing_model??row.pricing_model??"unknown");
+      const isFeatured=body.is_featured===undefined?Number(row.is_featured||0):(typeof body.is_featured==="boolean"?(body.is_featured?1:0):null);
+      const featuredOrder=body.featured_order===undefined?Number(row.featured_order||0):Math.max(0,Math.min(10,Number.parseInt(body.featured_order,10)||0));
       const wordCount=(longDescription.match(/\b[\w'-]+\b/g)||[]).length;
       if(websiteName.length<2||tagline.length<5||shortDescription.length<40)return json({error:"invalid_listing",message:"Add a clear product name, tagline and short description before saving."},422);
       if(wordCount<150||wordCount>300)return json({error:"editorial_length_required",message:"The original editorial description must contain between 150 and 300 words. Current count: "+wordCount+"."},422);
