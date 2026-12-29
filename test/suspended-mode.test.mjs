@@ -60,7 +60,7 @@ test("public catalogue API and category pages are enabled",async()=>{
   const categoriesResponse=await request("/api/v2/directory/categories");
   const categories=await categoriesResponse.json();
   assert.equal(categoriesResponse.status,200);
-  assert.equal(categories.categories.length,9);
+  assert.equal(categories.categories.length,10);
   assert.ok(categories.categories.some(item=>item.slug==="ideas-inspiration"));
 
   const sitesResponse=await request("/api/v2/directory/sites?limit=10");
