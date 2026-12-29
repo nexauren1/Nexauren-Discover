@@ -103,13 +103,19 @@ test("daily report includes aggregate pages, products, zero-result searches and 
     zero_result_searches:[{query_text:"offline pdf editor",searches:2}],
     top_categories:[{category_name:"Tools & Software",views:20}],
     top_referrers:[{referrer_host:"google.com",visits:22}],
+    top_countries:[{country_code:"MZ",visits:18}],
+    top_devices:[{device_type:"mobile",visits:60}],
     resend_configured:true,email_queue_failed:1,latest_email_error:"resend_failed:403:domain_not_verified"
   });
-  assert.match(email.text,/Public page views: 100/);
-  assert.match(email.text,/Most visited pages: 1\. \/category\/tools-software — 20 views/);
-  assert.match(email.text,/Most viewed products: 1\. PDF24 Tools — 15 views/);
-  assert.match(email.text,/Searches with no matches: 4/);
-  assert.match(email.text,/offline pdf editor — 2 searches/);
+  assert.match(email.subject,/Relatório diário/);
+  assert.match(email.text,/Visitas às páginas públicas: 100/);
+  assert.match(email.text,/Páginas mais visitadas: 1\\. \/category\/tools-software — 20 visualizações/);
+  assert.match(email.text,/Produtos mais vistos: 1\\. PDF24 Tools — 15 visualizações/);
+  assert.match(email.text,/Pesquisas sem resultados: 4/);
+  assert.match(email.text,/offline pdf editor — 2 pesquisas/);
+  assert.match(email.text,/google.com — 22 visitas/);
+  assert.match(email.text,/MZ — 18 visitas/);
+  assert.match(email.text,/mobile — 60 visitas/);
   assert.match(email.text,/domain_not_verified/);
 });
 
