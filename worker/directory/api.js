@@ -725,7 +725,8 @@ async function renderPublicPage(request,env,url) {
     description=editorial?.description||category.description||("Browse "+category.name.toLowerCase()+" selected for practical use.");
     content=pageIntro("CATALOGUE CATEGORY",escapeHtml(editorial?.heading||category.name),editorial?.intro||description)+
       (editorial?.body||"")+
-      siteGrid(listings.items,"No listings in this category yet","We are reviewing new projects for this category. Check back soon.");
+      siteGrid(listings.items,"No listings in this category yet","We are reviewing new projects for this category. Check back soon.")+
+      '<p class="category-footnote">Category pages and listings are independently reviewed by the Nexauren Discover editorial team. Check each provider for current features, pricing and terms.</p>';
     jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical,"mainEntity":{"@type":"ItemList","itemListOrder":"https://schema.org/ItemListOrderAscending","numberOfItems":listings.items.length,"itemListElement":listings.items.map((item,index)=>({"@type":"ListItem","position":index+1,"item":{"@type":"WebSite","name":item.website_name,"url":siteOrigin(env,url)+"/website/"+encodeURIComponent(item.slug)}}))}};
   } else if(path.startsWith("/website/")) {
     const slug=decodeURIComponent(path.slice("/website/".length));
