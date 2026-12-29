@@ -152,6 +152,19 @@ for column in ("owner_email","owner_edit_token_hash","owner_edit_expires_at","ow
     if column not in site_columns:
         raise SystemExit(f"Missing owner edit field: {column}")
 
+oauth_token_columns = {
+    row[1] for row in db.execute("PRAGMA table_info(mcp_oauth_tokens)")
+}
+if "token_family_id" not in oauth_token_columns:
+    raise SystemExit("Missing MCP OAuth access token family binding")
+
+refresh_columns = {
+    row[1] for row in db.execute("PRAGMA table_info(mcp_oauth_refresh_tokens)")
+}
+for column in ("token_hash","client_id","user_id","email","scope","token_family_id","expires_at","absolute_expires_at","used_at","revoked_at","created_at"):
+    if column not in refresh_columns:
+        raise SystemExit(f"Missing MCP OAuth refresh-token field: {column}")
+
 indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
 for index in ("idx_directory_owner_reminder_token_hash","idx_directory_owner_edit_token_hash"):
     if index not in indexes:
@@ -177,4 +190,4 @@ fk_errors = db.execute("PRAGMA foreign_key_check").fetchall()
 if fk_errors:
     raise SystemExit(f"Production directory migration failed foreign-key validation: {fk_errors[:5]}")
 
-print("Production migration test passed: existing Discover users, profiles, admin roles, discoveries, media and all three directory listings remain intact; ten public categories are active, including Marketplace and Ideas & Inspiration.")
+print("Production migration test passed: existing Discover users, profiles, admin roles, discoveries, media and all three directory listings remain intact; ten public categories are active, including Marketplace and Ideas & Inspiration; rotating MCP OAuth refresh tokens are available.")
