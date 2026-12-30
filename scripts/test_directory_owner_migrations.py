@@ -15,6 +15,7 @@ for name in (
     "0010_directory_owners_analytics_promote.sql",
     "0011_directory_owner_editor.sql",
     "0012_directory_editorial_promotions.sql",
+    "0013_directory_category_taxonomy.sql",
 ):
     db.executescript((root / "migrations" / name).read_text(encoding="utf-8"))
 
@@ -30,6 +31,12 @@ if "directory_listing_edits" not in tables:
     raise SystemExit("directory_listing_edits was not created.")
 if "directory_promotion_article_slots" not in tables or "directory_articles" not in tables:
     raise SystemExit("Editorial article entitlements and article tables were not created.")
+category_rows = db.execute("SELECT slug,name FROM directory_categories WHERE is_active=1 ORDER BY sort_order").fetchall()
+if len(category_rows) != 12:
+    raise SystemExit(f"Expected 12 active directory categories, got {len(category_rows)}.")
+expected_category_slugs = {"marketing-seo", "security-privacy", "lifestyle", "music-audio"}
+if not expected_category_slugs.issubset({row[0] for row in category_rows}):
+    raise SystemExit("One or more planned Discover categories are missing.")
 
 promotion_columns = {row[1] for row in db.execute("PRAGMA table_info(directory_promotions)")}
 if not {"included_articles", "articles_used"}.issubset(promotion_columns):
@@ -91,4 +98,4 @@ fk_errors = db.execute("PRAGMA foreign_key_check").fetchall()
 if fk_errors:
     raise SystemExit(f"Owner workflow migration failed foreign-key validation: {fk_errors[:5]}")
 
-print("Owner workflow migration test passed: SEO fields, review-first edits, promotion article quotas, editorial article schema and foreign keys.")
+print("Owner workflow migration test passed: 12-category taxonomy, SEO fields, review-first edits, promotion article quotas, editorial article schema and foreign keys.")
