@@ -81,11 +81,13 @@ try {
   }
   console.log("PASS English product submission form");
 
-  for (const path of ["/about","/privacy","/terms","/admin"]) {
+  for (const path of ["/about","/privacy","/terms","/owners","/admin"]) {
     await page.goto(base + path, { waitUntil: "domcontentloaded", timeout: 30000 });
     await page.waitForSelector("#app .page-intro h1", { timeout: 15000 });
     if (new URL(page.url()).pathname !== path) throw new Error("Direct route changed unexpectedly: " + path);
   }
+  if (await page.locator("#owner-seo-form").count() !== 1 || await page.locator("#owner-seo-title").count() !== 1 || await page.locator("#owner-og-description").count() !== 1) throw new Error("Owner Studio is missing its SEO Manager controls.");
+  if (!(await page.locator("#owner-seo-form").getAttribute("class")).includes("owner-seo-form")) throw new Error("Owner SEO form styling hook is missing.");
   if (await page.locator("#admin-google-signin").count() !== 1) throw new Error("Admin page must offer Google sign-in.");
   if (await page.locator("#admin-password").count() !== 0) throw new Error("Admin page must not request a password.");
   for (const selector of ["#admin-dashboard","#admin-stats",".admin-tabs","#admin-listings","#admin-refresh","#admin-candidate-form"]) {
