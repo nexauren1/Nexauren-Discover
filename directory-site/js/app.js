@@ -556,17 +556,60 @@ async function initOwnerPortal(){
       try{await navigator.clipboard.writeText(claimTag.textContent);setStatus(claimStatus,"Verification tag copied.","success");}
       catch{setStatus(claimStatus,"Copy is unavailable in this browser. Select and copy the tag manually.","error");}
     });
-    siteSelect?.addEventListener("change",async()=>{
-      selectedSiteId=siteSelect.value;
-      if(promotionSelect)promotionSelect.value=selectedSiteId;
+    const selectSite=async value=>{
+      selectedSiteId=value||"";
       if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
-      await loadAnalytics();updatePromotionPreview();
+      await refreshSelectedSite();
+    };
+    [siteSelect,promotionSelect,seoSiteSelect,editSiteSelect].forEach(node=>{
+      node?.addEventListener("change",()=>void selectSite(node.value));
     });
-    promotionSelect?.addEventListener("change",()=>{
-      selectedSiteId=promotionSelect.value;
-      if(siteSelect)siteSelect.value=selectedSiteId;
-      if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
-      void loadAnalytics();updatePromotionPreview();
+    editForm?.addEventListener("submit",async event=>{
+      event.preventDefault();
+      if(!selectedSiteId||!editForm.reportValidity())return;
+      const submit=editForm.querySelector('button[type="submit"]');
+      const form=new FormData(editForm);
+      const split=(value,lines)=>String(value||"").split(lines?String.fromCharCode(10):",").map(item=>item.trim()).filter(Boolean);
+      const changes={
+        website_name:form.get("website_name"),
+        category_slug:form.get("category_slug"),
+        tagline:form.get("tagline"),
+        pricing_model:form.get("pricing_model"),
+        short_description:form.get("short_description"),
+        long_description:form.get("long_description"),
+        tags:split(form.get("tags"),false),
+        platforms:split(form.get("platforms"),false),
+        features:split(form.get("features"),true),
+        github_url:form.get("github_url"),
+        documentation_url:form.get("documentation_url"),
+        social_url:form.get("social_url")
+      };
+      submit.disabled=true;
+      try{
+        const result=await ownerApi("/owner/listing-edits",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({site_id:selectedSiteId,changes})});
+        setStatus(editStatus,result.message||"Changes submitted for review.","success");
+        await loadListingEditHistory();
+      }catch(error){setStatus(editStatus,error.message,"error");}
+      finally{submit.disabled=false;}
+    });
+    seoForm?.addEventListener("submit",async event=>{
+      event.preventDefault();
+      if(!selectedSiteId||!seoForm.reportValidity())return;
+      const submit=seoForm.querySelector('button[type="submit"]');
+      const form=new FormData(seoForm);
+      submit.disabled=true;
+      try{
+        const result=await ownerApi("/owner/settings",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({
+          site_id:selectedSiteId,
+          seo_title:form.get("seo_title"),
+          seo_description:form.get("seo_description"),
+          og_title:form.get("og_title"),
+          og_description:form.get("og_description")
+        })});
+        setStatus(seoStatus,result.message||"SEO settings saved.","success");
+        await loadSites();
+      }catch(error){setStatus(seoStatus,error.message,"error");}
+      finally{submit.disabled=false;}
     });
     ga4Form?.addEventListener("submit",async event=>{
       event.preventDefault();
