@@ -45,6 +45,10 @@ export function normalizeOwnerListingChanges(input) {
   if(!input||typeof input!=="object"||Array.isArray(input)) {
     return {ok:false,field:"listing",message:"Invalid listing changes."};
   }
+  const allowedFields=new Set([...Object.keys(TEXT_LIMITS),"category_slug","pricing_model",...Object.keys(LIST_FIELDS),...Object.keys(URL_FIELDS)]);
+  for(const field of Object.keys(input)) {
+    if(!allowedFields.has(field))return {ok:false,field,message:"This field cannot be changed through the owner editor."};
+  }
   const changes={};
   for(const [field,config] of Object.entries(TEXT_LIMITS)) {
     if(!Object.prototype.hasOwnProperty.call(input,field))continue;
