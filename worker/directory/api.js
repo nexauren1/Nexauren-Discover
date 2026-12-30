@@ -8,14 +8,18 @@ import { createEditorialArticle, listEditorialArticles, updateEditorialArticle }
 
 function siteOrigin(env,url) { try { return new URL(env.DIRECTORY_CANONICAL_ORIGIN || url.origin).origin; } catch { return url.origin; } }
 const CATEGORIES = [
-  ["tools-software","Tools & Software","Useful online tools and software for everyday work."],
-  ["ai-technology","AI & Technology","Artificial intelligence, developer tools and emerging technology."],
-  ["websites-platforms","Websites & Platforms","Useful websites, online platforms and digital destinations."],
-  ["apps-games","Apps & Games","Mobile apps, desktop apps and independent games."],
-  ["business-services","Business & Services","Products, services and resources that help people and businesses."],
-  ["education-resources","Education & Learning","Learning platforms, guides and educational resources."],
-  ["design-creativity","Design & Creativity","Design tools, creative resources and independent work."],
-  ["other","Other Projects","Interesting independent projects that do not fit another category."]
+  ["tools-software","Productivity & Utilities","Productivity tools, practical utilities and software that make everyday work simpler."],
+  ["ai-technology","AI & Developer Tools","Artificial intelligence products, developer software, APIs and technical resources."],
+  ["websites-platforms","Websites & Platforms","Useful websites, online platforms and independent digital destinations."],
+  ["apps-games","Mobile Apps","Android, iOS and cross-platform applications that solve practical problems."],
+  ["business-services","Business & Finance","Business software, finance tools, professional services and operational resources."],
+  ["education-resources","Education & Learning","Learning platforms, courses, study tools and educational resources."],
+  ["design-creativity","Design & Creative","Design software, visual tools, creative platforms and resources for makers."],
+  ["marketing-seo","Marketing & SEO","Marketing platforms, SEO tools, analytics and audience growth resources."],
+  ["security-privacy","Security & Privacy","Privacy, account security, encryption and digital safety tools."],
+  ["lifestyle","Lifestyle","Useful digital products for personal organization, everyday life and hobbies."],
+  ["music-audio","Music & Audio","Music production, audio editing, sound libraries and listening tools."],
+  ["other","Other Projects","Useful independent projects that do not fit another category yet."]
 ];
 const CATEGORY_MAP = new Map(CATEGORIES.map(([slug,name,description]) => [slug,{slug,name,description}]));
 const DIRECTORY_LAUNCH_MINIMUM = 1;
