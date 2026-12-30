@@ -1,5 +1,6 @@
 import { requireDiscoverUser } from "../discover/auth.js";
 import { normalizeWebsiteUrl } from "./validation.js";
+import { normalizeOwnerSeoInput } from "./owner-seo.js";
 
 function json(data,status=200) {
   return new Response(JSON.stringify(data),{
@@ -165,7 +166,7 @@ async function ownedSite(db,userId,siteId) {
 }
 async function ownerSites(db,userId) {
   const result=await db.prepare(
-    "SELECT s.id,s.slug,s.website_url,s.website_name,s.category_slug,s.description,s.tagline,s.short_description,s.image_url,s.favicon_url,s.published_at,COALESCE(st.ga4_measurement_id,'') AS ga4_measurement_id,(SELECT p.badge FROM directory_promotions p WHERE p.site_id=s.id AND p.status='active' AND datetime(p.ends_at)>datetime('now') ORDER BY p.amount_cents DESC,p.ends_at DESC LIMIT 1) AS promotion_badge,(SELECT MAX(p.ends_at) FROM directory_promotions p WHERE p.site_id=s.id AND p.status='active' AND datetime(p.ends_at)>datetime('now')) AS promotion_ends_at FROM directory_sites s JOIN directory_site_owners o ON o.site_id=s.id LEFT JOIN directory_site_settings st ON st.site_id=s.id WHERE o.user_id=? AND s.status='published' ORDER BY s.website_name"
+    "SELECT s.id,s.slug,s.website_url,s.website_name,s.category_slug,s.description,s.tagline,s.short_description,s.image_url,s.favicon_url,s.published_at,COALESCE(st.ga4_measurement_id,'') AS ga4_measurement_id,COALESCE(st.seo_title,'') AS seo_title,COALESCE(st.seo_description,'') AS seo_description,COALESCE(st.og_title,'') AS og_title,COALESCE(st.og_description,'') AS og_description,(SELECT p.badge FROM directory_promotions p WHERE p.site_id=s.id AND p.status='active' AND datetime(p.ends_at)>datetime('now') ORDER BY p.amount_cents DESC,p.ends_at DESC LIMIT 1) AS promotion_badge,(SELECT MAX(p.ends_at) FROM directory_promotions p WHERE p.site_id=s.id AND p.status='active' AND datetime(p.ends_at)>datetime('now')) AS promotion_ends_at FROM directory_sites s JOIN directory_site_owners o ON o.site_id=s.id LEFT JOIN directory_site_settings st ON st.site_id=s.id WHERE o.user_id=? AND s.status='published' ORDER BY s.website_name"
   ).bind(userId).all();
   return Array.isArray(result.results)?result.results:[];
 }
@@ -288,13 +289,29 @@ async function handleOwnerSettings(request,env) {
   const user=await requireDiscoverUser(request,env);
   const body=await bodyJson(request);
   const siteId=String(body.site_id||"");
-  const measurementId=String(body.ga4_measurement_id||"").trim().toUpperCase();
   await ownedSite(env.DB,user.id,siteId);
+  const current=await env.DB.prepare("SELECT ga4_measurement_id,seo_title,seo_description,og_title,og_description FROM directory_site_settings WHERE site_id=? AND owner_user_id=? LIMIT 1").bind(siteId,user.id).first();
+  const measurementId=Object.hasOwn(body,"ga4_measurement_id")
+    ?String(body.ga4_measurement_id||"").trim().toUpperCase()
+    :String(current?.ga4_measurement_id||"");
   if(measurementId&&!/^G-[A-Z0-9]{6,20}$/.test(measurementId))fail(422,"invalid_ga4_id","Enter a valid GA4 measurement ID such as G-XXXXXXXXXX.");
+  const seo=normalizeOwnerSeoInput(body);
+  if(!seo.ok)fail(422,"invalid_seo_field",seo.message);
+  const fields={
+    seo_title:seo.values.seo_title??String(current?.seo_title||""),
+    seo_description:seo.values.seo_description??String(current?.seo_description||""),
+    og_title:seo.values.og_title??String(current?.og_title||""),
+    og_description:seo.values.og_description??String(current?.og_description||"")
+  };
   await env.DB.prepare(
-    "INSERT INTO directory_site_settings(site_id,owner_user_id,ga4_measurement_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(site_id) DO UPDATE SET owner_user_id=excluded.owner_user_id,ga4_measurement_id=excluded.ga4_measurement_id,updated_at=CURRENT_TIMESTAMP"
-  ).bind(siteId,user.id,measurementId).run();
-  return json({ok:true,ga4_measurement_id:measurementId,message:measurementId?"GA4 is saved. It will only load on the listing page after a visitor accepts optional analytics.":"The optional GA4 integration has been removed."});
+    "INSERT INTO directory_site_settings(site_id,owner_user_id,ga4_measurement_id,seo_title,seo_description,og_title,og_description,updated_at) VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(site_id) DO UPDATE SET owner_user_id=excluded.owner_user_id,ga4_measurement_id=excluded.ga4_measurement_id,seo_title=excluded.seo_title,seo_description=excluded.seo_description,og_title=excluded.og_title,og_description=excluded.og_description,updated_at=CURRENT_TIMESTAMP"
+  ).bind(siteId,user.id,measurementId,fields.seo_title,fields.seo_description,fields.og_title,fields.og_description).run();
+  return json({
+    ok:true,
+    ga4_measurement_id:measurementId,
+    seo:fields,
+    message:"Owner settings saved. SEO metadata applies to this Nexauren Discover listing only."
+  });
 }
 async function handlePromotionQuote(request,env) {
   if(request.method!=="POST")return json({error:"method_not_allowed"},405);
