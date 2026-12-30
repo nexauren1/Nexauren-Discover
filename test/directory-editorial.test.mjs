@@ -62,18 +62,27 @@ test("public News routes include only published articles and the sitemap exclude
   assert.ok(api.includes("articleRows.results||[]"));
 });
 
-test("admin CMS, Owner Studio and public News routes are connected", () => {
+test("admin CMS, Owner Studio and public News routes are connected through their loaded modules", () => {
   const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
-  const app=readFileSync(new URL("../directory-site/js/app.js",import.meta.url),"utf8");
+  const owner=readFileSync(new URL("../directory-site/js/owner-studio.js",import.meta.url),"utf8");
+  const admin=readFileSync(new URL("../directory-site/js/admin-extensions.js",import.meta.url),"utf8");
+  const budget=readFileSync(new URL("../directory-site/js/budget-geometry.js",import.meta.url),"utf8");
+  const html=readFileSync(new URL("../directory-site/index.html",import.meta.url),"utf8");
   assert.ok(api.includes('id="admin-editorial-form"'));
   assert.ok(api.includes('id="admin-editorial-slot"'));
+  assert.ok(api.includes('id="admin-editorial-site"'));
   assert.ok(api.includes('id="admin-editorial-list"'));
   assert.ok(api.includes('id="owner-listing-edit-form"'));
   assert.ok(api.includes('id="owner-seo-form"'));
-  assert.ok(app.includes("loadAdminEditorial"));
-  assert.ok(app.includes("loadAdminListingEdits"));
-  assert.ok(app.includes('ownerApi("/owner/listing-edits"'));
-  assert.ok(app.includes('ownerApi("/owner/settings"'));
-  assert.ok(app.includes('"/admin/articles?status="'));
-  assert.ok(app.includes('"/admin/listing-edits?status=pending"'));
+  assert.ok(owner.includes('ownerApi("/listing-edits"'));
+  assert.ok(owner.includes('ownerApi("/settings"'));
+  assert.ok(owner.includes('ownerApi("/promotions?site_id="'));
+  assert.ok(admin.includes('request("/admin/articles?status="'));
+  assert.ok(admin.includes('request("/admin/listing-edits?status=pending"'));
+  assert.ok(admin.includes('request("/admin/article-slots?status=available"'));
+  assert.ok(admin.includes('data-edit-decision="approved"'));
+  assert.ok(budget.includes("--budget-progress"));
+  assert.ok(html.includes('/js/owner-studio.js'));
+  assert.ok(html.includes('/js/admin-extensions.js'));
+  assert.ok(html.includes('/js/budget-geometry.js'));
 });
