@@ -14,6 +14,7 @@ CREATE TABLE directory_sites(id TEXT PRIMARY KEY, website_name TEXT, status TEXT
 for name in (
     "0010_directory_owners_analytics_promote.sql",
     "0011_directory_owner_editor.sql",
+    "0012_directory_editorial_promotions.sql",
 ):
     db.executescript((root / "migrations" / name).read_text(encoding="utf-8"))
 
@@ -27,6 +28,13 @@ if missing:
 tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
 if "directory_listing_edits" not in tables:
     raise SystemExit("directory_listing_edits was not created.")
+if "directory_promotion_article_slots" not in tables or "directory_articles" not in tables:
+    raise SystemExit("Editorial article entitlements and article tables were not created.")
+
+promotion_columns = {row[1] for row in db.execute("PRAGMA table_info(directory_promotions)")}
+if not {"included_articles", "articles_used"}.issubset(promotion_columns):
+    raise SystemExit("directory_promotions is missing article entitlement counters.")
+
 
 indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
 for index in ("idx_directory_listing_edits_status", "idx_directory_listing_edits_one_pending"):
@@ -42,6 +50,20 @@ settings = db.execute(
 ).fetchone()
 if settings != ("", "", "", ""):
     raise SystemExit(f"Owner SEO fields should default to empty strings, got {settings!r}")
+
+db.execute(
+    "INSERT INTO directory_promotions(id,site_id,user_id,payment_order_id,amount_cents,badge,placement,duration_days,status,starts_at,ends_at,included_articles,articles_used) VALUES('promo-1','site-1','owner-1','order-1',2000,'diamond','homepage_and_category',20,'active','2026-12-30','2027-01-19',3,0)"
+)
+for slot in range(1,4):
+    db.execute(
+        "INSERT INTO directory_promotion_article_slots(id,promotion_id,site_id,user_id,slot_number,status) VALUES(?,?,?,?,?,'available')",
+        (f"slot-{slot}", "promo-1", "site-1", "owner-1", slot),
+    )
+slot_count = db.execute(
+    "SELECT COUNT(*) FROM directory_promotion_article_slots WHERE promotion_id='promo-1'"
+).fetchone()[0]
+if slot_count != 3:
+    raise SystemExit(f"Expected three editorial article slots, got {slot_count}.")
 
 db.execute(
     "INSERT INTO directory_listing_edits(id,site_id,user_id,changes_json) VALUES('edit-1','site-1','owner-1','{}')"
