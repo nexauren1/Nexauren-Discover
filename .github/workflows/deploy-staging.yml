@@ -9,8 +9,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: nexauren-discover-staging
-  cancel-in-progress: false
+  # Versioned staging lock avoids being blocked by stale queued runs from older workflow revisions.
+  group: nexauren-discover-staging-v2
+  cancel-in-progress: true
 
 jobs:
   deploy-staging:
