@@ -1,0 +1,417 @@
+import { requireDiscoverUser } from "../discover/auth.js";
+import { normalizeWebsiteUrl } from "./validation.js";
+
+function json(data,status=200) {
+  return new Response(JSON.stringify(data),{
+    status,
+    headers:{
+      "content-type":"application/json; charset=utf-8",
+      "cache-control":"no-store",
+      "x-content-type-options":"nosniff"
+    }
+  });
+}
+function fail(status,code,message) {
+  const error=new Error(code);
+  error.status=status;
+  error.publicMessage=message;
+  throw error;
+}
+function originAllowed(request) {
+  const origin=request.headers.get("origin");
+  if(!origin)return true;
+  try{return new URL(origin).origin===new URL(request.url).origin;}catch{return false;}
+}
+async function bodyJson(request) {
+  const length=Number(request.headers.get("content-length")||0);
+  if(length>10000)fail(413,"request_too_large","The request is too large.");
+  try{
+    const body=await request.json();
+    if(!body||typeof body!=="object"||Array.isArray(body))fail(400,"invalid_json","Invalid request data.");
+    return body;
+  }catch(error){
+    if(error?.status)throw error;
+    fail(400,"invalid_json","Invalid request data.");
+  }
+}
+async function hashHex(value) {
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(value)));
+  return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
+}
+function safePublicHttps(value) {
+  try{
+    const url=new URL(String(value||""));
+    const host=url.hostname.toLowerCase();
+    if(url.protocol!=="https:"||url.username||url.password)return null;
+    if(url.port&&url.port!=="443")return null;
+    if(!host.includes(".")||host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||host.endsWith(".internal"))return null;
+    if(host.includes(":")||host.includes("%")||/^(\\d{1,3}\\.){3}\\d{1,3}$/.test(host))return null;
+    return url;
+  }catch{return null;}
+}
+function sameRegistrableHost(a,b) {
+  const clean=value=>String(value||"").toLowerCase().replace(/^www\\./,"");
+  return clean(a)===clean(b);
+}
+async function readLimitedHtml(response,limit=262144) {
+  const declared=Number(response.headers.get("content-length")||0);
+  if(declared>limit)fail(422,"verification_page_too_large","The website page is too large to verify safely.");
+  if(!response.body)return "";
+  const reader=response.body.getReader(),parts=[];
+  let total=0;
+  try{
+    while(total<limit){
+      const item=await reader.read();
+      if(item.done)break;
+      const bytes=item.value.subarray(0,Math.max(0,limit-total));
+      parts.push(bytes);total+=bytes.byteLength;
+      if(bytes.byteLength<item.value.byteLength||total>=limit){await reader.cancel();break;}
+    }
+  }finally{try{reader.releaseLock();}catch{}}
+  const merged=new Uint8Array(total);let offset=0;
+  for(const part of parts){merged.set(part,offset);offset+=part.byteLength;}
+  return new TextDecoder("utf-8").decode(merged);
+}
+function decodeAttribute(value) {
+  return String(value||"").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">");
+}
+function attributes(tag) {
+  const result={};
+  for(const match of String(tag).matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/g)){
+    result[match[1].toLowerCase()]=decodeAttribute(match[2]??match[3]??match[4]??"");
+  }
+  return result;
+}
+function verificationHashFromHtml(html) {
+  for(const match of String(html||"").matchAll(/<meta\\b[^>]*>/gi)){
+    const attrs=attributes(match[0]);
+    if(String(attrs.name||"").toLowerCase()==="nexauren-verify"&&attrs.content)return attrs.content;
+  }
+  return "";
+}
+async function fetchVerificationHtml(websiteUrl) {
+  const original=safePublicHttps(websiteUrl);
+  if(!original)fail(422,"unsafe_verification_url","The registered website does not have a safe HTTPS address.");
+  const allowedHost=original.hostname;
+  let target=new URL("https://"+original.host+"/");
+  for(let redirects=0;redirects<3;redirects++){
+    if(!safePublicHttps(target.toString())||!sameRegistrableHost(target.hostname,allowedHost))fail(422,"unsafe_redirect","The website redirected outside its verified domain.");
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),7000);
+    let response;
+    try{
+      response=await fetch(target.toString(),{
+        method:"GET",
+        redirect:"manual",
+        signal:controller.signal,
+        headers:{accept:"text/html,application/xhtml+xml;q=0.9"}
+      });
+    }catch{
+      fail(502,"verification_fetch_failed","Discover could not reach the website. Check the domain and try again.");
+    }finally{clearTimeout(timeout);}
+    if([301,302,303,307,308].includes(response.status)){
+      const location=response.headers.get("location");
+      if(!location||redirects===2)fail(422,"verification_redirect_limit","The website redirected too many times.");
+      try{target=new URL(location,target);}catch{fail(422,"invalid_redirect","The website returned an invalid redirect.");}
+      continue;
+    }
+    const contentType=(response.headers.get("content-type")||"").toLowerCase();
+    if(!response.ok||!contentType.includes("text/html"))fail(422,"verification_html_required","The website homepage must return an HTML page.");
+    return await readLimitedHtml(response);
+  }
+  fail(422,"verification_redirect_limit","The website redirected too many times.");
+}
+function promotionBenefits(amountCents) {
+  const dollars=Math.max(1,Math.min(60,Math.floor(Number(amountCents)/100)));
+  const badge=dollars>=20?"diamond":dollars>=10?"gold":dollars>=5?"blue":"";
+  const placement=dollars>=5?"homepage_and_category":"category";
+  const level=dollars>=20?"Diamond priority":dollars>=10?"Gold priority":dollars>=5?"Blue featured":"Category spotlight";
+  return {
+    amount_cents:dollars*100,
+    amount_usd:(dollars).toFixed(2),
+    duration_days:dollars,
+    badge,
+    badge_label:badge?badge[0].toUpperCase()+badge.slice(1):"No badge",
+    placement,
+    placement_label:dollars>=5?"Homepage rotation + category rotation":"Category rotation",
+    priority_label:level
+  };
+}
+async function paypalAccessToken(env) {
+  const clientId=String(env.PAYPAL_CLIENT_ID||"").trim();
+  const clientSecret=String(env.PAYPAL_CLIENT_SECRET||"").trim();
+  if(!clientId||!clientSecret)fail(503,"paypal_not_configured","PayPal is not configured on the test Worker yet. Add the PayPal test credentials as Worker secrets.");
+  const live=String(env.PAYPAL_ENV||"sandbox").toLowerCase()==="live";
+  const base=live?"https://api-m.paypal.com":"https://api-m.sandbox.paypal.com";
+  const response=await fetch(base+"/v1/oauth2/token",{
+    method:"POST",
+    headers:{
+      authorization:"Basic "+btoa(clientId+":"+clientSecret),
+      "content-type":"application/x-www-form-urlencoded",
+      accept:"application/json"
+    },
+    body:"grant_type=client_credentials"
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!result.access_token)fail(502,"paypal_auth_failed","PayPal rejected the server credentials. Check the test app keys.");
+  return {token:result.access_token,base};
+}
+async function ownedSite(db,userId,siteId) {
+  const site=await db.prepare(
+    "SELECT s.id,s.slug,s.website_url,s.website_name,s.category_slug FROM directory_sites s JOIN directory_site_owners o ON o.site_id=s.id WHERE o.user_id=? AND s.id=? AND s.status='published' LIMIT 1"
+  ).bind(userId,siteId).first();
+  if(!site)fail(404,"owned_listing_not_found","This published listing is not connected to your account.");
+  return site;
+}
+async function ownerSites(db,userId) {
+  const result=await db.prepare(
+    "SELECT s.id,s.slug,s.website_url,s.website_name,s.category_slug,s.description,s.tagline,s.short_description,s.image_url,s.favicon_url,s.published_at,COALESCE(st.ga4_measurement_id,'') AS ga4_measurement_id,(SELECT p.badge FROM directory_promotions p WHERE p.site_id=s.id AND p.status='active' AND datetime(p.ends_at)>datetime('now') ORDER BY p.amount_cents DESC,p.ends_at DESC LIMIT 1) AS promotion_badge,(SELECT MAX(p.ends_at) FROM directory_promotions p WHERE p.site_id=s.id AND p.status='active' AND datetime(p.ends_at)>datetime('now')) AS promotion_ends_at FROM directory_sites s JOIN directory_site_owners o ON o.site_id=s.id LEFT JOIN directory_site_settings st ON st.site_id=s.id WHERE o.user_id=? AND s.status='published' ORDER BY s.website_name"
+  ).bind(userId).all();
+  return Array.isArray(result.results)?result.results:[];
+}
+export async function recordDirectorySiteEvent(env,request,siteId,eventType) {
+  if(!env?.DB||!["listing_view","listing_impression","website_click"].includes(eventType))return;
+  try{
+    const day=new Date().toISOString().slice(0,10);
+    const ip=request.headers.get("cf-connecting-ip")||"";
+    const agent=(request.headers.get("user-agent")||"").slice(0,400);
+    const pepper=String(env.DIRECTORY_ANALYTICS_SECRET||"").trim();
+    const visitorHash=await hashHex([pepper,siteId,day,ip,agent].join("|"));
+    await env.DB.prepare(
+      "INSERT INTO directory_site_analytics_daily(site_id,metric_date,event_type,event_count) VALUES(?,?,?,1) ON CONFLICT(site_id,metric_date,event_type) DO UPDATE SET event_count=event_count+1"
+    ).bind(siteId,day,eventType).run();
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO directory_site_analytics_uniques(site_id,metric_date,event_type,visitor_hash) VALUES(?,?,?,?)"
+    ).bind(siteId,day,eventType,visitorHash).run();
+  }catch(error){console.warn("Directory analytics event failed",error?.message||"unknown_error");}
+}
+async function handleAnalyticsEvent(request,env) {
+  if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+  if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
+  const body=await bodyJson(request);
+  const siteId=String(body.site_id||"").slice(0,80);
+  const eventType=String(body.event_type||"");
+  if(!siteId||!["listing_impression","website_click"].includes(eventType))return json({error:"invalid_event"},422);
+  const site=await env.DB.prepare("SELECT id FROM directory_sites WHERE id=? AND status='published' LIMIT 1").bind(siteId).first();
+  if(!site)return json({error:"listing_not_found"},404);
+  await recordDirectorySiteEvent(env,request,siteId,eventType);
+  return json({ok:true});
+}
+async function handleClaimCreate(request,env) {
+  if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+  if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
+  const user=await requireDiscoverUser(request,env);
+  if(Number(user.email_verified)!==1||!user.email)fail(403,"verified_email_required","Sign in with a Google account that has a verified email address.");
+  const body=await bodyJson(request);
+  const normalized=normalizeWebsiteUrl(String(body.website_url||""));
+  const email=String(body.email||"").trim().toLowerCase();
+  if(!normalized)fail(422,"invalid_website_url","Enter the HTTPS address of the published website.");
+  if(!email||email!==String(user.email).trim().toLowerCase())fail(403,"claim_email_mismatch","Use the same verified email address as your signed-in account.");
+  const site=await env.DB.prepare("SELECT id,website_url,website_name FROM directory_sites WHERE url_key=? AND status='published' LIMIT 1").bind(normalized.key).first();
+  if(!site)fail(404,"listing_not_found","No published Nexauren Discover listing matches that website address.");
+  const owner=await env.DB.prepare("SELECT user_id FROM directory_site_owners WHERE site_id=? LIMIT 1").bind(site.id).first();
+  if(owner?.user_id===user.id)return json({ok:true,already_claimed:true,message:"This listing is already connected to your account."});
+  if(owner)return json({error:"listing_already_claimed",message:"This listing is already claimed. Contact Nexauren Discover support if you believe this is incorrect."},409);
+  const token=crypto.randomUUID().replace(/-/g,"")+crypto.randomUUID().replace(/-/g,"");
+  const tokenHash=await hashHex(token);
+  const claimId=crypto.randomUUID();
+  const expiresAt=new Date(Date.now()+48*60*60*1000).toISOString();
+  await env.DB.prepare("UPDATE directory_owner_claims SET status='expired' WHERE site_id=? AND user_id=? AND status='pending'").bind(site.id,user.id).run();
+  await env.DB.prepare(
+    "INSERT INTO directory_owner_claims(id,site_id,user_id,claim_email,token_hash,expires_at) VALUES(?,?,?,?,?,?)"
+  ).bind(claimId,site.id,user.id,email,tokenHash,expiresAt).run();
+  const tag='<meta name="nexauren-verify" content="'+token+'">';
+  return json({
+    ok:true,claim_id:claimId,website_name:site.website_name,expires_at:expiresAt,verification_tag:tag,
+    instructions:"Add this exact meta tag inside the <head> section of your website homepage, publish the change, then select Verify domain. The claim is optional and expires in 48 hours."
+  },201);
+}
+async function handleClaimVerify(request,env) {
+  if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+  if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
+  const user=await requireDiscoverUser(request,env);
+  if(Number(user.email_verified)!==1||!user.email)fail(403,"verified_email_required","A verified account email is required.");
+  const body=await bodyJson(request);
+  const claimId=String(body.claim_id||"");
+  if(!/^[a-f0-9-]{36}$/i.test(claimId))fail(422,"invalid_claim_id","The claim request is invalid.");
+  const claim=await env.DB.prepare(
+    "SELECT c.id,c.site_id,c.user_id,c.claim_email,c.token_hash,c.expires_at,s.website_url,s.website_name FROM directory_owner_claims c JOIN directory_sites s ON s.id=c.site_id WHERE c.id=? AND c.user_id=? AND c.status='pending' AND datetime(c.expires_at)>datetime('now') AND s.status='published' LIMIT 1"
+  ).bind(claimId,user.id).first();
+  if(!claim)fail(404,"claim_not_found_or_expired","This claim request has expired or is no longer available. Start the claim again.");
+  if(String(claim.claim_email).toLowerCase()!==String(user.email).toLowerCase())fail(403,"claim_email_mismatch","The signed-in verified email no longer matches this claim.");
+  const html=await fetchVerificationHtml(claim.website_url);
+  const token=verificationHashFromHtml(html);
+  if(!token||await hashHex(token)!==claim.token_hash)fail(422,"verification_code_not_found","The verification meta tag was not found. Publish the exact tag in the homepage <head> and try again.");
+  try{
+    await env.DB.prepare(
+      "INSERT INTO directory_site_owners(site_id,user_id,claim_email) VALUES(?,?,?)"
+    ).bind(claim.site_id,user.id,user.email).run();
+  }catch(error){
+    fail(409,"listing_already_claimed","This listing was claimed by another account before verification completed.");
+  }
+  await env.DB.prepare("UPDATE directory_owner_claims SET status='verified',verified_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?").bind(claim.id,user.id).run();
+  await env.DB.prepare(
+    "INSERT INTO directory_site_settings(site_id,owner_user_id,ga4_measurement_id) VALUES(?,?, '') ON CONFLICT(site_id) DO NOTHING"
+  ).bind(claim.site_id,user.id).run();
+  return json({ok:true,site_id:claim.site_id,website_name:claim.website_name,message:"Domain verified. This listing is now connected to your account; you will not need to add the verification tag again for normal sign-ins."});
+}
+async function handleOwnerSites(request,env) {
+  if(request.method!=="GET")return json({error:"method_not_allowed"},405);
+  const user=await requireDiscoverUser(request,env);
+  return json({sites:await ownerSites(env.DB,user.id)});
+}
+async function handleOwnerAnalytics(request,env,url) {
+  if(request.method!=="GET")return json({error:"method_not_allowed"},405);
+  const user=await requireDiscoverUser(request,env);
+  const siteId=String(url.searchParams.get("site_id")||"").slice(0,80);
+  if(!siteId)fail(422,"site_required","Choose a listing to view its analytics.");
+  await ownedSite(env.DB,user.id,siteId);
+  const [totals,uniques,series]=await Promise.all([
+    env.DB.prepare("SELECT event_type,SUM(event_count) AS total FROM directory_site_analytics_daily WHERE site_id=? AND metric_date>=date('now','-29 days') GROUP BY event_type").bind(siteId).all(),
+    env.DB.prepare("SELECT event_type,COUNT(*) AS total FROM directory_site_analytics_uniques WHERE site_id=? AND metric_date>=date('now','-29 days') GROUP BY event_type").bind(siteId).all(),
+    env.DB.prepare("SELECT metric_date,event_type,event_count FROM directory_site_analytics_daily WHERE site_id=? AND metric_date>=date('now','-29 days') ORDER BY metric_date,event_type").bind(siteId).all()
+  ]);
+  const totalMap=Object.fromEntries((totals.results||[]).map(row=>[row.event_type,Number(row.total||0)]));
+  const uniqueMap=Object.fromEntries((uniques.results||[]).map(row=>[row.event_type,Number(row.total||0)]));
+  return json({
+    period_days:30,
+    totals:{listing_views:totalMap.listing_view||0,card_impressions:totalMap.listing_impression||0,website_clicks:totalMap.website_click||0},
+    unique_visitors:{listing_views:uniqueMap.listing_view||0,card_impressions:uniqueMap.listing_impression||0,website_clicks:uniqueMap.website_click||0},
+    series:series.results||[]
+  });
+}
+async function handleOwnerSettings(request,env) {
+  if(request.method!=="PATCH")return json({error:"method_not_allowed"},405);
+  if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
+  const user=await requireDiscoverUser(request,env);
+  const body=await bodyJson(request);
+  const siteId=String(body.site_id||"");
+  const measurementId=String(body.ga4_measurement_id||"").trim().toUpperCase();
+  await ownedSite(env.DB,user.id,siteId);
+  if(measurementId&&!/^G-[A-Z0-9]{6,20}$/.test(measurementId))fail(422,"invalid_ga4_id","Enter a valid GA4 measurement ID such as G-XXXXXXXXXX.");
+  await env.DB.prepare(
+    "INSERT INTO directory_site_settings(site_id,owner_user_id,ga4_measurement_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(site_id) DO UPDATE SET owner_user_id=excluded.owner_user_id,ga4_measurement_id=excluded.ga4_measurement_id,updated_at=CURRENT_TIMESTAMP"
+  ).bind(siteId,user.id,measurementId).run();
+  return json({ok:true,ga4_measurement_id:measurementId,message:measurementId?"GA4 is saved. It will only load on the listing page after a visitor accepts optional analytics.":"The optional GA4 integration has been removed."});
+}
+async function handlePromotionQuote(request,env) {
+  if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+  const user=await requireDiscoverUser(request,env);
+  const body=await bodyJson(request);
+  await ownedSite(env.DB,user.id,String(body.site_id||""));
+  const amount=Number(body.amount_usd);
+  if(!Number.isFinite(amount)||Math.round(amount*100)!==amount*100||amount<1||amount>60)fail(422,"invalid_promotion_amount","Choose a promotion amount between $1 and $60.");
+  const benefits=promotionBenefits(Math.round(amount*100));
+  return json({quote:benefits});
+}
+async function handlePromotionCreateOrder(request,env,url) {
+  if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+  if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
+  const user=await requireDiscoverUser(request,env);
+  const body=await bodyJson(request);
+  const site=await ownedSite(env.DB,user.id,String(body.site_id||""));
+  const amount=Number(body.amount_usd);
+  if(!Number.isFinite(amount)||Math.round(amount*100)!==amount*100||amount<1||amount>60)fail(422,"invalid_promotion_amount","Choose a promotion amount between $1 and $60.");
+  const amountCents=Math.round(amount*100);
+  const benefits=promotionBenefits(amountCents);
+  const localId=crypto.randomUUID();
+  const paypal=await paypalAccessToken(env);
+  await env.DB.prepare(
+    "INSERT INTO directory_payment_orders(id,user_id,site_id,amount_cents,currency,status,benefits_json) VALUES(?,?,?,?,'USD','creating',?)"
+  ).bind(localId,user.id,site.id,amountCents,JSON.stringify(benefits)).run();
+  try{
+    const response=await fetch(paypal.base+"/v2/checkout/orders",{
+      method:"POST",
+      headers:{
+        authorization:"Bearer "+paypal.token,
+        "content-type":"application/json",
+        accept:"application/json",
+        "PayPal-Request-Id":localId
+      },
+      body:JSON.stringify({
+        intent:"CAPTURE",
+        purchase_units:[{
+          reference_id:localId,
+          custom_id:site.id,
+          description:"Nexauren Discover promotional placement",
+          amount:{currency_code:"USD",value:benefits.amount_usd}
+        }],
+        application_context:{
+          brand_name:"Nexauren Discover",
+          user_action:"PAY_NOW",
+          shipping_preference:"NO_SHIPPING",
+          return_url:new URL("/owners?paypal=return",url.origin).toString(),
+          cancel_url:new URL("/owners?paypal=cancel",url.origin).toString()
+        }
+      })
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.id)throw new Error("PayPal could not create the order.");
+    const approve=(data.links||[]).find(link=>link.rel==="approve"||link.rel==="payer-action")?.href;
+    if(!approve)throw new Error("PayPal did not return an approval URL.");
+    await env.DB.prepare("UPDATE directory_payment_orders SET paypal_order_id=?,status='created',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(data.id,localId).run();
+    return json({ok:true,order_id:data.id,approve_url:approve,quote:benefits});
+  }catch(error){
+    await env.DB.prepare("UPDATE directory_payment_orders SET status='failed',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(localId).run();
+    fail(502,"paypal_order_failed",error.message||"PayPal order creation failed.");
+  }
+}
+async function handlePromotionCapture(request,env) {
+  if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+  if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
+  const user=await requireDiscoverUser(request,env);
+  const body=await bodyJson(request);
+  const orderId=String(body.order_id||"").slice(0,128);
+  if(!orderId)fail(422,"paypal_order_required","The PayPal order ID is missing.");
+  const order=await env.DB.prepare("SELECT * FROM directory_payment_orders WHERE paypal_order_id=? AND user_id=? LIMIT 1").bind(orderId,user.id).first();
+  if(!order)fail(404,"paypal_order_not_found","This PayPal order is not associated with your account.");
+  if(order.status==="captured"){
+    const promotion=await env.DB.prepare("SELECT badge,placement,duration_days,ends_at FROM directory_promotions WHERE payment_order_id=? LIMIT 1").bind(order.id).first();
+    return json({ok:true,already_captured:true,promotion});
+  }
+  if(order.status!=="created")fail(409,"paypal_order_not_ready","This PayPal order is not ready to capture.");
+  const paypal=await paypalAccessToken(env);
+  const response=await fetch(paypal.base+"/v2/checkout/orders/"+encodeURIComponent(orderId)+"/capture",{
+    method:"POST",
+    headers:{
+      authorization:"Bearer "+paypal.token,
+      "content-type":"application/json",
+      accept:"application/json",
+      "PayPal-Request-Id":"capture-"+order.id
+    },
+    body:"{}"
+  });
+  const data=await response.json().catch(()=>({}));
+  const capture=data.purchase_units?.[0]?.payments?.captures?.[0];
+  const capturedCents=Math.round(Number(capture?.amount?.value)*100);
+  if(!response.ok||data.status!=="COMPLETED"||capture?.status!=="COMPLETED"||capturedCents!==Number(order.amount_cents)||capture?.amount?.currency_code!==order.currency){
+    await env.DB.prepare("UPDATE directory_payment_orders SET status='review',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(order.id).run();
+    fail(502,"paypal_capture_not_verified","PayPal did not confirm the exact expected amount. The promotion was not activated.");
+  }
+  const benefits=JSON.parse(order.benefits_json||"{}");
+  const start=new Date();
+  const end=new Date(start.getTime()+Number(benefits.duration_days||1)*86400000);
+  const promotionId=crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO directory_promotions(id,site_id,user_id,payment_order_id,amount_cents,badge,placement,duration_days,status,starts_at,ends_at) VALUES(?,?,?,?,?,?,?,?, 'active',?,?)"
+  ).bind(promotionId,order.site_id,user.id,order.id,order.amount_cents,benefits.badge||"",benefits.placement||"category",benefits.duration_days,start.toISOString(),end.toISOString()).run();
+  await env.DB.prepare("UPDATE directory_payment_orders SET status='captured',captured_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(order.id).run();
+  return json({ok:true,promotion:{id:promotionId,badge:benefits.badge||"",placement:benefits.placement,duration_days:benefits.duration_days,ends_at:end.toISOString()}});
+}
+export async function handleDirectoryOwnerApi(request,env,url) {
+  const path=url.pathname;
+  if(path==="/api/v2/directory/analytics/event")return handleAnalyticsEvent(request,env);
+  try{
+    if(path==="/api/v2/directory/owner/claims")return await handleClaimCreate(request,env);
+    if(path==="/api/v2/directory/owner/claims/verify")return await handleClaimVerify(request,env);
+    if(path==="/api/v2/directory/owner/sites")return await handleOwnerSites(request,env);
+    if(path==="/api/v2/directory/owner/analytics")return await handleOwnerAnalytics(request,env,url);
+    if(path==="/api/v2/directory/owner/settings")return await handleOwnerSettings(request,env);
+    if(path==="/api/v2/directory/owner/promotions/quote")return await handlePromotionQuote(request,env);
+    if(path==="/api/v2/directory/owner/promotions/create-order")return await handlePromotionCreateOrder(request,env,url);
+    if(path==="/api/v2/directory/owner/promotions/capture")return await handlePromotionCapture(request,env);
+    return null;
+  }catch(error){
+    return json({error:error.message||"request_failed",message:error.publicMessage||error.message||"The request could not be completed."},error.status||500);
+  }
+}
