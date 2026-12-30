@@ -8,6 +8,9 @@ const CATEGORIES=[
 const PRICING={unknown:"Not specified",free:"Free",freemium:"Freemium",paid:"Paid","open-source":"Open source"};
 const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 const splitList=value=>String(value||"").split(",").map(item=>item.trim()).filter(Boolean);
+function splitList(value){
+  return String(value||"").split(",").map(item=>item.trim()).filter(Boolean).slice(0,5);
+}
 const parseArray=value=>{try{const data=JSON.parse(value||"[]");return Array.isArray(data)?data:[];}catch{return [];}};
 const getCategoryName=slug=>CATEGORIES.find(item=>item[0]===slug)?.[1]||"Independent product";
 async function api(path,options={}){
@@ -28,9 +31,154 @@ function siteCard(site){
   const badge=String(site.promotion_badge||"").toLowerCase();
   const badgeLabels={blue:"Blue · Sponsored",gold:"Gold · Sponsored",diamond:"Diamond · Sponsored"};
   const badgeIcon={blue:"✦",gold:"✧",diamond:"◇"};
-  const badgeHtml=badgeLabels[badge]?'<span class="promo-badge promo-badge--'+badge+'"><span class="promo-badge-symbol" aria-hidden="true">'+badgeIcon[badge]+'</span>'+badgeLabels[badge]+'</span>':"";
+  const badgeHtml=badgeLabels[badge]?'<span class="promo-badge promo-badge--'+badge+'"><span class="promo-badge-symbol" aria-hidden="true">'+badgeIcon[badge]+'</span>'+badgeLabels[badge]+'</span>':(site.is_sponsored?'<span class="promo-badge promo-badge--sponsored">Sponsored</span>':"");
   const cardClass=["blue","gold","diamond"].includes(badge)?" site-card--"+badge:"";
-  return '<article class="site-card'+cardClass+'" data-site-id="'+escapeHtml(site.id)+'">'+image+'<div class="site-card-content"><div class="site-card-top"><div class="site-icon">'+icon+'<span>'+escapeHtml(name.slice(0,1).toUpperCase())+'</span></div><span class="category-pill">'+escapeHtml(getCategoryName(site.category_slug))+'</span></div>'+badgeHtml+'<h3><a href="/website/'+encodeURIComponent(site.slug)+'">'+name+'</a></h3>'+(site.tagline?'<p class="site-tagline">'+escapeHtml(site.tagline)+'</p>':"")+'<p class="site-host">'+host+'</p><p class="site-description">'+escapeHtml(site.short_description||site.description)+'</p><div class="site-card-tags">'+tags+'</div><div class="site-card-bottom"><span class="pricing-pill">'+escapeHtml(PRICING[site.pricing_model]||PRICING.unknown)+'</span><a class="text-link" href="/website/'+encodeURIComponent(site.slug)+'">View product ↗</a></div></div></article>';
+  const attrs=' data-site-id="'+escapeHtml(site.id||"")+'" data-site-slug="'+escapeHtml(site.slug||"")+'" data-site-name="'+name+'" data-site-url="'+escapeHtml(site.website_url||"")+'" data-site-category="'+escapeHtml(site.category_slug||"")+'" data-site-image="'+escapeHtml(cover)+'" data-site-favicon="'+escapeHtml(site.favicon_url||"")+'"';
+  const save='<button class="save-product-button" type="button" data-save-site aria-pressed="false" aria-label="Save '+name+'"><span class="save-product-icon" aria-hidden="true">☆</span><span class="save-product-label">Save</span></button>';
+  const share='<button class="share-product-button" type="button" data-share-site aria-label="Share '+name+'">Share ↗</button>';
+  return '<article class="site-card'+cardClass+'"'+attrs+'>'+image+'<div class="site-card-content"><div class="site-card-top"><div class="site-icon">'+icon+'<span>'+escapeHtml(name.slice(0,1).toUpperCase())+'</span></div><span class="category-pill">'+escapeHtml(getCategoryName(site.category_slug))+'</span></div>'+badgeHtml+'<h3><a href="/website/'+encodeURIComponent(site.slug)+'">'+name+'</a></h3>'+(site.tagline?'<p class="site-tagline">'+escapeHtml(site.tagline)+'</p>':"")+'<p class="site-host">'+host+'</p><p class="site-description">'+escapeHtml(site.short_description||site.description)+'</p><div class="site-card-tags">'+tags+'</div><div class="site-card-bottom"><span class="pricing-pill">'+escapeHtml(PRICING[site.pricing_model]||PRICING.unknown)+'</span><a class="text-link" href="/website/'+encodeURIComponent(site.slug)+'">View product ↗</a></div><div class="site-card-actions">'+save+share+'</div></div></article>';
+}
+const SAVED_DISCOVERIES_KEY="nexauren.discover.saved.v1";
+const RECENT_DISCOVERIES_KEY="nexauren.discover.recent.v1";
+function readDiscoverList(key){
+  try{const value=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(value)?value:[];}catch{return [];}
+}
+function writeDiscoverList(key,value){
+  try{localStorage.setItem(key,JSON.stringify(value));return true;}catch{return false;}
+}
+function discoveryFromNode(node){
+  const card=node?.closest?.(".site-card")||node;
+  if(!card?.dataset?.siteId)return null;
+  return {
+    id:card.dataset.siteId,slug:card.dataset.siteSlug||"",website_name:card.dataset.siteName||"Product",
+    website_url:card.dataset.siteUrl||"",category_slug:card.dataset.siteCategory||"other",
+    image_url:card.dataset.siteImage||"",favicon_url:card.dataset.siteFavicon||"",short_description:card.querySelector(".site-description")?.textContent||"",
+    pricing_model:"unknown"
+  };
+}
+function saveRecentDiscovery(site){
+  if(!site?.id)return;
+  const items=readDiscoverList(RECENT_DISCOVERIES_KEY).filter(item=>item.id!==site.id);
+  items.unshift(site);
+  writeDiscoverList(RECENT_DISCOVERIES_KEY,items.slice(0,8));
+  renderRecentDiscoveries();
+}
+function updateSavedButtons(root=document){
+  const saved=new Set(readDiscoverList(SAVED_DISCOVERIES_KEY).map(item=>item.id));
+  root.querySelectorAll("[data-save-site]").forEach(button=>{
+    const card=button.closest(".site-card"),id=card?.dataset?.siteId||"";
+    const active=saved.has(id);
+    button.classList.toggle("is-saved",active);
+    button.setAttribute("aria-pressed",String(active));
+    button.setAttribute("aria-label",active?"Remove saved product":"Save product");
+    const icon=button.querySelector(".save-product-icon"),label=button.querySelector(".save-product-label");
+    if(icon)icon.textContent=active?"★":"☆";
+    if(label)label.textContent=active?"Saved":"Save";
+  });
+}
+function renderSavedDiscoveries(){
+  const section=document.querySelector("#saved-discoveries"),grid=document.querySelector("#saved-discoveries-grid");
+  if(!section||!grid)return;
+  const items=readDiscoverList(SAVED_DISCOVERIES_KEY);
+  section.hidden=!items.length;
+  grid.innerHTML=items.length?'<div class="site-grid">'+items.map(siteCard).join("")+'</div>':'';
+  updateSavedButtons(section);
+}
+function renderRecentDiscoveries(){
+  const section=document.querySelector("#continue-discoveries"),grid=document.querySelector("#recent-discoveries-grid");
+  if(!section||!grid)return;
+  const items=readDiscoverList(RECENT_DISCOVERIES_KEY);
+  section.hidden=!items.length;
+  grid.innerHTML=items.length?'<div class="site-grid">'+items.slice(0,6).map(siteCard).join("")+'</div>':'';
+  updateSavedButtons(section);
+}
+async function shareDiscovery(button){
+  const card=button.closest(".site-card"),site=discoveryFromNode(card);
+  const url=new URL(button.dataset.shareUrl||("/website/"+encodeURIComponent(site?.slug||"")),location.origin).toString();
+  const title=button.dataset.shareTitle||site?.website_name||"Nexauren Discover";
+  try{
+    if(navigator.share)await navigator.share({title,text:"Discover "+title+" on Nexauren Discover.",url});
+    else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url);button.textContent="Link copied ✓";setTimeout(()=>{button.textContent="Share ↗";},1800);}
+    else window.prompt("Copy this product link",url);
+  }catch(error){if(error?.name!=="AbortError")console.warn("Share is unavailable",error);}
+}
+function initDiscoverEngagement(){
+  if(document.documentElement.dataset.discoverEngagement==="ready")return;
+  document.documentElement.dataset.discoverEngagement="ready";
+  renderSavedDiscoveries();renderRecentDiscoveries();updateSavedButtons();
+  document.addEventListener("click",event=>{
+    const viewLink=event.target.closest('.site-card a[href^="/website/"]');
+    if(viewLink){const viewed=discoveryFromNode(viewLink);if(viewed)saveRecentDiscovery(viewed);}
+    const saveButton=event.target.closest("[data-save-site]");
+    if(saveButton){
+      const site=discoveryFromNode(saveButton);
+      if(!site)return;
+      const items=readDiscoverList(SAVED_DISCOVERIES_KEY),exists=items.some(item=>item.id===site.id);
+      const next=exists?items.filter(item=>item.id!==site.id):[site,...items].slice(0,40);
+      if(!writeDiscoverList(SAVED_DISCOVERIES_KEY,next)){
+        saveButton.setAttribute("title","Browser storage is unavailable");
+        return;
+      }
+      renderSavedDiscoveries();renderRecentDiscoveries();updateSavedButtons();
+      return;
+    }
+    const shareButton=event.target.closest("[data-share-site]");
+    if(shareButton){event.preventDefault();void shareDiscovery(shareButton);return;}
+    if(event.target.closest("[data-clear-saved]")){
+      writeDiscoverList(SAVED_DISCOVERIES_KEY,[]);renderSavedDiscoveries();updateSavedButtons();return;
+    }
+    const surprise=event.target.closest("[data-surprise-me]");
+    if(surprise){
+      surprise.disabled=true;
+      api("/sites?limit=24").then(data=>{
+        const items=data.items||[];
+        if(!items.length){location.href="/categories";return;}
+        const recentIds=new Set(readDiscoverList(RECENT_DISCOVERIES_KEY).map(item=>item.id));
+        const pool=items.filter(item=>!recentIds.has(item.id));
+        const options=pool.length?pool:items;
+        const chosen=options[Math.floor(Math.random()*options.length)];
+        location.href="/website/"+encodeURIComponent(chosen.slug);
+      }).catch(error=>{console.error(error);surprise.disabled=false;});
+      return;
+    }
+    const more=event.target.closest("#load-more-discoveries");
+    if(more){
+      const grid=document.querySelector("#discover-new-grid .site-grid");
+      if(!grid)return;
+      const page=Number(more.dataset.nextPage||2);
+      more.disabled=true;more.textContent="Finding more discoveries…";
+      api("/sites?page="+page+"&limit=9&sort=recent").then(data=>{
+        if(data.items?.length){
+          grid.insertAdjacentHTML("beforeend",data.items.map(siteCard).join(""));
+          more.dataset.nextPage=String(page+1);
+          const count=grid.querySelectorAll(".site-card").length;
+          const total=Number(data.total||0);
+          const countNode=document.querySelector("#load-more-count");
+          if(countNode)countNode.textContent=count+" of "+total;
+          if(count>=total){more.closest(".load-more-wrap")?.remove();}
+          updateSavedButtons(grid);initDirectoryAnalytics();
+        }else{more.closest(".load-more-wrap")?.remove();}
+      }).catch(error=>{more.textContent="Try loading more again";more.title=error.message;})
+        .finally(()=>{if(more.isConnected){more.disabled=false;if(more.textContent==="Finding more discoveries…")more.innerHTML='Load more discoveries <span aria-hidden="true">↓</span>'; }});
+    }
+  });
+  const detail=document.querySelector(".website-detail[data-site-id]");
+  if(detail){
+    const hero=detail.querySelector(".detail-cover");
+    const websiteLink=detail.querySelector(".detail-actions .button-primary");
+    const site={
+      id:detail.dataset.siteId,slug:location.pathname.split("/").filter(Boolean).pop()||"",
+      website_name:detail.querySelector("h1")?.textContent?.trim()||"Product",
+      website_url:websiteLink?.href||"",category_slug:detail.querySelector(".category-pill")?.textContent||"other",
+      image_url:hero?.src||"",favicon_url:detail.querySelector(".site-icon-large img")?.src||"",
+      short_description:detail.querySelector(".detail-description")?.textContent||"",pricing_model:"unknown"
+    };
+    saveRecentDiscovery(site);
+  }
+  window.addEventListener("storage",event=>{
+    if(event.key===SAVED_DISCOVERIES_KEY){renderSavedDiscoveries();updateSavedButtons();}
+    if(event.key===RECENT_DISCOVERIES_KEY)renderRecentDiscoveries();
+  });
 }
 function setActiveNav(){
   const path=location.pathname;
@@ -84,7 +232,7 @@ function initSearch(){
       const data=await api("/sites?q="+encodeURIComponent(q)+"&limit=18");
       if(heading)heading.textContent='Results for "'+q+'" · '+data.total;
       results.innerHTML=data.items.length?'<div class="site-grid">'+data.items.map(siteCard).join("")+'</div>':'<div class="empty-state"><div class="empty-icon">⌕</div><h2>No results found</h2><p>Try another search or explore the categories.</p><a class="button button-quiet" href="/categories">Browse categories</a></div>';
-      results.scrollIntoView({behavior:"smooth",block:"start"});
+      updateSavedButtons(results);initDirectoryAnalytics();results.scrollIntoView({behavior:"smooth",block:"start"});
     }catch(error){if(heading)heading.textContent=error.message;}
     finally{button.disabled=false;button.innerHTML='Search <span aria-hidden="true">⌕</span>';}
   });
@@ -289,7 +437,12 @@ async function initOwnerPortal(){
   const promotionPlacement=document.querySelector("#owner-promotion-placement");
   const payButton=document.querySelector("#owner-paypal-start");
   const payStatus=document.querySelector("#owner-paypal-status");
-  let authSdk=null,auth=null,activeToken=null,ownerSites=[],selectedSiteId="";
+  const quoteStatus=document.querySelector("#owner-promotion-quote-status");
+  const ownerSubmissionForm=document.querySelector("#owner-submission-form");
+  const ownerSubmissionStatus=document.querySelector("#owner-submission-status");
+  const ownerSubmissionsNode=document.querySelector("#owner-submissions");
+  const ownerPromotionHistoryNode=document.querySelector("#owner-promotions-history");
+  let authSdk=null,auth=null,activeToken=null,ownerSites=[],selectedSiteId="",currentQuote=null,quoteTimer=null,quoteRevision=0;
   const setStatus=(node,text,kind)=>{if(!node)return;node.textContent=text;node.className="owner-inline-status"+(kind?" is-"+kind:"");};
   async function ownerApi(path,options={}){
     const headers={"accept":"application/json","authorization":"Bearer "+activeToken,...(options.headers||{})};
@@ -328,14 +481,89 @@ async function initOwnerPortal(){
       return '<article class="owner-listing-card"><div class="owner-listing-logo">'+logo+'</div><div class="owner-listing-copy"><strong>'+escapeHtml(site.website_name)+'</strong><span>'+escapeHtml(site.website_url)+'</span><small>'+escapeHtml(site.category_slug)+'</small></div><div class="owner-listing-meta">'+badgeHtml+'<a href="/website/'+encodeURIComponent(site.slug)+'" target="_blank" rel="noopener noreferrer">Public page ↗</a></div></article>';
     }).join("");
   }
+  async function loadOwnerSubmissions(){
+    if(!ownerSubmissionsNode)return;
+    try{
+      const data=await ownerApi("/owner/submissions");
+      const items=Array.isArray(data.submissions)?data.submissions:[];
+      ownerSubmissionsNode.replaceChildren();
+      if(!items.length){ownerSubmissionsNode.textContent="No submissions yet. Your next product can be added from this workspace.";return;}
+      const statusLabels={pending:"Pending review",published:"Published",rejected:"Declined",awaiting_owner:"Awaiting your approval"};
+      for(const item of items){
+        const row=document.createElement("article");row.className="owner-submission-item";
+        const details=document.createElement("div");details.className="owner-submission-item-main";
+        const name=document.createElement("strong");name.textContent=item.website_name||"Product";
+        const url=document.createElement("span");url.textContent=item.website_url||"";
+        const meta=document.createElement("small");meta.textContent=(item.submitted_at?new Date(item.submitted_at+"Z").toLocaleDateString():"Recently submitted")+" · "+getCategoryName(item.category_slug);
+        details.append(name,url,meta);
+        const badges=document.createElement("div");badges.className="owner-submission-item-meta";
+        const tier=document.createElement("span");tier.className="owner-requested-tier requested-"+(item.requested_promotion||"free");tier.textContent=(item.requested_promotion||"free").toUpperCase()+" preference";
+        const state=item.owner_approval_status==="awaiting_owner"?"awaiting_owner":(item.status||"pending");
+        const status=document.createElement("span");status.className="owner-submission-status owner-status-"+state;status.textContent=statusLabels[state]||state;
+        badges.append(tier,status);row.append(details,badges);ownerSubmissionsNode.append(row);
+      }
+    }catch(error){ownerSubmissionsNode.textContent=error.message||"Submissions could not be loaded.";}
+  }
+  async function loadOwnerPromotionHistory(){
+    if(!ownerPromotionHistoryNode)return;
+    try{
+      const data=await ownerApi("/owner/promotions/history");
+      const items=Array.isArray(data.items)?data.items:[];
+      ownerPromotionHistoryNode.replaceChildren();
+      if(!items.length){ownerPromotionHistoryNode.textContent="No PayPal orders yet. Completed and pending campaigns will appear here.";return;}
+      for(const item of items){
+        const row=document.createElement("article");row.className="owner-payment-item";
+        const copy=document.createElement("div");copy.className="owner-payment-copy";
+        const name=document.createElement("strong");name.textContent=item.website_name||"Discover campaign";
+        const badge=document.createElement("span");badge.textContent=(item.badge||"Category placement")+" · "+(item.duration_days||"—")+" days";
+        const date=document.createElement("small");date.textContent=(item.created_at?new Date(item.created_at+"Z").toLocaleDateString():"")+" · "+(item.currency||"USD");
+        copy.append(name,badge,date);
+        const payment=document.createElement("div");payment.className="owner-payment-meta";
+        const amount=document.createElement("strong");amount.textContent="$"+(Number(item.amount_cents||0)/100).toFixed(2);
+        const state=document.createElement("span");state.className="owner-payment-status owner-payment-"+(item.promotion_status||item.order_status||"pending");state.textContent=(item.promotion_status||item.order_status||"pending").replace(/_/g," ");
+        payment.append(amount,state);row.append(copy,payment);ownerPromotionHistoryNode.append(row);
+      }
+    }catch(error){ownerPromotionHistoryNode.textContent=error.message||"Payment history could not be loaded.";}
+  }
   function updatePromotionPreview(){
     const amount=Number(budgetSlider?.value||5);
-    const badge=amount>=20?"Diamond":amount>=10?"Gold":amount>=5?"Blue":"None";
-    if(budgetValue)budgetValue.textContent="$"+amount;
-    if(promotionDays)promotionDays.textContent=amount+" "+(amount===1?"day":"days");
-    if(promotionBadge)promotionBadge.textContent=badge;
-    if(promotionPlacement)promotionPlacement.textContent=amount>=5?"Homepage + category":"Category rotation";
-    if(payButton)payButton.disabled=!selectedSiteId;
+    if(budgetValue)budgetValue.textContent="$"+amount+" USD";
+    currentQuote=null;
+    const revision=++quoteRevision;
+    if(payButton)payButton.disabled=true;
+    if(quoteTimer)clearTimeout(quoteTimer);
+    if(!selectedSiteId){
+      if(promotionDays)promotionDays.textContent="—";
+      if(promotionBadge)promotionBadge.textContent="Select a listing";
+      if(promotionPlacement)promotionPlacement.textContent="—";
+      setStatus(quoteStatus,"Claim or select a published listing to calculate a promotion quote.");
+      return;
+    }
+    if(promotionDays)promotionDays.textContent="Calculating…";
+    if(promotionBadge)promotionBadge.textContent="Calculating…";
+    if(promotionPlacement)promotionPlacement.textContent="Server-calculated";
+    setStatus(quoteStatus,"Calculating campaign using server pricing…");
+    quoteTimer=setTimeout(async()=>{
+      try{
+        const result=await ownerApi("/owner/promotions/quote",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({site_id:selectedSiteId,amount_usd:amount})});
+        if(revision!==quoteRevision)return;
+        const quote=result.quote||{};
+        currentQuote={siteId:selectedSiteId,amount,quote};
+        if(promotionDays)promotionDays.textContent=Number(quote.duration_days||0)+" days";
+        if(promotionBadge)promotionBadge.textContent=quote.badge_label||"Category placement";
+        if(promotionPlacement)promotionPlacement.textContent=quote.placement_label||"Category rotation";
+        setStatus(quoteStatus,"Server quote confirmed · $"+quote.amount_usd+" USD · "+quote.duration_days+" days.");
+        if(payButton)payButton.disabled=false;
+      }catch(error){
+        if(revision!==quoteRevision)return;
+        currentQuote=null;
+        if(promotionDays)promotionDays.textContent="—";
+        if(promotionBadge)promotionBadge.textContent="Quote unavailable";
+        if(promotionPlacement)promotionPlacement.textContent="Not calculated";
+        setStatus(quoteStatus,error.message||"Could not calculate the campaign quote.","error");
+        if(payButton)payButton.disabled=true;
+      }
+    },180);
   }
   async function loadAnalytics(){
     const site=selectedSite();
@@ -374,7 +602,7 @@ async function initOwnerPortal(){
     ownerSites=Array.isArray(data.sites)?data.sites:[];
     renderSiteOptions();renderSites();
     if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
-    await loadAnalytics();
+    await Promise.all([loadAnalytics(),loadOwnerSubmissions(),loadOwnerPromotionHistory()]);
     updatePromotionPreview();
     return ownerSites;
   }
@@ -498,16 +726,42 @@ async function initOwnerPortal(){
       }catch(error){setStatus(ga4Status,error.message,"error");}
       finally{submit.disabled=false;}
     });
+    ownerSubmissionForm?.addEventListener("submit",async event=>{
+      event.preventDefault();
+      if(!ownerSubmissionForm.reportValidity()||!activeToken)return;
+      const button=ownerSubmissionForm.querySelector('button[type="submit"]');
+      const data=new FormData(ownerSubmissionForm);
+      const payload={
+        website_url:data.get("website_url"),website_name:data.get("website_name"),category:data.get("category"),
+        tagline:data.get("tagline"),short_description:data.get("short_description"),long_description:data.get("long_description"),
+        tags:splitList(data.get("tags")),pricing_model:data.get("pricing_model"),platforms:splitList(data.get("platforms")),
+        github_url:data.get("github_url"),documentation_url:data.get("documentation_url"),social_url:data.get("social_url"),
+        language_code:"en",confirmation:Boolean(ownerSubmissionForm.querySelector('[name="confirmation"]')?.checked),
+        company_website:"",promotion_interest:data.get("promotion_interest")||"free"
+      };
+      button.disabled=true;button.textContent="Submitting for review…";setStatus(ownerSubmissionStatus,"");
+      try{
+        const result=await ownerApi("/owner/submissions",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
+        setStatus(ownerSubmissionStatus,result.message||"Submission received. It is now in editorial review.","success");
+        ownerSubmissionForm.reset();await loadOwnerSubmissions();
+      }catch(error){setStatus(ownerSubmissionStatus,error.message||"The submission could not be sent.","error");}
+      finally{button.disabled=false;button.textContent="Submit for editorial review ↗";}
+    });
     budgetSlider?.addEventListener("input",updatePromotionPreview);
     payButton?.addEventListener("click",async()=>{
       if(!selectedSiteId){setStatus(payStatus,"Choose a claimed listing to promote.","error");return;}
+      const amount=Number(budgetSlider?.value||0);
+      if(!currentQuote||currentQuote.siteId!==selectedSiteId||currentQuote.amount!==amount){
+        updatePromotionPreview();setStatus(payStatus,"The campaign quote is refreshing. Review it before checkout.","warning");return;
+      }
       payButton.disabled=true;payButton.textContent="Creating secure PayPal order…";
+      setStatus(payStatus,"Creating an order for exactly $"+amount+".00 USD…");
       try{
-        const result=await ownerApi("/owner/promotions/create-order",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({site_id:selectedSiteId,amount_usd:Number(budgetSlider.value)})});
+        const result=await ownerApi("/owner/promotions/create-order",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({site_id:selectedSiteId,amount_usd:amount})});
         if(!result.approve_url)throw new Error("PayPal did not provide an approval link.");
+        if(result.quote?.amount_usd&&Number(result.quote.amount_usd)!==amount)throw new Error("The confirmed PayPal amount differs from the quote. Checkout was stopped.");
         window.location.assign(result.approve_url);
-      }catch(error){setStatus(payStatus,error.message,"error");}
-      finally{payButton.disabled=false;payButton.textContent="Continue to PayPal";}
+      }catch(error){setStatus(payStatus,error.message,"error");payButton.disabled=false;payButton.textContent="Continue to PayPal Sandbox ↗";}
     });
   }catch(error){messageNode.textContent=error.message||"Google sign-in is currently unavailable.";signInButton.disabled=true;}
 }
@@ -516,7 +770,7 @@ function initDirectoryAnalytics(){
     if(!siteId)return;
     fetch(API+"/analytics/event",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({site_id:siteId,event_type:eventType}),keepalive:true}).catch(()=>{});
   };
-  const cards=[...document.querySelectorAll(".site-card[data-site-id]")];
+  const cards=[...document.querySelectorAll(".site-card[data-site-id]")].filter(card=>!card.dataset.analyticsObserved);
   if(cards.length&&"IntersectionObserver" in window){
     const seen=new Set();
     const observer=new IntersectionObserver(entries=>{
@@ -527,7 +781,7 @@ function initDirectoryAnalytics(){
         observer.unobserve(entry.target);
       }
     },{threshold:[0.5]});
-    cards.forEach(card=>observer.observe(card));
+    cards.forEach(card=>{card.dataset.analyticsObserved="true";observer.observe(card);});
   }
   document.querySelectorAll("[data-analytics-outbound][data-site-id]").forEach(link=>{
     link.addEventListener("click",()=>send(link.dataset.siteId,"website_click"),{capture:true});
@@ -567,6 +821,6 @@ function initGA4Consent(){
 
 function init(){
   const year=document.querySelector("#year");if(year)year.textContent=String(new Date().getFullYear());
-  setActiveNav();initSubmission();initSearch();initAdmin();initOwnerReview();initOwnerPortal();initDirectoryAnalytics();initGA4Consent();
+  setActiveNav();initSubmission();initSearch();initDiscoverEngagement();initAdmin();initOwnerReview();initOwnerPortal();initDirectoryAnalytics();initGA4Consent();
 }
 init();
