@@ -647,7 +647,7 @@ async function initOwnerPortal(){
       if(!editForm.reportValidity())return;
       const submit=editForm.querySelector('button[type="submit"]');
       const data=new FormData(editForm);
-      const split=(value,mode="comma")=>String(value||"").split(mode==="lines"?/\\r?\\n/:/[\\n,]/).map(item=>item.trim()).filter(Boolean);
+      const split=(value,mode="comma")=>String(value||"").split(mode==="lines"?/\r?\n/:/[\n,]/).map(item=>item.trim()).filter(Boolean);
       const changes={
         website_name:data.get("website_name"),
         category_slug:data.get("category_slug"),
