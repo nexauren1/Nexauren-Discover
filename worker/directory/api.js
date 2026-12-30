@@ -683,6 +683,58 @@ async function renderPublicPage(request,env,url) {
     }else{
       content='<section class="hero"><div class="hero-copy"><p class="eyebrow">THE INDEPENDENT WEB, DISCOVERED</p><h1>Find something <span>useful.</span><br>Meet something new.</h1><p class="hero-text">A curated directory of useful websites, online tools and independent products worth knowing.</p><form id="directory-search" class="hero-search" role="search"><label class="sr-only" for="directory-search-input">Search websites and products</label><input id="directory-search-input" type="search" placeholder="Search websites, tools and products…" maxlength="100"><button type="submit">Search <span aria-hidden="true">⌕</span></button></form><div class="hero-actions"><a class="button button-primary" href="/categories">Explore the directory <span aria-hidden="true">↗</span></a><a class="button button-quiet" href="/submit">Submit a product</a></div><div class="hero-note"><span class="status-dot"></span>Useful finds · Independent makers · Owner-approved pages</div></div><div class="hero-visual" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit-center"><span>N</span><small>DISCOVER</small></div><div class="orbit-node node-one">TOOLS</div><div class="orbit-node node-two">IDEAS</div><div class="orbit-node node-three">PRODUCTS</div></div></section><section id="search-results" class="section-block" hidden><div class="section-heading"><div><p class="eyebrow">SEARCH</p><h2 id="search-results-heading">Results</h2></div></div><div id="site-results"></div></section><section class="section-block"><div class="section-heading"><div><p class="eyebrow">EXPLORE BY INTEREST</p><h2>Browse categories</h2></div><a class="text-link" href="/categories">All categories ↗</a></div><div class="category-grid">'+categories.map(category=>categoryCard(category,counts.get(category.slug)||0)).join("")+'</div></section><section class="section-block"><div class="section-heading"><div><p class="eyebrow">RECENTLY ADDED</p><h2>New discoveries</h2></div><a class="text-link" href="/categories">Explore all ↗</a></div>'+siteGrid(feed.items)+'</section><section class="submit-banner"><div><p class="eyebrow">INDEPENDENT MAKER?</p><h2>Put your product on the map.</h2><p>Introduce your website. We prepare the listing and send you a private preview for approval.</p></div><a class="button button-primary" href="/submit">Submit your product <span aria-hidden="true">↗</span></a></section>'+(newsRows.results?.length?'<section class="section-block"><div class="section-heading"><div><p class="eyebrow">EDITORIAL</p><h2>Guides and discoveries</h2></div><a class="text-link" href="/news">Read Nexauren News ↗</a></div><div class="news-grid">'+newsRows.results.map(article=>'<article class="news-card">'+(Number(article.is_sponsored)===1?'<span class="news-sponsored-label">Sponsored</span>':"")+'<p class="eyebrow">NEXAUREN NEWS</p><h2><a href="/news/'+encodeURIComponent(article.slug)+'">'+escapeHtml(article.title)+'</a></h2><p>'+escapeHtml(article.excerpt)+'</p><div class="news-card-meta"><time datetime="'+escapeHtml(article.published_at||"")+'">'+escapeHtml(String(article.published_at||"").slice(0,10))+'</time></div></article>').join("")+'</div></section>':"");
     }
+  } else if(path==="/explore") {
+    const [feed,counts]=await Promise.all([
+      getSites(env.DB,{limit:24}),
+      env.DB.prepare("SELECT category_slug,COUNT(*) AS total FROM directory_sites WHERE status='published' GROUP BY category_slug").all()
+    ]);
+    const map=new Map((counts.results||[]).map(row=>[row.category_slug,Number(row.total)]));
+    title="Explore useful websites, apps and tools | Nexauren Discover";
+    description="Explore the Nexauren Discover directory by category and browse useful independent products.";
+    content=pageIntro("EXPLORE THE DIRECTORY","Find something useful","Browse carefully reviewed websites, independent software, apps and digital products.")+
+      '<div class="section-heading"><h2>Browse by category</h2><a class="text-link" href="/categories">All categories ↗</a></div><div class="category-grid">'+categories.map(category=>categoryCard(category,map.get(category.slug)||0)).join("")+'</div><section class="section-block"><div class="section-heading"><h2>Discover products</h2><a class="text-link" href="/new">Recently added ↗</a></div>'+siteGrid(feed.items,"No published listings yet","New products will appear here after editorial review.")+'</section>';
+    robots=feed.total?"index,follow":"noindex,follow";
+    jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical};
+  } else if(path==="/search") {
+    const query=String(url.searchParams.get("q")||"").trim().slice(0,100);
+    const feed=query?await getSites(env.DB,{query,limit:48}):{items:[],total:0};
+    title=query?"Search results for "+query+" | Nexauren Discover":"Search Nexauren Discover";
+    description="Search independent websites, online tools, apps and digital products in Nexauren Discover.";
+    robots=query&&feed.total?"index,follow":"noindex,follow";
+    content=pageIntro("SEARCH THE DIRECTORY","Find the right product","Search by product name, feature, category or the problem you want to solve.")+
+      '<form class="directory-search-page" action="/search" method="get" role="search"><label class="sr-only" for="directory-search-page-input">Search published products</label><input id="directory-search-page-input" name="q" type="search" maxlength="100" value="'+escapeHtml(query)+'" placeholder="Try a specific tool or problem"><button class="button button-primary" type="submit">Search</button></form>'+
+      (query?'<div class="section-heading"><span class="result-count">'+feed.total+' results for “'+escapeHtml(query)+'”</span></div>'+siteGrid(feed.items,"No matching products found","Try different words or browse the categories."):'<div class="content-panel"><h2>Search useful products</h2><p>Use specific needs such as “compress images”, “manage invoices” or “convert audio”.</p><a class="button button-quiet" href="/categories">Browse categories</a></div>');
+  } else if(path==="/new") {
+    const feed=await getSites(env.DB,{limit:48,sort:"newest"});
+    title="New discoveries | Nexauren Discover";
+    description="Recently published websites, apps and independent products on Nexauren Discover.";
+    robots=feed.total?"index,follow":"noindex,follow";
+    content=pageIntro("RECENTLY PUBLISHED","New discoveries","The latest products reviewed and published on Nexauren Discover.")+siteGrid(feed.items,"No new listings yet","New discoveries will appear here as products pass editorial review.");
+    jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical};
+  } else if(path==="/featured") {
+    const feed=await getSites(env.DB,{limit:48,featuredOnly:true});
+    title="Featured products | Nexauren Discover";
+    description="Products currently receiving paid promotional placement on Nexauren Discover.";
+    robots=feed.total?"index,follow":"noindex,follow";
+    content=pageIntro("PROMOTED DISCOVERIES","Featured products","Paid placements are clearly identified. Promotion does not certify quality or guarantee traffic.")+siteGrid(feed.items,"No active featured campaigns","Promoted products appear here while their paid campaigns are active.");
+    jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical};
+  } else if(path==="/gold") {
+    const feed=await getSites(env.DB,{limit:48,promotionMin:1000});
+    title="Gold and Diamond promotions | Nexauren Discover";
+    description="Listings with an active Gold or Diamond promotional budget on Nexauren Discover.";
+    robots=feed.total?"index,follow":"noindex,follow";
+    content=pageIntro("GOLD & DIAMOND","Gold and Diamond listings","Paid promotion levels identify campaign budgets only. They do not represent product certification or guaranteed quality.")+siteGrid(feed.items,"No active Gold or Diamond campaigns","Gold and Diamond listings appear here while eligible campaigns are active.");
+    jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical};
+  } else if(path==="/trending") {
+    const result=await env.DB.prepare(
+      "SELECT s.id,s.slug,s.website_url,s.website_name,s.category_slug,s.description,s.tagline,s.short_description,s.tags_json,s.pricing_model,s.platforms_json,s.favicon_url,s.image_url,s.published_at,SUM(a.event_count) AS trend_score,(SELECT p.badge FROM directory_promotions p WHERE p.site_id=s.id AND p.status='active' AND datetime(p.ends_at)>datetime('now') ORDER BY p.amount_cents DESC,p.ends_at DESC LIMIT 1) AS promotion_badge FROM directory_sites s JOIN directory_site_analytics_daily a ON a.site_id=s.id AND a.metric_date>=date('now','-6 days') WHERE s.status='published' GROUP BY s.id HAVING SUM(a.event_count)>0 ORDER BY trend_score DESC,s.published_at DESC LIMIT 48"
+    ).all();
+    const items=result.results||[];
+    title="Trending products | Nexauren Discover";
+    description="Products receiving real recent views, impressions and outbound clicks in Nexauren Discover.";
+    robots=items.length?"index,follow":"noindex,follow";
+    content=pageIntro("REAL RECENT ACTIVITY","Trending discoveries","Ranked using recent first-party listing views, card impressions and official website clicks. No estimates or paid traffic promises.")+siteGrid(items,"Trend data is still building","This section appears when published listings have enough real engagement data.");
+    jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical};
   } else if(path==="/categories") {
     title="Explore categories | Nexauren Discover";description="Explore independent websites, useful software, apps, business services and creative products by category.";
     const counts=await env.DB.prepare("SELECT category_slug,COUNT(*) AS total FROM directory_sites WHERE status='published' GROUP BY category_slug").all();
