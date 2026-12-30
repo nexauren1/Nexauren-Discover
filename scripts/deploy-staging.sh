@@ -37,6 +37,7 @@ node --check worker/discover/push.js
 node --check worker/directory/api.js
 node --check worker/directory/owners.js
 node --check worker/directory/owner-seo.js
+node --check worker/directory/listing-edits.js
 node --check worker/directory/screenshot.js
 node --check worker/directory/validation.js
 node --check worker/directory/translation.js
