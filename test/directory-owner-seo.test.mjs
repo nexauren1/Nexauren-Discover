@@ -70,7 +70,7 @@ test("Owner Studio exposes a responsive SEO Manager for the Discover listing onl
   const api = readFileSync(new URL("../worker/directory/api.js", import.meta.url), "utf8");
   const frontend = readFileSync(new URL("../directory-site/js/app.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../directory-site/css/styles.css", import.meta.url), "utf8");
-  for (const id of ["owner-seo-form", "owner-seo-title", "owner-seo-description", "owner-og-title", "owner-og-description", "owner-seo-status"]) {
+  for (const id of ["owner-seo-form", "owner-seo-site", "owner-seo-title", "owner-seo-description", "owner-og-title", "owner-og-description", "owner-seo-status"]) {
     assert.ok(api.includes('id="' + id + '"'), id);
     assert.ok(frontend.includes("#" + id), id);
   }
