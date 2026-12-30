@@ -1,9 +1,11 @@
 const API="/api/v2/directory";
 const CATEGORIES=[
-  ["tools-software","Tools & Software"],["ai-technology","AI & Technology"],
-  ["websites-platforms","Websites & Platforms"],["apps-games","Apps & Games"],
-  ["business-services","Business & Services"],["education-resources","Education & Learning"],
-  ["design-creativity","Design & Creativity"],["other","Other Projects"]
+  ["tools-software","Productivity & Utilities"],["ai-technology","AI & Developer Tools"],
+  ["websites-platforms","Websites & Platforms"],["apps-games","Mobile Apps"],
+  ["business-services","Business & Finance"],["education-resources","Education & Learning"],
+  ["design-creativity","Design & Creative"],["marketing-seo","Marketing & SEO"],
+  ["security-privacy","Security & Privacy"],["lifestyle","Lifestyle"],
+  ["music-audio","Music & Audio"],["other","Other Projects"]
 ];
 const PRICING={unknown:"Not specified",free:"Free",freemium:"Freemium",paid:"Paid","open-source":"Open source"};
 const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
@@ -36,7 +38,9 @@ function setActiveNav(){
   const path=location.pathname;
   document.querySelectorAll("[data-nav]").forEach(link=>{
     const active=(path==="/"&&link.dataset.nav==="home")||
+      (path.startsWith("/explore")||path==="/search"||path==="/new"||path==="/trending"||path==="/featured"||path==="/gold")&&link.dataset.nav==="explore"||
       (path.startsWith("/categories")||path.startsWith("/category/"))&&link.dataset.nav==="categories"||
+      path.startsWith("/news")&&link.dataset.nav==="news"||
       path==="/about"&&link.dataset.nav==="about"||
       path.startsWith("/owners")&&link.dataset.nav==="owners";
     link.classList.toggle("is-active",Boolean(active));
