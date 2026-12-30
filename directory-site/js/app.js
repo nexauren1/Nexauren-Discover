@@ -296,6 +296,24 @@ async function initOwnerPortal(){
   const ogTitle=document.querySelector("#owner-og-title");
   const ogDescription=document.querySelector("#owner-og-description");
   const seoStatus=document.querySelector("#owner-seo-status");
+  const editForm=document.querySelector("#owner-listing-edit-form");
+  const editSiteSelect=document.querySelector("#owner-edit-site");
+  const editStatus=document.querySelector("#owner-edit-status");
+  const editHistory=document.querySelector("#owner-edit-history");
+  const editFields={
+    website_name:document.querySelector("#owner-edit-name"),
+    category_slug:document.querySelector("#owner-edit-category"),
+    tagline:document.querySelector("#owner-edit-tagline"),
+    pricing_model:document.querySelector("#owner-edit-pricing"),
+    short_description:document.querySelector("#owner-edit-short"),
+    long_description:document.querySelector("#owner-edit-long"),
+    tags:document.querySelector("#owner-edit-tags"),
+    platforms:document.querySelector("#owner-edit-platforms"),
+    features:document.querySelector("#owner-edit-features"),
+    github_url:document.querySelector("#owner-edit-github"),
+    documentation_url:document.querySelector("#owner-edit-docs"),
+    social_url:document.querySelector("#owner-edit-social")
+  };
   let authSdk=null,auth=null,activeToken=null,ownerSites=[],selectedSiteId="";
   const setStatus=(node,text,kind)=>{if(!node)return;node.textContent=text;node.className="owner-inline-status"+(kind?" is-"+kind:"");};
   async function ownerApi(path,options={}){
@@ -317,20 +335,50 @@ async function initOwnerPortal(){
     if(seoStatus&&!site)seoStatus.textContent="Claim a listing to manage its SEO metadata.";
     else if(seoStatus&&site)seoStatus.textContent="Editing metadata for "+site.website_name+".";
   }
+  function readList(value){
+    try{const parsed=JSON.parse(value||"[]");return Array.isArray(parsed)?parsed.join(", "):"";}catch{return "";}
+  }
+  function fillListingEditor(){
+    const site=selectedSite();
+    for(const [field,node] of Object.entries(editFields)){
+      if(!node)continue;
+      if(!site){node.value="";node.disabled=true;continue;}
+      node.disabled=false;
+      const value=field==="tags"?readList(site.tags_json):field==="features"?readList(site.features_json):field==="platforms"?readList(site.platforms_json):site[field];
+      node.value=value??"";
+    }
+    if(editStatus&&!site)setStatus(editStatus,"Claim a listing to suggest changes.");
+    else if(editStatus&&site)setStatus(editStatus,"Editing "+site.website_name+". Changes require editorial approval.");
+  }
+  async function loadListingEditHistory(){
+    const site=selectedSite();
+    if(!editHistory)return;
+    if(!site){editHistory.innerHTML='<div class="owner-empty">Select a listing to see previous edit requests.</div>';return;}
+    editHistory.innerHTML='<div class="owner-empty">Loading edit history…</div>';
+    try{
+      const result=await ownerApi("/owner/listing-edits?site_id="+encodeURIComponent(site.id));
+      const edits=Array.isArray(result.edits)?result.edits:[];
+      const labels={pending:"Pending review",approved:"Approved",rejected:"Rejected"};
+      editHistory.innerHTML=edits.length?edits.map(item=>'<article class="owner-edit-history-item"><strong>'+escapeHtml(labels[item.status]||item.status)+'</strong><small>Submitted '+escapeHtml(item.submitted_at||"—")+'</small>'+(item.review_note?'<p>'+escapeHtml(item.review_note)+'</p>':"")+'</article>').join(""):'<div class="owner-empty">No listing edits submitted yet.</div>';
+    }catch(error){editHistory.innerHTML='<div class="owner-empty owner-error">'+escapeHtml(error.message)+'</div>';}
+  }
   function renderSiteOptions(){
     const options='<option value="">Select a claimed listing</option>'+ownerSites.map(site=>'<option value="'+escapeHtml(site.id)+'">'+escapeHtml(site.website_name)+'</option>').join("");
     if(siteSelect)siteSelect.innerHTML=options;
     if(promotionSelect)promotionSelect.innerHTML=options;
     if(seoSiteSelect)seoSiteSelect.innerHTML=options;
+    if(editSiteSelect)editSiteSelect.innerHTML=options;
     if(ownerSites.some(site=>site.id===selectedSiteId)){
       if(siteSelect)siteSelect.value=selectedSiteId;
       if(promotionSelect)promotionSelect.value=selectedSiteId;
       if(seoSiteSelect)seoSiteSelect.value=selectedSiteId;
+      if(editSiteSelect)editSiteSelect.value=selectedSiteId;
     }else if(ownerSites.length){
       selectedSiteId=ownerSites[0].id;
       if(siteSelect)siteSelect.value=selectedSiteId;
       if(promotionSelect)promotionSelect.value=selectedSiteId;
       if(seoSiteSelect)seoSiteSelect.value=selectedSiteId;
+      if(editSiteSelect)editSiteSelect.value=selectedSiteId;
     }
   }
   function renderSites(){
@@ -394,7 +442,8 @@ async function initOwnerPortal(){
     renderSiteOptions();renderSites();
     if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
     fillSeoFields();
-    await loadAnalytics();
+    fillListingEditor();
+    await Promise.all([loadAnalytics(),loadListingEditHistory()]);
     updatePromotionPreview();
     return ownerSites;
   }
@@ -498,25 +547,35 @@ async function initOwnerPortal(){
       selectedSiteId=siteSelect.value;
       if(promotionSelect)promotionSelect.value=selectedSiteId;
       if(seoSiteSelect)seoSiteSelect.value=selectedSiteId;
+      if(editSiteSelect)editSiteSelect.value=selectedSiteId;
       if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
-      fillSeoFields();
-      await loadAnalytics();updatePromotionPreview();
+      fillSeoFields();fillListingEditor();
+      await Promise.all([loadAnalytics(),loadListingEditHistory()]);updatePromotionPreview();
     });
     promotionSelect?.addEventListener("change",()=>{
       selectedSiteId=promotionSelect.value;
       if(siteSelect)siteSelect.value=selectedSiteId;
       if(seoSiteSelect)seoSiteSelect.value=selectedSiteId;
       if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
-      fillSeoFields();
-      void loadAnalytics();updatePromotionPreview();
+      fillSeoFields();fillListingEditor();
+      void loadAnalytics();void loadListingEditHistory();updatePromotionPreview();
     });
     seoSiteSelect?.addEventListener("change",async()=>{
       selectedSiteId=seoSiteSelect.value;
       if(siteSelect)siteSelect.value=selectedSiteId;
       if(promotionSelect)promotionSelect.value=selectedSiteId;
       if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
-      fillSeoFields();
-      await loadAnalytics();updatePromotionPreview();
+      fillSeoFields();fillListingEditor();
+      await Promise.all([loadAnalytics(),loadListingEditHistory()]);updatePromotionPreview();
+    });
+    editSiteSelect?.addEventListener("change",async()=>{
+      selectedSiteId=editSiteSelect.value;
+      if(siteSelect)siteSelect.value=selectedSiteId;
+      if(promotionSelect)promotionSelect.value=selectedSiteId;
+      if(seoSiteSelect)seoSiteSelect.value=selectedSiteId;
+      if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
+      fillSeoFields();fillListingEditor();
+      await Promise.all([loadAnalytics(),loadListingEditHistory()]);updatePromotionPreview();
     });
     ga4Form?.addEventListener("submit",async event=>{
       event.preventDefault();
@@ -528,6 +587,35 @@ async function initOwnerPortal(){
         setStatus(ga4Status,result.message,"success");
         await loadSites();
       }catch(error){setStatus(ga4Status,error.message,"error");}
+      finally{submit.disabled=false;}
+    });
+    editForm?.addEventListener("submit",async event=>{
+      event.preventDefault();
+      if(!selectedSiteId){setStatus(editStatus,"Choose a claimed listing first.","error");return;}
+      if(!editForm.reportValidity())return;
+      const submit=editForm.querySelector('button[type="submit"]');
+      const data=new FormData(editForm);
+      const split=(value,mode="comma")=>String(value||"").split(mode==="lines"?/\\r?\\n/:/[\\n,]/).map(item=>item.trim()).filter(Boolean);
+      const changes={
+        website_name:data.get("website_name"),
+        category_slug:data.get("category_slug"),
+        tagline:data.get("tagline"),
+        pricing_model:data.get("pricing_model"),
+        short_description:data.get("short_description"),
+        long_description:data.get("long_description"),
+        tags:split(data.get("tags")),
+        platforms:split(data.get("platforms")),
+        features:split(data.get("features"),"lines"),
+        github_url:data.get("github_url"),
+        documentation_url:data.get("documentation_url"),
+        social_url:data.get("social_url")
+      };
+      submit.disabled=true;
+      try{
+        const result=await ownerApi("/owner/listing-edits",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({site_id:selectedSiteId,changes})});
+        setStatus(editStatus,result.message||"Changes submitted for editorial review.","success");
+        await loadListingEditHistory();
+      }catch(error){setStatus(editStatus,error.message,"error");}
       finally{submit.disabled=false;}
     });
     seoForm?.addEventListener("submit",async event=>{
