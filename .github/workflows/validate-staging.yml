@@ -47,6 +47,9 @@ jobs:
           node --check worker/directory/editorial.js
           node --check worker/directory/validation.js
           node --input-type=module --check < directory-site/js/app.js
+          node --input-type=module --check < directory-site/js/owner-studio.js
+          node --input-type=module --check < directory-site/js/admin-extensions.js
+          node --input-type=module --check < directory-site/js/budget-geometry.js
           node --check scripts/build-cloudflare-staging.mjs
           node --input-type=module --check < site/js/firebase-config.js
           node --check site/firebase-messaging-sw.js
