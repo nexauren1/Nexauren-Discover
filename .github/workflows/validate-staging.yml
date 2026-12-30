@@ -57,3 +57,6 @@ jobs:
 
       - name: Validate production-only additive migrations
         run: python scripts/test_production_directory_migration.py
+
+      - name: Validate owner SEO and edit-review migrations
+        run: python scripts/test_directory_owner_migrations.py
