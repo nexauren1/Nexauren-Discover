@@ -94,11 +94,17 @@ export async function updateEditorialArticle(db,articleId,editorUserId,input) {
       if(!promo||Number(promo.articles_used)>=Number(promo.included_articles))return {ok:false,status:409,message:"The campaign's editorial article allowance has already been used."};
     }
   }
-  const articleWhere=slot&&publishing&&!wasEverPublished
-    ? " WHERE id=? AND status=? AND EXISTS (SELECT 1 FROM directory_promotion_article_slots s JOIN directory_promotions p ON p.id=s.promotion_id WHERE s.id=? AND s.article_id=directory_articles.id AND s.status IN ('draft','pending_review') AND p.articles_used<p.included_articles)"
-    : " WHERE id=?";
+  let articleWhere=" WHERE id=?";
   const articleParams=[data.title,data.excerpt,data.body_markdown,data.seo_title,data.seo_description,data.status,editorUserId,data.status,articleId];
-  if(slot&&publishing&&!wasEverPublished)articleParams.push(article.status,article.promotion_slot_id);
+  if(slot){
+    if(publishing&&!wasEverPublished){
+      articleWhere=" WHERE id=? AND status=? AND EXISTS (SELECT 1 FROM directory_promotion_article_slots s JOIN directory_promotions p ON p.id=s.promotion_id WHERE s.id=? AND s.article_id=directory_articles.id AND s.status IN ('draft','pending_review') AND p.articles_used<p.included_articles)";
+      articleParams.push(article.status,article.promotion_slot_id);
+    }else{
+      articleWhere=" WHERE id=? AND EXISTS (SELECT 1 FROM directory_promotion_article_slots s WHERE s.id=? AND s.article_id=directory_articles.id)";
+      articleParams.push(article.promotion_slot_id);
+    }
+  }
   const statements=[
     db.prepare("UPDATE directory_articles SET title=?,excerpt=?,body_markdown=?,seo_title=?,seo_description=?,status=?,editor_user_id=?,published_at=CASE WHEN ?='published' THEN COALESCE(published_at,CURRENT_TIMESTAMP) ELSE published_at END,updated_at=CURRENT_TIMESTAMP"+articleWhere)
       .bind(...articleParams)
