@@ -102,16 +102,16 @@ const appPath = homeHtml.match(/src="([^"]*\/js\/app\.js[^"]*)"/)?.[1];
 if (!cssPath || !appPath) throw new Error("Directory shell is missing its CSS or application module.");
 const [cssResponse, appResponse] = await Promise.all([fetch(base + cssPath), fetch(base + appPath)]);
 const [cssSource, appSource] = await Promise.all([cssResponse.text(), appResponse.text()]);
-if (!cssResponse.ok || !cssSource.includes(".hero-search") || !cssSource.includes(".site-card-cover") || !cssSource.includes(".admin-dashboard") || !cssSource.includes(".admin-preview-details") || !cssSource.includes(".admin-candidate-form") || !cssSource.includes(".owner-review-card") || !cssSource.includes(".category-card")) {
+if (!cssResponse.ok || !cssSource.includes(".hero-search") || !cssSource.includes(".site-card-cover") || !cssSource.includes(".admin-dashboard") || !cssSource.includes(".admin-preview-details") || !cssSource.includes(".admin-candidate-form") || !cssSource.includes(".owner-review-card") || !cssSource.includes(".owner-edit-grid") || !cssSource.includes(".admin-edit-review-panel") || !cssSource.includes(".category-card")) {
   throw new Error("Directory CSS did not return the expected responsive components.");
 }
-if (!appResponse.ok || !appSource.includes("initSubmission") || !appSource.includes("initSearch") || !appSource.includes("initAdmin") || !appSource.includes("signInWithPopup") || !appSource.includes("listingPreview") || !appSource.includes("admin-candidate-form") || !appSource.includes("initOwnerReview") || appSource.includes("admin-editor-form") || appSource.includes("PATCH") || appSource.includes("signInWithRedirect") || appSource.includes("getRedirectResult")) {
+if (!appResponse.ok || !appSource.includes("initSubmission") || !appSource.includes("initSearch") || !appSource.includes("initAdmin") || !appSource.includes("signInWithPopup") || !appSource.includes("listingPreview") || !appSource.includes("admin-candidate-form") || !appSource.includes("initOwnerReview") || !appSource.includes("owner-listing-edit-form") || !appSource.includes("loadAdminListingEdits") || appSource.includes("admin-editor-form") || appSource.includes("PATCH") || appSource.includes("signInWithRedirect") || appSource.includes("getRedirectResult")) {
   throw new Error("Directory frontend module is missing the form, search or admin behaviours.");
 }
 console.log("PASS directory frontend assets");
 const adminPageResponse = await fetch(base + "/admin", { headers: { accept: "text/html" } });
 const adminPageHtml = await adminPageResponse.text();
-if (!adminPageResponse.ok || !adminPageHtml.includes('id="admin-dashboard"') || !adminPageHtml.includes('id="admin-stats"') || !adminPageHtml.includes('id="admin-listings"') || !adminPageHtml.includes("Admin dashboard") || !adminPageHtml.includes('id="admin-candidate-form"') || !adminPageHtml.includes("source website may be in any language")) {
+if (!adminPageResponse.ok || !adminPageHtml.includes('id="admin-dashboard"') || !adminPageHtml.includes('id="admin-stats"') || !adminPageHtml.includes('id="admin-listings"') || !adminPageHtml.includes("Admin dashboard") || !adminPageHtml.includes('id="admin-candidate-form"') || !adminPageHtml.includes('id="admin-listing-edits"') || !adminPageHtml.includes("source website may be in any language")) {
   throw new Error("The English read-only administration workspace is missing its dashboard structure or language guidance.");
 }
 if ((adminPageHtml.match(/data-status=/g)||[]).length !== 4) {
@@ -123,6 +123,13 @@ for (const field of ["tagline","short_description","long_description","tags","pr
   if (!submitPageResponse.ok || !submitPageHtml.includes('name="' + field + '"')) throw new Error("Submission form is missing rich listing field " + field + ".");
 }
 console.log("PASS English read-only admin dashboard and rich listing fields");
+const ownerPageResponse = await fetch(base + "/owners", { headers: { accept: "text/html" } });
+const ownerPageHtml = await ownerPageResponse.text();
+for (const field of ['id="owner-listing-edit-form"','id="owner-edit-site"','id="owner-seo-form"','id="owner-edit-history"']) {
+  if (!ownerPageResponse.ok || !ownerPageHtml.includes(field)) throw new Error("Owner Studio is missing " + field + ".");
+}
+console.log("PASS owner claim, Listing Editor and SEO Manager structure");
+
 
 const robotsResponse = await fetch(base + "/robots.txt");
 const robotsText = await robotsResponse.text();
@@ -142,7 +149,7 @@ if (Number(health.published_sites || 0) < 1 && sitemapText.includes("/category/t
   throw new Error("Empty category pages must stay out of the pre-launch sitemap.");
 }
 console.log("PASS directory sitemap");
-for (const path of ["/categories","/category/tools-software","/submit","/about","/privacy","/terms","/admin"]) {
+for (const path of ["/categories","/category/tools-software","/submit","/about","/privacy","/terms","/owners","/admin"]) {
   const response = await fetch(base + path, { headers: { accept: "text/html" } });
   const html = await response.text();
   if (!response.ok || !html.includes('rel="canonical"') || !html.includes('id="app"') || !html.includes('name="robots" content="noindex,nofollow"')) {
