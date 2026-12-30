@@ -172,9 +172,59 @@ async function loadAdminQueue(token,status="pending"){
         await loadAdminQueue(token,status);
       }catch(error){if(messageNode)messageNode.textContent=adminAuthError(error);button.disabled=false;button.textContent=original;}
     }));
+    await loadAdminListingEdits(token);
     if(messageNode&&messageNode.textContent==="Loading listings…")messageNode.textContent="Dashboard ready.";
   }catch(error){list.innerHTML='<div class="admin-error">'+escapeHtml(adminAuthError(error))+'</div>';throw error;}
   finally{if(refresh)refresh.disabled=false;}
+}
+async function loadAdminListingEdits(token){
+  const list=document.querySelector("#admin-listing-edits");
+  const messageNode=document.querySelector("#admin-edits-message");
+  const refresh=document.querySelector("#admin-edits-refresh");
+  if(!list)return;
+  if(refresh)refresh.disabled=true;
+  list.innerHTML='<div class="admin-empty">Loading owner changes…</div>';
+  try{
+    const result=await api("/admin/listing-edits?status=pending",{headers:{authorization:"Bearer "+token}});
+    const edits=Array.isArray(result.edits)?result.edits:[];
+    if(!edits.length){
+      list.innerHTML='<div class="admin-empty"><div>✓</div><h3>No owner changes pending</h3><p>New edit requests from verified owners will appear here.</p></div>';
+      return;
+    }
+    const labels={
+      website_name:"Product name",category_slug:"Category",tagline:"Tagline",pricing_model:"Pricing model",
+      short_description:"Short description",long_description:"Full description",tags:"Tags",
+      platforms:"Platforms",features:"Key features",github_url:"GitHub",documentation_url:"Documentation",
+      social_url:"Social profile"
+    };
+    list.innerHTML=edits.map(item=>{
+      let changes={};
+      try{changes=JSON.parse(item.changes_json||"{}");}catch{}
+      const details=Object.entries(changes).map(([key,value])=>{
+        const display=Array.isArray(value)?value.join(", "):value===null?"Remove link":String(value??"");
+        return '<div class="admin-edit-change"><strong>'+escapeHtml(labels[key]||key)+'</strong><p>'+escapeHtml(display)+'</p></div>';
+      }).join("");
+      return '<article class="admin-edit-card" data-edit-id="'+escapeHtml(item.id)+'"><div class="admin-edit-card-head"><div><p class="eyebrow">OWNER LISTING EDIT</p><h3>'+escapeHtml(item.website_name)+'</h3><a href="/website/'+encodeURIComponent(item.slug)+'" target="_blank" rel="noopener noreferrer">'+escapeHtml(item.website_url)+' ↗</a></div><span class="admin-edit-owner">'+escapeHtml(item.owner_email)+'</span></div><div class="admin-edit-changes">'+details+'</div><div class="admin-edit-actions"><button class="button button-primary" type="button" data-edit-decision="approved">Approve changes</button><button class="button button-quiet" type="button" data-edit-decision="rejected">Reject</button></div></article>';
+    }).join("");
+    list.querySelectorAll("[data-edit-decision]").forEach(button=>button.addEventListener("click",async()=>{
+      const card=button.closest("[data-edit-id]"),id=card?.dataset.editId,decision=button.dataset.editDecision;
+      if(!id)return;
+      if(decision==="approved"&&!confirm("Approve these changes and update the public listing?"))return;
+      const note=decision==="rejected"?(prompt("Optional note for the owner:","")||""):"";
+      button.disabled=true;
+      const buttons=[...card.querySelectorAll("button")];buttons.forEach(item=>item.disabled=true);
+      try{
+        const response=await api("/admin/listing-edits/"+encodeURIComponent(id)+"/review",{method:"PATCH",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({decision,note})});
+        if(messageNode)messageNode.textContent=response.message||"Review saved.";
+        await loadAdminListingEdits(token);
+      }catch(error){
+        if(messageNode)messageNode.textContent=adminAuthError(error);
+        buttons.forEach(item=>item.disabled=false);
+      }
+    }));
+  }catch(error){
+    list.innerHTML='<div class="admin-error">'+escapeHtml(adminAuthError(error))+'</div>';
+  }finally{if(refresh)refresh.disabled=false;}
 }
 async function initAdmin(){
   const signInButton=document.querySelector("#admin-google-signin");
@@ -182,6 +232,7 @@ async function initAdmin(){
   const signOutButton=document.querySelector("#admin-signout");
   const messageNode=document.querySelector("#admin-message"),accountNode=document.querySelector("#admin-account");
   const dashboard=document.querySelector("#admin-dashboard"),refreshButton=document.querySelector("#admin-refresh");
+  const editRefreshButton=document.querySelector("#admin-edits-refresh");
   const tabs=document.querySelector(".admin-tabs"),authPanel=document.querySelector("#admin-auth");
   const candidateForm=document.querySelector("#admin-candidate-form"),candidateMessage=document.querySelector("#admin-candidate-message");
   signInButton.disabled=true;
@@ -224,6 +275,7 @@ async function initAdmin(){
     });
     signOutButton.addEventListener("click",async()=>{signOutButton.disabled=true;try{await authSdk.signOut(auth);}catch(error){messageNode.textContent=adminAuthError(error);}finally{signOutButton.disabled=false;}});
     if(refreshButton)refreshButton.addEventListener("click",()=>{if(activeToken)void loadAdminQueue(activeToken,currentStatus);});
+    if(editRefreshButton)editRefreshButton.addEventListener("click",()=>{if(activeToken)void loadAdminListingEdits(activeToken);});
     if(tabs)tabs.addEventListener("click",event=>{const tab=event.target.closest("[data-status]");if(!tab)return;currentStatus=tab.dataset.status;if(activeToken)void loadAdminQueue(activeToken,currentStatus);});
     if(candidateForm)candidateForm.addEventListener("submit",async event=>{
       event.preventDefault();if(!candidateForm.reportValidity()||!activeToken)return;
