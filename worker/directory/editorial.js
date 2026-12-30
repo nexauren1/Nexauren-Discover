@@ -41,17 +41,21 @@ export async function createEditorialArticle(db,input,editorUserId) {
   const slug=slugBase+"-"+id.replace(/-/g,"").slice(0,6);
   const status=data.status==="published"?"draft":data.status;
   const isSponsored=slot?1:0;
-  const statements=[
-    db.prepare("INSERT INTO directory_articles(id,site_id,promotion_id,promotion_slot_id,author_user_id,editor_user_id,title,slug,excerpt,body_markdown,status,is_sponsored,seo_title,seo_description) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-      .bind(id,siteId,slot?.promotion_id||null,slotId,slot?.user_id||null,editorUserId,data.title,slug,data.excerpt,data.body_markdown,status,isSponsored,data.seo_title,data.seo_description),
-  ];
+  const statements=[];
   if(slot){
-    statements.push(db.prepare("UPDATE directory_promotion_article_slots SET status=?,article_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='available'")
-      .bind(status==="pending_review"?"pending_review":"draft",id,slotId));
+    statements.push(db.prepare(
+      "INSERT INTO directory_articles(id,site_id,promotion_id,promotion_slot_id,author_user_id,editor_user_id,title,slug,excerpt,body_markdown,status,is_sponsored,seo_title,seo_description) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM directory_promotion_article_slots WHERE id=? AND site_id=? AND status='available')"
+    ).bind(id,siteId,slot.promotion_id,slotId,slot.user_id,editorUserId,data.title,slug,data.excerpt,data.body_markdown,status,isSponsored,data.seo_title,data.seo_description,slotId,siteId));
+    statements.push(db.prepare("UPDATE directory_promotion_article_slots SET status=?,article_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='available' AND EXISTS (SELECT 1 FROM directory_articles WHERE id=? AND promotion_slot_id=?)")
+      .bind(status==="pending_review"?"pending_review":"draft",id,slotId,id,slotId));
+  }else{
+    statements.push(db.prepare(
+      "INSERT INTO directory_articles(id,site_id,author_user_id,editor_user_id,title,slug,excerpt,body_markdown,status,is_sponsored,seo_title,seo_description) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)"
+    ).bind(id,siteId,editorUserId,editorUserId,data.title,slug,data.excerpt,data.body_markdown,status,0,data.seo_title,data.seo_description));
   }
   try{
     const result=await db.batch(statements);
-    if(slot&&Number(result?.[1]?.meta?.changes||0)!==1)return {ok:false,status:409,message:"The promotional article slot changed while the draft was being created."};
+    if(slot&&(Number(result?.[0]?.meta?.changes||0)!==1||Number(result?.[1]?.meta?.changes||0)!==1))return {ok:false,status:409,message:"The promotional article slot changed while the draft was being created."};
   }catch(error){
     if(String(error?.message||"").toLowerCase().includes("unique"))return {ok:false,status:409,message:"An article with this slug or campaign slot already exists."};
     throw error;
@@ -79,28 +83,41 @@ export async function updateEditorialArticle(db,articleId,editorUserId,input) {
   if(!validated.ok)return validated;
   const data=validated.value;
   const publishing=data.status==="published";
-  const wasPublished=article.status==="published";
-  if(publishing&&!wasPublished&&article.promotion_slot_id){
-    const slot=await db.prepare("SELECT promotion_id,status FROM directory_promotion_article_slots WHERE id=? AND article_id=? LIMIT 1").bind(article.promotion_slot_id,article.id).first();
-    if(!slot||!["draft","pending_review"].includes(slot.status))return {ok:false,status:409,message:"The sponsored article slot is no longer available for publication."};
-    const promo=await db.prepare("SELECT included_articles,articles_used FROM directory_promotions WHERE id=? LIMIT 1").bind(slot.promotion_id).first();
-    if(!promo||Number(promo.articles_used)>=Number(promo.included_articles))return {ok:false,status:409,message:"The campaign's editorial article allowance has already been used."};
-  }
-  const statements=[
-    db.prepare("UPDATE directory_articles SET title=?,excerpt=?,body_markdown=?,seo_title=?,seo_description=?,status=?,editor_user_id=?,published_at=CASE WHEN ?='published' THEN COALESCE(published_at,CURRENT_TIMESTAMP) ELSE published_at END,updated_at=CURRENT_TIMESTAMP WHERE id=?")
-      .bind(data.title,data.excerpt,data.body_markdown,data.seo_title,data.seo_description,data.status,editorUserId,data.status,articleId)
-  ];
+  const wasEverPublished=Boolean(article.published_at)||article.status==="published";
+  let slot=null;
   if(article.promotion_slot_id){
-    const slotStatus=data.status==="published"?"published":data.status==="pending_review"?"pending_review":data.status==="rejected"?"rejected":"draft";
-    statements.push(db.prepare("UPDATE directory_promotion_article_slots SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND article_id=?")
-      .bind(slotStatus,article.promotion_slot_id,articleId));
-    if(publishing&&!wasPublished){
-      statements.push(db.prepare("UPDATE directory_promotions SET articles_used=articles_used+1 WHERE id=(SELECT promotion_id FROM directory_promotion_article_slots WHERE id=? AND article_id=?) AND articles_used<included_articles")
+    slot=await db.prepare("SELECT id,promotion_id,status FROM directory_promotion_article_slots WHERE id=? AND article_id=? LIMIT 1").bind(article.promotion_slot_id,article.id).first();
+    if(!slot)return {ok:false,status:409,message:"The sponsored article no longer matches its campaign slot."};
+    if(publishing&&!wasEverPublished){
+      if(!["draft","pending_review"].includes(slot.status))return {ok:false,status:409,message:"The sponsored article slot is no longer available for publication."};
+      const promo=await db.prepare("SELECT included_articles,articles_used FROM directory_promotions WHERE id=? LIMIT 1").bind(slot.promotion_id).first();
+      if(!promo||Number(promo.articles_used)>=Number(promo.included_articles))return {ok:false,status:409,message:"The campaign's editorial article allowance has already been used."};
+    }
+  }
+  const articleWhere=slot&&publishing&&!wasEverPublished
+    ? " WHERE id=? AND status=? AND EXISTS (SELECT 1 FROM directory_promotion_article_slots s JOIN directory_promotions p ON p.id=s.promotion_id WHERE s.id=? AND s.article_id=directory_articles.id AND s.status IN ('draft','pending_review') AND p.articles_used<p.included_articles)"
+    : " WHERE id=?";
+  const articleParams=[data.title,data.excerpt,data.body_markdown,data.seo_title,data.seo_description,data.status,editorUserId,data.status,articleId];
+  if(slot&&publishing&&!wasEverPublished)articleParams.push(article.status,article.promotion_slot_id);
+  const statements=[
+    db.prepare("UPDATE directory_articles SET title=?,excerpt=?,body_markdown=?,seo_title=?,seo_description=?,status=?,editor_user_id=?,published_at=CASE WHEN ?='published' THEN COALESCE(published_at,CURRENT_TIMESTAMP) ELSE published_at END,updated_at=CURRENT_TIMESTAMP"+articleWhere)
+      .bind(...articleParams)
+  ];
+  if(slot){
+    const slotStatus=wasEverPublished?"published":data.status==="published"?"published":data.status==="pending_review"?"pending_review":data.status==="rejected"?"rejected":"draft";
+    const slotWhere=slotStatus==="published"
+      ? " AND EXISTS (SELECT 1 FROM directory_articles WHERE id=? AND status=? )"
+      : " AND EXISTS (SELECT 1 FROM directory_articles WHERE id=? AND status=?)";
+    statements.push(db.prepare("UPDATE directory_promotion_article_slots SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND article_id=?"+slotWhere)
+      .bind(slotStatus,article.promotion_slot_id,articleId,articleId,data.status));
+    if(publishing&&!wasEverPublished){
+      statements.push(db.prepare("UPDATE directory_promotions SET articles_used=articles_used+1 WHERE id=(SELECT promotion_id FROM directory_promotion_article_slots WHERE id=? AND article_id=? AND status='published') AND articles_used<included_articles")
         .bind(article.promotion_slot_id,articleId));
     }
   }
   const results=await db.batch(statements);
-  if(article.promotion_slot_id&&Number(results?.[1]?.meta?.changes||0)!==1)return {ok:false,status:409,message:"The sponsored article slot changed before this article could be updated."};
-  if(publishing&&!wasPublished&&article.promotion_slot_id&&Number(results?.[2]?.meta?.changes||0)!==1)return {ok:false,status:409,message:"The promotion article allowance could not be updated."};
+  if(Number(results?.[0]?.meta?.changes||0)!==1)return {ok:false,status:409,message:"The article changed before this editorial update could be saved."};
+  if(slot&&Number(results?.[1]?.meta?.changes||0)!==1)return {ok:false,status:409,message:"The sponsored article slot changed before this article could be saved."};
+  if(publishing&&!wasEverPublished&&slot&&Number(results?.[2]?.meta?.changes||0)!==1)return {ok:false,status:409,message:"The promotion article allowance could not be updated."};
   return {ok:true,article:{id:articleId,slug:article.slug,status:data.status,is_sponsored:Boolean(article.is_sponsored)},message:publishing?"Article published.":"Editorial article saved."};
 }
