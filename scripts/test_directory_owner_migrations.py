@@ -1,0 +1,69 @@
+from pathlib import Path
+import sqlite3
+
+root = Path(__file__).resolve().parents[1]
+db = sqlite3.connect(":memory:")
+db.execute("PRAGMA foreign_keys = ON")
+
+# Minimal pre-directory tables matching the existing Discover foreign-key targets.
+db.executescript("""
+CREATE TABLE discover_users(id TEXT PRIMARY KEY, email TEXT);
+CREATE TABLE directory_sites(id TEXT PRIMARY KEY, website_name TEXT, status TEXT NOT NULL DEFAULT 'published');
+""")
+
+for name in (
+    "0010_directory_owners_analytics_promote.sql",
+    "0011_directory_owner_editor.sql",
+):
+    db.executescript((root / "migrations" / name).read_text(encoding="utf-8"))
+
+columns = {row[1] for row in db.execute("PRAGMA table_info(directory_site_settings)")}
+expected_columns = {"site_id", "owner_user_id", "ga4_measurement_id", "updated_at",
+                    "seo_title", "seo_description", "og_title", "og_description"}
+missing = expected_columns - columns
+if missing:
+    raise SystemExit(f"directory_site_settings is missing: {', '.join(sorted(missing))}")
+
+tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+if "directory_listing_edits" not in tables:
+    raise SystemExit("directory_listing_edits was not created.")
+
+indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+for index in ("idx_directory_listing_edits_status", "idx_directory_listing_edits_one_pending"):
+    if index not in indexes:
+        raise SystemExit(f"Missing owner-edit index: {index}")
+
+db.execute("INSERT INTO discover_users(id,email) VALUES('owner-1','owner@example.com')")
+db.execute("INSERT INTO directory_sites(id,website_name) VALUES('site-1','Example')")
+db.execute("INSERT INTO directory_site_owners(site_id,user_id,claim_email) VALUES('site-1','owner-1','owner@example.com')")
+db.execute("INSERT INTO directory_site_settings(site_id,owner_user_id) VALUES('site-1','owner-1')")
+settings = db.execute(
+    "SELECT seo_title,seo_description,og_title,og_description FROM directory_site_settings WHERE site_id='site-1'"
+).fetchone()
+if settings != ("", "", "", ""):
+    raise SystemExit(f"Owner SEO fields should default to empty strings, got {settings!r}")
+
+db.execute(
+    "INSERT INTO directory_listing_edits(id,site_id,user_id,changes_json) VALUES('edit-1','site-1','owner-1','{}')"
+)
+try:
+    db.execute(
+        "INSERT INTO directory_listing_edits(id,site_id,user_id,changes_json) VALUES('edit-2','site-1','owner-1','{}')"
+    )
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise SystemExit("The one-pending-edit-per-listing constraint did not reject a duplicate request.")
+
+db.execute(
+    "UPDATE directory_listing_edits SET status='approved',reviewed_at=CURRENT_TIMESTAMP,reviewed_by='admin-1' WHERE id='edit-1'"
+)
+db.execute(
+    "INSERT INTO directory_listing_edits(id,site_id,user_id,changes_json) VALUES('edit-2','site-1','owner-1','{}')"
+)
+
+fk_errors = db.execute("PRAGMA foreign_key_check").fetchall()
+if fk_errors:
+    raise SystemExit(f"Owner workflow migration failed foreign-key validation: {fk_errors[:5]}")
+
+print("Owner workflow migration test passed: SEO columns, edit queue, review fields, one-pending constraint and foreign keys.")
