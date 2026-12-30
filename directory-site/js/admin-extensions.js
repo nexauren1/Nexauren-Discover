@@ -44,14 +44,27 @@ function initDiscoverAdminExtensions(){
     }catch(error){list.innerHTML='<div class="admin-error">'+esc(error.message)+'</div>';}
   }
   async function loadSlots(){
-    const select=el("admin-editorial-slot");if(!select)return;
-    const previous=select.value;
+    const select=el("admin-editorial-slot");
+    const siteSelect=el("admin-editorial-site");
+    const previousSlot=select?.value||"";
+    const previousSite=siteSelect?.value||"";
+    if(!select&&!siteSelect)return;
     try{
       const result=await request("/admin/article-slots?status=available",{headers:{authorization:"Bearer "+token}});
-      const slots=result.slots||[];
-      select.innerHTML='<option value="">No promotional slot — editorial article</option>'+slots.map(slot=>'<option value="'+esc(slot.id)+'" data-site-id="'+esc(slot.site_id)+'">Article '+Number(slot.slot_number)+' · '+esc(slot.website_name)+' · $'+(Number(slot.amount_cents||0)/100).toFixed(2)+' · '+esc(String(slot.badge||"").toUpperCase())+'</option>').join("");
-      if(slots.some(slot=>slot.id===previous))select.value=previous;
-    }catch(error){select.innerHTML='<option value="">Could not load article slots</option>';}
+      const slots=Array.isArray(result.slots)?result.slots:[];
+      const listings=Array.isArray(result.listings)?result.listings:[];
+      if(select){
+        select.innerHTML='<option value="">No promotional slot — editorial article</option>'+slots.map(slot=>'<option value="'+esc(slot.id)+'" data-site-id="'+esc(slot.site_id)+'">Article '+Number(slot.slot_number)+' · '+esc(slot.website_name)+' · $'+(Number(slot.amount_cents||0)/100).toFixed(2)+' · '+esc(String(slot.badge||"").toUpperCase())+'</option>').join("");
+        if(slots.some(slot=>slot.id===previousSlot))select.value=previousSlot;
+      }
+      if(siteSelect){
+        siteSelect.innerHTML='<option value="">No related product listing</option>'+listings.map(site=>'<option value="'+esc(site.id)+'">'+esc(site.website_name)+' · '+esc(site.category_slug)+'</option>').join("");
+        if(listings.some(site=>site.id===previousSite))siteSelect.value=previousSite;
+      }
+    }catch(error){
+      if(select)select.innerHTML='<option value="">Could not load article slots</option>';
+      if(siteSelect)siteSelect.innerHTML='<option value="">Could not load listings</option>';
+    }
   }
   async function loadArticles(currentStatus="draft"){
     const list=el("admin-editorial-list");if(!list)return;
@@ -70,7 +83,8 @@ function initDiscoverAdminExtensions(){
         const article=articles.find(row=>row.id===button.closest("[data-article-id]")?.dataset.articleId);if(!article)return;
         const fields={"admin-editorial-id":article.id,"admin-editorial-title":article.title,"admin-editorial-excerpt":article.excerpt,"admin-editorial-body":article.body_markdown,"admin-editorial-seo-title":article.seo_title||"","admin-editorial-seo-description":article.seo_description||""};
         for(const [id,value] of Object.entries(fields)){if(el(id))el(id).value=value;}
-        if(el("admin-editorial-slot"))el("admin-editorial-slot").value="";
+        if(el("admin-editorial-site"))el("admin-editorial-site").value=article.site_id||"";
+        if(el("admin-editorial-slot"))el("admin-editorial-slot").value=article.promotion_slot_id||"";
         el("admin-editorial-form")?.scrollIntoView({behavior:"smooth",block:"start"});
         show("admin-editorial-message","Editing "+article.title+".");
       }));
@@ -105,7 +119,9 @@ function initDiscoverAdminExtensions(){
     const data=new FormData(form),id=String(data.get("article_id")||"").trim();
     const payload={title:data.get("title"),excerpt:data.get("excerpt"),body_markdown:data.get("body_markdown"),seo_title:data.get("seo_title"),seo_description:data.get("seo_description"),status:String(event.submitter?.value||"draft")};
     const slot=el("admin-editorial-slot");
-    if(!id&&slot?.value){payload.promotion_slot_id=slot.value;payload.site_id=slot.selectedOptions?.[0]?.dataset.siteId||"";}
+    const siteSelect=el("admin-editorial-site");
+    if(!id&&slot?.value)payload.promotion_slot_id=slot.value;
+    if(!slot?.value&&siteSelect?.value)payload.site_id=siteSelect.value;
     const buttons=[...form.querySelectorAll('button[type="submit"]')];buttons.forEach(button=>button.disabled=true);
     try{
       const endpoint=id?"/admin/articles/"+encodeURIComponent(id):"/admin/articles";
