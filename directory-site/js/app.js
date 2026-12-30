@@ -335,10 +335,41 @@ async function initOwnerPortal(){
   const promotionDays=document.querySelector("#owner-promotion-days");
   const promotionBadge=document.querySelector("#owner-promotion-badge");
   const promotionPlacement=document.querySelector("#owner-promotion-placement");
+  const promotionArticles=document.querySelector("#owner-promotion-articles");
   const payButton=document.querySelector("#owner-paypal-start");
   const payStatus=document.querySelector("#owner-paypal-status");
+  const promotionHistory=document.querySelector("#owner-promotion-history");
+  const seoForm=document.querySelector("#owner-seo-form");
+  const seoSiteSelect=document.querySelector("#owner-seo-site");
+  const seoTitle=document.querySelector("#owner-seo-title");
+  const seoDescription=document.querySelector("#owner-seo-description");
+  const ogTitle=document.querySelector("#owner-og-title");
+  const ogDescription=document.querySelector("#owner-og-description");
+  const seoStatus=document.querySelector("#owner-seo-status");
+  const editForm=document.querySelector("#owner-listing-edit-form");
+  const editSiteSelect=document.querySelector("#owner-edit-site");
+  const editStatus=document.querySelector("#owner-edit-status");
+  const editHistory=document.querySelector("#owner-edit-history");
+  const editFields={
+    website_name:document.querySelector("#owner-edit-name"),
+    category_slug:document.querySelector("#owner-edit-category"),
+    tagline:document.querySelector("#owner-edit-tagline"),
+    pricing_model:document.querySelector("#owner-edit-pricing"),
+    short_description:document.querySelector("#owner-edit-short"),
+    long_description:document.querySelector("#owner-edit-long"),
+    tags:document.querySelector("#owner-edit-tags"),
+    platforms:document.querySelector("#owner-edit-platforms"),
+    features:document.querySelector("#owner-edit-features"),
+    github_url:document.querySelector("#owner-edit-github"),
+    documentation_url:document.querySelector("#owner-edit-docs"),
+    social_url:document.querySelector("#owner-edit-social")
+  };
   let authSdk=null,auth=null,activeToken=null,ownerSites=[],selectedSiteId="";
-  const setStatus=(node,text,kind)=>{if(!node)return;node.textContent=text;node.className="owner-inline-status"+(kind?" is-"+kind:"");};
+  const setStatus=(node,text,kind)=>{
+    if(!node)return;
+    node.textContent=text;
+    node.className="owner-inline-status"+(kind?" is-"+kind:"");
+  };
   async function ownerApi(path,options={}){
     const headers={"accept":"application/json","authorization":"Bearer "+activeToken,...(options.headers||{})};
     const response=await fetch(API+path,{...options,headers});
@@ -346,20 +377,37 @@ async function initOwnerPortal(){
     if(!response.ok){const error=new Error(data.message||data.error||"The request could not be completed.");error.status=response.status;throw error;}
     return data;
   }
-  function selectedSite(){
-    return ownerSites.find(item=>item.id===selectedSiteId)||null;
+  function selectedSite(){return ownerSites.find(item=>item.id===selectedSiteId)||null;}
+  function readList(value){
+    try{const parsed=JSON.parse(value||"[]");return Array.isArray(parsed)?parsed.join(", "):"";}catch{return "";}
+  }
+  function fillSeoFields(){
+    const site=selectedSite();
+    if(seoTitle)seoTitle.value=site?.seo_title||"";
+    if(seoDescription)seoDescription.value=site?.seo_description||"";
+    if(ogTitle)ogTitle.value=site?.og_title||"";
+    if(ogDescription)ogDescription.value=site?.og_description||"";
+    if(seoStatus)setStatus(seoStatus,site?"Editing SEO metadata for "+site.website_name+".":"Claim a listing to manage its SEO metadata.");
+  }
+  function fillListingEditor(){
+    const site=selectedSite();
+    for(const [field,node] of Object.entries(editFields)){
+      if(!node)continue;
+      if(!site){node.value="";node.disabled=true;continue;}
+      node.disabled=false;
+      const value=field==="tags"?readList(site.tags_json):field==="features"?readList(site.features_json):field==="platforms"?readList(site.platforms_json):site[field];
+      node.value=value??"";
+    }
+    if(editStatus)setStatus(editStatus,site?"Editing "+site.website_name+". Changes require editorial approval.":"Claim a listing to suggest changes.");
   }
   function renderSiteOptions(){
     const options='<option value="">Select a claimed listing</option>'+ownerSites.map(site=>'<option value="'+escapeHtml(site.id)+'">'+escapeHtml(site.website_name)+'</option>').join("");
-    if(siteSelect)siteSelect.innerHTML=options;
-    if(promotionSelect)promotionSelect.innerHTML=options;
+    for(const node of [siteSelect,promotionSelect,seoSiteSelect,editSiteSelect])if(node)node.innerHTML=options;
     if(ownerSites.some(site=>site.id===selectedSiteId)){
-      if(siteSelect)siteSelect.value=selectedSiteId;
-      if(promotionSelect)promotionSelect.value=selectedSiteId;
+      for(const node of [siteSelect,promotionSelect,seoSiteSelect,editSiteSelect])if(node)node.value=selectedSiteId;
     }else if(ownerSites.length){
       selectedSiteId=ownerSites[0].id;
-      if(siteSelect)siteSelect.value=selectedSiteId;
-      if(promotionSelect)promotionSelect.value=selectedSiteId;
+      for(const node of [siteSelect,promotionSelect,seoSiteSelect,editSiteSelect])if(node)node.value=selectedSiteId;
     }
   }
   function renderSites(){
@@ -368,26 +416,32 @@ async function initOwnerPortal(){
       sitesNode.innerHTML='<div class="owner-empty"><strong>No claimed listings yet</strong><span>Enter the URL of a published Discover listing above. Unclaimed listings remain visible to everyone.</span></div>';
       return;
     }
+    const labels={blue:"Blue featured",gold:"Gold featured",diamond:"Diamond featured"};
     sitesNode.innerHTML=ownerSites.map(site=>{
       const badge=String(site.promotion_badge||"").toLowerCase();
-      const labels={blue:"Blue featured",gold:"Gold featured",diamond:"Diamond featured"};
       const badgeHtml=labels[badge]?'<span class="promo-badge promo-badge--'+badge+'">'+labels[badge]+'</span>':"";
       const logo=site.favicon_url?'<img src="'+escapeHtml(site.favicon_url)+'" alt="" loading="lazy">':'<span>'+escapeHtml(String(site.website_name||"N").slice(0,1))+'</span>';
       return '<article class="owner-listing-card"><div class="owner-listing-logo">'+logo+'</div><div class="owner-listing-copy"><strong>'+escapeHtml(site.website_name)+'</strong><span>'+escapeHtml(site.website_url)+'</span><small>'+escapeHtml(site.category_slug)+'</small></div><div class="owner-listing-meta">'+badgeHtml+'<a href="/website/'+encodeURIComponent(site.slug)+'" target="_blank" rel="noopener noreferrer">Public page ↗</a></div></article>';
     }).join("");
   }
   function updatePromotionPreview(){
-    const amount=Number(budgetSlider?.value||5);
+    const amount=Math.max(1,Math.min(60,Number(budgetSlider?.value||5)));
     const badge=amount>=20?"Diamond":amount>=10?"Gold":amount>=5?"Blue":"None";
     if(budgetValue)budgetValue.textContent="$"+amount;
     if(promotionDays)promotionDays.textContent=amount+" "+(amount===1?"day":"days");
     if(promotionBadge)promotionBadge.textContent=badge;
     if(promotionPlacement)promotionPlacement.textContent=amount>=5?"Homepage + category":"Category rotation";
+    const articles=amount>=40?5:amount>=30?4:amount>=20?3:amount>=10?2:amount>=5?1:0;
+    if(promotionArticles)promotionArticles.textContent=articles?"Up to "+articles+" "+(articles===1?"article":"articles"):"Not included";
     if(payButton)payButton.disabled=!selectedSiteId;
   }
   async function loadAnalytics(){
     const site=selectedSite();
-    if(!site||!analyticsNode){if(analyticsNode)analyticsNode.innerHTML='<div class="owner-empty">Claim a listing to view its statistics.</div>';if(chartWrap)chartWrap.hidden=true;return;}
+    if(!site||!analyticsNode){
+      if(analyticsNode)analyticsNode.innerHTML='<div class="owner-empty">Claim a listing to view its statistics.</div>';
+      if(chartWrap)chartWrap.hidden=true;
+      return;
+    }
     analyticsNode.innerHTML='<div class="owner-empty">Loading verified statistics…</div>';
     try{
       const data=await ownerApi("/owner/analytics?site_id="+encodeURIComponent(site.id));
@@ -415,14 +469,51 @@ async function initOwnerPortal(){
           return '<div class="owner-chart-column" title="'+escapeHtml(day)+': '+total+' events"><span class="owner-chart-value">'+total+'</span><div class="owner-chart-bar" style="height:'+height+'%"></div><small>'+escapeHtml(day.slice(5))+'</small></div>';
         }).join("");
       }
-    }catch(error){analyticsNode.innerHTML='<div class="owner-empty owner-error">'+escapeHtml(error.message)+'</div>';if(chartWrap)chartWrap.hidden=true;}
+    }catch(error){
+      analyticsNode.innerHTML='<div class="owner-empty owner-error">'+escapeHtml(error.message)+'</div>';
+      if(chartWrap)chartWrap.hidden=true;
+    }
+  }
+  async function loadListingEditHistory(){
+    const site=selectedSite();
+    if(!editHistory)return;
+    if(!site){editHistory.innerHTML='<div class="owner-empty">Select a listing to see previous edit requests.</div>';return;}
+    editHistory.innerHTML='<div class="owner-empty">Loading edit history…</div>';
+    try{
+      const result=await ownerApi("/owner/listing-edits?site_id="+encodeURIComponent(site.id));
+      const edits=Array.isArray(result.edits)?result.edits:[];
+      const labels={pending:"Pending review",approved:"Approved",rejected:"Rejected"};
+      editHistory.innerHTML=edits.length?edits.map(item=>'<article class="owner-edit-history-item"><strong>'+escapeHtml(labels[item.status]||item.status)+'</strong><small>Submitted '+escapeHtml(item.submitted_at||"—")+'</small>'+(item.review_note?'<p>'+escapeHtml(item.review_note)+'</p>':"")+'</article>').join(""):'<div class="owner-empty">No listing edits submitted yet.</div>';
+    }catch(error){editHistory.innerHTML='<div class="owner-empty owner-error">'+escapeHtml(error.message)+'</div>';}
+  }
+  async function loadPromotionHistory(){
+    const site=selectedSite();
+    if(!promotionHistory)return;
+    if(!site){promotionHistory.innerHTML='<div class="owner-empty">Choose a listing to view its campaigns.</div>';return;}
+    promotionHistory.innerHTML='<div class="owner-empty">Loading promotion history…</div>';
+    try{
+      const result=await ownerApi("/owner/promotions?site_id="+encodeURIComponent(site.id));
+      const promotions=Array.isArray(result.promotions)?result.promotions:[];
+      const badgeLabels={blue:"Blue",gold:"Gold",diamond:"Diamond"};
+      const slotLabels={available:"Awaiting editorial work",draft:"Draft in progress",pending_review:"Editorial review",published:"Published",rejected:"Needs replacement",cancelled:"Cancelled"};
+      promotionHistory.innerHTML=promotions.length?promotions.map(promo=>{
+        const end=new Date(promo.ends_at);
+        const active=promo.status==="active"&&Number.isFinite(end.getTime())&&end.getTime()>Date.now();
+        const badge=badgeLabels[String(promo.badge||"").toLowerCase()]||"No badge";
+        const slots=Array.isArray(promo.article_slots)?promo.article_slots:[];
+        const statusLabel=active?"Active":promo.status==="cancelled"?"Cancelled":"Ended";
+        const slotHtml=slots.length?'<div class="owner-promotion-slots">'+slots.map(slot=>'<div class="owner-promotion-slot"><span>Article '+Number(slot.slot_number)+'</span><strong>'+escapeHtml(slotLabels[slot.status]||slot.status)+'</strong>'+(slot.article_slug?'<a href="/news/'+encodeURIComponent(slot.article_slug)+'">Open article ↗</a>':"")+'</div>').join("")+'</div>':"";
+        return '<article class="owner-promotion-card"><div class="owner-promotion-card-head"><div><strong>$'+(Number(promo.amount_cents||0)/100).toFixed(2)+' · '+escapeHtml(badge)+'</strong><small>'+Number(promo.duration_days||0)+' days · '+escapeHtml(statusLabel)+'</small></div><small>Ends '+escapeHtml(end.toLocaleDateString())+'</small></div><p>'+Number(promo.articles_used||0)+' of '+Number(promo.included_articles||0)+' editorial articles published</p>'+slotHtml+'</article>';
+      }).join(""):'<div class="owner-empty">No promotion campaigns for this listing yet.</div>';
+    }catch(error){promotionHistory.innerHTML='<div class="owner-empty owner-error">'+escapeHtml(error.message)+'</div>';}
   }
   async function loadSites(){
     const data=await ownerApi("/owner/sites");
     ownerSites=Array.isArray(data.sites)?data.sites:[];
     renderSiteOptions();renderSites();
     if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
-    await loadAnalytics();
+    fillSeoFields();fillListingEditor();
+    await Promise.all([loadAnalytics(),loadListingEditHistory(),loadPromotionHistory()]);
     updatePromotionPreview();
     return ownerSites;
   }
@@ -474,8 +565,7 @@ async function initOwnerPortal(){
     const firebaseApp=appSdk.getApps().find(item=>item.name===appName)||appSdk.initializeApp({apiKey:config.apiKey,authDomain:config.authDomain,projectId:config.projectId,appId:config.appId},appName);
     auth=authSdk.getAuth(firebaseApp);
     await authSdk.setPersistence(auth,authSdk.browserLocalPersistence);
-    const provider=new authSdk.GoogleAuthProvider();
-    provider.setCustomParameters({prompt:"select_account"});
+    const provider=new authSdk.GoogleAuthProvider();provider.setCustomParameters({prompt:"select_account"});
     authSdk.onAuthStateChanged(auth,user=>{void renderUser(user);});
     signInButton.disabled=false;
     signInButton.addEventListener("click",async()=>{
@@ -493,10 +583,8 @@ async function initOwnerPortal(){
     });
     claimForm?.addEventListener("submit",async event=>{
       event.preventDefault();if(!claimForm.reportValidity()||!activeToken)return;
-      const submit=claimForm.querySelector('button[type="submit"]');
-      const data=new FormData(claimForm);
-      submit.disabled=true;submit.textContent="Creating verification tag…";
-      setStatus(claimStatus,"");
+      const submit=claimForm.querySelector('button[type="submit"]'),data=new FormData(claimForm);
+      submit.disabled=true;submit.textContent="Creating verification tag…";setStatus(claimStatus,"");
       try{
         const result=await ownerApi("/owner/claims",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({website_url:data.get("website_url"),email:data.get("email")})});
         if(result.already_claimed){setStatus(claimStatus,result.message,"success");await loadSites();return;}
@@ -522,33 +610,64 @@ async function initOwnerPortal(){
       try{await navigator.clipboard.writeText(claimTag.textContent);setStatus(claimStatus,"Verification tag copied.","success");}
       catch{setStatus(claimStatus,"Copy is unavailable in this browser. Select and copy the tag manually.","error");}
     });
-    siteSelect?.addEventListener("change",async()=>{
-      selectedSiteId=siteSelect.value;
-      if(promotionSelect)promotionSelect.value=selectedSiteId;
+    const syncSelection=async siteId=>{
+      selectedSiteId=siteId;
+      for(const node of [siteSelect,promotionSelect,seoSiteSelect,editSiteSelect])if(node)node.value=siteId;
       if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
-      await loadAnalytics();updatePromotionPreview();
-    });
-    promotionSelect?.addEventListener("change",()=>{
-      selectedSiteId=promotionSelect.value;
-      if(siteSelect)siteSelect.value=selectedSiteId;
-      if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
-      void loadAnalytics();updatePromotionPreview();
-    });
+      fillSeoFields();fillListingEditor();updatePromotionPreview();
+      await Promise.all([loadAnalytics(),loadListingEditHistory(),loadPromotionHistory()]);
+    };
+    siteSelect?.addEventListener("change",()=>void syncSelection(siteSelect.value));
+    promotionSelect?.addEventListener("change",()=>void syncSelection(promotionSelect.value));
+    seoSiteSelect?.addEventListener("change",()=>void syncSelection(seoSiteSelect.value));
+    editSiteSelect?.addEventListener("change",()=>void syncSelection(editSiteSelect.value));
     ga4Form?.addEventListener("submit",async event=>{
-      event.preventDefault();
-      if(!selectedSiteId){setStatus(ga4Status,"Select a claimed listing first.","error");return;}
-      const submit=ga4Form.querySelector('button[type="submit"]');
-      submit.disabled=true;
+      event.preventDefault();if(!selectedSiteId){setStatus(ga4Status,"Select a claimed listing first.","error");return;}
+      const submit=ga4Form.querySelector('button[type="submit"]');submit.disabled=true;
       try{
         const result=await ownerApi("/owner/settings",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({site_id:selectedSiteId,ga4_measurement_id:ga4Input.value})});
-        setStatus(ga4Status,result.message,"success");
-        await loadSites();
+        setStatus(ga4Status,result.message,"success");await loadSites();
       }catch(error){setStatus(ga4Status,error.message,"error");}
+      finally{submit.disabled=false;}
+    });
+    seoForm?.addEventListener("submit",async event=>{
+      event.preventDefault();
+      if(!selectedSiteId){setStatus(seoStatus,"Choose a claimed listing first.","error");return;}
+      if(!seoForm.reportValidity())return;
+      const submit=seoForm.querySelector('button[type="submit"]'),data=new FormData(seoForm);submit.disabled=true;
+      try{
+        const result=await ownerApi("/owner/settings",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({
+          site_id:selectedSiteId,
+          seo_title:data.get("seo_title"),seo_description:data.get("seo_description"),
+          og_title:data.get("og_title"),og_description:data.get("og_description")
+        })});
+        setStatus(seoStatus,result.message||"SEO settings saved.","success");await loadSites();
+      }catch(error){setStatus(seoStatus,error.message,"error");}
+      finally{submit.disabled=false;}
+    });
+    editForm?.addEventListener("submit",async event=>{
+      event.preventDefault();
+      if(!selectedSiteId){setStatus(editStatus,"Choose a claimed listing first.","error");return;}
+      if(!editForm.reportValidity())return;
+      const submit=editForm.querySelector('button[type="submit"]'),data=new FormData(editForm);
+      const split=value=>String(value||"").split(/[,\n]/).map(item=>item.trim()).filter(Boolean);
+      const changes={
+        website_name:data.get("website_name"),category_slug:data.get("category_slug"),tagline:data.get("tagline"),
+        pricing_model:data.get("pricing_model"),short_description:data.get("short_description"),
+        long_description:data.get("long_description"),tags:split(data.get("tags")),platforms:split(data.get("platforms")),
+        features:String(data.get("features")||"").split(/\r?\n/).map(item=>item.trim()).filter(Boolean),
+        github_url:data.get("github_url"),documentation_url:data.get("documentation_url"),social_url:data.get("social_url")
+      };
+      submit.disabled=true;
+      try{
+        const result=await ownerApi("/owner/listing-edits",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({site_id:selectedSiteId,changes})});
+        setStatus(editStatus,result.message||"Changes submitted for editorial review.","success");await loadListingEditHistory();
+      }catch(error){setStatus(editStatus,error.message,"error");}
       finally{submit.disabled=false;}
     });
     budgetSlider?.addEventListener("input",updatePromotionPreview);
     payButton?.addEventListener("click",async()=>{
-      if(!selectedSiteId){setStatus(payStatus,"Choose a claimed listing to promote.","error");return;}
+      if(!selectedSiteId){setStatus(payStatus,"Choose a claimed listing first.","error");return;}
       payButton.disabled=true;payButton.textContent="Creating secure PayPal order…";
       try{
         const result=await ownerApi("/owner/promotions/create-order",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({site_id:selectedSiteId,amount_usd:Number(budgetSlider.value)})});
@@ -557,6 +676,7 @@ async function initOwnerPortal(){
       }catch(error){setStatus(payStatus,error.message,"error");}
       finally{payButton.disabled=false;payButton.textContent="Continue to PayPal";}
     });
+    updatePromotionPreview();
   }catch(error){messageNode.textContent=error.message||"Google sign-in is currently unavailable.";signInButton.disabled=true;}
 }
 function initDirectoryAnalytics(){
