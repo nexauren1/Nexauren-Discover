@@ -43,6 +43,7 @@ node --check worker/directory/validation.js
 node --check worker/directory/translation.js
 node --input-type=module --check < directory-site/js/app.js
 node --test test/*.test.mjs
+python scripts/test_directory_owner_migrations.py
 
 echo "Applying versioned migrations to the dedicated staging D1 database..."
 npx wrangler d1 migrations apply discover-test-db --remote --config wrangler.jsonc
