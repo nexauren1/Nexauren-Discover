@@ -26,7 +26,7 @@ function siteCard(site){
     :'<div class="site-card-cover site-card-cover-empty"><span class="site-card-fallback-logo">'+icon+'</span><small>Product preview</small></div>';
   const tags=parseArray(site.tags_json).slice(0,3).map(tag=>'<span class="tag-chip">'+escapeHtml(tag)+'</span>').join("");
   const badge=String(site.promotion_badge||"").toLowerCase();
-  const badgeLabels={blue:"Blue featured",gold:"Gold featured",diamond:"Diamond featured"};
+  const badgeLabels={blue:"Blue · Sponsored",gold:"Gold · Sponsored",diamond:"Diamond · Sponsored"};
   const badgeIcon={blue:"✦",gold:"✧",diamond:"◇"};
   const badgeHtml=badgeLabels[badge]?'<span class="promo-badge promo-badge--'+badge+'"><span class="promo-badge-symbol" aria-hidden="true">'+badgeIcon[badge]+'</span>'+badgeLabels[badge]+'</span>':"";
   const cardClass=["blue","gold","diamond"].includes(badge)?" site-card--"+badge:"";
