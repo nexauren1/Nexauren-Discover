@@ -64,7 +64,7 @@ test("requires at least one editable field and caps list lengths", () => {
 
 test("owner Listing Editor submits review requests and exposes request history", () => {
   const owners = readFileSync(new URL("../worker/directory/owners.js", import.meta.url), "utf8");
-  const frontend = readFileSync(new URL("../directory-site/js/app.js", import.meta.url), "utf8");
+  const frontend = readFileSync(new URL("../directory-site/js/owner-studio.js", import.meta.url), "utf8");
   const publicPage = readFileSync(new URL("../worker/directory/api.js", import.meta.url), "utf8");
   const module = readFileSync(new URL("../worker/directory/listing-edits.js", import.meta.url), "utf8");
 
@@ -82,13 +82,13 @@ test("owner Listing Editor submits review requests and exposes request history",
 
 test("admin can inspect pending owner edits and approve or reject them", () => {
   const api = readFileSync(new URL("../worker/directory/api.js", import.meta.url), "utf8");
-  const app = readFileSync(new URL("../directory-site/js/app.js", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../directory-site/js/admin-extensions.js", import.meta.url), "utf8");
   const module = readFileSync(new URL("../worker/directory/listing-edits.js", import.meta.url), "utf8");
 
   assert.ok(api.includes("/api/v2/directory/admin/listing-edits"));
   assert.ok(api.includes("reviewDirectoryListingEdit"));
   assert.ok(api.includes("await adminUser(request,env)"));
-  assert.ok(app.includes('api("/admin/listing-edits?status=pending"'));
+  assert.ok(app.includes('request("/admin/listing-edits?status=pending"'));
   assert.ok(app.includes('data-edit-decision="approved"'));
   assert.ok(app.includes('data-edit-decision="rejected"'));
   assert.ok(module.includes("reviewed_by"));
