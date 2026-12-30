@@ -239,7 +239,7 @@ async function loadAdminEditorial(token,status){
     accountNode.textContent="Google account: "+(user.email||"authenticated user");
     if(loadedUid===user.uid||loadingUid===user.uid)return;
     loadingUid=user.uid;messageNode.textContent="Checking administrator permissions…";
-    try{const token=await user.getIdToken(true);activeToken=token;await loadAdminQueue(token,currentStatus);loadedUid=user.uid;}
+    try{const token=await user.getIdToken(true);activeToken=token;await Promise.all([loadAdminQueue(token,currentStatus),loadAdminListingEdits(token),loadAdminEditorial(token)]);loadedUid=user.uid;}
     catch(error){messageNode.textContent=adminAuthError(error);}
     finally{if(loadingUid===user.uid)loadingUid=null;}
   };
@@ -262,7 +262,34 @@ async function loadAdminEditorial(token,status){
       catch(error){messageNode.textContent=adminAuthError(error);signInButton.disabled=false;}
     });
     signOutButton.addEventListener("click",async()=>{signOutButton.disabled=true;try{await authSdk.signOut(auth);}catch(error){messageNode.textContent=adminAuthError(error);}finally{signOutButton.disabled=false;}});
-    if(refreshButton)refreshButton.addEventListener("click",()=>{if(activeToken)void loadAdminQueue(activeToken,currentStatus);});
+    if(refreshButton)refreshButton.addEventListener("click",()=>{if(activeToken)void Promise.all([loadAdminQueue(activeToken,currentStatus),loadAdminListingEdits(activeToken),loadAdminEditorial(activeToken)]);});
+    document.querySelector("#admin-edits-refresh")?.addEventListener("click",()=>{if(activeToken)void loadAdminListingEdits(activeToken);});
+    document.querySelector("#admin-editorial-refresh")?.addEventListener("click",()=>{if(activeToken)void loadAdminEditorial(activeToken);});
+    document.querySelector("#admin-editorial-status")?.addEventListener("change",event=>{if(activeToken)void loadAdminEditorial(activeToken,event.target.value);});
+    document.querySelector("#admin-editorial-reset")?.addEventListener("click",()=>{
+      const form=document.querySelector("#admin-editorial-form");if(!form)return;form.reset();form.querySelector("#admin-editorial-id").value="";
+      const note=document.querySelector("#admin-editorial-message");if(note){note.textContent="New article draft.";note.className="form-message";}
+    });
+    const editorialForm=document.querySelector("#admin-editorial-form");
+    editorialForm?.addEventListener("submit",async event=>{
+      event.preventDefault();if(!activeToken||!editorialForm.reportValidity())return;
+      const submitter=event.submitter,desiredStatus=submitter?.value||"draft";
+      const form=new FormData(editorialForm),articleId=String(form.get("article_id")||"").trim();
+      const payload={title:form.get("title"),excerpt:form.get("excerpt"),body_markdown:form.get("body_markdown"),seo_title:form.get("seo_title"),seo_description:form.get("seo_description"),status:desiredStatus,site_id:form.get("site_id"),promotion_slot_id:form.get("promotion_slot_id")};
+      if(!payload.promotion_slot_id)delete payload.promotion_slot_id;
+      if(!payload.site_id)delete payload.site_id;
+      const notice=document.querySelector("#admin-editorial-message");
+      const buttons=[...editorialForm.querySelectorAll('button[type="submit"]')];buttons.forEach(button=>button.disabled=true);
+      try{
+        const endpoint=articleId?"/admin/articles/"+encodeURIComponent(articleId):"/admin/articles";
+        const result=await api(endpoint,{method:articleId?"PATCH":"POST",headers:{authorization:"Bearer "+activeToken,"content-type":"application/json"},body:JSON.stringify(payload)});
+        if(notice){notice.textContent=result.message||"Article saved.";notice.className="form-message is-visible is-success";}
+        if(!articleId)editorialForm.reset();
+        editorialForm.querySelector("#admin-editorial-id").value="";
+        await loadAdminEditorial(activeToken,desiredStatus);
+      }catch(error){if(notice){notice.textContent=adminAuthError(error);notice.className="form-message is-visible is-error";}}
+      finally{buttons.forEach(button=>button.disabled=false);}
+    });
     if(tabs)tabs.addEventListener("click",event=>{const tab=event.target.closest("[data-status]");if(!tab)return;currentStatus=tab.dataset.status;if(activeToken)void loadAdminQueue(activeToken,currentStatus);});
     if(candidateForm)candidateForm.addEventListener("submit",async event=>{
       event.preventDefault();if(!candidateForm.reportValidity()||!activeToken)return;
