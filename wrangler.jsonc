@@ -27,7 +27,8 @@
     "DIRECTORY_V1": "true",
     "DIRECTORY_ROBOTS": "noindex,nofollow",
     "DIRECTORY_FROM_EMAIL": "Nexauren Discover <discover@mail.nexaurenstory.com>",
-    "DIRECTORY_REPLY_TO_EMAIL": "nexaurenstore@gmail.com"
+    "DIRECTORY_REPLY_TO_EMAIL": "nexaurenstore@gmail.com",
+    "PAYPAL_ENV": "sandbox"
   },
   "routes": [
     {
