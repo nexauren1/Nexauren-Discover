@@ -339,6 +339,7 @@ async function initOwnerPortal(){
   const promotionDays=document.querySelector("#owner-promotion-days");
   const promotionBadge=document.querySelector("#owner-promotion-badge");
   const promotionPlacement=document.querySelector("#owner-promotion-placement");
+  const promotionArticles=document.querySelector("#owner-promotion-articles");
   const payButton=document.querySelector("#owner-paypal-start");
   const payStatus=document.querySelector("#owner-paypal-status");
   const seoForm=document.querySelector("#owner-seo-form");
@@ -454,6 +455,8 @@ async function initOwnerPortal(){
     if(promotionDays)promotionDays.textContent=amount+" "+(amount===1?"day":"days");
     if(promotionBadge)promotionBadge.textContent=badge;
     if(promotionPlacement)promotionPlacement.textContent=amount>=5?"Homepage + category":"Category rotation";
+    const articles=amount>=40?5:amount>=30?4:amount>=20?3:amount>=10?2:amount>=5?1:0;
+    if(promotionArticles)promotionArticles.textContent=articles?"Up to "+articles+" "+(articles===1?"article":"articles"):"Not included";
     if(payButton)payButton.disabled=!selectedSiteId;
   }
   async function loadAnalytics(){
