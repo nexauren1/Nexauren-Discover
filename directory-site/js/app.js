@@ -182,26 +182,16 @@ async function loadAdminQueue(token,status="pending"){
 }
 async function loadAdminListingEdits(token){
   const list=document.querySelector("#admin-listing-edits");
-  const refresh=document.querySelector("#admin-edits-refresh");
-  const feedback=document.querySelector("#admin-edits-message");
   if(!list)return;
-  if(refresh)refresh.disabled=true;
-  list.innerHTML='<div class="admin-empty">Loading owner changes…</div>';
   try{
     const result=await api("/admin/listing-edits?status=pending",{headers:{authorization:"Bearer "+token}});
     const edits=Array.isArray(result.edits)?result.edits:[];
-    if(!edits.length){
-      list.innerHTML='<div class="admin-empty"><h3>No owner changes pending</h3><p>Requests from verified owners will appear here.</p></div>';
-      return;
-    }
+    if(!edits.length){list.innerHTML='<div class="admin-empty"><h3>No owner changes pending</h3><p>Requests from verified owners will appear here.</p></div>';return;}
     const labels={website_name:"Product name",category_slug:"Category",tagline:"Tagline",pricing_model:"Pricing model",short_description:"Short description",long_description:"Full description",tags:"Tags",platforms:"Platforms",features:"Key features",github_url:"GitHub",documentation_url:"Documentation",social_url:"Social profile"};
     list.innerHTML=edits.map(item=>{
       let changes={};try{changes=JSON.parse(item.changes_json||"{}");}catch{}
-      const details=Object.entries(changes).map(([key,value])=>{
-        const display=Array.isArray(value)?value.join(", "):value===null?"Remove link":String(value??"");
-        return '<div class="admin-edit-change"><strong>'+escapeHtml(labels[key]||key)+'</strong><p>'+escapeHtml(display)+'</p></div>';
-      }).join("");
-      return '<article class="admin-edit-card" data-edit-id="'+escapeHtml(item.id)+'"><div class="admin-edit-card-head"><div><p class="eyebrow">OWNER LISTING EDIT</p><h3>'+escapeHtml(item.website_name)+'</h3><a href="/website/'+encodeURIComponent(item.slug)+'" target="_blank" rel="noopener noreferrer">'+escapeHtml(item.website_url)+' ↗</a></div><span class="admin-edit-owner">'+escapeHtml(item.owner_email)+'</span></div><div class="admin-edit-changes">'+details+'</div><div class="admin-edit-actions"><button class="button button-primary" type="button" data-edit-decision="approved">Approve changes</button><button class="button button-quiet" type="button" data-edit-decision="rejected">Reject</button></div></article>';
+      const details=Object.entries(changes).map(([key,value])=>'<div class="admin-edit-change"><strong>'+escapeHtml(labels[key]||key)+'</strong><p>'+escapeHtml(Array.isArray(value)?value.join(", "):String(value??""))+'</p></div>').join("");
+      return '<article class="admin-edit-card" data-edit-id="'+escapeHtml(item.id)+'"><div class="admin-edit-card-head"><div><p class="eyebrow">OWNER LISTING EDIT</p><h3>'+escapeHtml(item.website_name)+'</h3><a href="/website/'+encodeURIComponent(item.slug)+'">'+escapeHtml(item.website_url)+'</a></div><span class="admin-edit-owner">'+escapeHtml(item.owner_email)+'</span></div><div class="admin-edit-changes">'+details+'</div><div class="admin-edit-actions"><button class="button button-primary" type="button" data-edit-decision="approved">Approve changes</button><button class="button button-quiet" type="button" data-edit-decision="rejected">Reject</button></div></article>';
     }).join("");
     list.querySelectorAll("[data-edit-decision]").forEach(button=>button.addEventListener("click",async()=>{
       const card=button.closest("[data-edit-id]"),id=card?.dataset.editId,decision=button.dataset.editDecision;
@@ -209,37 +199,59 @@ async function loadAdminListingEdits(token){
       if(decision==="approved"&&!confirm("Approve these changes and update the public listing?"))return;
       const note=decision==="rejected"?(prompt("Optional note for the owner:","")||""):"";
       const buttons=[...card.querySelectorAll("button")];buttons.forEach(node=>node.disabled=true);
-      try{
-        const response=await api("/admin/listing-edits/"+encodeURIComponent(id)+"/review",{method:"PATCH",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({decision,note})});
-        if(feedback)feedback.textContent=response.message||"Review saved.";
-        await loadAdminListingEdits(token);
-      }catch(error){if(feedback)feedback.textContent=adminAuthError(error);buttons.forEach(node=>node.disabled=false);}
+      try{await api("/admin/listing-edits/"+encodeURIComponent(id)+"/review",{method:"PATCH",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({decision,note})});await loadAdminListingEdits(token);}
+      catch(error){buttons.forEach(node=>node.disabled=false);const feedback=document.querySelector("#admin-edits-message");if(feedback)feedback.textContent=adminAuthError(error);}
     }));
   }catch(error){list.innerHTML='<div class="admin-error">'+escapeHtml(adminAuthError(error))+'</div>';}
-  finally{if(refresh)refresh.disabled=false;}
 }
 async function loadAdminEditorial(token,status){
   const list=document.querySelector("#admin-editorial-list");
+  if(!list)return;
   const statusSelect=document.querySelector("#admin-editorial-status");
   const slotSelect=document.querySelector("#admin-editorial-slot");
   const siteSelect=document.querySelector("#admin-editorial-site");
-  const refresh=document.querySelector("#admin-editorial-refresh");
-  if(!list)return;
-  const chosenStatus=status||statusSelect?.value||"draft";
-  if(statusSelect)statusSelect.value=chosenStatus;
-  if(refresh)refresh.disabled=true;
-  list.innerHTML='<div class="admin-empty">Loading editorial articles…</div>';
+  const chosen=status||statusSelect?.value||"draft";
+  if(statusSelect)statusSelect.value=chosen;
   try{
-    const [data,options]=await Promise.all([
-      api("/admin/articles?status="+encodeURIComponent(chosenStatus),{headers:{authorization:"Bearer "+token}}),
+    const results=await Promise.all([
+      api("/admin/articles?status="+encodeURIComponent(chosen),{headers:{authorization:"Bearer "+token}}),
       api("/admin/article-slots",{headers:{authorization:"Bearer "+token}})
     ]);
-    const articles=Array.isArray(data.articles)?data.articles:[];
-    const slots=Array.isArray(options.slots)?options.slots:[];
-    const listings=Array.isArray(options.listings)?options.listings:[];
-    if(slotSelect){
-      const previous=slotSelect.value;
-      slotSelect.innerHTML='<option value="">No promotional slot — editorial article</option>'+slots.map(slot=>'<option value="'+escapeHtml(slot.id)+'">
+    const articles=Array.isArray(results[0].articles)?results[0].articles:[];
+    const slots=Array.isArray(results[1].slots)?results[1].slots:[];
+    const sites=Array.isArray(results[1].listings)?results[1].listings:[];
+    const previousSlot=slotSelect?.value||"",previousSite=siteSelect?.value||"";
+    if(slotSelect){slotSelect.innerHTML='<option value="">No promotional slot — editorial article</option>'+slots.map(slot=>'<option value="'+escapeHtml(slot.id)+'">$'+Math.round(Number(slot.amount_cents||0)/100)+' '+escapeHtml(String(slot.badge||"").toUpperCase())+' · '+escapeHtml(slot.website_name)+' · Article '+Number(slot.slot_number)+'</option>').join("");if(slots.some(slot=>slot.id===previousSlot))slotSelect.value=previousSlot;}
+    if(siteSelect){siteSelect.innerHTML='<option value="">No related listing</option>'+sites.map(site=>'<option value="'+escapeHtml(site.id)+'">'+escapeHtml(site.website_name)+'</option>').join("");if(sites.some(site=>site.id===previousSite))siteSelect.value=previousSite;}
+    if(!articles.length){list.innerHTML='<div class="admin-empty"><h3>No articles in this queue</h3><p>Create an original article above or choose another status.</p></div>';return;}
+    const names={draft:"Draft",pending_review:"Pending review",published:"Published",rejected:"Rejected",archived:"Archived"};
+    list.innerHTML=articles.map(article=>'<article class="admin-article-card" data-article-id="'+escapeHtml(article.id)+'"><div class="admin-article-card-head"><div><p class="eyebrow">'+(Number(article.is_sponsored)===1?"SPONSORED EDITORIAL":"NEXAUREN NEWS")+'</p><h3>'+escapeHtml(article.title)+'</h3><p>'+escapeHtml(article.excerpt)+'</p><small>'+escapeHtml(names[article.status]||article.status)+(article.website_name?" · "+escapeHtml(article.website_name):"")+'</small></div>'+(article.status==="published"?'<a href="/news/'+encodeURIComponent(article.slug)+'">Open article ↗</a>':"")+'</div><div class="admin-article-card-actions"><button class="button button-quiet" type="button" data-article-edit="'+escapeHtml(article.id)+'">Edit article</button>'+(article.status==="published"?"":'<button class="button button-primary" type="button" data-article-publish="'+escapeHtml(article.id)+'">Approve &amp; publish</button>')+'</div></article>').join("");
+    list.querySelectorAll("[data-article-edit]").forEach(button=>button.addEventListener("click",()=>{
+      const article=articles.find(item=>item.id===button.dataset.articleEdit),form=document.querySelector("#admin-editorial-form");
+      if(!article||!form)return;
+      form.querySelector("#admin-editorial-id").value=article.id;
+      form.querySelector("#admin-editorial-title").value=article.title||"";
+      form.querySelector("#admin-editorial-excerpt").value=article.excerpt||"";
+      form.querySelector("#admin-editorial-body").value=article.body_markdown||"";
+      form.querySelector("#admin-editorial-seo-title").value=article.seo_title||"";
+      form.querySelector("#admin-editorial-seo-description").value=article.seo_description||"";
+      if(siteSelect)siteSelect.value=article.site_id||"";
+      if(slotSelect)slotSelect.value=article.promotion_slot_id||"";
+      form.scrollIntoView({behavior:"smooth",block:"start"});
+    }));
+    list.querySelectorAll("[data-article-publish]").forEach(button=>button.addEventListener("click",async()=>{
+      const id=button.dataset.articlePublish;
+      if(!confirm("Approve and publish this article on Nexauren News?"))return;
+      button.disabled=true;
+      try{
+        const result=await api("/admin/articles/"+encodeURIComponent(id),{method:"PATCH",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({status:"published"})});
+        const feedback=document.querySelector("#admin-editorial-message");if(feedback){feedback.textContent=result.message||"Article published.";feedback.className="form-message is-visible is-success";}
+        await loadAdminEditorial(token,chosen);
+      }catch(error){button.disabled=false;const feedback=document.querySelector("#admin-editorial-message");if(feedback){feedback.textContent=adminAuthError(error);feedback.className="form-message is-visible is-error";}}
+    }));
+  }catch(error){list.innerHTML='<div class="admin-error">'+escapeHtml(adminAuthError(error))+'</div>';}
+}
+async function initAdmin(){
   const signInButton=document.querySelector("#admin-google-signin");
   if(!signInButton)return;
   const signOutButton=document.querySelector("#admin-signout");
