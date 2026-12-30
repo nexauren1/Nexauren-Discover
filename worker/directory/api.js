@@ -860,19 +860,22 @@ export async function handleDirectoryRequest(request,env) {
   }
   if(url.pathname==="/sitemap.xml") {
     if(!env.DB) return new Response("Sitemap database unavailable",{status:503});
-    const [rows,categoryRows,countRow]=await Promise.all([
+    const [rows,categoryRows,countRow,articleRows]=await Promise.all([
       env.DB.prepare("SELECT slug,COALESCE(updated_at,published_at) AS lastmod FROM directory_sites WHERE status='published' ORDER BY updated_at DESC LIMIT 45000").all(),
       env.DB.prepare("SELECT category_slug,COUNT(*) AS total FROM directory_sites WHERE status='published' GROUP BY category_slug").all(),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites WHERE status='published'").first()
+      env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites WHERE status='published'").first(),
+      env.DB.prepare("SELECT slug,published_at FROM directory_articles WHERE status='published' ORDER BY published_at DESC LIMIT 45000").all()
     ]);
     const origin=siteOrigin(env,url);
     const totalPublished=Number(countRow?.total||0);
     const pages=["/","/about","/submit","/privacy","/terms"];
     if(totalPublished>=DIRECTORY_LAUNCH_MINIMUM)pages.push("/categories");
+    if((articleRows.results||[]).length)pages.push("/news");
     const urls=pages.map(path=>"<url><loc>"+origin+path+"</loc></url>");
     const populatedCategories=new Set((categoryRows.results||[]).filter(row=>Number(row.total)>0).map(row=>row.category_slug));
     for(const category of CATEGORIES) if(populatedCategories.has(category[0])) urls.push("<url><loc>"+origin+"/category/"+encodeURIComponent(category[0])+"</loc></url>");
     for(const site of rows.results||[]) urls.push("<url><loc>"+origin+"/website/"+encodeURIComponent(site.slug)+"</loc>"+(site.lastmod?"<lastmod>"+escapeHtml(String(site.lastmod).slice(0,10))+"</lastmod>":"")+"</url>");
+    for(const article of articleRows.results||[]) urls.push("<url><loc>"+origin+"/news/"+encodeURIComponent(article.slug)+"</loc>"+(article.published_at?"<lastmod>"+escapeHtml(String(article.published_at).slice(0,10))+"</lastmod>":"")+"</url>");
     return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls.join("")+"</urlset>",{headers:{"content-type":"application/xml; charset=utf-8","cache-control":"public, max-age=300, s-maxage=900"}});
   }
   if(url.pathname.includes(".") && !url.pathname.endsWith("/")) {
