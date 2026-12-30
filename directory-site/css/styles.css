@@ -700,6 +700,37 @@ a{color:inherit}
 .owner-promotion-preview strong{font-size:12px;color:#283753}
 .owner-promotion-disclaimer{font-size:10px;line-height:1.7;color:#8390a3;margin:10px 0 15px}
 .owner-paypal-button{min-width:220px}
+.owner-listing-edit-form{display:grid;gap:15px}
+.owner-edit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.owner-edit-grid label{display:flex;flex-direction:column;gap:7px;color:#53617a;font-size:10px;font-weight:800}
+.owner-edit-grid label small{color:#94a0b2;font-size:9px;font-weight:600}
+.owner-edit-grid input,.owner-edit-grid textarea,.owner-edit-grid select{width:100%;min-height:43px;padding:11px 12px;border:1px solid #dfe6f1;border-radius:10px;background:#fff;color:#24314e;font:inherit;font-size:12px;line-height:1.55;resize:vertical}
+.owner-edit-grid textarea{min-height:82px}
+.owner-edit-grid input:focus,.owner-edit-grid textarea:focus,.owner-edit-grid select:focus{outline:none;border-color:#8ea2f0;box-shadow:0 0 0 3px rgba(83,107,229,.1)}
+.owner-edit-wide{grid-column:1/-1}
+.owner-edit-actions{display:flex;align-items:center;gap:13px;flex-wrap:wrap}
+.owner-edit-actions .button{min-height:43px}
+.owner-edit-actions .owner-inline-status{margin:0}
+.owner-edit-history-wrap{margin-top:20px;display:grid;gap:10px}
+.owner-edit-history-wrap>strong{font-size:11px;color:#45536e}
+.owner-edit-history{display:grid;gap:8px}
+.owner-edit-history-item{display:flex;align-items:center;gap:12px;padding:11px 13px;border:1px solid #e5ebf3;border-radius:11px;background:#fbfcff}
+.owner-edit-history-item strong{font-size:10px;color:#42567b}
+.owner-edit-history-item small{margin-left:auto;font-size:9px;color:#8793a5}
+.owner-edit-history-item p{flex-basis:100%;font-size:10px;color:#758199;margin:0}
+.admin-edit-review-panel{margin-top:18px;padding:22px;border:1px solid #e5eaf2;border-radius:18px;background:#fff;box-shadow:0 12px 32px rgba(31,48,84,.05)}
+.admin-listing-edits{display:grid;gap:12px}
+.admin-edit-card{padding:16px;border:1px solid #e3e9f2;border-radius:14px;background:#fbfcff}
+.admin-edit-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.admin-edit-card-head h3{margin:2px 0 5px;font-size:15px;color:#22314e}
+.admin-edit-card-head a{font-size:10px;color:#6374c8;overflow-wrap:anywhere}
+.admin-edit-owner{font-size:10px;color:#7b8799;text-align:right}
+.admin-edit-changes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:14px 0}
+.admin-edit-change{padding:10px;border:1px solid #e7edf5;border-radius:10px;background:#fff}
+.admin-edit-change strong{font-size:9px;color:#7b8799;text-transform:uppercase;letter-spacing:.04em}
+.admin-edit-change p{font-size:11px;line-height:1.6;color:#35435e;margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.admin-edit-actions{display:flex;gap:8px;flex-wrap:wrap}
+.admin-edit-actions .button{min-height:37px;padding:8px 13px;font-size:10px}
 .owner-seo-form{display:grid;gap:15px}
 .owner-seo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .owner-seo-grid label{display:flex;flex-direction:column;gap:7px;color:#53617a;font-size:10px;font-weight:800}
@@ -760,6 +791,15 @@ a{color:inherit}
   .owner-dashboard-heading h2{font-size:25px}
   .owner-panel{padding:17px}
   .owner-claim-form,.owner-ga4-form{grid-template-columns:1fr}
+  .owner-edit-grid,.admin-edit-changes{grid-template-columns:1fr}
+  .owner-edit-wide{grid-column:auto}
+  .owner-edit-actions{align-items:stretch;flex-direction:column}
+  .owner-edit-actions .button{width:100%}
+  .owner-edit-history-item{align-items:flex-start;flex-direction:column}
+  .owner-edit-history-item small{margin-left:0}
+  .admin-edit-card-head{flex-direction:column}
+  .admin-edit-owner{text-align:left}
+  .admin-edit-actions .button{flex:1}
   .owner-seo-grid{grid-template-columns:1fr}
   .owner-seo-actions{align-items:stretch;flex-direction:column}
   .owner-seo-actions .button{width:100%}
