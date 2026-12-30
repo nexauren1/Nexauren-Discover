@@ -1,6 +1,7 @@
 import { requireDiscoverUser } from "../discover/auth.js";
 import { normalizeWebsiteUrl } from "./validation.js";
 import { normalizeOwnerSeoInput } from "./owner-seo.js";
+import { normalizeOwnerListingChanges, createOwnerListingEdit, listOwnerListingEdits } from "./listing-edits.js";
 
 function json(data,status=200) {
   return new Response(JSON.stringify(data),{
@@ -166,7 +167,7 @@ async function ownedSite(db,userId,siteId) {
 }
 async function ownerSites(db,userId) {
   const result=await db.prepare(
-    "SELECT s.id,s.slug,s.website_url,s.website_name,s.category_slug,s.description,s.tagline,s.short_description,s.image_url,s.favicon_url,s.published_at,COALESCE(st.ga4_measurement_id,'') AS ga4_measurement_id,COALESCE(st.seo_title,'') AS seo_title,COALESCE(st.seo_description,'') AS seo_description,COALESCE(st.og_title,'') AS og_title,COALESCE(st.og_description,'') AS og_description,(SELECT p.badge FROM directory_promotions p WHERE p.site_id=s.id AND p.status='active' AND datetime(p.ends_at)>datetime('now') ORDER BY p.amount_cents DESC,p.ends_at DESC LIMIT 1) AS promotion_badge,(SELECT MAX(p.ends_at) FROM directory_promotions p WHERE p.site_id=s.id AND p.status='active' AND datetime(p.ends_at)>datetime('now')) AS promotion_ends_at FROM directory_sites s JOIN directory_site_owners o ON o.site_id=s.id LEFT JOIN directory_site_settings st ON st.site_id=s.id WHERE o.user_id=? AND s.status='published' ORDER BY s.website_name"
+    "SELECT s.id,s.slug,s.website_url,s.website_name,s.category_slug,s.description,s.tagline,s.short_description,s.long_description,s.tags_json,s.features_json,s.platforms_json,s.pricing_model,s.github_url,s.documentation_url,s.social_url,s.image_url,s.favicon_url,s.published_at,COALESCE(st.ga4_measurement_id,'') AS ga4_measurement_id,COALESCE(st.seo_title,'') AS seo_title,COALESCE(st.seo_description,'') AS seo_description,COALESCE(st.og_title,'') AS og_title,COALESCE(st.og_description,'') AS og_description,(SELECT p.badge FROM directory_promotions p WHERE p.site_id=s.id AND p.status='active' AND datetime(p.ends_at)>datetime('now') ORDER BY p.amount_cents DESC,p.ends_at DESC LIMIT 1) AS promotion_badge,(SELECT MAX(p.ends_at) FROM directory_promotions p WHERE p.site_id=s.id AND p.status='active' AND datetime(p.ends_at)>datetime('now')) AS promotion_ends_at FROM directory_sites s JOIN directory_site_owners o ON o.site_id=s.id LEFT JOIN directory_site_settings st ON st.site_id=s.id WHERE o.user_id=? AND s.status='published' ORDER BY s.website_name"
   ).bind(userId).all();
   return Array.isArray(result.results)?result.results:[];
 }
@@ -262,6 +263,30 @@ async function handleOwnerSites(request,env) {
   if(request.method!=="GET")return json({error:"method_not_allowed"},405);
   const user=await requireDiscoverUser(request,env);
   return json({sites:await ownerSites(env.DB,user.id)});
+}
+async function handleOwnerListingEdits(request,env,url) {
+  const user=await requireDiscoverUser(request,env);
+  if(request.method==="GET"){
+    const siteId=String(url.searchParams.get("site_id")||"").slice(0,80);
+    if(!siteId)fail(422,"site_required","Choose a listing to view its edit history.");
+    await ownedSite(env.DB,user.id,siteId);
+    return json({edits:await listOwnerListingEdits(env.DB,user.id,siteId)});
+  }
+  if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+  if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
+  if(Number(user.email_verified)!==1||!user.email)fail(403,"verified_email_required","A verified account email is required.");
+  const body=await bodyJson(request);
+  const siteId=String(body.site_id||"").slice(0,80);
+  await ownedSite(env.DB,user.id,siteId);
+  const normalized=normalizeOwnerListingChanges(body.changes||{});
+  if(!normalized.ok)fail(422,"invalid_listing_changes",normalized.message);
+  if(normalized.changes.category_slug){
+    const category=await env.DB.prepare("SELECT slug FROM directory_categories WHERE slug=? AND is_active=1 LIMIT 1").bind(normalized.changes.category_slug).first();
+    if(!category)fail(422,"invalid_category","Choose an active Discover category.");
+  }
+  const result=await createOwnerListingEdit(env.DB,user.id,siteId,normalized.changes);
+  if(result.conflict)return json({error:"edit_already_pending",message:"This listing already has an edit awaiting editorial review. Wait for the current request to be reviewed."},409);
+  return json({ok:true,edit:result,message:"Your changes were submitted for editorial review. The public listing stays unchanged until approval."},201);
 }
 async function handleOwnerAnalytics(request,env,url) {
   if(request.method!=="GET")return json({error:"method_not_allowed"},405);
@@ -425,6 +450,7 @@ export async function handleDirectoryOwnerApi(request,env,url) {
     if(path==="/api/v2/directory/owner/claims/verify")return await handleClaimVerify(request,env);
     if(path==="/api/v2/directory/owner/sites")return await handleOwnerSites(request,env);
     if(path==="/api/v2/directory/owner/analytics")return await handleOwnerAnalytics(request,env,url);
+    if(path==="/api/v2/directory/owner/listing-edits")return await handleOwnerListingEdits(request,env,url);
     if(path==="/api/v2/directory/owner/settings")return await handleOwnerSettings(request,env);
     if(path==="/api/v2/directory/owner/promotions/quote")return await handlePromotionQuote(request,env);
     if(path==="/api/v2/directory/owner/promotions/create-order")return await handlePromotionCreateOrder(request,env,url);
