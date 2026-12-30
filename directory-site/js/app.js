@@ -290,6 +290,7 @@ async function initOwnerPortal(){
   const payButton=document.querySelector("#owner-paypal-start");
   const payStatus=document.querySelector("#owner-paypal-status");
   const seoForm=document.querySelector("#owner-seo-form");
+  const seoSiteSelect=document.querySelector("#owner-seo-site");
   const seoTitle=document.querySelector("#owner-seo-title");
   const seoDescription=document.querySelector("#owner-seo-description");
   const ogTitle=document.querySelector("#owner-og-title");
@@ -320,13 +321,16 @@ async function initOwnerPortal(){
     const options='<option value="">Select a claimed listing</option>'+ownerSites.map(site=>'<option value="'+escapeHtml(site.id)+'">'+escapeHtml(site.website_name)+'</option>').join("");
     if(siteSelect)siteSelect.innerHTML=options;
     if(promotionSelect)promotionSelect.innerHTML=options;
+    if(seoSiteSelect)seoSiteSelect.innerHTML=options;
     if(ownerSites.some(site=>site.id===selectedSiteId)){
       if(siteSelect)siteSelect.value=selectedSiteId;
       if(promotionSelect)promotionSelect.value=selectedSiteId;
+      if(seoSiteSelect)seoSiteSelect.value=selectedSiteId;
     }else if(ownerSites.length){
       selectedSiteId=ownerSites[0].id;
       if(siteSelect)siteSelect.value=selectedSiteId;
       if(promotionSelect)promotionSelect.value=selectedSiteId;
+      if(seoSiteSelect)seoSiteSelect.value=selectedSiteId;
     }
   }
   function renderSites(){
@@ -493,6 +497,7 @@ async function initOwnerPortal(){
     siteSelect?.addEventListener("change",async()=>{
       selectedSiteId=siteSelect.value;
       if(promotionSelect)promotionSelect.value=selectedSiteId;
+      if(seoSiteSelect)seoSiteSelect.value=selectedSiteId;
       if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
       fillSeoFields();
       await loadAnalytics();updatePromotionPreview();
@@ -500,9 +505,18 @@ async function initOwnerPortal(){
     promotionSelect?.addEventListener("change",()=>{
       selectedSiteId=promotionSelect.value;
       if(siteSelect)siteSelect.value=selectedSiteId;
+      if(seoSiteSelect)seoSiteSelect.value=selectedSiteId;
       if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
       fillSeoFields();
       void loadAnalytics();updatePromotionPreview();
+    });
+    seoSiteSelect?.addEventListener("change",async()=>{
+      selectedSiteId=seoSiteSelect.value;
+      if(siteSelect)siteSelect.value=selectedSiteId;
+      if(promotionSelect)promotionSelect.value=selectedSiteId;
+      if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
+      fillSeoFields();
+      await loadAnalytics();updatePromotionPreview();
     });
     ga4Form?.addEventListener("submit",async event=>{
       event.preventDefault();
