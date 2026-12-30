@@ -45,12 +45,12 @@ function safePublicHttps(value) {
     if(url.protocol!=="https:"||url.username||url.password)return null;
     if(url.port&&url.port!=="443")return null;
     if(!host.includes(".")||host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||host.endsWith(".internal"))return null;
-    if(host.includes(":")||host.includes("%")||/^(\\d{1,3}\\.){3}\\d{1,3}$/.test(host))return null;
+    if(host.includes(":")||host.includes("%")||/^(\d{1,3}\.){3}\d{1,3}$/.test(host))return null;
     return url;
   }catch{return null;}
 }
 function sameRegistrableHost(a,b) {
-  const clean=value=>String(value||"").toLowerCase().replace(/^www\\./,"");
+  const clean=value=>String(value||"").toLowerCase().replace(/^www\./,"");
   return clean(a)===clean(b);
 }
 async function readLimitedHtml(response,limit=262144) {
@@ -77,13 +77,13 @@ function decodeAttribute(value) {
 }
 function attributes(tag) {
   const result={};
-  for(const match of String(tag).matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/g)){
+  for(const match of String(tag).matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)){
     result[match[1].toLowerCase()]=decodeAttribute(match[2]??match[3]??match[4]??"");
   }
   return result;
 }
 function verificationHashFromHtml(html) {
-  for(const match of String(html||"").matchAll(/<meta\\b[^>]*>/gi)){
+  for(const match of String(html||"").matchAll(/<meta\b[^>]*>/gi)){
     const attrs=attributes(match[0]);
     if(String(attrs.name||"").toLowerCase()==="nexauren-verify"&&attrs.content)return attrs.content;
   }
