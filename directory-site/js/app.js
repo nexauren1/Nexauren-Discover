@@ -36,6 +36,7 @@ function setActiveNav(){
   const path=location.pathname;
   document.querySelectorAll("[data-nav]").forEach(link=>{
     const active=(path==="/"&&link.dataset.nav==="home")||
+      (path.startsWith("/explore")||path==="/search"||path==="/new"||path==="/trending"||path==="/featured"||path==="/gold")&&link.dataset.nav==="explore"||
       (path.startsWith("/categories")||path.startsWith("/category/"))&&link.dataset.nav==="categories"||
       path.startsWith("/news")&&link.dataset.nav==="news"||
       path==="/about"&&link.dataset.nav==="about"||
