@@ -480,6 +480,15 @@ async function apiRequest(request,env,url) {
       return json({slots:result.results||[]});
     }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
   }
+  if(path==="/api/v2/directory/admin/article-slots" && request.method==="GET") {
+    try{
+      await adminUser(request,env);
+      const result=await env.DB.prepare(
+        "SELECT slot.id,slot.site_id,slot.slot_number,slot.status,p.badge,p.amount_cents,p.ends_at,s.website_name,s.slug AS listing_slug FROM directory_promotion_article_slots slot JOIN directory_promotions p ON p.id=slot.promotion_id JOIN directory_sites s ON s.id=slot.site_id WHERE slot.status='available' AND p.status='active' AND datetime(p.ends_at)>datetime('now') AND p.articles_used<p.included_articles ORDER BY p.ends_at ASC,slot.slot_number ASC LIMIT 100"
+      ).all();
+      return json({slots:result.results||[]});
+    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
+  }
   if(path==="/api/v2/directory/admin/articles" && request.method==="GET") {
     try{
       await adminUser(request,env);
