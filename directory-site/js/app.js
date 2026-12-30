@@ -455,7 +455,8 @@ async function initOwnerPortal(){
     ownerSites=Array.isArray(data.sites)?data.sites:[];
     renderSiteOptions();renderSites();
     if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
-    await loadAnalytics();
+    fillOwnerFields();
+    await Promise.all([loadAnalytics(),loadListingEditHistory(),loadPromotionHistory()]);
     updatePromotionPreview();
     return ownerSites;
   }
