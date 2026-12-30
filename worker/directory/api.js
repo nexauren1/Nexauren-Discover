@@ -311,6 +311,19 @@ async function htmlResponse(env,url,{title,description,ogTitle,ogDescription,con
     }
   });
 }
+function renderEditorialBody(markdown) {
+  const blocks=String(markdown||"").replace(/\r\n?/g,"\n").split(/\n\s*\n/).map(value=>value.trim()).filter(Boolean);
+  return blocks.map(block=>{
+    const lines=block.split("\n");
+    if(lines.every(line=>/^\s*[-*]\s+/.test(line))){
+      return "<ul>"+lines.map(line=>"<li>"+escapeHtml(line.replace(/^\s*[-*]\s+/,""))+"</li>").join("")+"</ul>";
+    }
+    if(lines.length===1&&/^###\s+/.test(lines[0]))return "<h3>"+escapeHtml(lines[0].replace(/^###\s+/,""))+"</h3>";
+    if(lines.length===1&&/^##\s+/.test(lines[0]))return "<h2>"+escapeHtml(lines[0].replace(/^##\s+/,""))+"</h2>";
+    if(lines.length===1&&/^#\s+/.test(lines[0]))return "<h2>"+escapeHtml(lines[0].replace(/^#\s+/,""))+"</h2>";
+    return "<p>"+lines.map(line=>escapeHtml(line)).join("<br>")+"</p>";
+  }).join("");
+}
 function pageIntro(eyebrow,title,description) {
   return '<section class="page-intro"><p class="eyebrow">'+escapeHtml(eyebrow)+'</p><h1>'+title+'</h1><p>'+escapeHtml(description)+'</p></section>';
 }
@@ -697,6 +710,28 @@ async function renderPublicPage(request,env,url) {
       '<p class="detail-footnote">Prepared by Nexauren Discover and approved by the project owner.</p></article>'+ga4Consent;
     jsonLd={"@context":"https://schema.org","@type":"WebSite","name":site.website_name,"url":site.website_url,"description":site.long_description||site.short_description||site.description,"image":site.image_url,"isPartOf":{"@type":"WebSite","name":"Nexauren Discover","url":siteOrigin(env,url)}};
     image=site.image_url||site.favicon_url;
+  } else if(path==="/news") {
+    const result=await env.DB.prepare(
+      "SELECT a.id,a.title,a.slug,a.excerpt,a.published_at,a.is_sponsored,s.website_name,s.slug AS listing_slug FROM directory_articles a LEFT JOIN directory_sites s ON s.id=a.site_id WHERE a.status='published' ORDER BY a.published_at DESC LIMIT 60"
+    ).all();
+    const articles=result.results||[];
+    title="Nexauren News | Product guides and discoveries";
+    description="Original guides, product introductions and comparisons to help you discover useful independent websites and tools.";
+    robots=articles.length?"index,follow":"noindex,follow";
+    content=pageIntro("NEXAUREN NEWS","Ideas, guides and discoveries","Original editorial content to help you understand useful products, compare options and find solutions.")+
+      (articles.length?'<div class="news-grid">'+articles.map(article=>'<article class="news-card">'+(Number(article.is_sponsored)===1?'<span class="promo-badge promo-badge--blue">Sponsored</span>':"")+'<p class="eyebrow">EDITORIAL</p><h2><a href="/news/'+encodeURIComponent(article.slug)+'">'+escapeHtml(article.title)+'</a></h2><p>'+escapeHtml(article.excerpt)+'</p><div class="news-card-meta">'+(article.website_name?'<a href="/website/'+encodeURIComponent(article.listing_slug)+'">'+escapeHtml(article.website_name)+'</a>':"")+'<time datetime="'+escapeHtml(article.published_at||"")+'">'+escapeHtml(String(article.published_at||"").slice(0,10))+'</time></div></article>').join("")+'</div>':'<div class="content-panel"><h2>Editorial stories are in preparation.</h2><p>New articles appear here after they pass editorial review. Browse the directory while the first guides are being prepared.</p><a class="button button-primary" href="/categories">Explore the directory</a></div>');
+    jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical};
+  } else if(path.startsWith("/news/")) {
+    const slug=decodeURIComponent(path.slice("/news/".length));
+    const article=await env.DB.prepare(
+      "SELECT a.id,a.site_id,a.promotion_id,a.title,a.slug,a.excerpt,a.body_markdown,a.is_sponsored,a.seo_title,a.seo_description,a.social_image_url,a.published_at,s.website_name,s.slug AS listing_slug,s.website_url FROM directory_articles a LEFT JOIN directory_sites s ON s.id=a.site_id WHERE a.slug=? AND a.status='published' LIMIT 1"
+    ).bind(slug).first();
+    if(!article)return await htmlResponse(env,url,{title:"Article not found | Nexauren Discover",description:"This editorial article could not be found.",content:pageIntro("NOT FOUND","Article not found","The article may have been removed or its address may have changed.")+'<a class="button button-primary" href="/news">Browse Nexauren News</a>',robots:"noindex,follow"});
+    title=String(article.seo_title||"").trim()||article.title+" | Nexauren News";
+    description=String(article.seo_description||"").trim()||article.excerpt;
+    image=article.social_image_url||null;
+    content='<article class="editorial-article"><a class="back-link" href="/news">← Nexauren News</a>'+(Number(article.is_sponsored)===1?'<span class="promo-badge promo-badge--blue">Sponsored</span>':"")+'<p class="eyebrow">NEXAUREN NEWS</p><h1>'+escapeHtml(article.title)+'</h1><p class="editorial-excerpt">'+escapeHtml(article.excerpt)+'</p><div class="editorial-meta"><time datetime="'+escapeHtml(article.published_at||"")+'">'+escapeHtml(String(article.published_at||"").slice(0,10))+'</time>'+(article.website_name?'<span>About <a href="/website/'+encodeURIComponent(article.listing_slug)+'">'+escapeHtml(article.website_name)+'</a></span>':"")+'</div><div class="editorial-body">'+renderEditorialBody(article.body_markdown)+'</div>'+(article.website_name?'<aside class="editorial-related"><strong>Explore the product</strong><p>'+escapeHtml(article.website_name)+'</p><a class="button button-primary" href="/website/'+encodeURIComponent(article.listing_slug)+'">View Discover listing ↗</a><a class="text-link" href="'+escapeHtml(article.website_url)+'" target="_blank" rel="noopener noreferrer">Visit official website ↗</a></aside>':"")+'</article>';
+    jsonLd={"@context":"https://schema.org","@type":"NewsArticle","headline":article.title,"description":article.excerpt,"datePublished":article.published_at,"image":article.social_image_url||undefined,"mainEntityOfPage":canonical,"publisher":{"@type":"Organization","name":"Nexauren"}};
   } else if(path==="/submit") {
     title="Submit your product | Nexauren Discover";
     description="Introduce your English-language website, tool or independent product to Nexauren Discover. Our team prepares the listing and sends you a private preview for approval.";
