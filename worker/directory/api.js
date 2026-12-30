@@ -193,7 +193,7 @@ function pricingLabel(value) { return ({free:"Gratuito",freemium:"Freemium",paid
 function promotionBadgeMarkup(value) {
   const badge=String(value||"").toLowerCase();
   if(!["blue","gold","diamond"].includes(badge))return "";
-  const labels={blue:"Blue featured",gold:"Gold featured",diamond:"Diamond featured"};
+  const labels={blue:"Blue · Sponsored",gold:"Gold · Sponsored",diamond:"Diamond · Sponsored"};
   const symbols={blue:"✦",gold:"✧",diamond:"◇"};
   return '<span class="promo-badge promo-badge--'+badge+'" aria-label="'+labels[badge]+'"><span class="promo-badge-symbol" aria-hidden="true">'+symbols[badge]+'</span>'+labels[badge]+'</span>';
 }
@@ -228,7 +228,21 @@ async function getSites(db,{query="",category="",limit=12,offset=0}={}) {
   if(query){where.push("(website_name LIKE ? OR tagline LIKE ? OR short_description LIKE ? OR long_description LIKE ? OR description LIKE ? OR tags_json LIKE ? OR website_url LIKE ?)");const term="%"+query.replace(/[\\%_]/g,"")+"%";values.push(term,term,term,term,term,term,term);}
   const clause=where.join(" AND ");
   const totalRow=await db.prepare("SELECT COUNT(*) AS total FROM directory_sites WHERE "+clause).bind(...values).first();
-  const result=await db.prepare("SELECT id,slug,website_url,website_name,category_slug,description,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,published_at,(SELECT p.badge FROM directory_promotions p WHERE p.site_id=directory_sites.id AND p.status='active' AND datetime(p.ends_at)>datetime('now') ORDER BY p.amount_cents DESC,p.ends_at DESC LIMIT 1) AS promotion_badge FROM directory_sites WHERE "+clause+" ORDER BY published_at DESC LIMIT ? OFFSET ?").bind(...values,limit,offset).all();
+  const result=await db.prepare("SELECT id,slug,website_url,website_name,category_slug,description,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,published_at,(SELECT p.badge FROM directory_promotions p WHERE p.site_id=directory_sites.id AND p.status='active' AND datetime(p.ends_at)>datetime('now') ORDER BY p.amount_cents DESC,p.ends_at DESC LIMIT 1) AS promotion_badge FROM directory_sites WHERE "+clause+" ORDER BY
+    CASE WHEN EXISTS(
+      SELECT 1 FROM directory_promotions active_promo
+      WHERE active_promo.site_id=directory_sites.id
+        AND active_promo.status='active'
+        AND datetime(active_promo.ends_at)>datetime('now')
+    ) THEN 0 ELSE 1 END ASC,
+    COALESCE((
+      SELECT active_promo.amount_cents FROM directory_promotions active_promo
+      WHERE active_promo.site_id=directory_sites.id
+        AND active_promo.status='active'
+        AND datetime(active_promo.ends_at)>datetime('now')
+      ORDER BY active_promo.amount_cents DESC,active_promo.ends_at DESC LIMIT 1
+    ),0) DESC,
+    published_at DESC LIMIT ? OFFSET ?").bind(...values,limit,offset).all();
   return {items:Array.isArray(result.results)?result.results:[],total:Number(totalRow?.total||0)};
 }
 async function shell(env,requestUrl) {
