@@ -25,17 +25,18 @@ export async function createEditorialArticle(db,input,editorUserId) {
   if(!validated.ok)return validated;
   const id=crypto.randomUUID();
   const data=validated.value;
-  const siteId=String(input.site_id||"").trim()||null;
+  let siteId=String(input.site_id||"").trim()||null;
   const slotId=String(input.promotion_slot_id||"").trim()||null;
   let slot=null;
-  if(siteId){
-    const site=await db.prepare("SELECT id FROM directory_sites WHERE id=? AND status='published' LIMIT 1").bind(siteId).first();
-    if(!site)return {ok:false,status:404,message:"The selected listing is not published."};
-  }
   if(slotId){
     slot=await db.prepare("SELECT id,promotion_id,site_id,user_id,status FROM directory_promotion_article_slots WHERE id=? LIMIT 1").bind(slotId).first();
     if(!slot)return {ok:false,status:404,message:"The selected promotional article slot does not exist."};
-    if(slot.status!=="available"||slot.site_id!==siteId)return {ok:false,status:409,message:"This article slot is already in use or does not belong to the selected listing."};
+    if(slot.status!=="available")return {ok:false,status:409,message:"This article slot is already in use."};
+    siteId=slot.site_id;
+  }
+  if(siteId){
+    const site=await db.prepare("SELECT id FROM directory_sites WHERE id=? AND status='published' LIMIT 1").bind(siteId).first();
+    if(!site)return {ok:false,status:404,message:"The selected listing is not published."};
   }
   const slugBase=String(data.title).normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,60).replace(/-+$/g,"")||"article";
   const slug=slugBase+"-"+id.replace(/-/g,"").slice(0,6);
