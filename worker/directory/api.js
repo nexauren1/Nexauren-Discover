@@ -473,16 +473,6 @@ async function apiRequest(request,env,url) {
   if(path==="/api/v2/directory/admin/article-slots" && request.method==="GET") {
     try{
       await adminUser(request,env);
-      const status=["available","draft","pending_review","published","rejected","cancelled"].includes(url.searchParams.get("status"))?url.searchParams.get("status"):"available";
-      const result=await env.DB.prepare(
-        "SELECT s.id,s.site_id,s.slot_number,s.status,s.promotion_id,site.website_name,site.slug AS listing_slug,p.amount_cents,p.badge,p.ends_at FROM directory_promotion_article_slots s JOIN directory_sites site ON site.id=s.site_id JOIN directory_promotions p ON p.id=s.promotion_id WHERE s.status=? ORDER BY s.created_at ASC LIMIT 100"
-      ).bind(status).all();
-      return json({slots:result.results||[]});
-    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
-  }
-  if(path==="/api/v2/directory/admin/article-slots" && request.method==="GET") {
-    try{
-      await adminUser(request,env);
       const [slots,listings]=await Promise.all([
         env.DB.prepare(
           "SELECT slot.id,slot.site_id,slot.slot_number,slot.status,p.badge,p.amount_cents,p.ends_at,s.website_name,s.slug AS listing_slug FROM directory_promotion_article_slots slot JOIN directory_promotions p ON p.id=slot.promotion_id JOIN directory_sites s ON s.id=slot.site_id WHERE slot.status='available' AND p.status='active' AND datetime(p.ends_at)>datetime('now') AND p.articles_used<p.included_articles ORDER BY p.ends_at ASC,slot.slot_number ASC LIMIT 100"
