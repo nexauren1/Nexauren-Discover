@@ -700,6 +700,16 @@ a{color:inherit}
 .owner-promotion-preview strong{font-size:12px;color:#283753}
 .owner-promotion-disclaimer{font-size:10px;line-height:1.7;color:#8390a3;margin:10px 0 15px}
 .owner-paypal-button{min-width:220px}
+.owner-seo-form{display:grid;gap:15px}
+.owner-seo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.owner-seo-grid label{display:flex;flex-direction:column;gap:7px;color:#53617a;font-size:10px;font-weight:800}
+.owner-seo-grid label small{color:#94a0b2;font-size:9px;font-weight:600}
+.owner-seo-grid input,.owner-seo-grid textarea{width:100%;min-height:43px;padding:11px 12px;border:1px solid #dfe6f1;border-radius:10px;background:#fff;color:#24314e;font:inherit;font-size:12px;line-height:1.55;resize:vertical}
+.owner-seo-grid textarea{min-height:82px}
+.owner-seo-grid input:focus,.owner-seo-grid textarea:focus{outline:none;border-color:#8ea2f0;box-shadow:0 0 0 3px rgba(83,107,229,.1)}
+.owner-seo-actions{display:flex;align-items:center;gap:13px;flex-wrap:wrap}
+.owner-seo-actions .button{min-height:43px}
+.owner-seo-actions .owner-inline-status{margin:0}
 .ga4-consent{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:22px 0 8px;padding:17px;border-radius:15px;background:#fff;border:1px solid #e0e7f2;box-shadow:0 9px 25px rgba(35,55,96,.07)}
 .ga4-consent[hidden]{display:none}
 .ga4-consent strong{color:#273652;font-size:12px}
@@ -750,6 +760,9 @@ a{color:inherit}
   .owner-dashboard-heading h2{font-size:25px}
   .owner-panel{padding:17px}
   .owner-claim-form,.owner-ga4-form{grid-template-columns:1fr}
+  .owner-seo-grid{grid-template-columns:1fr}
+  .owner-seo-actions{align-items:stretch;flex-direction:column}
+  .owner-seo-actions .button{width:100%}
   .owner-claim-form button,.owner-ga4-form button{width:100%}
   .owner-analytics-grid{grid-template-columns:1fr}
   .owner-promotion-preview{grid-template-columns:1fr}
