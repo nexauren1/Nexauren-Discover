@@ -252,7 +252,7 @@ async function shell(env,requestUrl) {
   if(!response.ok) return null;
   return response.text();
 }
-function updateMeta(html,{title,description,canonical,image,type="website",jsonLd,robots="index,follow"}) {
+function updateMeta(html,{title,description,ogTitle=title,ogDescription=description,canonical,image,type="website",jsonLd,robots="index,follow"}) {
   const set=(source,pattern,replacement,close="</head>") => pattern.test(source)?source.replace(pattern,replacement):source.replace(close,replacement+"\n"+close);
   const tag=(name,value)=>'<meta name="'+name+'" content="'+escapeHtml(value)+'">';
   const property=(name,value)=>'<meta property="'+name+'" content="'+escapeHtml(value)+'">';
@@ -260,12 +260,12 @@ function updateMeta(html,{title,description,canonical,image,type="website",jsonL
   html=set(html,/<meta\s+name=["']description["'][^>]*>/i,tag("description",description));
   html=set(html,/<meta\s+name=["']robots["'][^>]*>/i,tag("robots",robots));
   html=set(html,/<link\s+rel=["']canonical["'][^>]*>/i,'<link rel="canonical" href="'+escapeHtml(canonical)+'">');
-  html=set(html,/<meta\s+property=["']og:title["'][^>]*>/i,property("og:title",title));
-  html=set(html,/<meta\s+property=["']og:description["'][^>]*>/i,property("og:description",description));
+  html=set(html,/<meta\s+property=["']og:title["'][^>]*>/i,property("og:title",ogTitle||title));
+  html=set(html,/<meta\s+property=["']og:description["'][^>]*>/i,property("og:description",ogDescription||description));
   html=set(html,/<meta\s+property=["']og:url["'][^>]*>/i,property("og:url",canonical));
   html=set(html,/<meta\s+property=["']og:type["'][^>]*>/i,property("og:type",type));
-  html=set(html,/<meta\s+name=["']twitter:title["'][^>]*>/i,tag("twitter:title",title));
-  html=set(html,/<meta\s+name=["']twitter:description["'][^>]*>/i,tag("twitter:description",description));
+  html=set(html,/<meta\s+name=["']twitter:title["'][^>]*>/i,tag("twitter:title",ogTitle||title));
+  html=set(html,/<meta\s+name=["']twitter:description["'][^>]*>/i,tag("twitter:description",ogDescription||description));
   if(image) {
     html=set(html,/<meta\s+property=["']og:image["'][^>]*>/i,property("og:image",image));
     html=set(html,/<meta\s+name=["']twitter:image["'][^>]*>/i,tag("twitter:image",image));
@@ -284,7 +284,7 @@ function updateMeta(html,{title,description,canonical,image,type="website",jsonL
   if(jsonLd) html=html.replace("</head>",'<script type="application/ld+json">'+JSON.stringify(jsonLd).replace(/</g,"\\u003c")+'</script>\n</head>');
   return html;
 }
-async function htmlResponse(env,url,{title,description,content,canonical,robots,jsonLd,image}={}) {
+async function htmlResponse(env,url,{title,description,ogTitle,ogDescription,content,canonical,robots,jsonLd,image}={}) {
   const origin=siteOrigin(env,url);
   const source=await shell(env,url);
   if(!source) return new Response("Directory site assets are unavailable.",{status:503});
@@ -292,6 +292,8 @@ async function htmlResponse(env,url,{title,description,content,canonical,robots,
   const html=updateMeta(source,{
     title:title||"Nexauren Discover",
     description:description||"Discover useful websites and independent projects.",
+    ogTitle:ogTitle||title,
+    ogDescription:ogDescription||description,
     canonical:canonical||origin+url.pathname,
     robots:robotsValue,
     jsonLd,image
@@ -585,7 +587,7 @@ async function renderPublicPage(request,env,url) {
     "publisher":{"@type":"Organization","name":"Nexauren","url":"https://www.nexaurenstory.com/"}
   };
   let canonical=siteOrigin(env,url)+path;
-  let robots="index,follow";
+  let robots="index,follow",ogTitle="",ogDescription="";
   if(path==="/") {
     const [feed,categoryCounts]=await Promise.all([getSites(env.DB,{limit:9}),env.DB.prepare("SELECT category_slug,COUNT(*) AS total FROM directory_sites WHERE status='published' GROUP BY category_slug").all()]);
     const counts=new Map((categoryCounts.results||[]).map(row=>[row.category_slug,Number(row.total)]));
@@ -617,10 +619,12 @@ async function renderPublicPage(request,env,url) {
     const site=await env.DB.prepare("SELECT id,slug,website_url,website_name,category_slug,description,tagline,short_description,long_description,tags_json,features_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,published_at,updated_at,(SELECT p.badge FROM directory_promotions p WHERE p.site_id=directory_sites.id AND p.status='active' AND datetime(p.ends_at)>datetime('now') ORDER BY p.amount_cents DESC,p.ends_at DESC LIMIT 1) AS promotion_badge FROM directory_sites WHERE slug=? AND status='published' LIMIT 1").bind(slug).first();
     if(!site)return await htmlResponse(env,url,{title:"Product not found | Nexauren Discover",description:"This listing could not be found.",content:pageIntro("NOT FOUND","Product not found","This listing may have been removed or its address may have changed.")+'<a class="button button-primary" href="/">Return to Discover</a>',robots:"noindex,follow"});
     await recordDirectorySiteEvent(env,request,site.id,"listing_view");
-    const ownerSettings=await env.DB.prepare("SELECT ga4_measurement_id FROM directory_site_settings WHERE site_id=? LIMIT 1").bind(site.id).first().catch(()=>null);
+    const ownerSettings=await env.DB.prepare("SELECT ga4_measurement_id,seo_title,seo_description,og_title,og_description FROM directory_site_settings WHERE site_id=? LIMIT 1").bind(site.id).first().catch(()=>null);
     const ga4Id=/^G-[A-Z0-9]{6,20}$/.test(String(ownerSettings?.ga4_measurement_id||""))?String(ownerSettings.ga4_measurement_id):"";
-    title=site.website_name+" | Nexauren Discover";
-    description=site.short_description||site.description;
+    title=String(ownerSettings?.seo_title||"").trim()||site.website_name+" | Nexauren Discover";
+    description=String(ownerSettings?.seo_description||"").trim()||site.short_description||site.description;
+    ogTitle=String(ownerSettings?.og_title||"").trim()||title;
+    ogDescription=String(ownerSettings?.og_description||"").trim()||description;
     const categoryName=CATEGORY_MAP.get(site.category_slug)?.name||"Independent product";
     const host=shortHost(site.website_url);
     const tags=jsonArray(site.tags_json).slice(0,5),features=jsonArray(site.features_json).slice(0,6);
@@ -720,7 +724,7 @@ async function renderPublicPage(request,env,url) {
   } else {
     return new Response("Not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","x-robots-tag":"noindex"}});
   }
-  return htmlResponse(env,url,{title,description,content,canonical,robots,jsonLd,image});
+  return htmlResponse(env,url,{title,description,ogTitle,ogDescription,content,canonical,robots,jsonLd,image});
 }
 
 export async function handleDirectoryRequest(request,env) {
