@@ -2,6 +2,7 @@ import { requireDiscoverUser } from "../discover/auth.js";
 import { normalizeWebsiteUrl } from "./validation.js";
 import { normalizeOwnerSeoInput } from "./owner-seo.js";
 import { normalizeOwnerListingChanges, createOwnerListingEdit, listOwnerListingEdits } from "./listing-edits.js";
+import { isPublicIpAddress } from "./verification-security.js";
 
 function json(data,status=200) {
   return new Response(JSON.stringify(data),{
@@ -91,6 +92,40 @@ function verificationHashFromHtml(html) {
   }
   return "";
 }
+async function lookupDnsAddresses(hostname,type,signal,visited=new Set(),depth=0) {
+  const host=String(hostname||"").toLowerCase().replace(/\.$/,"");
+  if(!host||depth>5||visited.has(host))return [];
+  visited.add(host);
+  const endpoint=new URL("https://cloudflare-dns.com/dns-query");
+  endpoint.searchParams.set("name",host);
+  endpoint.searchParams.set("type",String(type));
+  let response,data;
+  try{
+    response=await fetch(endpoint.toString(),{headers:{accept:"application/dns-json"},signal});
+    if(!response.ok)fail(502,"verification_dns_failed","Discover could not safely resolve the website domain.");
+    data=await response.json();
+  }catch(error){
+    if(error?.status)throw error;
+    fail(502,"verification_dns_failed","Discover could not safely resolve the website domain.");
+  }
+  if(Number(data?.Status)!==0)fail(422,"verification_dns_unavailable","The website domain does not have a valid public DNS response.");
+  const answers=Array.isArray(data.Answer)?data.Answer:[];
+  const addresses=answers.filter(item=>Number(item.type)===type).map(item=>String(item.data||""));
+  const aliases=answers.filter(item=>Number(item.type)===5).map(item=>String(item.data||"").replace(/\.$/,"")).filter(Boolean);
+  const nested=await Promise.all(aliases.map(alias=>lookupDnsAddresses(alias,type,signal,visited,depth+1)));
+  return [...addresses,...nested.flat()];
+}
+async function assertPublicDnsHost(hostname,signal) {
+  const [ipv4,ipv6]=await Promise.all([
+    lookupDnsAddresses(hostname,1,signal),
+    lookupDnsAddresses(hostname,28,signal)
+  ]);
+  const addresses=[...ipv4,...ipv6];
+  if(!addresses.length)fail(422,"verification_dns_unavailable","The website domain does not resolve to a public IP address.");
+  if(addresses.some(address=>!isPublicIpAddress(address))) {
+    fail(422,"unsafe_verification_address","The website domain resolves to a private or reserved IP address and cannot be verified.");
+  }
+}
 async function fetchVerificationHtml(websiteUrl) {
   const original=safePublicHttps(websiteUrl);
   if(!original)fail(422,"unsafe_verification_url","The registered website does not have a safe HTTPS address.");
@@ -100,26 +135,27 @@ async function fetchVerificationHtml(websiteUrl) {
     if(!safePublicHttps(target.toString())||!sameRegistrableHost(target.hostname,allowedHost))fail(422,"unsafe_redirect","The website redirected outside its verified domain.");
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),7000);
-    let response;
     try{
-      response=await fetch(target.toString(),{
+      await assertPublicDnsHost(target.hostname,controller.signal);
+      const response=await fetch(target.toString(),{
         method:"GET",
         redirect:"manual",
         signal:controller.signal,
         headers:{accept:"text/html,application/xhtml+xml;q=0.9"}
       });
-    }catch{
-      fail(502,"verification_fetch_failed","Discover could not reach the website. Check the domain and try again.");
+      if([301,302,303,307,308].includes(response.status)){
+        const location=response.headers.get("location");
+        if(!location||redirects===2)fail(422,"verification_redirect_limit","The website redirected too many times.");
+        try{target=new URL(location,target);}catch{fail(422,"invalid_redirect","The website returned an invalid redirect.");}
+        continue;
+      }
+      const contentType=(response.headers.get("content-type")||"").toLowerCase();
+      if(!response.ok||!contentType.includes("text/html"))fail(422,"verification_html_required","The website homepage must return an HTML page.");
+      return await readLimitedHtml(response);
+    }catch(error){
+      if(error?.status)throw error;
+      fail(502,"verification_fetch_failed","Discover could not safely retrieve the website. Check the domain and try again.");
     }finally{clearTimeout(timeout);}
-    if([301,302,303,307,308].includes(response.status)){
-      const location=response.headers.get("location");
-      if(!location||redirects===2)fail(422,"verification_redirect_limit","The website redirected too many times.");
-      try{target=new URL(location,target);}catch{fail(422,"invalid_redirect","The website returned an invalid redirect.");}
-      continue;
-    }
-    const contentType=(response.headers.get("content-type")||"").toLowerCase();
-    if(!response.ok||!contentType.includes("text/html"))fail(422,"verification_html_required","The website homepage must return an HTML page.");
-    return await readLimitedHtml(response);
   }
   fail(422,"verification_redirect_limit","The website redirected too many times.");
 }
