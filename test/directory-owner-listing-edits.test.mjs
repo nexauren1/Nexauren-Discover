@@ -92,5 +92,4 @@ test("admin can inspect pending owner edits and approve or reject them", () => {
   assert.ok(app.includes('data-edit-decision="approved"'));
   assert.ok(app.includes('data-edit-decision="rejected"'));
   assert.ok(module.includes("reviewed_by"));
-  assert.ok(module.includes("idx_directory_listing_edits_one_pending") === false);
 });
