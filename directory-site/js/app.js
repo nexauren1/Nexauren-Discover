@@ -407,54 +407,16 @@ async function initOwnerPortal(){
     }).join("");
   }
   function updatePromotionPreview(){
-    const amount=Number(budgetSlider?.value||5);
-    const badge=amount>=20?"Diamond":amount>=10?"Gold":amount>=5?"Blue":"None";
+    const amount=Math.max(1,Math.min(60,Number(budgetSlider?.value||5)));
+    const badge=amount>=20?"Diamond":amount>=10?"Gold":amount>=5?"Blue":"No badge";
+    const articles=amount>=40?5:amount>=30?4:amount>=20?3:amount>=10?2:amount>=5?1:0;
     if(budgetValue)budgetValue.textContent="$"+amount;
     if(promotionDays)promotionDays.textContent=amount+" "+(amount===1?"day":"days");
-    if(promotionBadge)promotionBadge.textContent=badge;
-    if(promotionPlacement)promotionPlacement.textContent=amount>=5?"Homepage + category":"Category rotation";
+    if(promotionBadge){promotionBadge.textContent=badge;promotionBadge.className=amount>=20?"badge-diamond":amount>=10?"badge-gold":amount>=5?"badge-blue":"";}
+    if(promotionPlacement)promotionPlacement.textContent=amount>=5?"Homepage rotation + category":"Category rotation";
+    if(promotionArticles)promotionArticles.textContent=articles?"Up to "+articles+" "+(articles===1?"article":"articles"):"Not included";
+    if(budgetSlider)budgetSlider.style.setProperty("--budget-progress",((amount-1)/59*100).toFixed(2)+"%");
     if(payButton)payButton.disabled=!selectedSiteId;
-  }
-  function storedList(value){try{const parsed=JSON.parse(value||"[]");return Array.isArray(parsed)?parsed.join(", "):"";}catch{return "";}}
-  function fillOwnerFields(){
-    const site=selectedSite();
-    if(seoTitle)seoTitle.value=site?.seo_title||"";
-    if(seoDescription)seoDescription.value=site?.seo_description||"";
-    if(ogTitle)ogTitle.value=site?.og_title||"";
-    if(ogDescription)ogDescription.value=site?.og_description||"";
-    if(seoStatus)seoStatus.textContent=site?"SEO metadata for "+site.website_name+".":"Choose a listing to manage SEO.";
-    for(const [field,node] of Object.entries(editFields)){
-      if(!node)continue;
-      if(!site){node.value="";node.disabled=true;continue;}
-      node.disabled=false;
-      const value=field==="tags"?storedList(site.tags_json):field==="platforms"?storedList(site.platforms_json):field==="features"?storedList(site.features_json):site[field];
-      node.value=value??"";
-    }
-    if(editStatus)editStatus.textContent=site?"Changes require editorial approval.":"Claim a listing to edit it.";
-  }
-  async function loadListingEditHistory(){
-    const site=selectedSite();if(!editHistory)return;
-    if(!site){editHistory.textContent="Select a listing to see edit history.";return;}
-    try{
-      const data=await ownerApi("/owner/listing-edits?site_id="+encodeURIComponent(site.id));
-      const edits=Array.isArray(data.edits)?data.edits:[];
-      editHistory.textContent=edits.map(item=>String(item.status)+" · "+String(item.submitted_at||"")).join(String.fromCharCode(10))||"No edits submitted yet.";
-    }catch(error){editHistory.textContent=error.message;}
-  }
-  async function loadPromotionHistory(){
-    const site=selectedSite();if(!promotionHistory)return;
-    if(!site){promotionHistory.textContent="Select a listing to see campaigns.";return;}
-    try{
-      const data=await ownerApi("/owner/promotions?site_id="+encodeURIComponent(site.id));
-      const campaigns=Array.isArray(data.promotions)?data.promotions:[];
-      promotionHistory.textContent=campaigns.map(item=>String(item.badge||"No badge")+" · "+String(item.duration_days||0)+" days · "+String(item.articles_used||0)+"/"+String(item.included_articles||0)+" articles").join(String.fromCharCode(10))||"No campaigns yet.";
-    }catch(error){promotionHistory.textContent=error.message;}
-  }
-  async function refreshSelectedSite(){
-    [siteSelect,promotionSelect,seoSiteSelect,editSiteSelect].forEach(node=>{if(node)node.value=selectedSiteId;});
-    fillOwnerFields();
-    await Promise.all([loadAnalytics(),loadListingEditHistory(),loadPromotionHistory()]);
-    updatePromotionPreview();
   }
   async function loadAnalytics(){
     const site=selectedSite();
