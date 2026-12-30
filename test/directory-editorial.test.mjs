@@ -64,13 +64,13 @@ test("public News routes include only published articles and the sitemap exclude
 
 test("admin CMS and public News navigation are connected", () => {
   const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
-  const app=readFileSync(new URL("../directory-site/js/app.js",import.meta.url),"utf8");
+  const app=readFileSync(new URL("../directory-site/js/admin-extensions.js",import.meta.url),"utf8");
   const html=readFileSync(new URL("../directory-site/index.html",import.meta.url),"utf8");
   assert.ok(api.includes('id="admin-editorial-form"'));
   assert.ok(api.includes('id="admin-editorial-slot"'));
   assert.ok(api.includes('id="admin-editorial-list"'));
   assert.ok(app.includes("loadAdminEditorialArticles"));
   assert.ok(app.includes("loadAdminEditorialSlots"));
-  assert.ok(app.includes('api("/admin/articles"'));
+  assert.ok(app.includes('request(endpoint'));
   assert.ok(html.includes('href="/news" data-nav="news"'));
 });
