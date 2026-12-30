@@ -71,7 +71,7 @@ test("owner Listing Editor submits review requests and exposes request history",
   assert.ok(owners.includes('path==="/api/v2/directory/owner/listing-edits"'));
   assert.ok(owners.includes("createOwnerListingEdit"));
   assert.ok(owners.includes("listOwnerListingEdits"));
-  assert.ok(frontend.includes("#owner-listing-edit-form"));
+  assert.ok(frontend.includes('node("owner-listing-edit-form")'));
   assert.ok(frontend.includes('ownerApi("/listing-edits"'));
   assert.ok(frontend.includes("loadListingEditHistory"));
   assert.ok(publicPage.includes('id="owner-listing-edit-form"'));
