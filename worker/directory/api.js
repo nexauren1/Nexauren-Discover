@@ -919,6 +919,15 @@ export async function handleDirectoryRequest(request,env) {
     ["image-tools-for-android-edit-resize-and-convert--774cb173","image-tools-android"],
     ["image-tools-for-android-edit-resize-and-convert-images-774cb173","image-tools-android"]
   ]);
+  const listingRouteMatch=url.pathname.match(/^\/listing\/([^/]+)\/?$/);
+  if(listingRouteMatch) {
+    let slug="";
+    try{slug=decodeURIComponent(listingRouteMatch[1]);}catch{}
+    if(slug)return new Response(null,{status:301,headers:{
+      location:siteOrigin(env,url)+"/website/"+encodeURIComponent(slug),
+      "cache-control":"public, max-age=86400"
+    }});
+  }
   const legacyListingMatch=url.pathname.match(/^\/discovery\/([^/]+)\/?$/);
   if(legacyListingMatch) {
     let oldSlug="";
