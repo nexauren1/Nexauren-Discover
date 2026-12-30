@@ -366,6 +366,10 @@ async function initOwnerPortal(){
   const promotionPlacement=document.querySelector("#owner-promotion-placement");
   const payButton=document.querySelector("#owner-paypal-start");
   const payStatus=document.querySelector("#owner-paypal-status");
+  const seoForm=document.querySelector("#owner-seo-form"),seoSiteSelect=document.querySelector("#owner-seo-site"),seoTitle=document.querySelector("#owner-seo-title"),seoDescription=document.querySelector("#owner-seo-description"),ogTitle=document.querySelector("#owner-og-title"),ogDescription=document.querySelector("#owner-og-description"),seoStatus=document.querySelector("#owner-seo-status");
+  const editForm=document.querySelector("#owner-listing-edit-form"),editSiteSelect=document.querySelector("#owner-edit-site"),editStatus=document.querySelector("#owner-edit-status"),editHistory=document.querySelector("#owner-edit-history");
+  const promotionHistory=document.querySelector("#owner-promotion-history"),promotionArticles=document.querySelector("#owner-promotion-articles");
+  const editFields={website_name:document.querySelector("#owner-edit-name"),category_slug:document.querySelector("#owner-edit-category"),tagline:document.querySelector("#owner-edit-tagline"),pricing_model:document.querySelector("#owner-edit-pricing"),short_description:document.querySelector("#owner-edit-short"),long_description:document.querySelector("#owner-edit-long"),tags:document.querySelector("#owner-edit-tags"),platforms:document.querySelector("#owner-edit-platforms"),features:document.querySelector("#owner-edit-features"),github_url:document.querySelector("#owner-edit-github"),documentation_url:document.querySelector("#owner-edit-docs"),social_url:document.querySelector("#owner-edit-social")};
   let authSdk=null,auth=null,activeToken=null,ownerSites=[],selectedSiteId="";
   const setStatus=(node,text,kind)=>{if(!node)return;node.textContent=text;node.className="owner-inline-status"+(kind?" is-"+kind:"");};
   async function ownerApi(path,options={}){
