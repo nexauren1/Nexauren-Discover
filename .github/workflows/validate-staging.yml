@@ -44,6 +44,7 @@ jobs:
           node --check worker/directory/listing-edits.js
           node --check worker/directory/verification-security.js
           node --check worker/directory/promotion-benefits.js
+          node --check worker/directory/editorial.js
           node --check worker/directory/validation.js
           node --input-type=module --check < directory-site/js/app.js
           node --check scripts/build-cloudflare-staging.mjs
