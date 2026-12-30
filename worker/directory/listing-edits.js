@@ -88,7 +88,7 @@ export function normalizeOwnerListingChanges(input) {
   return {ok:true,changes};
 }
 
-function buildListingUpdate(siteId, userId, changes) {
+function buildListingUpdate(siteId, userId, editId, changes) {
   const sets=[],values=[];
   const scalarColumns={
     website_name:"website_name",tagline:"tagline",short_description:"short_description",
@@ -107,7 +107,7 @@ function buildListingUpdate(siteId, userId, changes) {
   sets.push("updated_at=CURRENT_TIMESTAMP");
   return {
     sql:"UPDATE directory_sites SET "+sets.join(",")+" WHERE id=? AND status='published' AND EXISTS (SELECT 1 FROM directory_site_owners WHERE site_id=directory_sites.id AND user_id=?) AND EXISTS (SELECT 1 FROM directory_listing_edits WHERE id=? AND status='pending')",
-    params:[...values,siteId,userId]
+    params:[...values,siteId,userId,editId]
   };
 }
 
@@ -156,7 +156,7 @@ export async function reviewDirectoryListingEdit(db,editId,adminUserId,decision,
     const category=await db.prepare("SELECT slug FROM directory_categories WHERE slug=? AND is_active=1 LIMIT 1").bind(normalized.changes.category_slug).first();
     if(!category)return {ok:false,status:422,message:"The selected category is no longer available."};
   }
-  const update=buildListingUpdate(edit.site_id,edit.user_id,normalized.changes);
+  const update=buildListingUpdate(edit.site_id,edit.user_id,editId,normalized.changes);
   const batch=await db.batch([
     db.prepare(update.sql).bind(...update.params),
     db.prepare("UPDATE directory_listing_edits SET status='approved',review_note=?,reviewed_at=CURRENT_TIMESTAMP,reviewed_by=? WHERE id=? AND status='pending' AND EXISTS (SELECT 1 FROM directory_sites s WHERE s.id=directory_listing_edits.site_id AND s.status='published' AND EXISTS (SELECT 1 FROM directory_site_owners o WHERE o.site_id=s.id AND o.user_id=directory_listing_edits.user_id))")
