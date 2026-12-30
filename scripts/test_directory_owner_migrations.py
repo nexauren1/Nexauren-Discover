@@ -52,7 +52,10 @@ if settings != ("", "", "", ""):
     raise SystemExit(f"Owner SEO fields should default to empty strings, got {settings!r}")
 
 db.execute(
-    "INSERT INTO directory_promotions(id,site_id,user_id,payment_order_id,amount_cents,badge,placement,duration_days,status,starts_at,ends_at,included_articles,articles_used) VALUES('promo-1','site-1','owner-1','order-1',2000,'diamond','homepage_and_category',20,'active','2026-12-30','2027-01-19',3,0)"
+    "INSERT INTO directory_payment_orders(id,user_id,site_id,amount_cents,currency,status,benefits_json) VALUES('order-1','owner-1','site-1',2000,'USD','captured','{}')"
+)
+db.execute(
+    "INSERT INTO directory_promotions(id,site_id,user_id,payment_order_id,amount_cents,badge,placement,duration_days,status,starts_at,ends_at,included_articles,articles_used) VALUES('promo-1','site-1','owner-1','order-1',2000,'gold','homepage_and_category',20,'active','2026-12-30','2027-01-19',3,0)"
 )
 for slot in range(1,4):
     db.execute(
@@ -88,4 +91,4 @@ fk_errors = db.execute("PRAGMA foreign_key_check").fetchall()
 if fk_errors:
     raise SystemExit(f"Owner workflow migration failed foreign-key validation: {fk_errors[:5]}")
 
-print("Owner workflow migration test passed: SEO columns, edit queue, review fields, one-pending constraint and foreign keys.")
+print("Owner workflow migration test passed: SEO fields, review-first edits, promotion article quotas, editorial article schema and foreign keys.")
