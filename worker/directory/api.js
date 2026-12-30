@@ -4,6 +4,7 @@ import { normalizeWebsiteUrl, validateDirectorySubmission, detectTextLanguage } 
 import { prepareEnglishListingMetadata } from "./translation.js";
 import { captureAndStoreWebsiteScreenshot } from "./screenshot.js";
 import { listAdminListingEdits, reviewDirectoryListingEdit } from "./listing-edits.js";
+import { createEditorialArticle, listEditorialArticles, updateEditorialArticle } from "./editorial.js";
 
 function siteOrigin(env,url) { try { return new URL(env.DIRECTORY_CANONICAL_ORIGIN || url.origin).origin; } catch { return url.origin; } }
 const CATEGORIES = [
@@ -445,6 +446,34 @@ async function apiRequest(request,env,url) {
       const result=await reviewDirectoryListingEdit(env.DB,listingEditReviewMatch[1],user.id,decision,String(body.note||""));
       if(!result.ok)return json({error:"listing_edit_review_failed",message:result.message},result.status||422);
       return json({ok:true,status:result.status,message:decision==="approved"?"Owner changes approved and published.":"Owner changes rejected."});
+    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
+  }
+  if(path==="/api/v2/directory/admin/articles" && request.method==="GET") {
+    try{
+      await adminUser(request,env);
+      const status=["draft","pending_review","published","rejected","archived"].includes(url.searchParams.get("status"))?url.searchParams.get("status"):"draft";
+      return json({articles:await listEditorialArticles(env.DB,status)});
+    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
+  }
+  if(path==="/api/v2/directory/admin/articles" && request.method==="POST") {
+    try{
+      if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
+      const user=await adminUser(request,env);
+      const body=await request.json().catch(()=>({}));
+      const result=await createEditorialArticle(env.DB,body,user.id);
+      if(!result.ok)return json({error:"editorial_article_invalid",message:result.message},result.status||422);
+      return json(result,201);
+    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
+  }
+  const editorialArticleMatch=path.match(/^\\/api\\/v2\\/directory\\/admin\\/articles\\/([0-9a-f-]+)$/i);
+  if(editorialArticleMatch&&request.method==="PATCH") {
+    try{
+      if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
+      const user=await adminUser(request,env);
+      const body=await request.json().catch(()=>({}));
+      const result=await updateEditorialArticle(env.DB,editorialArticleMatch[1],user.id,body);
+      if(!result.ok)return json({error:"editorial_article_update_failed",message:result.message},result.status||422);
+      return json(result);
     }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
   }
   if(path==="/api/v2/directory/admin/submissions" && request.method==="GET") {
