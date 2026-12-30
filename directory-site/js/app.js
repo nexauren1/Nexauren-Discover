@@ -674,6 +674,12 @@ async function initAdmin(){
   const signOutButton=document.querySelector("#admin-signout");
   const messageNode=document.querySelector("#admin-message"),accountNode=document.querySelector("#admin-account");
   const dashboard=document.querySelector("#admin-dashboard"),refreshButton=document.querySelector("#admin-refresh");
+  const editRefreshButton=document.querySelector("#admin-edits-refresh");
+  const editorialForm=document.querySelector("#admin-editorial-form");
+  const editorialStatus=document.querySelector("#admin-editorial-status");
+  const editorialRefresh=document.querySelector("#admin-editorial-refresh");
+  const editorialReset=document.querySelector("#admin-editorial-reset");
+  const editorialMessage=document.querySelector("#admin-editorial-message");
   const tabs=document.querySelector(".admin-tabs"),authPanel=document.querySelector("#admin-auth");
   const candidateForm=document.querySelector("#admin-candidate-form"),candidateMessage=document.querySelector("#admin-candidate-message");
   signInButton.disabled=true;
@@ -692,8 +698,16 @@ async function initAdmin(){
     accountNode.textContent="Google account: "+(user.email||"authenticated user");
     if(loadedUid===user.uid||loadingUid===user.uid)return;
     loadingUid=user.uid;messageNode.textContent="Checking administrator permissions…";
-    try{const token=await user.getIdToken(true);activeToken=token;await loadAdminQueue(token,currentStatus);loadedUid=user.uid;}
-    catch(error){messageNode.textContent=adminAuthError(error);}
+    try{
+      const token=await user.getIdToken(true);activeToken=token;
+      await loadAdminQueue(token,currentStatus);
+      await Promise.all([
+        loadAdminListingEdits(token),
+        loadAdminEditorialArticles(token,editorialStatus?.value||"draft"),
+        loadAdminEditorialSlots(token)
+      ]);
+      loadedUid=user.uid;
+    }catch(error){messageNode.textContent=adminAuthError(error);}
     finally{if(loadingUid===user.uid)loadingUid=null;}
   };
   try{
@@ -714,9 +728,22 @@ async function initAdmin(){
       try{const credential=await authSdk.signInWithPopup(auth,provider);if(!credential?.user)throw new Error("Google did not return an authenticated account.");await renderUser(credential.user);}
       catch(error){messageNode.textContent=adminAuthError(error);signInButton.disabled=false;}
     });
-    signOutButton.addEventListener("click",async()=>{signOutButton.disabled=true;try{await authSdk.signOut(auth);}catch(error){messageNode.textContent=adminAuthError(error);}finally{signOutButton.disabled=false;}});
+    signOutButton.addEventListener("click",async()=>{
+      signOutButton.disabled=true;
+      try{await authSdk.signOut(auth);}catch(error){messageNode.textContent=adminAuthError(error);}
+      finally{signOutButton.disabled=false;}
+    });
     if(refreshButton)refreshButton.addEventListener("click",()=>{if(activeToken)void loadAdminQueue(activeToken,currentStatus);});
-    if(tabs)tabs.addEventListener("click",event=>{const tab=event.target.closest("[data-status]");if(!tab)return;currentStatus=tab.dataset.status;if(activeToken)void loadAdminQueue(activeToken,currentStatus);});
+    if(editRefreshButton)editRefreshButton.addEventListener("click",()=>{if(activeToken)void loadAdminListingEdits(activeToken);});
+    if(editorialRefresh)editorialRefresh.addEventListener("click",()=>{if(activeToken)void Promise.all([loadAdminEditorialArticles(activeToken,editorialStatus?.value||"draft"),loadAdminEditorialSlots(activeToken)]);});
+    if(editorialStatus)editorialStatus.addEventListener("change",()=>{if(activeToken)void loadAdminEditorialArticles(activeToken,editorialStatus.value);});
+    if(editorialReset)editorialReset.addEventListener("click",resetAdminEditorialForm);
+    if(tabs)tabs.addEventListener("click",event=>{
+      const tab=event.target.closest("[data-status]");
+      if(!tab)return;
+      currentStatus=tab.dataset.status;
+      if(activeToken)void loadAdminQueue(activeToken,currentStatus);
+    });
     if(candidateForm)candidateForm.addEventListener("submit",async event=>{
       event.preventDefault();if(!candidateForm.reportValidity()||!activeToken)return;
       const submit=candidateForm.querySelector('button[type="submit"]'),data=new FormData(candidateForm);
@@ -727,6 +754,36 @@ async function initAdmin(){
         currentStatus="pending";await loadAdminQueue(activeToken,"pending");
       }catch(error){message(candidateMessage,error.message,"error");}
       finally{submit.disabled=false;submit.innerHTML='Prepare draft <span aria-hidden="true">↗</span>';}
+    });
+    if(editorialForm)editorialForm.addEventListener("submit",async event=>{
+      event.preventDefault();
+      if(!editorialForm.reportValidity()||!activeToken)return;
+      const data=new FormData(editorialForm);
+      const articleId=String(data.get("article_id")||"").trim();
+      const submitter=event.submitter;
+      const desiredStatus=String(submitter?.value||"draft");
+      const payload={
+        title:data.get("title"),excerpt:data.get("excerpt"),body_markdown:data.get("body_markdown"),
+        seo_title:data.get("seo_title"),seo_description:data.get("seo_description"),status:desiredStatus
+      };
+      const slotSelect=document.querySelector("#admin-editorial-slot");
+      if(!articleId&&slotSelect?.value){
+        payload.promotion_slot_id=slotSelect.value;
+        payload.site_id=slotSelect.selectedOptions?.[0]?.dataset.siteId||"";
+      }
+      const buttons=[...editorialForm.querySelectorAll('button[type="submit"]')];
+      buttons.forEach(button=>button.disabled=true);
+      try{
+        const endpoint=articleId?"/admin/articles/"+encodeURIComponent(articleId):"/admin/articles";
+        const result=await api(endpoint,{method:articleId?"PATCH":"POST",headers:{authorization:"Bearer "+activeToken,"content-type":"application/json"},body:JSON.stringify(payload)});
+        message(editorialMessage,result.message||"Editorial article saved.","success");
+        resetAdminEditorialForm();
+        await Promise.all([
+          loadAdminEditorialArticles(activeToken,editorialStatus?.value||"draft"),
+          loadAdminEditorialSlots(activeToken)
+        ]);
+      }catch(error){message(editorialMessage,adminAuthError(error),"error");}
+      finally{buttons.forEach(button=>button.disabled=false);}
     });
   }catch(error){messageNode.textContent=adminAuthError(error);signInButton.disabled=true;}
 }
