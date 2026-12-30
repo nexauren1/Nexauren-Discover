@@ -176,6 +176,63 @@ async function loadAdminQueue(token,status="pending"){
   }catch(error){list.innerHTML='<div class="admin-error">'+escapeHtml(adminAuthError(error))+'</div>';throw error;}
   finally{if(refresh)refresh.disabled=false;}
 }
+
+async function loadAdminListingEdits(token){
+  const list=document.querySelector("#admin-listing-edits");if(!list)return;
+  try{
+    const data=await api("/admin/listing-edits?status=pending",{headers:{authorization:"Bearer "+token}});
+    const items=Array.isArray(data.edits)?data.edits:[];
+    list.innerHTML=items.map(item=>{
+      const changes=JSON.parse(item.changes_json||"{}");
+      const rows=Object.entries(changes).map(entry=>'<p><strong>'+escapeHtml(entry[0])+'</strong>: '+escapeHtml(Array.isArray(entry[1])?entry[1].join(", "):String(entry[1]??""))+'</p>').join("");
+      return '<article class="admin-edit-card" data-edit-id="'+escapeHtml(item.id)+'"><h3>'+escapeHtml(item.website_name)+'</h3><p>'+escapeHtml(item.owner_email)+'</p>'+rows+'<button type="button" data-edit-approve>Approve</button><button type="button" data-edit-reject>Reject</button></article>';
+    }).join("")||'<div class="admin-empty">No pending owner edits.</div>';
+    list.querySelectorAll("[data-edit-approve],[data-edit-reject]").forEach(button=>button.addEventListener("click",async()=>{
+      const card=button.closest("[data-edit-id]");const decision=button.hasAttribute("data-edit-approve")?"approved":"rejected";
+      if(decision==="approved"&&!confirm("Approve these changes?"))return;
+      const note=decision==="rejected"?(prompt("Optional note:","")||""):"";
+      await api("/admin/listing-edits/"+encodeURIComponent(card.dataset.editId)+"/review",{method:"PATCH",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({decision,note})});
+      await loadAdminListingEdits(token);
+    }));
+  }catch(error){list.textContent=adminAuthError(error);}
+}
+async function loadAdminEditorial(token,status){
+  const list=document.querySelector("#admin-editorial-list");if(!list)return;
+  const chosen=status||document.querySelector("#admin-editorial-status")?.value||"draft";
+  try{
+    const responses=await Promise.all([
+      api("/admin/articles?status="+encodeURIComponent(chosen),{headers:{authorization:"Bearer "+token}}),
+      api("/admin/article-slots",{headers:{authorization:"Bearer "+token}})
+    ]);
+    const items=Array.isArray(responses[0].articles)?responses[0].articles:[];
+    const slots=Array.isArray(responses[1].slots)?responses[1].slots:[];
+    const sites=Array.isArray(responses[1].listings)?responses[1].listings:[];
+    const slotSelect=document.querySelector("#admin-editorial-slot");
+    const siteSelect=document.querySelector("#admin-editorial-site");
+    if(slotSelect)slotSelect.innerHTML='<option value="">No promotional slot</option>'+slots.map(slot=>'<option value="'+escapeHtml(slot.id)+'">'+escapeHtml(slot.website_name)+' · Article '+Number(slot.slot_number)+'</option>').join("");
+    if(siteSelect)siteSelect.innerHTML='<option value="">No related listing</option>'+sites.map(site=>'<option value="'+escapeHtml(site.id)+'">'+escapeHtml(site.website_name)+'</option>').join("");
+    list.innerHTML=items.map(item=>'<article class="admin-article-card" data-article-id="'+escapeHtml(item.id)+'"><h3>'+escapeHtml(item.title)+'</h3><p>'+escapeHtml(item.excerpt)+'</p><button type="button" data-article-edit>Edit</button>'+(item.status==="published"?"":'<button type="button" data-article-publish>Publish</button>')+'</article>').join("")||'<div class="admin-empty">No articles in this queue.</div>';
+    list.querySelectorAll("[data-article-edit]").forEach(button=>button.addEventListener("click",()=>{
+      const item=items.find(value=>value.id===button.closest("[data-article-id]").dataset.articleId);
+      const form=document.querySelector("#admin-editorial-form");
+      if(!item||!form)return;
+      form.querySelector("#admin-editorial-id").value=item.id;
+      form.querySelector("#admin-editorial-title").value=item.title||"";
+      form.querySelector("#admin-editorial-excerpt").value=item.excerpt||"";
+      form.querySelector("#admin-editorial-body").value=item.body_markdown||"";
+      form.querySelector("#admin-editorial-seo-title").value=item.seo_title||"";
+      form.querySelector("#admin-editorial-seo-description").value=item.seo_description||"";
+      if(siteSelect)siteSelect.value=item.site_id||"";
+      if(slotSelect)slotSelect.value=item.promotion_slot_id||"";
+    }));
+    list.querySelectorAll("[data-article-publish]").forEach(button=>button.addEventListener("click",async()=>{
+      const item=items.find(value=>value.id===button.closest("[data-article-id]").dataset.articleId);
+      if(!item||!confirm("Publish this article?"))return;
+      await api("/admin/articles/"+encodeURIComponent(item.id),{method:"PATCH",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({status:"published"})});
+      await loadAdminEditorial(token,chosen);
+    }));
+  }catch(error){list.textContent=adminAuthError(error);}
+}
 async function initAdmin(){
   const signInButton=document.querySelector("#admin-google-signin");
   if(!signInButton)return;
@@ -200,7 +257,7 @@ async function initAdmin(){
     accountNode.textContent="Google account: "+(user.email||"authenticated user");
     if(loadedUid===user.uid||loadingUid===user.uid)return;
     loadingUid=user.uid;messageNode.textContent="Checking administrator permissions…";
-    try{const token=await user.getIdToken(true);activeToken=token;await loadAdminQueue(token,currentStatus);loadedUid=user.uid;}
+    try{const token=await user.getIdToken(true);activeToken=token;await Promise.all([loadAdminQueue(token,currentStatus),loadAdminListingEdits(token),loadAdminEditorial(token)]);loadedUid=user.uid;}
     catch(error){messageNode.textContent=adminAuthError(error);}
     finally{if(loadingUid===user.uid)loadingUid=null;}
   };
@@ -223,7 +280,27 @@ async function initAdmin(){
       catch(error){messageNode.textContent=adminAuthError(error);signInButton.disabled=false;}
     });
     signOutButton.addEventListener("click",async()=>{signOutButton.disabled=true;try{await authSdk.signOut(auth);}catch(error){messageNode.textContent=adminAuthError(error);}finally{signOutButton.disabled=false;}});
-    if(refreshButton)refreshButton.addEventListener("click",()=>{if(activeToken)void loadAdminQueue(activeToken,currentStatus);});
+    if(refreshButton)refreshButton.addEventListener("click",()=>{if(activeToken)void Promise.all([loadAdminQueue(activeToken,currentStatus),loadAdminListingEdits(activeToken),loadAdminEditorial(activeToken)]);});
+    document.querySelector("#admin-edits-refresh")?.addEventListener("click",()=>{if(activeToken)void loadAdminListingEdits(activeToken);});
+    document.querySelector("#admin-editorial-refresh")?.addEventListener("click",()=>{if(activeToken)void loadAdminEditorial(activeToken);});
+    document.querySelector("#admin-editorial-status")?.addEventListener("change",event=>{if(activeToken)void loadAdminEditorial(activeToken,event.target.value);});
+    document.querySelector("#admin-editorial-reset")?.addEventListener("click",()=>{const form=document.querySelector("#admin-editorial-form");if(form){form.reset();form.querySelector("#admin-editorial-id").value="";}});
+    const editorialForm=document.querySelector("#admin-editorial-form");
+    editorialForm?.addEventListener("submit",async event=>{
+      event.preventDefault();if(!activeToken||!editorialForm.reportValidity())return;
+      const data=new FormData(editorialForm),articleId=String(data.get("article_id")||"").trim(),status=event.submitter?.value||"draft";
+      const payload={title:data.get("title"),excerpt:data.get("excerpt"),body_markdown:data.get("body_markdown"),seo_title:data.get("seo_title"),seo_description:data.get("seo_description"),status,site_id:data.get("site_id"),promotion_slot_id:data.get("promotion_slot_id")};
+      if(!payload.site_id)delete payload.site_id;if(!payload.promotion_slot_id)delete payload.promotion_slot_id;
+      const endpoint=articleId?"/admin/articles/"+encodeURIComponent(articleId):"/admin/articles";
+      const notice=document.querySelector("#admin-editorial-message");
+      try{
+        const result=await api(endpoint,{method:articleId?"PATCH":"POST",headers:{authorization:"Bearer "+activeToken,"content-type":"application/json"},body:JSON.stringify(payload)});
+        if(notice){notice.textContent=result.message||"Article saved.";notice.className="form-message is-visible is-success";}
+        if(!articleId)editorialForm.reset();
+        editorialForm.querySelector("#admin-editorial-id").value="";
+        await loadAdminEditorial(activeToken,status);
+      }catch(error){if(notice){notice.textContent=adminAuthError(error);notice.className="form-message is-visible is-error";}}
+    });
     if(tabs)tabs.addEventListener("click",event=>{const tab=event.target.closest("[data-status]");if(!tab)return;currentStatus=tab.dataset.status;if(activeToken)void loadAdminQueue(activeToken,currentStatus);});
     if(candidateForm)candidateForm.addEventListener("submit",async event=>{
       event.preventDefault();if(!candidateForm.reportValidity()||!activeToken)return;
