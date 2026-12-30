@@ -159,7 +159,7 @@ export async function reviewDirectoryListingEdit(db,editId,adminUserId,decision,
   const update=buildListingUpdate(edit.site_id,edit.user_id,normalized.changes);
   const batch=await db.batch([
     db.prepare(update.sql).bind(...update.params),
-    db.prepare("UPDATE directory_listing_edits SET status='approved',review_note=?,reviewed_at=CURRENT_TIMESTAMP,reviewed_by=? WHERE id=? AND status='pending'")
+    db.prepare("UPDATE directory_listing_edits SET status='approved',review_note=?,reviewed_at=CURRENT_TIMESTAMP,reviewed_by=? WHERE id=? AND status='pending' AND EXISTS (SELECT 1 FROM directory_sites s WHERE s.id=directory_listing_edits.site_id AND s.status='published' AND EXISTS (SELECT 1 FROM directory_site_owners o WHERE o.site_id=s.id AND o.user_id=directory_listing_edits.user_id))")
       .bind(String(note||"").trim().slice(0,500),adminUserId,editId)
   ]);
   if(Number(batch?.[0]?.meta?.changes||0)!==1||Number(batch?.[1]?.meta?.changes||0)!==1) {
