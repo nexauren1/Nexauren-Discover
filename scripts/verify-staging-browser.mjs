@@ -32,6 +32,19 @@ try {
     if (!title.includes("Find something") || !title.includes("Meet something new")) {
       throw new Error("The populated English Discover homepage headline is missing.");
     }
+    for (const selector of ["[data-surprise-me]","#saved-discoveries","#continue-discoveries","#featured","#discover-new-grid"]) {
+      if (await page.locator(selector).count() !== 1) throw new Error("The Discover homepage is missing " + selector + ".");
+    }
+    if (!(await page.locator("body").innerText()).includes("Trending this week")) {
+      throw new Error("The homepage must include the seven-day trending section.");
+    }
+    if (!(await page.locator("body").innerText()).includes("Fresh discoveries")) {
+      throw new Error("The homepage must include a fresh-discoveries feed.");
+    }
+    await page.locator("[data-surprise-me]").click();
+    await page.waitForFunction(() => location.pathname.startsWith("/website/"), { timeout: 15000 });
+    await page.goto(base + "/", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.waitForSelector("#directory-search", { timeout: 10000 });
     await page.locator("#directory-search-input").fill("zz-no-matching-products-zz");
     await page.locator("#directory-search button").click();
     await page.waitForFunction(() => {
@@ -61,6 +74,17 @@ try {
     throw new Error("Direct category route did not render the English category name.");
   }
   console.log("PASS category detail route and refresh");
+
+  await page.goto(base + "/owners", { waitUntil: "domcontentloaded", timeout: 30000 });
+  await page.waitForSelector("#owner-google-signin", { timeout: 15000 });
+  for (const selector of ["#owner-submission-form","#owner-submissions","#owner-budget","#owner-promotion-quote-status","#owner-paypal-start","#owner-promotions-history"]) {
+    if (await page.locator(selector).count() !== 1) throw new Error("Owner Studio is missing " + selector + ".");
+  }
+  if (await page.locator("#owner-budget").getAttribute("max") !== "60" || await page.locator("#owner-budget").getAttribute("min") !== "1") {
+    throw new Error("The campaign budget must be bounded by the server's $1–$60 USD pricing rules.");
+  }
+  if (await page.locator("#owner-google-signin").count() !== 1) throw new Error("Owner Studio must use Google sign-in.");
+  console.log("PASS owner submissions, payment history and budget UI");
 
   await page.goto(base + "/submit", { waitUntil: "domcontentloaded", timeout: 30000 });
   await page.waitForSelector("#submission-form", { timeout: 15000 });

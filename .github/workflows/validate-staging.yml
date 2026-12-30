@@ -52,5 +52,8 @@ jobs:
       - name: Validate staging D1 migration against the previous schema
         run: python scripts/test_staging_migration.py
 
+      - name: Validate owner submissions and PayPal capture migration
+        run: python scripts/test_directory_owner_migration.py
+
       - name: Validate production-only additive migrations
         run: python scripts/test_production_directory_migration.py

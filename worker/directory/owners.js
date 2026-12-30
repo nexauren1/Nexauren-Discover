@@ -121,27 +121,42 @@ async function fetchVerificationHtml(websiteUrl) {
   }
   fail(422,"verification_redirect_limit","The website redirected too many times.");
 }
-function promotionBenefits(amountCents) {
+export function promotionBenefits(amountCents) {
   const dollars=Math.max(1,Math.min(60,Math.floor(Number(amountCents)/100)));
-  const badge=dollars>=20?"diamond":dollars>=10?"gold":dollars>=5?"blue":"";
-  const placement=dollars>=5?"homepage_and_category":"category";
-  const level=dollars>=20?"Diamond priority":dollars>=10?"Gold priority":dollars>=5?"Blue featured":"Category spotlight";
+  let badge="",placement="category",durationDays=dollars,priority="Category spotlight";
+  if(dollars>=60){
+    badge="diamond";placement="homepage_and_category";durationDays=30;priority="Diamond spotlight";
+  }else if(dollars>=20){
+    badge="gold";placement="homepage_and_category";
+    durationDays=Math.round(14+((dollars-20)/40)*16);
+    priority="Gold priority rotation";
+  }else if(dollars>=5){
+    badge="blue";placement="homepage_and_category";
+    durationDays=Math.round(7+((dollars-5)/15)*7);
+    priority="Blue featured rotation";
+  }
   return {
     amount_cents:dollars*100,
-    amount_usd:(dollars).toFixed(2),
-    duration_days:dollars,
+    amount_usd:dollars.toFixed(2),
+    duration_days:durationDays,
     badge,
-    badge_label:badge?badge[0].toUpperCase()+badge.slice(1):"No badge",
+    badge_label:badge?badge[0].toUpperCase()+badge.slice(1):"Category spotlight",
     placement,
-    placement_label:dollars>=5?"Homepage rotation + category rotation":"Category rotation",
-    priority_label:level
+    placement_label:placement==="homepage_and_category"?"Homepage + category rotation":"Category rotation",
+    priority_label:priority,
+    budget_min_usd:1,
+    budget_max_usd:60
   };
 }
-async function paypalAccessToken(env) {
+async function paypalAccessToken(env,requestUrl="") {
   const clientId=String(env.PAYPAL_CLIENT_ID||"").trim();
   const clientSecret=String(env.PAYPAL_CLIENT_SECRET||"").trim();
-  if(!clientId||!clientSecret)fail(503,"paypal_not_configured","PayPal is not configured on the test Worker yet. Add the PayPal test credentials as Worker secrets.");
-  const live=String(env.PAYPAL_ENV||"sandbox").toLowerCase()==="live";
+  if(!clientId||!clientSecret)fail(503,"paypal_not_configured","PayPal Sandbox is not configured yet. Add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET as secrets on the test Worker.");
+  const configured=String(env.PAYPAL_ENV||"sandbox").toLowerCase();
+  const requestHost=(()=>{try{return new URL(requestUrl).hostname.toLowerCase();}catch{return "";}})();
+  const stagingHost=requestHost==="test.nexaurenstory.com"||requestHost.endsWith(".workers.dev");
+  if(stagingHost&&configured==="live")fail(503,"paypal_live_disabled_on_staging","Live PayPal is disabled on the Discover test environment. Use Sandbox credentials.");
+  const live=configured==="live";
   const base=live?"https://api-m.paypal.com":"https://api-m.sandbox.paypal.com";
   const response=await fetch(base+"/v1/oauth2/token",{
     method:"POST",
@@ -296,8 +311,19 @@ async function handleOwnerSettings(request,env) {
   ).bind(siteId,user.id,measurementId).run();
   return json({ok:true,ga4_measurement_id:measurementId,message:measurementId?"GA4 is saved. It will only load on the listing page after a visitor accepts optional analytics.":"The optional GA4 integration has been removed."});
 }
+async function handleOwnerPromotionHistory(request,env,url) {
+  if(request.method!=="GET")return json({error:"method_not_allowed"},405);
+  const user=await requireDiscoverUser(request,env);
+  const siteId=String(url.searchParams.get("site_id")||"").slice(0,80);
+  if(siteId)await ownedSite(env.DB,user.id,siteId);
+  const result=await env.DB.prepare(
+    "SELECT o.id,o.site_id,o.paypal_order_id,o.amount_cents,o.currency,o.status AS order_status,o.created_at,p.badge,p.placement,p.duration_days,p.status AS promotion_status,p.starts_at,p.ends_at,s.website_name,s.slug FROM directory_payment_orders o JOIN directory_sites s ON s.id=o.site_id LEFT JOIN directory_promotions p ON p.payment_order_id=o.id WHERE o.user_id=?"+(siteId?" AND o.site_id=?":"")+" ORDER BY o.created_at DESC LIMIT 25"
+  ).bind(...(siteId?[user.id,siteId]:[user.id])).all();
+  return json({items:result.results||[]});
+}
 async function handlePromotionQuote(request,env) {
   if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+  if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
   const user=await requireDiscoverUser(request,env);
   const body=await bodyJson(request);
   await ownedSite(env.DB,user.id,String(body.site_id||""));
@@ -317,7 +343,7 @@ async function handlePromotionCreateOrder(request,env,url) {
   const amountCents=Math.round(amount*100);
   const benefits=promotionBenefits(amountCents);
   const localId=crypto.randomUUID();
-  const paypal=await paypalAccessToken(env);
+  const paypal=await paypalAccessToken(env,request.url);
   await env.DB.prepare(
     "INSERT INTO directory_payment_orders(id,user_id,site_id,amount_cents,currency,status,benefits_json) VALUES(?,?,?,?,'USD','creating',?)"
   ).bind(localId,user.id,site.id,amountCents,JSON.stringify(benefits)).run();
@@ -372,7 +398,7 @@ async function handlePromotionCapture(request,env) {
     return json({ok:true,already_captured:true,promotion});
   }
   if(order.status!=="created")fail(409,"paypal_order_not_ready","This PayPal order is not ready to capture.");
-  const paypal=await paypalAccessToken(env);
+  const paypal=await paypalAccessToken(env,request.url);
   const response=await fetch(paypal.base+"/v2/checkout/orders/"+encodeURIComponent(orderId)+"/capture",{
     method:"POST",
     headers:{
@@ -386,7 +412,7 @@ async function handlePromotionCapture(request,env) {
   const data=await response.json().catch(()=>({}));
   const capture=data.purchase_units?.[0]?.payments?.captures?.[0];
   const capturedCents=Math.round(Number(capture?.amount?.value)*100);
-  if(!response.ok||data.status!=="COMPLETED"||capture?.status!=="COMPLETED"||capturedCents!==Number(order.amount_cents)||capture?.amount?.currency_code!==order.currency){
+  if(!response.ok||data.status!=="COMPLETED"||capture?.status!=="COMPLETED"||!String(capture?.id||"").trim()||capturedCents!==Number(order.amount_cents)||capture?.amount?.currency_code!==order.currency){
     await env.DB.prepare("UPDATE directory_payment_orders SET status='review',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(order.id).run();
     fail(502,"paypal_capture_not_verified","PayPal did not confirm the exact expected amount. The promotion was not activated.");
   }
@@ -397,7 +423,7 @@ async function handlePromotionCapture(request,env) {
   await env.DB.prepare(
     "INSERT INTO directory_promotions(id,site_id,user_id,payment_order_id,amount_cents,badge,placement,duration_days,status,starts_at,ends_at) VALUES(?,?,?,?,?,?,?,?, 'active',?,?)"
   ).bind(promotionId,order.site_id,user.id,order.id,order.amount_cents,benefits.badge||"",benefits.placement||"category",benefits.duration_days,start.toISOString(),end.toISOString()).run();
-  await env.DB.prepare("UPDATE directory_payment_orders SET status='captured',captured_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(order.id).run();
+  await env.DB.prepare("UPDATE directory_payment_orders SET status='captured',paypal_capture_id=?,captured_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(String(capture.id).trim(),order.id).run();
   return json({ok:true,promotion:{id:promotionId,badge:benefits.badge||"",placement:benefits.placement,duration_days:benefits.duration_days,ends_at:end.toISOString()}});
 }
 export async function handleDirectoryOwnerApi(request,env,url) {
@@ -409,6 +435,7 @@ export async function handleDirectoryOwnerApi(request,env,url) {
     if(path==="/api/v2/directory/owner/sites")return await handleOwnerSites(request,env);
     if(path==="/api/v2/directory/owner/analytics")return await handleOwnerAnalytics(request,env,url);
     if(path==="/api/v2/directory/owner/settings")return await handleOwnerSettings(request,env);
+    if(path==="/api/v2/directory/owner/promotions/history")return await handleOwnerPromotionHistory(request,env,url);
     if(path==="/api/v2/directory/owner/promotions/quote")return await handlePromotionQuote(request,env);
     if(path==="/api/v2/directory/owner/promotions/create-order")return await handlePromotionCreateOrder(request,env,url);
     if(path==="/api/v2/directory/owner/promotions/capture")return await handlePromotionCapture(request,env);
