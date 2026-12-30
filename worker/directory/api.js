@@ -3,17 +3,23 @@ import { handleDirectoryOwnerApi, recordDirectorySiteEvent } from "./owners.js";
 import { normalizeWebsiteUrl, validateDirectorySubmission, detectTextLanguage } from "./validation.js";
 import { prepareEnglishListingMetadata } from "./translation.js";
 import { captureAndStoreWebsiteScreenshot } from "./screenshot.js";
+import { listAdminListingEdits, reviewDirectoryListingEdit } from "./listing-edits.js";
+import { createEditorialArticle, listEditorialArticles, updateEditorialArticle } from "./editorial.js";
 
 function siteOrigin(env,url) { try { return new URL(env.DIRECTORY_CANONICAL_ORIGIN || url.origin).origin; } catch { return url.origin; } }
 const CATEGORIES = [
-  ["tools-software","Tools & Software","Useful online tools and software for everyday work."],
-  ["ai-technology","AI & Technology","Artificial intelligence, developer tools and emerging technology."],
-  ["websites-platforms","Websites & Platforms","Useful websites, online platforms and digital destinations."],
-  ["apps-games","Apps & Games","Mobile apps, desktop apps and independent games."],
-  ["business-services","Business & Services","Products, services and resources that help people and businesses."],
-  ["education-resources","Education & Learning","Learning platforms, guides and educational resources."],
-  ["design-creativity","Design & Creativity","Design tools, creative resources and independent work."],
-  ["other","Other Projects","Interesting independent projects that do not fit another category."]
+  ["tools-software","Productivity & Utilities","Productivity tools, practical utilities and software that make everyday work simpler."],
+  ["ai-technology","AI & Developer Tools","Artificial intelligence products, developer software, APIs and technical resources."],
+  ["websites-platforms","Websites & Platforms","Useful websites, online platforms and independent digital destinations."],
+  ["apps-games","Mobile Apps","Android, iOS and cross-platform applications that solve practical problems."],
+  ["business-services","Business & Finance","Business software, finance tools, professional services and operational resources."],
+  ["education-resources","Education & Learning","Learning platforms, courses, study tools and educational resources."],
+  ["design-creativity","Design & Creative","Design software, visual tools, creative platforms and resources for makers."],
+  ["marketing-seo","Marketing & SEO","Marketing platforms, SEO tools, analytics and audience growth resources."],
+  ["security-privacy","Security & Privacy","Privacy, account security, encryption and digital safety tools."],
+  ["lifestyle","Lifestyle","Useful digital products for personal organization, everyday life and hobbies."],
+  ["music-audio","Music & Audio","Music production, audio editing, sound libraries and listening tools."],
+  ["other","Other Projects","Useful independent projects that do not fit another category yet."]
 ];
 const CATEGORY_MAP = new Map(CATEGORIES.map(([slug,name,description]) => [slug,{slug,name,description}]));
 const DIRECTORY_LAUNCH_MINIMUM = 1;
@@ -222,14 +228,17 @@ async function getCategories(db) {
   } catch {}
   return CATEGORIES.map(([slug,name,description])=>({slug,name,description}));
 }
-async function getSites(db,{query="",category="",limit=12,offset=0}={}) {
+async function getSites(db,{query="",category="",limit=12,offset=0,sort="default",featuredOnly=false,promotionMin=0}={}) {
   const where=["status='published'"],values=[];
   if(category){where.push("category_slug=?");values.push(category);}
   if(query){where.push("(website_name LIKE ? OR tagline LIKE ? OR short_description LIKE ? OR long_description LIKE ? OR description LIKE ? OR tags_json LIKE ? OR website_url LIKE ?)");const term="%"+query.replace(/[\\%_]/g,"")+"%";values.push(term,term,term,term,term,term,term);}
+  if(featuredOnly||Number(promotionMin)>0){
+    where.push("EXISTS (SELECT 1 FROM directory_promotions active_promo WHERE active_promo.site_id=directory_sites.id AND active_promo.status='active' AND datetime(active_promo.ends_at)>datetime('now')"+(Number(promotionMin)>0?" AND active_promo.amount_cents>=?":"")+")");
+    if(Number(promotionMin)>0)values.push(Math.round(Number(promotionMin)));
+  }
   const clause=where.join(" AND ");
   const totalRow=await db.prepare("SELECT COUNT(*) AS total FROM directory_sites WHERE "+clause).bind(...values).first();
-  const result=await db.prepare("SELECT id,slug,website_url,website_name,category_slug,description,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,published_at,(SELECT p.badge FROM directory_promotions p WHERE p.site_id=directory_sites.id AND p.status='active' AND datetime(p.ends_at)>datetime('now') ORDER BY p.amount_cents DESC,p.ends_at DESC LIMIT 1) AS promotion_badge FROM directory_sites WHERE "+clause+" ORDER BY
-    CASE WHEN EXISTS(
+  const defaultOrder=`CASE WHEN EXISTS(
       SELECT 1 FROM directory_promotions active_promo
       WHERE active_promo.site_id=directory_sites.id
         AND active_promo.status='active'
@@ -242,7 +251,9 @@ async function getSites(db,{query="",category="",limit=12,offset=0}={}) {
         AND datetime(active_promo.ends_at)>datetime('now')
       ORDER BY active_promo.amount_cents DESC,active_promo.ends_at DESC LIMIT 1
     ),0) DESC,
-    published_at DESC LIMIT ? OFFSET ?").bind(...values,limit,offset).all();
+    published_at DESC`;
+  const orderBy=sort==="newest"?"published_at DESC,website_name ASC":defaultOrder;
+  const result=await db.prepare("SELECT id,slug,website_url,website_name,category_slug,description,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,published_at,(SELECT p.badge FROM directory_promotions p WHERE p.site_id=directory_sites.id AND p.status='active' AND datetime(p.ends_at)>datetime('now') ORDER BY p.amount_cents DESC,p.ends_at DESC LIMIT 1) AS promotion_badge FROM directory_sites WHERE "+clause+" ORDER BY "+orderBy+" LIMIT ? OFFSET ?").bind(...values,limit,offset).all();
   return {items:Array.isArray(result.results)?result.results:[],total:Number(totalRow?.total||0)};
 }
 async function shell(env,requestUrl) {
@@ -252,7 +263,7 @@ async function shell(env,requestUrl) {
   if(!response.ok) return null;
   return response.text();
 }
-function updateMeta(html,{title,description,canonical,image,type="website",jsonLd,robots="index,follow"}) {
+function updateMeta(html,{title,description,ogTitle=title,ogDescription=description,canonical,image,type="website",jsonLd,robots="index,follow"}) {
   const set=(source,pattern,replacement,close="</head>") => pattern.test(source)?source.replace(pattern,replacement):source.replace(close,replacement+"\n"+close);
   const tag=(name,value)=>'<meta name="'+name+'" content="'+escapeHtml(value)+'">';
   const property=(name,value)=>'<meta property="'+name+'" content="'+escapeHtml(value)+'">';
@@ -260,12 +271,12 @@ function updateMeta(html,{title,description,canonical,image,type="website",jsonL
   html=set(html,/<meta\s+name=["']description["'][^>]*>/i,tag("description",description));
   html=set(html,/<meta\s+name=["']robots["'][^>]*>/i,tag("robots",robots));
   html=set(html,/<link\s+rel=["']canonical["'][^>]*>/i,'<link rel="canonical" href="'+escapeHtml(canonical)+'">');
-  html=set(html,/<meta\s+property=["']og:title["'][^>]*>/i,property("og:title",title));
-  html=set(html,/<meta\s+property=["']og:description["'][^>]*>/i,property("og:description",description));
+  html=set(html,/<meta\s+property=["']og:title["'][^>]*>/i,property("og:title",ogTitle||title));
+  html=set(html,/<meta\s+property=["']og:description["'][^>]*>/i,property("og:description",ogDescription||description));
   html=set(html,/<meta\s+property=["']og:url["'][^>]*>/i,property("og:url",canonical));
   html=set(html,/<meta\s+property=["']og:type["'][^>]*>/i,property("og:type",type));
-  html=set(html,/<meta\s+name=["']twitter:title["'][^>]*>/i,tag("twitter:title",title));
-  html=set(html,/<meta\s+name=["']twitter:description["'][^>]*>/i,tag("twitter:description",description));
+  html=set(html,/<meta\s+name=["']twitter:title["'][^>]*>/i,tag("twitter:title",ogTitle||title));
+  html=set(html,/<meta\s+name=["']twitter:description["'][^>]*>/i,tag("twitter:description",ogDescription||description));
   if(image) {
     html=set(html,/<meta\s+property=["']og:image["'][^>]*>/i,property("og:image",image));
     html=set(html,/<meta\s+name=["']twitter:image["'][^>]*>/i,tag("twitter:image",image));
@@ -284,7 +295,7 @@ function updateMeta(html,{title,description,canonical,image,type="website",jsonL
   if(jsonLd) html=html.replace("</head>",'<script type="application/ld+json">'+JSON.stringify(jsonLd).replace(/</g,"\\u003c")+'</script>\n</head>');
   return html;
 }
-async function htmlResponse(env,url,{title,description,content,canonical,robots,jsonLd,image}={}) {
+async function htmlResponse(env,url,{title,description,ogTitle,ogDescription,content,canonical,robots,jsonLd,image}={}) {
   const origin=siteOrigin(env,url);
   const source=await shell(env,url);
   if(!source) return new Response("Directory site assets are unavailable.",{status:503});
@@ -292,6 +303,8 @@ async function htmlResponse(env,url,{title,description,content,canonical,robots,
   const html=updateMeta(source,{
     title:title||"Nexauren Discover",
     description:description||"Discover useful websites and independent projects.",
+    ogTitle:ogTitle||title,
+    ogDescription:ogDescription||description,
     canonical:canonical||origin+url.pathname,
     robots:robotsValue,
     jsonLd,image
@@ -306,6 +319,19 @@ async function htmlResponse(env,url,{title,description,content,canonical,robots,
       "x-robots-tag":robotsValue
     }
   });
+}
+function renderEditorialBody(markdown) {
+  const blocks=String(markdown||"").replace(/\r\n?/g,"\n").split(/\n\s*\n/).map(value=>value.trim()).filter(Boolean);
+  return blocks.map(block=>{
+    const lines=block.split("\n");
+    if(lines.every(line=>/^\s*[-*]\s+/.test(line))){
+      return "<ul>"+lines.map(line=>"<li>"+escapeHtml(line.replace(/^\s*[-*]\s+/,""))+"</li>").join("")+"</ul>";
+    }
+    if(lines.length===1&&/^###\s+/.test(lines[0]))return "<h3>"+escapeHtml(lines[0].replace(/^###\s+/,""))+"</h3>";
+    if(lines.length===1&&/^##\s+/.test(lines[0]))return "<h2>"+escapeHtml(lines[0].replace(/^##\s+/,""))+"</h2>";
+    if(lines.length===1&&/^#\s+/.test(lines[0]))return "<h2>"+escapeHtml(lines[0].replace(/^#\s+/,""))+"</h2>";
+    return "<p>"+lines.map(line=>escapeHtml(line)).join("<br>")+"</p>";
+  }).join("");
 }
 function pageIntro(eyebrow,title,description) {
   return '<section class="page-intro"><p class="eyebrow">'+escapeHtml(eyebrow)+'</p><h1>'+title+'</h1><p>'+escapeHtml(description)+'</p></section>';
@@ -425,6 +451,65 @@ async function apiRequest(request,env,url) {
     return site?json({site},200,{"cache-control":"public, max-age=60, s-maxage=300"}):json({error:"not_found"},404);
   }
   if(path==="/api/v2/directory/submissions") return submitWebsite(request,env);
+  if(path==="/api/v2/directory/admin/listing-edits" && request.method==="GET") {
+    try{
+      await adminUser(request,env);
+      const status=["pending","approved","rejected"].includes(url.searchParams.get("status"))?url.searchParams.get("status"):"pending";
+      return json({edits:await listAdminListingEdits(env.DB,status)});
+    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
+  }
+  const listingEditReviewMatch=path.match(/^\/api\/v2\/directory\/admin\/listing-edits\/([0-9a-f-]+)\/review$/i);
+  if(listingEditReviewMatch&&request.method==="PATCH"){
+    try{
+      if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
+      const user=await adminUser(request,env);
+      const body=await request.json().catch(()=>({}));
+      const decision=String(body.decision||"");
+      const result=await reviewDirectoryListingEdit(env.DB,listingEditReviewMatch[1],user.id,decision,String(body.note||""));
+      if(!result.ok)return json({error:"listing_edit_review_failed",message:result.message},result.status||422);
+      return json({ok:true,status:result.status,message:decision==="approved"?"Owner changes approved and published.":"Owner changes rejected."});
+    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
+  }
+  if(path==="/api/v2/directory/admin/article-slots" && request.method==="GET") {
+    try{
+      await adminUser(request,env);
+      const [slots,listings]=await Promise.all([
+        env.DB.prepare(
+          "SELECT slot.id,slot.site_id,slot.slot_number,slot.status,p.badge,p.amount_cents,p.ends_at,s.website_name,s.slug AS listing_slug FROM directory_promotion_article_slots slot JOIN directory_promotions p ON p.id=slot.promotion_id JOIN directory_sites s ON s.id=slot.site_id WHERE slot.status='available' AND p.status='active' AND datetime(p.ends_at)>datetime('now') AND p.articles_used<p.included_articles ORDER BY p.ends_at ASC,slot.slot_number ASC LIMIT 100"
+        ).all(),
+        env.DB.prepare("SELECT id,website_name,slug,category_slug FROM directory_sites WHERE status='published' ORDER BY website_name LIMIT 500").all()
+      ]);
+      return json({slots:slots.results||[],listings:listings.results||[]});
+    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
+  }
+  if(path==="/api/v2/directory/admin/articles" && request.method==="GET") {
+    try{
+      await adminUser(request,env);
+      const status=["draft","pending_review","published","rejected","archived"].includes(url.searchParams.get("status"))?url.searchParams.get("status"):"draft";
+      return json({articles:await listEditorialArticles(env.DB,status)});
+    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
+  }
+  if(path==="/api/v2/directory/admin/articles" && request.method==="POST") {
+    try{
+      if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
+      const user=await adminUser(request,env);
+      const body=await request.json().catch(()=>({}));
+      const result=await createEditorialArticle(env.DB,body,user.id);
+      if(!result.ok)return json({error:"editorial_article_invalid",message:result.message},result.status||422);
+      return json(result,201);
+    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
+  }
+  const editorialArticleId=path.startsWith("/api/v2/directory/admin/articles/")?path.slice("/api/v2/directory/admin/articles/".length):"";
+  if(editorialArticleId&&/^[0-9a-f-]{36}$/i.test(editorialArticleId)&&request.method==="PATCH") {
+    try{
+      if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
+      const user=await adminUser(request,env);
+      const body=await request.json().catch(()=>({}));
+      const result=await updateEditorialArticle(env.DB,editorialArticleId,user.id,body);
+      if(!result.ok)return json({error:"editorial_article_update_failed",message:result.message},result.status||422);
+      return json(result);
+    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
+  }
   if(path==="/api/v2/directory/admin/submissions" && request.method==="GET") {
     try {
       await adminUser(request,env);
@@ -585,17 +670,73 @@ async function renderPublicPage(request,env,url) {
     "publisher":{"@type":"Organization","name":"Nexauren","url":"https://www.nexaurenstory.com/"}
   };
   let canonical=siteOrigin(env,url)+path;
-  let robots="index,follow";
+  let robots="index,follow",ogTitle="",ogDescription="";
   if(path==="/") {
-    const [feed,categoryCounts]=await Promise.all([getSites(env.DB,{limit:9}),env.DB.prepare("SELECT category_slug,COUNT(*) AS total FROM directory_sites WHERE status='published' GROUP BY category_slug").all()]);
+    const [feed,categoryCounts,newsRows]=await Promise.all([
+      getSites(env.DB,{limit:9}),
+      env.DB.prepare("SELECT category_slug,COUNT(*) AS total FROM directory_sites WHERE status='published' GROUP BY category_slug").all(),
+      env.DB.prepare("SELECT title,slug,excerpt,published_at,is_sponsored FROM directory_articles WHERE status='published' ORDER BY published_at DESC LIMIT 3").all()
+    ]);
     const counts=new Map((categoryCounts.results||[]).map(row=>[row.category_slug,Number(row.total)]));
     if(feed.total<DIRECTORY_LAUNCH_MINIMUM){
       title="Nexauren Discover — Independent products worth finding";
       description="A curated directory for useful websites, tools and independent products. Discover something useful or introduce your project.";
       content='<section class="hero hero-waitlist"><div class="hero-copy"><p class="eyebrow">THE INDEPENDENT WEB, DISCOVERED</p><h1>Useful projects deserve <span>to be found.</span></h1><p class="hero-text">We are building a carefully reviewed collection of useful websites, online tools, apps and independent products. Every listing is checked before it goes public.</p><div class="hero-actions"><a class="button button-primary" href="/submit">Submit your project <span aria-hidden="true">↗</span></a><a class="button button-quiet" href="/about">About the directory</a></div><div class="hero-note"><span class="status-dot"></span>Free to discover · Editorial review · Owner-approved listings</div></div><div class="hero-visual" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit-center"><span>N</span><small>DISCOVER</small></div><div class="orbit-node node-one">TOOLS</div><div class="orbit-node node-two">IDEAS</div><div class="orbit-node node-three">PRODUCTS</div></div></section><section class="submit-banner"><div><p class="eyebrow">BUILDING SOMETHING USEFUL?</p><h2>Help people discover your product.</h2><p>Submit your website. Our team prepares the listing and sends you a private preview to approve before publication.</p></div><a class="button button-primary" href="/submit">Introduce your product <span aria-hidden="true">↗</span></a></section>';
     }else{
-      content='<section class="hero"><div class="hero-copy"><p class="eyebrow">THE INDEPENDENT WEB, DISCOVERED</p><h1>Find something <span>useful.</span><br>Meet something new.</h1><p class="hero-text">A curated directory of useful websites, online tools and independent products worth knowing.</p><form id="directory-search" class="hero-search" role="search"><label class="sr-only" for="directory-search-input">Search websites and products</label><input id="directory-search-input" type="search" placeholder="Search websites, tools and products…" maxlength="100"><button type="submit">Search <span aria-hidden="true">⌕</span></button></form><div class="hero-actions"><a class="button button-primary" href="/categories">Explore the directory <span aria-hidden="true">↗</span></a><a class="button button-quiet" href="/submit">Submit a product</a></div><div class="hero-note"><span class="status-dot"></span>Useful finds · Independent makers · Owner-approved pages</div></div><div class="hero-visual" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit-center"><span>N</span><small>DISCOVER</small></div><div class="orbit-node node-one">TOOLS</div><div class="orbit-node node-two">IDEAS</div><div class="orbit-node node-three">PRODUCTS</div></div></section><section id="search-results" class="section-block" hidden><div class="section-heading"><div><p class="eyebrow">SEARCH</p><h2 id="search-results-heading">Results</h2></div></div><div id="site-results"></div></section><section class="section-block"><div class="section-heading"><div><p class="eyebrow">EXPLORE BY INTEREST</p><h2>Browse categories</h2></div><a class="text-link" href="/categories">All categories ↗</a></div><div class="category-grid">'+categories.map(category=>categoryCard(category,counts.get(category.slug)||0)).join("")+'</div></section><section class="section-block"><div class="section-heading"><div><p class="eyebrow">RECENTLY ADDED</p><h2>New discoveries</h2></div><a class="text-link" href="/categories">Explore all ↗</a></div>'+siteGrid(feed.items)+'</section><section class="submit-banner"><div><p class="eyebrow">INDEPENDENT MAKER?</p><h2>Put your product on the map.</h2><p>Introduce your website. We prepare the listing and send you a private preview for approval.</p></div><a class="button button-primary" href="/submit">Submit your product <span aria-hidden="true">↗</span></a></section>';
+      content='<section class="hero"><div class="hero-copy"><p class="eyebrow">THE INDEPENDENT WEB, DISCOVERED</p><h1>Find something <span>useful.</span><br>Meet something new.</h1><p class="hero-text">A curated directory of useful websites, online tools and independent products worth knowing.</p><form id="directory-search" class="hero-search" role="search"><label class="sr-only" for="directory-search-input">Search websites and products</label><input id="directory-search-input" type="search" placeholder="Search websites, tools and products…" maxlength="100"><button type="submit">Search <span aria-hidden="true">⌕</span></button></form><div class="hero-actions"><a class="button button-primary" href="/categories">Explore the directory <span aria-hidden="true">↗</span></a><a class="button button-quiet" href="/submit">Submit a product</a></div><div class="hero-note"><span class="status-dot"></span>Useful finds · Independent makers · Owner-approved pages</div></div><div class="hero-visual" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit-center"><span>N</span><small>DISCOVER</small></div><div class="orbit-node node-one">TOOLS</div><div class="orbit-node node-two">IDEAS</div><div class="orbit-node node-three">PRODUCTS</div></div></section><section id="search-results" class="section-block" hidden><div class="section-heading"><div><p class="eyebrow">SEARCH</p><h2 id="search-results-heading">Results</h2></div></div><div id="site-results"></div></section><section class="section-block"><div class="section-heading"><div><p class="eyebrow">EXPLORE BY INTEREST</p><h2>Browse categories</h2></div><a class="text-link" href="/categories">All categories ↗</a></div><div class="category-grid">'+categories.map(category=>categoryCard(category,counts.get(category.slug)||0)).join("")+'</div></section><section class="section-block"><div class="section-heading"><div><p class="eyebrow">RECENTLY ADDED</p><h2>New discoveries</h2></div><a class="text-link" href="/categories">Explore all ↗</a></div>'+siteGrid(feed.items)+'</section><section class="submit-banner"><div><p class="eyebrow">INDEPENDENT MAKER?</p><h2>Put your product on the map.</h2><p>Introduce your website. We prepare the listing and send you a private preview for approval.</p></div><a class="button button-primary" href="/submit">Submit your product <span aria-hidden="true">↗</span></a></section>'+(newsRows.results?.length?'<section class="section-block"><div class="section-heading"><div><p class="eyebrow">EDITORIAL</p><h2>Guides and discoveries</h2></div><a class="text-link" href="/news">Read Nexauren News ↗</a></div><div class="news-grid">'+newsRows.results.map(article=>'<article class="news-card">'+(Number(article.is_sponsored)===1?'<span class="news-sponsored-label">Sponsored</span>':"")+'<p class="eyebrow">NEXAUREN NEWS</p><h2><a href="/news/'+encodeURIComponent(article.slug)+'">'+escapeHtml(article.title)+'</a></h2><p>'+escapeHtml(article.excerpt)+'</p><div class="news-card-meta"><time datetime="'+escapeHtml(article.published_at||"")+'">'+escapeHtml(String(article.published_at||"").slice(0,10))+'</time></div></article>').join("")+'</div></section>':"");
     }
+  } else if(path==="/explore") {
+    const [feed,counts]=await Promise.all([
+      getSites(env.DB,{limit:24}),
+      env.DB.prepare("SELECT category_slug,COUNT(*) AS total FROM directory_sites WHERE status='published' GROUP BY category_slug").all()
+    ]);
+    const map=new Map((counts.results||[]).map(row=>[row.category_slug,Number(row.total)]));
+    title="Explore useful websites, apps and tools | Nexauren Discover";
+    description="Explore the Nexauren Discover directory by category and browse useful independent products.";
+    content=pageIntro("EXPLORE THE DIRECTORY","Find something useful","Browse carefully reviewed websites, independent software, apps and digital products.")+
+      '<div class="section-heading"><h2>Browse by category</h2><a class="text-link" href="/categories">All categories ↗</a></div><div class="category-grid">'+categories.map(category=>categoryCard(category,map.get(category.slug)||0)).join("")+'</div><section class="section-block"><div class="section-heading"><h2>Discover products</h2><a class="text-link" href="/new">Recently added ↗</a></div>'+siteGrid(feed.items,"No published listings yet","New products will appear here after editorial review.")+'</section>';
+    robots=feed.total?"index,follow":"noindex,follow";
+    jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical};
+  } else if(path==="/search") {
+    const query=String(url.searchParams.get("q")||"").trim().slice(0,100);
+    const feed=query?await getSites(env.DB,{query,limit:48}):{items:[],total:0};
+    title=query?"Search results for "+query+" | Nexauren Discover":"Search Nexauren Discover";
+    description="Search independent websites, online tools, apps and digital products in Nexauren Discover.";
+    robots=query&&feed.total?"index,follow":"noindex,follow";
+    content=pageIntro("SEARCH THE DIRECTORY","Find the right product","Search by product name, feature, category or the problem you want to solve.")+
+      '<form class="directory-search-page" action="/search" method="get" role="search"><label class="sr-only" for="directory-search-page-input">Search published products</label><input id="directory-search-page-input" name="q" type="search" maxlength="100" value="'+escapeHtml(query)+'" placeholder="Try a specific tool or problem"><button class="button button-primary" type="submit">Search</button></form>'+
+      (query?'<div class="section-heading"><span class="result-count">'+feed.total+' results for “'+escapeHtml(query)+'”</span></div>'+siteGrid(feed.items,"No matching products found","Try different words or browse the categories."):'<div class="content-panel"><h2>Search useful products</h2><p>Use specific needs such as “compress images”, “manage invoices” or “convert audio”.</p><a class="button button-quiet" href="/categories">Browse categories</a></div>');
+  } else if(path==="/new") {
+    const feed=await getSites(env.DB,{limit:48,sort:"newest"});
+    title="New discoveries | Nexauren Discover";
+    description="Recently published websites, apps and independent products on Nexauren Discover.";
+    robots=feed.total?"index,follow":"noindex,follow";
+    content=pageIntro("RECENTLY PUBLISHED","New discoveries","The latest products reviewed and published on Nexauren Discover.")+siteGrid(feed.items,"No new listings yet","New discoveries will appear here as products pass editorial review.");
+    jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical};
+  } else if(path==="/featured") {
+    const feed=await getSites(env.DB,{limit:48,featuredOnly:true});
+    title="Featured products | Nexauren Discover";
+    description="Products currently receiving paid promotional placement on Nexauren Discover.";
+    robots=feed.total?"index,follow":"noindex,follow";
+    content=pageIntro("PROMOTED DISCOVERIES","Featured products","Paid placements are clearly identified. Promotion does not certify quality or guarantee traffic.")+siteGrid(feed.items,"No active featured campaigns","Promoted products appear here while their paid campaigns are active.");
+    jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical};
+  } else if(path==="/gold") {
+    const feed=await getSites(env.DB,{limit:48,promotionMin:1000});
+    title="Gold and Diamond promotions | Nexauren Discover";
+    description="Listings with an active Gold or Diamond promotional budget on Nexauren Discover.";
+    robots=feed.total?"index,follow":"noindex,follow";
+    content=pageIntro("GOLD & DIAMOND","Gold and Diamond listings","Paid promotion levels identify campaign budgets only. They do not represent product certification or guaranteed quality.")+siteGrid(feed.items,"No active Gold or Diamond campaigns","Gold and Diamond listings appear here while eligible campaigns are active.");
+    jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical};
+  } else if(path==="/trending") {
+    const result=await env.DB.prepare(
+      "SELECT s.id,s.slug,s.website_url,s.website_name,s.category_slug,s.description,s.tagline,s.short_description,s.tags_json,s.pricing_model,s.platforms_json,s.favicon_url,s.image_url,s.published_at,SUM(a.event_count) AS trend_score,(SELECT p.badge FROM directory_promotions p WHERE p.site_id=s.id AND p.status='active' AND datetime(p.ends_at)>datetime('now') ORDER BY p.amount_cents DESC,p.ends_at DESC LIMIT 1) AS promotion_badge FROM directory_sites s JOIN directory_site_analytics_daily a ON a.site_id=s.id AND a.metric_date>=date('now','-6 days') WHERE s.status='published' GROUP BY s.id HAVING SUM(a.event_count)>0 ORDER BY trend_score DESC,s.published_at DESC LIMIT 48"
+    ).all();
+    const items=result.results||[];
+    title="Trending products | Nexauren Discover";
+    description="Products receiving real recent views, impressions and outbound clicks in Nexauren Discover.";
+    robots=items.length?"index,follow":"noindex,follow";
+    content=pageIntro("REAL RECENT ACTIVITY","Trending discoveries","Ranked using recent first-party listing views, card impressions and official website clicks. No estimates or paid traffic promises.")+siteGrid(items,"Trend data is still building","This section appears when published listings have enough real engagement data.");
+    jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical};
   } else if(path==="/categories") {
     title="Explore categories | Nexauren Discover";description="Explore independent websites, useful software, apps, business services and creative products by category.";
     const counts=await env.DB.prepare("SELECT category_slug,COUNT(*) AS total FROM directory_sites WHERE status='published' GROUP BY category_slug").all();
@@ -617,10 +758,12 @@ async function renderPublicPage(request,env,url) {
     const site=await env.DB.prepare("SELECT id,slug,website_url,website_name,category_slug,description,tagline,short_description,long_description,tags_json,features_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,published_at,updated_at,(SELECT p.badge FROM directory_promotions p WHERE p.site_id=directory_sites.id AND p.status='active' AND datetime(p.ends_at)>datetime('now') ORDER BY p.amount_cents DESC,p.ends_at DESC LIMIT 1) AS promotion_badge FROM directory_sites WHERE slug=? AND status='published' LIMIT 1").bind(slug).first();
     if(!site)return await htmlResponse(env,url,{title:"Product not found | Nexauren Discover",description:"This listing could not be found.",content:pageIntro("NOT FOUND","Product not found","This listing may have been removed or its address may have changed.")+'<a class="button button-primary" href="/">Return to Discover</a>',robots:"noindex,follow"});
     await recordDirectorySiteEvent(env,request,site.id,"listing_view");
-    const ownerSettings=await env.DB.prepare("SELECT ga4_measurement_id FROM directory_site_settings WHERE site_id=? LIMIT 1").bind(site.id).first().catch(()=>null);
+    const ownerSettings=await env.DB.prepare("SELECT ga4_measurement_id,seo_title,seo_description,og_title,og_description FROM directory_site_settings WHERE site_id=? LIMIT 1").bind(site.id).first().catch(()=>null);
     const ga4Id=/^G-[A-Z0-9]{6,20}$/.test(String(ownerSettings?.ga4_measurement_id||""))?String(ownerSettings.ga4_measurement_id):"";
-    title=site.website_name+" | Nexauren Discover";
-    description=site.short_description||site.description;
+    title=String(ownerSettings?.seo_title||"").trim()||site.website_name+" | Nexauren Discover";
+    description=String(ownerSettings?.seo_description||"").trim()||site.short_description||site.description;
+    ogTitle=String(ownerSettings?.og_title||"").trim()||title;
+    ogDescription=String(ownerSettings?.og_description||"").trim()||description;
     const categoryName=CATEGORY_MAP.get(site.category_slug)?.name||"Independent product";
     const host=shortHost(site.website_url);
     const tags=jsonArray(site.tags_json).slice(0,5),features=jsonArray(site.features_json).slice(0,6);
@@ -630,6 +773,8 @@ async function renderPublicPage(request,env,url) {
     const links=[["github_url","GitHub"],["documentation_url","Documentation"],["social_url","Social media"]].filter(([key])=>site[key]).map(([key,label])=>'<a class="detail-secondary-link" href="'+escapeHtml(site[key])+'" target="_blank" rel="noopener noreferrer">'+label+' ↗</a>').join("");
     const detailBadge=promotionBadgeMarkup(site.promotion_badge);
     const detailTier=["blue","gold","diamond"].includes(String(site.promotion_badge||""))?" website-detail--"+site.promotion_badge:"";
+    const relatedArticleRows=await env.DB.prepare("SELECT title,slug,excerpt,published_at,is_sponsored FROM directory_articles WHERE site_id=? AND status='published' ORDER BY published_at DESC LIMIT 4").bind(site.id).all();
+    const relatedArticlesHtml=(relatedArticleRows.results||[]).length?'<section class="detail-long-description"><h2>Related articles</h2><div class="related-articles">'+relatedArticleRows.results.map(article=>'<article><h3><a href="/news/'+encodeURIComponent(article.slug)+'">'+escapeHtml(article.title)+'</a></h3>'+(Number(article.is_sponsored)===1?'<span class="news-sponsored-label">Sponsored</span>':"")+'<p>'+escapeHtml(article.excerpt)+'</p></article>').join("")+'</div><a class="text-link" href="/news">More guides and discoveries ↗</a></section>':"";
     const ga4Consent=ga4Id?'<section id="ga4-consent" class="ga4-consent" data-ga4-id="'+escapeHtml(ga4Id)+'" hidden><div><strong>Optional analytics</strong><p>This product owner uses Google Analytics to understand how this listing is discovered. Google Analytics loads only if you accept.</p></div><div class="ga4-consent-actions"><button type="button" class="button button-primary" id="ga4-accept">Accept</button><button type="button" class="button button-quiet" id="ga4-decline">Decline</button></div></section>':"";
     content='<article class="website-detail'+detailTier+'" data-site-id="'+escapeHtml(site.id)+'"><a class="back-link" href="/">← Back to Discover</a>'+
       '<div class="detail-cover-frame"><img class="detail-cover" src="'+escapeHtml(heroImage)+'" alt="'+escapeHtml(site.website_name)+' product preview" referrerpolicy="no-referrer" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="detail-cover detail-cover-empty" hidden><span class="detail-cover-logo">'+(site.favicon_url?'<img src="'+escapeHtml(site.favicon_url)+'" alt="" referrerpolicy="no-referrer">':'')+'</span><small>Product preview unavailable</small></div></div>'+
@@ -640,10 +785,32 @@ async function renderPublicPage(request,env,url) {
       '<div class="detail-facts"><span>'+pricingLabel(site.pricing_model)+'</span>'+(platforms.length?platforms.map(value=>'<span>'+escapeHtml(value)+'</span>').join(""):"")+'</div>'+
       '<div class="detail-actions"><a class="button button-primary" data-analytics-outbound data-site-id="'+escapeHtml(site.id)+'" href="'+escapeHtml(site.website_url)+'" target="_blank" rel="noopener noreferrer">Visit official website <span aria-hidden="true">↗</span></a>'+links+'</div>'+
       (features.length?'<section class="detail-long-description"><h2>Key features</h2><ul>'+features.map(feature=>'<li>'+escapeHtml(feature)+'</li>').join("")+'</ul></section>':"")+
-      (site.long_description?'<section class="detail-long-description"><h2>About this product</h2><p>'+escapeHtml(site.long_description)+'</p></section>':"")+galleryHtml+
+      (site.long_description?'<section class="detail-long-description"><h2>About this product</h2><p>'+escapeHtml(site.long_description)+'</p></section>':"")+galleryHtml+relatedArticlesHtml+
       '<p class="detail-footnote">Prepared by Nexauren Discover and approved by the project owner.</p></article>'+ga4Consent;
     jsonLd={"@context":"https://schema.org","@type":"WebSite","name":site.website_name,"url":site.website_url,"description":site.long_description||site.short_description||site.description,"image":site.image_url,"isPartOf":{"@type":"WebSite","name":"Nexauren Discover","url":siteOrigin(env,url)}};
     image=site.image_url||site.favicon_url;
+  } else if(path==="/news") {
+    const result=await env.DB.prepare(
+      "SELECT a.id,a.title,a.slug,a.excerpt,a.published_at,a.is_sponsored,s.website_name,s.slug AS listing_slug FROM directory_articles a LEFT JOIN directory_sites s ON s.id=a.site_id WHERE a.status='published' ORDER BY a.published_at DESC LIMIT 60"
+    ).all();
+    const articles=result.results||[];
+    title="Nexauren News | Product guides and discoveries";
+    description="Original guides, product introductions and comparisons to help you discover useful independent websites and tools.";
+    robots=articles.length?"index,follow":"noindex,follow";
+    content=pageIntro("NEXAUREN NEWS","Ideas, guides and discoveries","Original editorial content to help you understand useful products, compare options and find solutions.")+
+      (articles.length?'<div class="news-grid">'+articles.map(article=>'<article class="news-card">'+(Number(article.is_sponsored)===1?'<span class="news-sponsored-label">Sponsored</span>':"")+'<p class="eyebrow">EDITORIAL</p><h2><a href="/news/'+encodeURIComponent(article.slug)+'">'+escapeHtml(article.title)+'</a></h2><p>'+escapeHtml(article.excerpt)+'</p><div class="news-card-meta">'+(article.website_name?'<a href="/website/'+encodeURIComponent(article.listing_slug)+'">'+escapeHtml(article.website_name)+'</a>':"")+'<time datetime="'+escapeHtml(article.published_at||"")+'">'+escapeHtml(String(article.published_at||"").slice(0,10))+'</time></div></article>').join("")+'</div>':'<div class="content-panel"><h2>Editorial stories are in preparation.</h2><p>New articles appear here after they pass editorial review. Browse the directory while the first guides are being prepared.</p><a class="button button-primary" href="/categories">Explore the directory</a></div>');
+    jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical};
+  } else if(path.startsWith("/news/")) {
+    const slug=decodeURIComponent(path.slice("/news/".length));
+    const article=await env.DB.prepare(
+      "SELECT a.id,a.site_id,a.promotion_id,a.title,a.slug,a.excerpt,a.body_markdown,a.is_sponsored,a.seo_title,a.seo_description,a.social_image_url,a.published_at,s.website_name,s.slug AS listing_slug,s.website_url FROM directory_articles a LEFT JOIN directory_sites s ON s.id=a.site_id WHERE a.slug=? AND a.status='published' LIMIT 1"
+    ).bind(slug).first();
+    if(!article)return await htmlResponse(env,url,{title:"Article not found | Nexauren Discover",description:"This editorial article could not be found.",content:pageIntro("NOT FOUND","Article not found","The article may have been removed or its address may have changed.")+'<a class="button button-primary" href="/news">Browse Nexauren News</a>',robots:"noindex,follow"});
+    title=String(article.seo_title||"").trim()||article.title+" | Nexauren News";
+    description=String(article.seo_description||"").trim()||article.excerpt;
+    image=article.social_image_url||null;
+    content='<article class="editorial-article"><a class="back-link" href="/news">← Nexauren News</a>'+(Number(article.is_sponsored)===1?'<span class="promo-badge promo-badge--blue">Sponsored</span>':"")+'<p class="eyebrow">NEXAUREN NEWS</p><h1>'+escapeHtml(article.title)+'</h1><p class="editorial-excerpt">'+escapeHtml(article.excerpt)+'</p><div class="editorial-meta"><time datetime="'+escapeHtml(article.published_at||"")+'">'+escapeHtml(String(article.published_at||"").slice(0,10))+'</time>'+(article.website_name?'<span>About <a href="/website/'+encodeURIComponent(article.listing_slug)+'">'+escapeHtml(article.website_name)+'</a></span>':"")+'</div><div class="editorial-body">'+renderEditorialBody(article.body_markdown)+'</div>'+(article.website_name?'<aside class="editorial-related"><strong>Explore the product</strong><p>'+escapeHtml(article.website_name)+'</p><a class="button button-primary" href="/website/'+encodeURIComponent(article.listing_slug)+'">View Discover listing ↗</a><a class="text-link" href="'+escapeHtml(article.website_url)+'" target="_blank" rel="noopener noreferrer">Visit official website ↗</a></aside>':"")+'</article>';
+    jsonLd={"@context":"https://schema.org","@type":"NewsArticle","headline":article.title,"description":article.excerpt,"datePublished":article.published_at,"image":article.social_image_url||undefined,"mainEntityOfPage":canonical,"publisher":{"@type":"Organization","name":"Nexauren"}};
   } else if(path==="/submit") {
     title="Submit your product | Nexauren Discover";
     description="Introduce your English-language website, tool or independent product to Nexauren Discover. Our team prepares the listing and sends you a private preview for approval.";
@@ -670,6 +837,27 @@ async function renderPublicPage(request,env,url) {
       '<p class="form-message" id="form-message" role="status" aria-live="polite"></p><button class="button button-primary button-submit" type="submit">Submit for editorial review <span aria-hidden="true">↗</span></button>'+
       '<p class="form-smallprint">Free to submit. Nothing is published until you approve your private preview.</p></form>'+
       '<aside class="form-aside"><div class="aside-mark">N</div><h2>We prepare the listing for you.</h2><p>We read your website and collect the details needed for a clear product page.</p><ul><li>Product name and category</li><li>Favicon or product logo</li><li>Open Graph product image</li><li>Tagline and description</li><li>Tags and feature highlights</li><li>English-language review</li></ul><div class="auto-detect-note">You receive a private preview by email. You approve the listing before it becomes public.</div></aside></div>';
+  } else if(path==="/pricing") {
+    title="Promotion pricing | Nexauren Discover";
+    description="Transparent promotion budgets, one dollar per day, Blue Gold and Diamond badges, and editorial article allowances.";
+    content=pageIntro("PROMOTION PRICING","One budget. Clear benefits.","Choose any budget from US$1 to US$60. The server calculates campaign duration, badge, placement and editorial article allowance before payment.")+
+      '<div class="content-panel"><h2>How the budget works</h2><p>Each US$1 provides one day of promotional duration. Campaigns are limited to 60 days per order. A budget below US$5 receives category rotation only; from US$5, eligible campaigns may also receive homepage rotation.</p><h2>Promotional badges</h2><ul><li>Blue — US$5 and above</li><li>Gold — US$10 and above</li><li>Diamond — US$20 and above</li></ul><p>Badges identify paid promotion level, not product certification, safety verification or guaranteed quality.</p><h2>Editorial articles</h2><ul><li>US$1–4: no included article</li><li>US$5–9: up to 1 article</li><li>US$10–19: up to 2 articles</li><li>US$20–29: up to 3 articles</li><li>US$30–39: up to 4 articles</li><li>US$40–60: up to 5 articles</li></ul><p>Articles are original, editorially reviewed and subject to capacity. A paid allowance does not guarantee instant production or publication.</p><h2>Transparent delivery</h2><p>Paid placements are labelled Sponsored. Rotation does not guarantee impressions, clicks, visits, sales, permanent ranking or search-engine indexing. Payment never guarantees editorial approval.</p><a class="button button-primary" href="/owners">Open Owner Studio</a></div>';
+  } else if(path==="/promote") {
+    title="Promote a listing | Nexauren Discover";
+    description="Promote a claimed Nexauren Discover listing with a custom budget and clearly stated benefits.";
+    robots="noindex,follow";
+    content=pageIntro("PROMOTE A PRODUCT","Give your listing more visibility","Claiming is free. Promotion is optional and uses one custom budget slider. You can review all benefits before choosing to pay.")+
+      '<div class="content-panel"><h2>Start in the Owner Studio</h2><p>Sign in with your verified account, claim a listing by proving control of its website and select the campaign budget. Existing listings remain public when you do not claim them.</p><p>Campaigns activate only after PayPal confirms the exact payment. Paid placement is labelled Sponsored and does not guarantee traffic or sales.</p><a class="button button-primary" href="/owners">Go to Owner Studio</a><a class="text-link" href="/pricing">See promotion pricing ↗</a></div>';
+  } else if(path==="/guidelines") {
+    title="Community guidelines | Nexauren Discover";
+    description="Editorial, ownership, sponsored content and promotional rules for Nexauren Discover.";
+    content=pageIntro("COMMUNITY GUIDELINES","A useful directory depends on trust","These rules explain how listings, ownership claims, owner edits and sponsored campaigns are reviewed.")+
+      '<div class="content-panel"><h2>Publishing standards</h2><p>Listings must describe a real, accessible product accurately. We reject malware, phishing, scams, illegal content, duplicate entries, deceptive claims and copied descriptions. Editorial approval is independent of payment.</p><h2>Ownership and claims</h2><p>Claiming is optional. The person claiming a listing must control the official website and verify it using a one-time HTML meta tag. Once linked to an account, the claim persists for normal sign-ins. Domain changes, ownership transfers and security disputes may require fresh verification.</p><h2>Owner-submitted edits</h2><p>Owners can suggest changes to their listing. Material changes remain pending until a Discover administrator reviews and approves them. The editor cannot change the official website URL or transfer ownership.</p><h2>Sponsored content</h2><p>All paid placements and sponsored articles are identified. Blue, Gold and Diamond badges represent promotional budget only. They do not certify product quality, security or endorsement.</p><h2>Promotion limits</h2><p>Promotion may provide rotating category and eligible homepage placement. No campaign guarantees a fixed rank, impressions, visits, clicks, sales or Google indexing. Editorial article allowances are subject to original content standards, review and editorial capacity.</p><h2>Reporting and corrections</h2><p>Contact Nexauren Discover to report inaccurate listings, impersonation, unsafe websites or ownership disputes. We may pause or remove content while a report is reviewed.</p><a class="button button-primary" href="/contact">Contact Discover support</a></div>';
+  } else if(path==="/contact") {
+    title="Contact Nexauren Discover";
+    description="Contact Nexauren Discover about listings, ownership claims, editorial corrections and promotions.";
+    content=pageIntro("CONTACT","Talk to Nexauren Discover","Use the support address below for listing corrections, ownership disputes, privacy requests and campaign questions.")+
+      '<div class="content-panel"><h2>Support and editorial enquiries</h2><p><a href="mailto:nexaurenstore@gmail.com">nexaurenstore@gmail.com</a></p><p>When reporting a listing, include its Discover page URL and describe the problem. Do not send passwords, verification tokens or payment card details by email.</p><a class="button button-primary" href="mailto:nexaurenstore@gmail.com?subject=Nexauren%20Discover%20support">Email support</a></div>';
   } else if(path==="/about") {
     title="About Nexauren Discover";description="Nexauren Discover is an independent directory for useful websites, tools and products, with every listing presented in English.";
     content=pageIntro("ABOUT THE DIRECTORY","A better way to discover the independent web","Nexauren Discover helps people find useful websites, software, tools and independent products. Every listing is checked and approved by its owner before publication.")+
@@ -677,7 +865,7 @@ async function renderPublicPage(request,env,url) {
   } else if(path==="/privacy") {
     title="Privacy | Nexauren Discover";description="How Nexauren Discover handles listing details, owner accounts and optional analytics.";
     content=pageIntro("POLICIES","Privacy","We collect the information needed to publish accurate listings, protect owner accounts and measure the performance of Discover.")+
-      '<div class="content-panel"><h2>Public listing information</h2><p>We store and display the product website URL, name, category, descriptions, tags, logos, images and other approved listing information.</p><h2>Private contact and owner accounts</h2><p>Founder contact emails and account details are not shown on public listing pages. An owner may optionally claim an existing published listing. Domain verification uses a temporary random token; after successful verification, the listing is linked to the signed-in account. The verification token expires and only its hash is stored.</p><h2>First-party statistics</h2><p>Discover records listing views, card impressions and clicks on official website links. To estimate unique activity, it stores a daily pseudonymous hash derived from the listing, date, network address and browser user-agent. The raw network address is not stored in the analytics tables. These hashes are pseudonymous measurements and should not be understood as fully anonymous data.</p><h2>Optional Google Analytics</h2><p>A verified owner may enter a Google Analytics 4 Measurement ID for their listing. The Google Analytics tag is not loaded until a visitor accepts the optional analytics notice on that listing page. Declining does not disable Discover's own basic server-side statistics.</p><h2>Payments and promotions</h2><p>Promotion orders are created by the server and processed by PayPal. Discover stores the order reference, amount, currency, status and campaign details needed to confirm payment and deliver the selected promotion. PayPal processes payment details under its own privacy terms; Discover does not store card numbers.</p><h2>Retention and requests</h2><p>Owner verification requests expire after 48 hours if not completed. Private editorial preview links expire after seven days. Owners may request corrections, analytics integration removal or listing removal by contacting Nexauren Discover.</p></div>';
+      '<div class="content-panel"><h2>Public listing information</h2><p>We store and display the product website URL, name, category, descriptions, tags, logos, images and other approved listing information.</p><h2>Private contact and owner accounts</h2><p>Founder contact emails and account details are not shown on public listing pages. An owner may optionally claim an existing published listing. Domain verification uses a temporary random token; after successful verification, the listing is linked to the signed-in account. The verification token expires and only its hash is stored.</p><h2>First-party statistics</h2><p>Discover records listing views, card impressions and clicks on official website links. To estimate unique activity, it stores a daily pseudonymous hash derived from the listing, date, network address and browser user-agent. The raw network address is not stored in the analytics tables. These hashes are pseudonymous measurements and should not be understood as fully anonymous data.</p><h2>Optional Google Analytics</h2><p>A verified owner may enter a Google Analytics 4 Measurement ID for their listing. The Google Analytics tag is not loaded until a visitor accepts the optional analytics notice on that listing page. Declining does not disable the basic server-side statistics provided by Discover.</p><h2>Payments and promotions</h2><p>Promotion orders are created by the server and processed by PayPal. Discover stores the order reference, amount, currency, status and campaign details needed to confirm payment and deliver the selected promotion. PayPal processes payment details under its own privacy terms; Discover does not store card numbers.</p><h2>Retention and requests</h2><p>Owner verification requests expire after 48 hours if not completed. Private editorial preview links expire after seven days. Owners may request corrections, analytics integration removal or listing removal by contacting Nexauren Discover.</p></div>';
   } else if(path==="/terms") {
     title="Submission guidelines | Nexauren Discover";description="Editorial, ownership and promotion guidelines for Nexauren Discover.";
     content=pageIntro("COMMUNITY GUIDELINES","Submission and promotion guidelines","These rules keep Nexauren Discover useful, accurate and fair to visitors and product owners.")+
@@ -706,9 +894,11 @@ async function renderPublicPage(request,env,url) {
       '<div class="owner-dashboard" id="owner-dashboard" hidden><div class="owner-dashboard-heading"><div><p class="eyebrow">YOUR WORKSPACE</p><h2>Owner dashboard</h2><p>Claiming is optional for visitors and permanent after successful verification.</p></div><span class="owner-live-status"><i></i>Private workspace</span></div>'+
       '<section class="owner-panel owner-claim-panel"><div class="owner-panel-heading"><span class="owner-step">01</span><div><h3>Claim a published listing</h3><p>Enter the website address already listed on Discover. We will issue a verification tag for your homepage.</p></div></div><form id="owner-claim-form" class="owner-claim-form"><label>Website URL<input id="owner-website-url" name="website_url" type="url" placeholder="https://yourproduct.com" required></label><label>Verified account email<input id="owner-claim-email" name="email" type="email" readonly required></label><button class="button button-primary" type="submit">Generate verification tag</button></form><div class="owner-claim-result" id="owner-claim-result" hidden><p class="owner-claim-success">Verification tag created · Expires in 48 hours</p><p>Add this tag inside the homepage <code>&lt;head&gt;</code>, publish your website, then verify the domain:</p><pre id="owner-verification-tag"></pre><div class="owner-claim-actions"><button class="button button-quiet" type="button" id="owner-copy-tag">Copy tag</button><button class="button button-primary" type="button" id="owner-verify-domain">Verify domain</button></div><p id="owner-claim-status" class="owner-inline-status" role="status"></p></div></section>'+
       '<section class="owner-panel"><div class="owner-panel-heading"><span class="owner-step">02</span><div><h3>Your claimed listings</h3><p>Only listings verified by your account appear here.</p></div></div><div id="owner-listings" class="owner-listings"><div class="owner-empty">Sign in to load your listings.</div></div></section>'+
-      '<section class="owner-panel owner-analytics-panel"><div class="owner-panel-heading"><span class="owner-step">03</span><div><h3>Performance analytics</h3><p>Server-recorded listing views, card impressions and official website clicks over the last 30 days.</p></div></div><label class="owner-select-label">Selected listing<select id="owner-site-select"><option value="">Select a claimed listing</option></select></label><div id="owner-analytics" class="owner-analytics-grid"><div class="owner-empty">Claim a listing to view its statistics.</div></div><div class="owner-chart-wrap" id="owner-chart-wrap" hidden><div class="owner-chart-heading"><strong>Daily activity</strong><span>Last 30 days</span></div><div id="owner-analytics-chart" class="owner-analytics-chart"></div></div></section>'+
-      '<section class="owner-panel owner-settings-panel"><div class="owner-panel-heading"><span class="owner-step">04</span><div><h3>Google Analytics 4</h3><p>Optional. Add your Measurement ID; the GA4 tag loads on the listing page only after a visitor accepts optional analytics. Discover server statistics work without GA4.</p></div></div><form id="owner-ga4-form" class="owner-ga4-form"><label>GA4 Measurement ID<input id="owner-ga4-id" name="ga4_measurement_id" type="text" placeholder="G-XXXXXXXXXX" maxlength="24"></label><button class="button button-quiet" type="submit">Save integration</button></form><p id="owner-ga4-status" class="owner-inline-status" role="status"></p></section>'+
-      '<section class="owner-panel owner-promote-panel"><div class="owner-panel-heading"><span class="owner-step">05</span><div><h3>Promote your product</h3><p>Choose one budget. The server calculates the badge, placement and duration. Payment is confirmed by PayPal before a campaign is activated.</p></div></div><div class="owner-promotion-config"><label class="owner-select-label">Listing to promote<select id="owner-promotion-site"><option value="">Select a claimed listing</option></select></label><div class="owner-budget-row"><label for="owner-budget">Promotion budget</label><strong id="owner-budget-value">$5</strong></div><input id="owner-budget" type="range" min="1" max="60" step="1" value="5"><div class="owner-range-labels"><span>$1</span><span>$60</span></div><div class="owner-promotion-preview" id="owner-promotion-preview"><div><span class="owner-promotion-label">Estimated duration</span><strong id="owner-promotion-days">5 days</strong></div><div><span class="owner-promotion-label">Badge</span><strong id="owner-promotion-badge">Blue</strong></div><div><span class="owner-promotion-label">Placement</span><strong id="owner-promotion-placement">Homepage + category</strong></div></div><p class="owner-promotion-disclaimer">Promoted placements are labelled. Rotation does not guarantee a fixed ranking, visits or sales. Editorial approval remains independent of payment.</p><button class="button button-primary owner-paypal-button" id="owner-paypal-start" type="button" disabled>Continue to PayPal</button><p id="owner-paypal-status" class="owner-inline-status" role="status">PayPal test credentials are not connected yet.</p></div></section></div></section>';
+      '<section class="owner-panel owner-listing-editor-panel"><div class="owner-panel-heading"><span class="owner-step">03</span><div><h3>Listing Editor</h3><p>Suggest improvements to the public listing. Changes appear only after editorial approval. Your website address and domain ownership cannot be changed here.</p></div></div><label class="owner-select-label">Listing to edit<select id="owner-edit-site"><option value="">Select a claimed listing</option></select></label><form id="owner-listing-edit-form" class="owner-listing-edit-form"><div class="owner-edit-grid"><label>Product name<input id="owner-edit-name" name="website_name" type="text" maxlength="80" required></label><label>Category<select id="owner-edit-category" name="category_slug" required>'+categories.map(item=>'<option value="'+escapeHtml(item.slug)+'">'+escapeHtml(item.name)+'</option>').join("")+'</select></label><label>Tagline<input id="owner-edit-tagline" name="tagline" type="text" maxlength="100"></label><label>Pricing model<select id="owner-edit-pricing" name="pricing_model"><option value="unknown">Not specified</option><option value="free">Free</option><option value="freemium">Freemium</option><option value="paid">Paid</option><option value="open-source">Open source</option></select></label><label class="owner-edit-wide">Short description<textarea id="owner-edit-short" name="short_description" minlength="40" maxlength="600" rows="3" required></textarea><small>40–600 characters. This appears on directory cards.</small></label><label class="owner-edit-wide">Full description<textarea id="owner-edit-long" name="long_description" maxlength="4000" rows="5"></textarea></label><label>Tags<input id="owner-edit-tags" name="tags" type="text" maxlength="180" placeholder="productivity, design, analytics"></label><label>Platforms<input id="owner-edit-platforms" name="platforms" type="text" maxlength="180" placeholder="Web, Android, iOS"></label><label class="owner-edit-wide">Key features<textarea id="owner-edit-features" name="features" rows="3" placeholder="One feature per line"></textarea></label><label>GitHub<input id="owner-edit-github" name="github_url" type="url" placeholder="https://github.com/..."></label><label>Documentation<input id="owner-edit-docs" name="documentation_url" type="url" placeholder="https://docs.example.com"></label><label class="owner-edit-wide">Social profile<input id="owner-edit-social" name="social_url" type="url" placeholder="https://..."></label></div><div class="owner-edit-actions"><button class="button button-primary" type="submit">Submit changes for review</button><span id="owner-edit-status" class="owner-inline-status" role="status" aria-live="polite">Choose a claimed listing to edit.</span></div></form><div class="owner-edit-history-wrap"><strong>Submission history</strong><div id="owner-edit-history" class="owner-edit-history"><div class="owner-empty">Select a listing to see previous edit requests.</div></div></div></section>'+
+      '<section class="owner-panel owner-analytics-panel"><div class="owner-panel-heading"><span class="owner-step">04</span><div><h3>Performance analytics</h3><p>Server-recorded listing views, card impressions and official website clicks over the last 30 days.</p></div></div><label class="owner-select-label">Selected listing<select id="owner-site-select"><option value="">Select a claimed listing</option></select></label><div id="owner-analytics" class="owner-analytics-grid"><div class="owner-empty">Claim a listing to view its statistics.</div></div><div class="owner-chart-wrap" id="owner-chart-wrap" hidden><div class="owner-chart-heading"><strong>Daily activity</strong><span>Last 30 days</span></div><div id="owner-analytics-chart" class="owner-analytics-chart"></div></div></section>'+
+      '<section class="owner-panel owner-settings-panel"><div class="owner-panel-heading"><span class="owner-step">05</span><div><h3>Google Analytics 4</h3><p>Optional. Add your Measurement ID; the GA4 tag loads on the listing page only after a visitor accepts optional analytics. Discover server statistics work without GA4.</p></div></div><form id="owner-ga4-form" class="owner-ga4-form"><label>GA4 Measurement ID<input id="owner-ga4-id" name="ga4_measurement_id" type="text" placeholder="G-XXXXXXXXXX" maxlength="24"></label><button class="button button-quiet" type="submit">Save integration</button></form><p id="owner-ga4-status" class="owner-inline-status" role="status"></p></section>'+
+      '<section class="owner-panel owner-seo-panel"><div class="owner-panel-heading"><span class="owner-step">06</span><div><h3>SEO Manager</h3><p>Control the search and social metadata for this Nexauren Discover listing. These settings do not edit the external website.</p></div></div><label class="owner-select-label">Listing to edit<select id="owner-seo-site"><option value="">Select a claimed listing</option></select></label><form id="owner-seo-form" class="owner-seo-form"><div class="owner-seo-grid"><label>SEO title <small>Up to 70 characters</small><input id="owner-seo-title" name="seo_title" type="text" maxlength="70" placeholder="Product name — what it helps people do"></label><label>Meta description <small>Up to 160 characters</small><textarea id="owner-seo-description" name="seo_description" maxlength="160" rows="3" placeholder="A clear summary of this product listing."></textarea></label><label>Open Graph title <small>Up to 70 characters</small><input id="owner-og-title" name="og_title" type="text" maxlength="70" placeholder="Title used when this page is shared"></label><label>Open Graph description <small>Up to 200 characters</small><textarea id="owner-og-description" name="og_description" maxlength="200" rows="3" placeholder="Description used in social previews."></textarea></label></div><div class="owner-seo-actions"><button class="button button-primary" type="submit">Save SEO settings</button><span id="owner-seo-status" class="owner-inline-status" role="status" aria-live="polite">Choose a listing to manage its metadata.</span></div></form></section>'+
+      '<section class="owner-panel owner-promote-panel"><div class="owner-panel-heading"><span class="owner-step">07</span><div><h3>Promote your product</h3><p>Set one budget. Discover calculates the duration, badge, placement and editorial allowance automatically.</p></div></div><div class="owner-promotion-config"><label class="owner-select-label">Listing to promote<select id="owner-promotion-site"><option value="">Select a claimed listing</option></select></label><div class="budget-console"><div class="budget-readout"><span class="budget-readout-label">Selected budget</span><strong id="owner-budget-value">$5</strong><span class="budget-readout-note">USD · CUSTOM CAMPAIGN</span></div><div class="budget-instrument"><div class="budget-instrument-head"><label for="owner-budget">Campaign budget</label><span>1 USD = 1 day · max 60 days</span></div><input id="owner-budget" type="range" min="1" max="60" step="1" value="5" aria-label="Choose a promotion budget between one and sixty US dollars"><div class="budget-scale"><span>$1</span><span>$15</span><span>$30</span><span>$45</span><span>$60</span></div><div class="budget-milestones"><div class="budget-milestone is-blue"><strong>$5 · BLUE</strong>Homepage rotation unlocks</div><div class="budget-milestone is-gold"><strong>$10 · GOLD</strong>Gold promotional badge</div><div class="budget-milestone is-diamond"><strong>$20 · DIAMOND</strong>Diamond badge · 3 articles</div><div class="budget-milestone is-articles"><strong>$40 · EDITORIAL</strong>Up to 5 articles</div></div></div></div><div class="owner-promotion-preview" id="owner-promotion-preview"><div><span class="owner-promotion-label">Campaign duration</span><strong id="owner-promotion-days">5 days</strong></div><div><span class="owner-promotion-label">Promotion badge</span><strong id="owner-promotion-badge">Blue</strong></div><div><span class="owner-promotion-label">Placement</span><strong id="owner-promotion-placement">Homepage + category</strong></div><div><span class="owner-promotion-label">Editorial allowance</span><strong id="owner-promotion-articles">Up to 1 article</strong></div></div><p class="owner-promotion-disclaimer">All paid placements are labelled Sponsored. Editorial articles are original, reviewed and subject to editorial capacity. Rotation does not guarantee a fixed rank, impressions, visits, clicks, sales or indexing. Payment never guarantees editorial approval.</p><button class="button button-primary owner-paypal-button" id="owner-paypal-start" type="button" disabled>Continue to secure PayPal checkout ↗</button><p id="owner-paypal-status" class="owner-inline-status" role="status">PayPal credentials are not connected yet.</p><div class="owner-promotion-history-wrap"><strong>Promotion history &amp; article delivery</strong><div id="owner-promotion-history" class="owner-promotion-history"><div class="owner-empty">Choose a listing to view its campaigns.</div></div></div></div></section></div></section>'
   } else if(path==="/admin") {
     title="Admin dashboard | Nexauren Discover";description="Private editorial workspace for the Nexauren Discover directory.";robots="noindex,nofollow";
     content=pageIntro("EDITORIAL WORKSPACE","Admin dashboard","Find products, inspect prepared listings and send private approval links to their owners.")+
@@ -716,11 +906,11 @@ async function renderPublicPage(request,env,url) {
       '<section class="admin-dashboard" id="admin-dashboard" hidden><div class="admin-dashboard-head"><div><p class="eyebrow">DIRECTORY OPERATIONS</p><h2>Editorial review</h2><p>Preview only. Listing information cannot be edited in this workspace.</p></div><button class="button button-quiet" id="admin-refresh" type="button">Refresh ↻</button></div>'+
       '<form id="admin-candidate-form" class="admin-candidate-form"><div><strong>Prepare a product listing</strong><p>Enter a public product URL and a public contact email. The source website may be in any language; Discover prepares the listing in English.</p></div><label>Product website URL<input name="website_url" type="url" placeholder="https://product.com" required></label><label>Founder or product contact email<input name="owner_email" type="email" placeholder="founder@product.com" required></label><button class="button button-primary" type="submit">Prepare draft <span aria-hidden="true">↗</span></button><p id="admin-candidate-message" class="form-message" role="status" aria-live="polite"></p></form>'+
       '<div class="admin-stats" id="admin-stats"></div><div class="admin-tabs" role="tablist" aria-label="Listing status"><button type="button" class="is-active" data-status="pending">Needs review</button><button type="button" data-status="awaiting_owner">Awaiting owner</button><button type="button" data-status="published">Published</button><button type="button" data-status="rejected">Declined</button></div>'+
-      '<div class="admin-list-toolbar"><div><h3 id="admin-list-title">Listings to review</h3><p id="admin-list-description">Inspect the full preview before sending it to the owner.</p></div><span id="admin-list-count" class="result-count"></span></div><div id="admin-listings" class="admin-listings"></div></section></section>';
+      '<div class="admin-list-toolbar"><div><h3 id="admin-list-title">Listings to review</h3><p id="admin-list-description">Inspect the full preview before sending it to the owner.</p></div><span id="admin-list-count" class="result-count"></span></div><div id="admin-listings" class="admin-listings"></div></section><section class="admin-edit-review-panel"><div class="admin-dashboard-head"><div><p class="eyebrow">OWNER CHANGES</p><h2>Listing edit requests</h2><p>Review changes submitted by verified listing owners before they appear publicly.</p></div><button class="button button-quiet" id="admin-edits-refresh" type="button">Refresh ↻</button></div><div id="admin-listing-edits" class="admin-listing-edits"><div class="admin-empty">Loading pending owner changes…</div></div><p id="admin-edits-message" class="form-message" role="status" aria-live="polite"></p></section><section class="admin-editorial-panel"><div class="admin-dashboard-head"><div><p class="eyebrow">NEXAUREN NEWS</p><h2>Editorial articles</h2><p>Create original guides, product introductions and comparisons. Articles are not public until approved and published.</p></div><button class="button button-quiet" id="admin-editorial-refresh" type="button">Refresh ↻</button></div><form id="admin-editorial-form" class="admin-editorial-form"><input id="admin-editorial-id" name="article_id" type="hidden"><label>Related product listing <select id="admin-editorial-site" name="site_id"><option value="">No related listing</option></select></label><label>Promotional article slot <select id="admin-editorial-slot" name="promotion_slot_id"><option value="">No promotional slot — editorial article</option></select><small>Choose a paid article allowance to link this article to its campaign and product.</small></label><label>Article title<input id="admin-editorial-title" name="title" type="text" maxlength="120" required placeholder="A specific, useful headline"></label><label>Article excerpt<textarea id="admin-editorial-excerpt" name="excerpt" rows="2" maxlength="320" minlength="30" required placeholder="A clear summary for the News page."></textarea></label><label>Article content<textarea id="admin-editorial-body" name="body_markdown" rows="10" minlength="300" maxlength="30000" required placeholder="Write an original article with useful details, examples and limitations. Use ## for section headings and - for bullet points."></textarea><small>At least 150 original words before publication; 300–30,000 characters.</small></label><div class="admin-editorial-grid"><label>SEO title<input id="admin-editorial-seo-title" name="seo_title" type="text" maxlength="70"></label><label>Meta description<input id="admin-editorial-seo-description" name="seo_description" type="text" maxlength="160"></label></div><div class="admin-editorial-actions"><button class="button button-primary" type="submit" value="draft">Save draft</button><button class="button button-quiet" type="submit" value="pending_review">Submit for editorial review</button><button class="button button-quiet" id="admin-editorial-reset" type="button">New article</button></div><p id="admin-editorial-message" class="form-message" role="status" aria-live="polite"></p></form><div class="admin-editorial-toolbar"><label>Article status <select id="admin-editorial-status"><option value="draft">Drafts</option><option value="pending_review">Pending review</option><option value="published">Published</option><option value="rejected">Rejected</option><option value="archived">Archived</option></select></label><div id="admin-editorial-list" class="admin-editorial-list"><div class="admin-empty">Loading editorial articles…</div></div></div></section></section>';
   } else {
     return new Response("Not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","x-robots-tag":"noindex"}});
   }
-  return htmlResponse(env,url,{title,description,content,canonical,robots,jsonLd,image});
+  return htmlResponse(env,url,{title,description,ogTitle,ogDescription,content,canonical,robots,jsonLd,image});
 }
 
 export async function handleDirectoryRequest(request,env) {
@@ -731,6 +921,15 @@ export async function handleDirectoryRequest(request,env) {
     ["image-tools-for-android-edit-resize-and-convert--774cb173","image-tools-android"],
     ["image-tools-for-android-edit-resize-and-convert-images-774cb173","image-tools-android"]
   ]);
+  const listingRouteMatch=url.pathname.match(/^\/listing\/([^/]+)\/?$/);
+  if(listingRouteMatch) {
+    let slug="";
+    try{slug=decodeURIComponent(listingRouteMatch[1]);}catch{}
+    if(slug)return new Response(null,{status:301,headers:{
+      location:siteOrigin(env,url)+"/website/"+encodeURIComponent(slug),
+      "cache-control":"public, max-age=86400"
+    }});
+  }
   const legacyListingMatch=url.pathname.match(/^\/discovery\/([^/]+)\/?$/);
   if(legacyListingMatch) {
     let oldSlug="";
@@ -754,19 +953,22 @@ export async function handleDirectoryRequest(request,env) {
   }
   if(url.pathname==="/sitemap.xml") {
     if(!env.DB) return new Response("Sitemap database unavailable",{status:503});
-    const [rows,categoryRows,countRow]=await Promise.all([
+    const [rows,categoryRows,countRow,articleRows]=await Promise.all([
       env.DB.prepare("SELECT slug,COALESCE(updated_at,published_at) AS lastmod FROM directory_sites WHERE status='published' ORDER BY updated_at DESC LIMIT 45000").all(),
       env.DB.prepare("SELECT category_slug,COUNT(*) AS total FROM directory_sites WHERE status='published' GROUP BY category_slug").all(),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites WHERE status='published'").first()
+      env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites WHERE status='published'").first(),
+      env.DB.prepare("SELECT slug,published_at FROM directory_articles WHERE status='published' ORDER BY published_at DESC LIMIT 45000").all()
     ]);
     const origin=siteOrigin(env,url);
     const totalPublished=Number(countRow?.total||0);
-    const pages=["/","/about","/submit","/privacy","/terms"];
+    const pages=["/","/about","/submit","/privacy","/terms","/pricing","/guidelines","/contact"];
     if(totalPublished>=DIRECTORY_LAUNCH_MINIMUM)pages.push("/categories");
+    if((articleRows.results||[]).length)pages.push("/news");
     const urls=pages.map(path=>"<url><loc>"+origin+path+"</loc></url>");
     const populatedCategories=new Set((categoryRows.results||[]).filter(row=>Number(row.total)>0).map(row=>row.category_slug));
     for(const category of CATEGORIES) if(populatedCategories.has(category[0])) urls.push("<url><loc>"+origin+"/category/"+encodeURIComponent(category[0])+"</loc></url>");
     for(const site of rows.results||[]) urls.push("<url><loc>"+origin+"/website/"+encodeURIComponent(site.slug)+"</loc>"+(site.lastmod?"<lastmod>"+escapeHtml(String(site.lastmod).slice(0,10))+"</lastmod>":"")+"</url>");
+    for(const article of articleRows.results||[]) urls.push("<url><loc>"+origin+"/news/"+encodeURIComponent(article.slug)+"</loc>"+(article.published_at?"<lastmod>"+escapeHtml(String(article.published_at).slice(0,10))+"</lastmod>":"")+"</url>");
     return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls.join("")+"</urlset>",{headers:{"content-type":"application/xml; charset=utf-8","cache-control":"public, max-age=300, s-maxage=900"}});
   }
   if(url.pathname.includes(".") && !url.pathname.endsWith("/")) {

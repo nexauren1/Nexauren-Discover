@@ -1,5 +1,9 @@
 import { requireDiscoverUser } from "../discover/auth.js";
 import { normalizeWebsiteUrl } from "./validation.js";
+import { normalizeOwnerSeoInput } from "./owner-seo.js";
+import { normalizeOwnerListingChanges, createOwnerListingEdit, listOwnerListingEdits } from "./listing-edits.js";
+import { isPublicIpAddress } from "./verification-security.js";
+import { calculatePromotionBenefits } from "./promotion-benefits.js";
 
 function json(data,status=200) {
   return new Response(JSON.stringify(data),{
@@ -89,6 +93,40 @@ function verificationHashFromHtml(html) {
   }
   return "";
 }
+async function lookupDnsAddresses(hostname,type,signal,visited=new Set(),depth=0) {
+  const host=String(hostname||"").toLowerCase().replace(/\.$/,"");
+  if(!host||depth>5||visited.has(host))return [];
+  visited.add(host);
+  const endpoint=new URL("https://cloudflare-dns.com/dns-query");
+  endpoint.searchParams.set("name",host);
+  endpoint.searchParams.set("type",String(type));
+  let response,data;
+  try{
+    response=await fetch(endpoint.toString(),{headers:{accept:"application/dns-json"},signal});
+    if(!response.ok)fail(502,"verification_dns_failed","Discover could not safely resolve the website domain.");
+    data=await response.json();
+  }catch(error){
+    if(error?.status)throw error;
+    fail(502,"verification_dns_failed","Discover could not safely resolve the website domain.");
+  }
+  if(Number(data?.Status)!==0)fail(422,"verification_dns_unavailable","The website domain does not have a valid public DNS response.");
+  const answers=Array.isArray(data.Answer)?data.Answer:[];
+  const addresses=answers.filter(item=>Number(item.type)===type).map(item=>String(item.data||""));
+  const aliases=answers.filter(item=>Number(item.type)===5).map(item=>String(item.data||"").replace(/\.$/,"")).filter(Boolean);
+  const nested=await Promise.all(aliases.map(alias=>lookupDnsAddresses(alias,type,signal,visited,depth+1)));
+  return [...addresses,...nested.flat()];
+}
+async function assertPublicDnsHost(hostname,signal) {
+  const [ipv4,ipv6]=await Promise.all([
+    lookupDnsAddresses(hostname,1,signal),
+    lookupDnsAddresses(hostname,28,signal)
+  ]);
+  const addresses=[...ipv4,...ipv6];
+  if(!addresses.length)fail(422,"verification_dns_unavailable","The website domain does not resolve to a public IP address.");
+  if(addresses.some(address=>!isPublicIpAddress(address))) {
+    fail(422,"unsafe_verification_address","The website domain resolves to a private or reserved IP address and cannot be verified.");
+  }
+}
 async function fetchVerificationHtml(websiteUrl) {
   const original=safePublicHttps(websiteUrl);
   if(!original)fail(422,"unsafe_verification_url","The registered website does not have a safe HTTPS address.");
@@ -98,45 +136,31 @@ async function fetchVerificationHtml(websiteUrl) {
     if(!safePublicHttps(target.toString())||!sameRegistrableHost(target.hostname,allowedHost))fail(422,"unsafe_redirect","The website redirected outside its verified domain.");
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),7000);
-    let response;
     try{
-      response=await fetch(target.toString(),{
+      await assertPublicDnsHost(target.hostname,controller.signal);
+      const response=await fetch(target.toString(),{
         method:"GET",
         redirect:"manual",
         signal:controller.signal,
         headers:{accept:"text/html,application/xhtml+xml;q=0.9"}
       });
-    }catch{
-      fail(502,"verification_fetch_failed","Discover could not reach the website. Check the domain and try again.");
+      if([301,302,303,307,308].includes(response.status)){
+        const location=response.headers.get("location");
+        if(!location||redirects===2)fail(422,"verification_redirect_limit","The website redirected too many times.");
+        try{target=new URL(location,target);}catch{fail(422,"invalid_redirect","The website returned an invalid redirect.");}
+        continue;
+      }
+      const contentType=(response.headers.get("content-type")||"").toLowerCase();
+      if(!response.ok||!contentType.includes("text/html"))fail(422,"verification_html_required","The website homepage must return an HTML page.");
+      return await readLimitedHtml(response);
+    }catch(error){
+      if(error?.status)throw error;
+      fail(502,"verification_fetch_failed","Discover could not safely retrieve the website. Check the domain and try again.");
     }finally{clearTimeout(timeout);}
-    if([301,302,303,307,308].includes(response.status)){
-      const location=response.headers.get("location");
-      if(!location||redirects===2)fail(422,"verification_redirect_limit","The website redirected too many times.");
-      try{target=new URL(location,target);}catch{fail(422,"invalid_redirect","The website returned an invalid redirect.");}
-      continue;
-    }
-    const contentType=(response.headers.get("content-type")||"").toLowerCase();
-    if(!response.ok||!contentType.includes("text/html"))fail(422,"verification_html_required","The website homepage must return an HTML page.");
-    return await readLimitedHtml(response);
   }
   fail(422,"verification_redirect_limit","The website redirected too many times.");
 }
-function promotionBenefits(amountCents) {
-  const dollars=Math.max(1,Math.min(60,Math.floor(Number(amountCents)/100)));
-  const badge=dollars>=20?"diamond":dollars>=10?"gold":dollars>=5?"blue":"";
-  const placement=dollars>=5?"homepage_and_category":"category";
-  const level=dollars>=20?"Diamond priority":dollars>=10?"Gold priority":dollars>=5?"Blue featured":"Category spotlight";
-  return {
-    amount_cents:dollars*100,
-    amount_usd:(dollars).toFixed(2),
-    duration_days:dollars,
-    badge,
-    badge_label:badge?badge[0].toUpperCase()+badge.slice(1):"No badge",
-    placement,
-    placement_label:dollars>=5?"Homepage rotation + category rotation":"Category rotation",
-    priority_label:level
-  };
-}
+
 async function paypalAccessToken(env) {
   const clientId=String(env.PAYPAL_CLIENT_ID||"").trim();
   const clientSecret=String(env.PAYPAL_CLIENT_SECRET||"").trim();
@@ -165,7 +189,7 @@ async function ownedSite(db,userId,siteId) {
 }
 async function ownerSites(db,userId) {
   const result=await db.prepare(
-    "SELECT s.id,s.slug,s.website_url,s.website_name,s.category_slug,s.description,s.tagline,s.short_description,s.image_url,s.favicon_url,s.published_at,COALESCE(st.ga4_measurement_id,'') AS ga4_measurement_id,(SELECT p.badge FROM directory_promotions p WHERE p.site_id=s.id AND p.status='active' AND datetime(p.ends_at)>datetime('now') ORDER BY p.amount_cents DESC,p.ends_at DESC LIMIT 1) AS promotion_badge,(SELECT MAX(p.ends_at) FROM directory_promotions p WHERE p.site_id=s.id AND p.status='active' AND datetime(p.ends_at)>datetime('now')) AS promotion_ends_at FROM directory_sites s JOIN directory_site_owners o ON o.site_id=s.id LEFT JOIN directory_site_settings st ON st.site_id=s.id WHERE o.user_id=? AND s.status='published' ORDER BY s.website_name"
+    "SELECT s.id,s.slug,s.website_url,s.website_name,s.category_slug,s.description,s.tagline,s.short_description,s.long_description,s.tags_json,s.features_json,s.platforms_json,s.pricing_model,s.github_url,s.documentation_url,s.social_url,s.image_url,s.favicon_url,s.published_at,COALESCE(st.ga4_measurement_id,'') AS ga4_measurement_id,COALESCE(st.seo_title,'') AS seo_title,COALESCE(st.seo_description,'') AS seo_description,COALESCE(st.og_title,'') AS og_title,COALESCE(st.og_description,'') AS og_description,(SELECT p.badge FROM directory_promotions p WHERE p.site_id=s.id AND p.status='active' AND datetime(p.ends_at)>datetime('now') ORDER BY p.amount_cents DESC,p.ends_at DESC LIMIT 1) AS promotion_badge,(SELECT MAX(p.ends_at) FROM directory_promotions p WHERE p.site_id=s.id AND p.status='active' AND datetime(p.ends_at)>datetime('now')) AS promotion_ends_at FROM directory_sites s JOIN directory_site_owners o ON o.site_id=s.id LEFT JOIN directory_site_settings st ON st.site_id=s.id WHERE o.user_id=? AND s.status='published' ORDER BY s.website_name"
   ).bind(userId).all();
   return Array.isArray(result.results)?result.results:[];
 }
@@ -262,6 +286,56 @@ async function handleOwnerSites(request,env) {
   const user=await requireDiscoverUser(request,env);
   return json({sites:await ownerSites(env.DB,user.id)});
 }
+async function handleOwnerPromotions(request,env,url) {
+  if(request.method!=="GET")return json({error:"method_not_allowed"},405);
+  const user=await requireDiscoverUser(request,env);
+  const siteId=String(url.searchParams.get("site_id")||"").slice(0,80);
+  if(!siteId)fail(422,"site_required","Choose a listing to view its promotion history.");
+  await ownedSite(env.DB,user.id,siteId);
+  const result=await env.DB.prepare(
+    "SELECT p.id,p.amount_cents,p.badge,p.placement,p.duration_days,p.status,p.starts_at,p.ends_at,p.included_articles,p.articles_used,p.created_at,s.id AS slot_id,s.slot_number,s.status AS slot_status,a.title AS article_title,a.slug AS article_slug FROM directory_promotions p LEFT JOIN directory_promotion_article_slots s ON s.promotion_id=p.id LEFT JOIN directory_articles a ON a.id=s.article_id WHERE p.site_id=? AND p.user_id=? ORDER BY p.created_at DESC,s.slot_number ASC LIMIT 250"
+  ).bind(siteId,user.id).all();
+  const campaigns=new Map();
+  for(const row of result.results||[]){
+    if(!campaigns.has(row.id)){
+      campaigns.set(row.id,{
+        id:row.id,amount_cents:Number(row.amount_cents||0),badge:row.badge,placement:row.placement,
+        duration_days:Number(row.duration_days||0),status:row.status,starts_at:row.starts_at,ends_at:row.ends_at,
+        included_articles:Number(row.included_articles||0),articles_used:Number(row.articles_used||0),
+        created_at:row.created_at,article_slots:[]
+      });
+    }
+    if(row.slot_id)campaigns.get(row.id).article_slots.push({
+      id:row.slot_id,slot_number:Number(row.slot_number),status:row.slot_status,
+      article_title:row.article_title||"",article_slug:row.article_slug||""
+    });
+  }
+  return json({promotions:[...campaigns.values()]});
+}
+async function handleOwnerListingEdits(request,env,url) {
+  const user=await requireDiscoverUser(request,env);
+  if(request.method==="GET"){
+    const siteId=String(url.searchParams.get("site_id")||"").slice(0,80);
+    if(!siteId)fail(422,"site_required","Choose a listing to view its edit history.");
+    await ownedSite(env.DB,user.id,siteId);
+    return json({edits:await listOwnerListingEdits(env.DB,user.id,siteId)});
+  }
+  if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+  if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
+  if(Number(user.email_verified)!==1||!user.email)fail(403,"verified_email_required","A verified account email is required.");
+  const body=await bodyJson(request);
+  const siteId=String(body.site_id||"").slice(0,80);
+  await ownedSite(env.DB,user.id,siteId);
+  const normalized=normalizeOwnerListingChanges(body.changes||{});
+  if(!normalized.ok)fail(422,"invalid_listing_changes",normalized.message);
+  if(normalized.changes.category_slug){
+    const category=await env.DB.prepare("SELECT slug FROM directory_categories WHERE slug=? AND is_active=1 LIMIT 1").bind(normalized.changes.category_slug).first();
+    if(!category)fail(422,"invalid_category","Choose an active Discover category.");
+  }
+  const result=await createOwnerListingEdit(env.DB,user.id,siteId,normalized.changes);
+  if(result.conflict)return json({error:"edit_already_pending",message:"This listing already has an edit awaiting editorial review. Wait for the current request to be reviewed."},409);
+  return json({ok:true,edit:result,message:"Your changes were submitted for editorial review. The public listing stays unchanged until approval."},201);
+}
 async function handleOwnerAnalytics(request,env,url) {
   if(request.method!=="GET")return json({error:"method_not_allowed"},405);
   const user=await requireDiscoverUser(request,env);
@@ -288,13 +362,29 @@ async function handleOwnerSettings(request,env) {
   const user=await requireDiscoverUser(request,env);
   const body=await bodyJson(request);
   const siteId=String(body.site_id||"");
-  const measurementId=String(body.ga4_measurement_id||"").trim().toUpperCase();
   await ownedSite(env.DB,user.id,siteId);
+  const current=await env.DB.prepare("SELECT ga4_measurement_id,seo_title,seo_description,og_title,og_description FROM directory_site_settings WHERE site_id=? AND owner_user_id=? LIMIT 1").bind(siteId,user.id).first();
+  const measurementId=Object.hasOwn(body,"ga4_measurement_id")
+    ?String(body.ga4_measurement_id||"").trim().toUpperCase()
+    :String(current?.ga4_measurement_id||"");
   if(measurementId&&!/^G-[A-Z0-9]{6,20}$/.test(measurementId))fail(422,"invalid_ga4_id","Enter a valid GA4 measurement ID such as G-XXXXXXXXXX.");
+  const seo=normalizeOwnerSeoInput(body);
+  if(!seo.ok)fail(422,"invalid_seo_field",seo.message);
+  const fields={
+    seo_title:seo.values.seo_title??String(current?.seo_title||""),
+    seo_description:seo.values.seo_description??String(current?.seo_description||""),
+    og_title:seo.values.og_title??String(current?.og_title||""),
+    og_description:seo.values.og_description??String(current?.og_description||"")
+  };
   await env.DB.prepare(
-    "INSERT INTO directory_site_settings(site_id,owner_user_id,ga4_measurement_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(site_id) DO UPDATE SET owner_user_id=excluded.owner_user_id,ga4_measurement_id=excluded.ga4_measurement_id,updated_at=CURRENT_TIMESTAMP"
-  ).bind(siteId,user.id,measurementId).run();
-  return json({ok:true,ga4_measurement_id:measurementId,message:measurementId?"GA4 is saved. It will only load on the listing page after a visitor accepts optional analytics.":"The optional GA4 integration has been removed."});
+    "INSERT INTO directory_site_settings(site_id,owner_user_id,ga4_measurement_id,seo_title,seo_description,og_title,og_description,updated_at) VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(site_id) DO UPDATE SET owner_user_id=excluded.owner_user_id,ga4_measurement_id=excluded.ga4_measurement_id,seo_title=excluded.seo_title,seo_description=excluded.seo_description,og_title=excluded.og_title,og_description=excluded.og_description,updated_at=CURRENT_TIMESTAMP"
+  ).bind(siteId,user.id,measurementId,fields.seo_title,fields.seo_description,fields.og_title,fields.og_description).run();
+  return json({
+    ok:true,
+    ga4_measurement_id:measurementId,
+    seo:fields,
+    message:"Owner settings saved. SEO metadata applies to this Nexauren Discover listing only."
+  });
 }
 async function handlePromotionQuote(request,env) {
   if(request.method!=="POST")return json({error:"method_not_allowed"},405);
@@ -303,7 +393,7 @@ async function handlePromotionQuote(request,env) {
   await ownedSite(env.DB,user.id,String(body.site_id||""));
   const amount=Number(body.amount_usd);
   if(!Number.isFinite(amount)||Math.round(amount*100)!==amount*100||amount<1||amount>60)fail(422,"invalid_promotion_amount","Choose a promotion amount between $1 and $60.");
-  const benefits=promotionBenefits(Math.round(amount*100));
+  const benefits=calculatePromotionBenefits(Math.round(amount*100));
   return json({quote:benefits});
 }
 async function handlePromotionCreateOrder(request,env,url) {
@@ -315,7 +405,7 @@ async function handlePromotionCreateOrder(request,env,url) {
   const amount=Number(body.amount_usd);
   if(!Number.isFinite(amount)||Math.round(amount*100)!==amount*100||amount<1||amount>60)fail(422,"invalid_promotion_amount","Choose a promotion amount between $1 and $60.");
   const amountCents=Math.round(amount*100);
-  const benefits=promotionBenefits(amountCents);
+  const benefits=calculatePromotionBenefits(amountCents);
   const localId=crypto.randomUUID();
   const paypal=await paypalAccessToken(env);
   await env.DB.prepare(
@@ -368,8 +458,9 @@ async function handlePromotionCapture(request,env) {
   const order=await env.DB.prepare("SELECT * FROM directory_payment_orders WHERE paypal_order_id=? AND user_id=? LIMIT 1").bind(orderId,user.id).first();
   if(!order)fail(404,"paypal_order_not_found","This PayPal order is not associated with your account.");
   if(order.status==="captured"){
-    const promotion=await env.DB.prepare("SELECT badge,placement,duration_days,ends_at FROM directory_promotions WHERE payment_order_id=? LIMIT 1").bind(order.id).first();
-    return json({ok:true,already_captured:true,promotion});
+    const promotion=await env.DB.prepare("SELECT id,badge,placement,duration_days,included_articles,articles_used,ends_at FROM directory_promotions WHERE payment_order_id=? LIMIT 1").bind(order.id).first();
+    const slots=promotion?await env.DB.prepare("SELECT id,slot_number,status,article_id FROM directory_promotion_article_slots WHERE promotion_id=? ORDER BY slot_number").bind(promotion.id).all():{results:[]};
+    return json({ok:true,already_captured:true,promotion,article_slots:slots.results||[]});
   }
   if(order.status!=="created")fail(409,"paypal_order_not_ready","This PayPal order is not ready to capture.");
   const paypal=await paypalAccessToken(env);
@@ -392,13 +483,33 @@ async function handlePromotionCapture(request,env) {
   }
   const benefits=JSON.parse(order.benefits_json||"{}");
   const start=new Date();
-  const end=new Date(start.getTime()+Number(benefits.duration_days||1)*86400000);
+  const durationDays=Math.max(1,Math.min(60,Number(benefits.duration_days)||1));
+  const end=new Date(start.getTime()+durationDays*86400000);
+  const includedArticles=Math.max(0,Math.min(5,Number(benefits.included_articles)||0));
   const promotionId=crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO directory_promotions(id,site_id,user_id,payment_order_id,amount_cents,badge,placement,duration_days,status,starts_at,ends_at) VALUES(?,?,?,?,?,?,?,?, 'active',?,?)"
-  ).bind(promotionId,order.site_id,user.id,order.id,order.amount_cents,benefits.badge||"",benefits.placement||"category",benefits.duration_days,start.toISOString(),end.toISOString()).run();
-  await env.DB.prepare("UPDATE directory_payment_orders SET status='captured',captured_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(order.id).run();
-  return json({ok:true,promotion:{id:promotionId,badge:benefits.badge||"",placement:benefits.placement,duration_days:benefits.duration_days,ends_at:end.toISOString()}});
+  const statements=[
+    env.DB.prepare(
+      "INSERT INTO directory_promotions(id,site_id,user_id,payment_order_id,amount_cents,badge,placement,duration_days,status,starts_at,ends_at,included_articles,articles_used) VALUES(?,?,?,?,?,?,?,?, 'active',?,?,?,0)"
+    ).bind(promotionId,order.site_id,user.id,order.id,order.amount_cents,benefits.badge||"",benefits.placement||"category",durationDays,start.toISOString(),end.toISOString(),includedArticles),
+    env.DB.prepare("UPDATE directory_payment_orders SET status='captured',captured_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='created'").bind(order.id)
+  ];
+  for(let slot=1;slot<=includedArticles;slot++){
+    statements.push(env.DB.prepare(
+      "INSERT INTO directory_promotion_article_slots(id,promotion_id,site_id,user_id,slot_number,status) VALUES(?,?,?,?,?,'available')"
+    ).bind(crypto.randomUUID(),promotionId,order.site_id,user.id,slot));
+  }
+  try{
+    await env.DB.batch(statements);
+  }catch(error){
+    const existing=await env.DB.prepare("SELECT id,badge,placement,duration_days,included_articles,articles_used,ends_at FROM directory_promotions WHERE payment_order_id=? LIMIT 1").bind(order.id).first();
+    if(existing){
+      const slots=await env.DB.prepare("SELECT id,slot_number,status,article_id FROM directory_promotion_article_slots WHERE promotion_id=? ORDER BY slot_number").bind(existing.id).all();
+      return json({ok:true,already_captured:true,promotion:existing,article_slots:slots.results||[]});
+    }
+    fail(502,"promotion_activation_failed","PayPal confirmed payment, but Discover could not finish activating the campaign. The transaction has been retained for review.");
+  }
+  const articleSlots=await env.DB.prepare("SELECT id,slot_number,status,article_id FROM directory_promotion_article_slots WHERE promotion_id=? ORDER BY slot_number").bind(promotionId).all();
+  return json({ok:true,promotion:{id:promotionId,badge:benefits.badge||"",placement:benefits.placement,duration_days:durationDays,included_articles:includedArticles,articles_used:0,ends_at:end.toISOString()},article_slots:articleSlots.results||[]});
 }
 export async function handleDirectoryOwnerApi(request,env,url) {
   const path=url.pathname;
@@ -408,7 +519,9 @@ export async function handleDirectoryOwnerApi(request,env,url) {
     if(path==="/api/v2/directory/owner/claims/verify")return await handleClaimVerify(request,env);
     if(path==="/api/v2/directory/owner/sites")return await handleOwnerSites(request,env);
     if(path==="/api/v2/directory/owner/analytics")return await handleOwnerAnalytics(request,env,url);
+    if(path==="/api/v2/directory/owner/listing-edits")return await handleOwnerListingEdits(request,env,url);
     if(path==="/api/v2/directory/owner/settings")return await handleOwnerSettings(request,env);
+    if(path==="/api/v2/directory/owner/promotions")return await handleOwnerPromotions(request,env,url);
     if(path==="/api/v2/directory/owner/promotions/quote")return await handlePromotionQuote(request,env);
     if(path==="/api/v2/directory/owner/promotions/create-order")return await handlePromotionCreateOrder(request,env,url);
     if(path==="/api/v2/directory/owner/promotions/capture")return await handlePromotionCapture(request,env);

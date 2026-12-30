@@ -39,8 +39,17 @@ jobs:
           node --check worker/discover/uploads.js
           node --check worker/discover/push.js
           node --check worker/directory/api.js
+          node --check worker/directory/owners.js
+          node --check worker/directory/owner-seo.js
+          node --check worker/directory/listing-edits.js
+          node --check worker/directory/verification-security.js
+          node --check worker/directory/promotion-benefits.js
+          node --check worker/directory/editorial.js
           node --check worker/directory/validation.js
           node --input-type=module --check < directory-site/js/app.js
+          node --input-type=module --check < directory-site/js/owner-studio.js
+          node --input-type=module --check < directory-site/js/admin-extensions.js
+          node --input-type=module --check < directory-site/js/budget-geometry.js
           node --check scripts/build-cloudflare-staging.mjs
           node --input-type=module --check < site/js/firebase-config.js
           node --check site/firebase-messaging-sw.js
@@ -54,3 +63,6 @@ jobs:
 
       - name: Validate production-only additive migrations
         run: python scripts/test_production_directory_migration.py
+
+      - name: Validate owner SEO and edit-review migrations
+        run: python scripts/test_directory_owner_migrations.py

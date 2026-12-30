@@ -81,6 +81,29 @@ test("production D1 preflight prepares the persistent Admin inbox before deploym
  const sync=readFileSync(new URL("../scripts/sync-d1-binding.mjs",import.meta.url),"utf8");
  for(const token of ["admin_inbox_notifications","idx_admin_inbox_user_unread","event_key","target_url","requiredFirebaseValues","FIREBASE_WEB_APP_ID","IMAGEKIT_PRIVATE_KEY"])assert.ok(sync.includes(token),token);
 });
+test("Geometric Discover experience loads its modular owner, admin and budget interfaces",()=>{
+ const html=readFileSync(new URL("../directory-site/index.html",import.meta.url),"utf8");
+ const geometry=readFileSync(new URL("../directory-site/css/discover-geometry.css",import.meta.url),"utf8");
+ const owner=readFileSync(new URL("../directory-site/js/owner-studio.js",import.meta.url),"utf8");
+ const admin=readFileSync(new URL("../directory-site/js/admin-extensions.js",import.meta.url),"utf8");
+ const budget=readFileSync(new URL("../directory-site/js/budget-geometry.js",import.meta.url),"utf8");
+ const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
+ assert.ok(html.includes("/css/discover-geometry.css"));
+ assert.ok(html.includes("/js/owner-studio.js"));
+ assert.ok(html.includes("/js/admin-extensions.js"));
+ assert.ok(html.includes("/js/budget-geometry.js"));
+ assert.ok(geometry.includes(".budget-console"));
+ assert.ok(geometry.includes(".button:before"));
+ assert.ok(geometry.includes(".owner-step"));
+ assert.ok(owner.includes('ownerApi("/listing-edits"'));
+ assert.ok(owner.includes('ownerApi("/settings"'));
+ assert.ok(owner.includes('ownerApi("/promotions/create-order"'));
+ assert.ok(admin.includes('request("/admin/articles?status="'));
+ assert.ok(admin.includes('data-edit-decision="approved"'));
+ assert.ok(budget.includes("--budget-progress"));
+ assert.ok(api.includes('class="budget-console"'));
+});
+
 test("Discover admin workspace is English, read-only and uses private owner approval",()=>{
  const api=readFileSync(new URL("../worker/directory/api.js",import.meta.url),"utf8");
  const frontend=readFileSync(new URL("../directory-site/js/app.js",import.meta.url),"utf8");
@@ -105,7 +128,10 @@ test("Discover admin workspace is English, read-only and uses private owner appr
  assert.ok(api.includes("listing_image_required"));
  assert.ok(api.includes("listing_logo_required"));
  assert.ok(api.includes('url.pathname.startsWith("/review/")?"no-store"'));
- assert.ok(!api.includes('request.method==="PATCH"'));
+ assert.ok(api.includes('path==="/api/v2/directory/admin/listing-edits"'));
+ assert.ok(api.includes('path==="/api/v2/directory/admin/articles"'));
+ assert.ok(api.includes('request.method==="PATCH"'));
+ assert.ok(api.includes("await adminUser(request,env)"));
  assert.ok(frontend.includes("signInWithPopup"));
  assert.ok(!frontend.includes("signInWithRedirect"));
  assert.ok(!frontend.includes("getRedirectResult"));

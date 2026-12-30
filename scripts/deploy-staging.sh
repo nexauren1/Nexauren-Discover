@@ -35,11 +35,21 @@ node --check worker/discover/auth.js
 node --check worker/discover/uploads.js
 node --check worker/discover/push.js
 node --check worker/directory/api.js
+node --check worker/directory/owners.js
+node --check worker/directory/owner-seo.js
+node --check worker/directory/listing-edits.js
+node --check worker/directory/verification-security.js
+node --check worker/directory/promotion-benefits.js
+node --check worker/directory/editorial.js
 node --check worker/directory/screenshot.js
 node --check worker/directory/validation.js
 node --check worker/directory/translation.js
 node --input-type=module --check < directory-site/js/app.js
+node --input-type=module --check < directory-site/js/owner-studio.js
+node --input-type=module --check < directory-site/js/admin-extensions.js
+node --input-type=module --check < directory-site/js/budget-geometry.js
 node --test test/*.test.mjs
+python scripts/test_directory_owner_migrations.py
 
 echo "Applying versioned migrations to the dedicated staging D1 database..."
 npx wrangler d1 migrations apply discover-test-db --remote --config wrangler.jsonc
@@ -55,7 +65,7 @@ node --input-type=module <<'NODE'
 const base = "https://test.nexaurenstory.com";
 const checks = [
   { path: "/api/v2/directory/health", valid: data => data.ok === true },
-  { path: "/api/v2/directory/categories", valid: data => Array.isArray(data.categories) && data.categories.length === 8 },
+  { path: "/api/v2/directory/categories", valid: data => Array.isArray(data.categories) && data.categories.length === 12 },
   { path: "/api/v2/directory/sites?limit=5", valid: data => Array.isArray(data.items) && typeof data.total === "number" }
 
 ];
@@ -95,20 +105,40 @@ if (!homeHtml.includes('name="robots" content="noindex,nofollow"') || !homeRespo
   throw new Error("Staging homepage must remain noindex.");
 }
 const cssPath = homeHtml.match(/href="([^"]*\/css\/styles\.css[^"]*)"/)?.[1];
+const geometryPath = homeHtml.match(/href="([^"]*\/css\/discover-geometry\.css[^"]*)"/)?.[1];
 const appPath = homeHtml.match(/src="([^"]*\/js\/app\.js[^"]*)"/)?.[1];
-if (!cssPath || !appPath) throw new Error("Directory shell is missing its CSS or application module.");
-const [cssResponse, appResponse] = await Promise.all([fetch(base + cssPath), fetch(base + appPath)]);
-const [cssSource, appSource] = await Promise.all([cssResponse.text(), appResponse.text()]);
-if (!cssResponse.ok || !cssSource.includes(".hero-search") || !cssSource.includes(".site-card-cover") || !cssSource.includes(".admin-dashboard") || !cssSource.includes(".admin-preview-details") || !cssSource.includes(".admin-candidate-form") || !cssSource.includes(".owner-review-card") || !cssSource.includes(".category-card")) {
-  throw new Error("Directory CSS did not return the expected responsive components.");
+const ownerPath = homeHtml.match(/src="([^"]*\/js\/owner-studio\.js[^"]*)"/)?.[1];
+const adminPath = homeHtml.match(/src="([^"]*\/js\/admin-extensions\.js[^"]*)"/)?.[1];
+const budgetPath = homeHtml.match(/src="([^"]*\/js\/budget-geometry\.js[^"]*)"/)?.[1];
+if (!cssPath || !geometryPath || !appPath || !ownerPath || !adminPath || !budgetPath) {
+  throw new Error("Directory shell is missing its geometric stylesheet or one of its application modules.");
 }
-if (!appResponse.ok || !appSource.includes("initSubmission") || !appSource.includes("initSearch") || !appSource.includes("initAdmin") || !appSource.includes("signInWithPopup") || !appSource.includes("listingPreview") || !appSource.includes("admin-candidate-form") || !appSource.includes("initOwnerReview") || appSource.includes("admin-editor-form") || appSource.includes("PATCH") || appSource.includes("signInWithRedirect") || appSource.includes("getRedirectResult")) {
-  throw new Error("Directory frontend module is missing the form, search or admin behaviours.");
+const assetPaths=[cssPath,geometryPath,appPath,ownerPath,adminPath,budgetPath];
+const assetResponses=await Promise.all(assetPaths.map(path=>fetch(base+path)));
+const assetSources=await Promise.all(assetResponses.map(response=>response.text()));
+const [cssResponse,geometryResponse,appResponse,ownerResponse,adminResponse,budgetResponse]=assetResponses;
+const [cssSource,geometrySource,appSource,ownerSource,adminSource,budgetSource]=assetSources;
+if(!cssResponse.ok||!cssSource.includes(".hero-search")||!cssSource.includes(".admin-dashboard")||
+   !geometryResponse.ok||!geometrySource.includes(".budget-console")||!geometrySource.includes(".button:before")||!geometrySource.includes(".owner-step")){
+  throw new Error("Directory styles did not return the expected geometric interface.");
 }
-console.log("PASS directory frontend assets");
+if(!appResponse.ok||!appSource.includes("initSubmission")||!appSource.includes("initSearch")||!appSource.includes("initAdmin")||
+   !appSource.includes("listingPreview")||!appSource.includes("initOwnerReview")||appSource.includes("signInWithRedirect")||appSource.includes("getRedirectResult")){
+  throw new Error("Directory core frontend module is missing its submission, search or review behaviours.");
+}
+if(!ownerResponse.ok||!ownerSource.includes('ownerApi("/listing-edits"')||!ownerSource.includes('ownerApi("/settings"')||!ownerSource.includes('ownerApi("/promotions/create-order"')){
+  throw new Error("Owner Studio module is missing its editor, SEO or promotion actions.");
+}
+if(!adminResponse.ok||!adminSource.includes('request("/admin/articles?status="')||!adminSource.includes('data-edit-decision="approved"')||!adminSource.includes('request("/admin/listing-edits?status=pending"')){
+  throw new Error("Admin extension module is missing editorial or owner review actions.");
+}
+if(!budgetResponse.ok||!budgetSource.includes("--budget-progress")){
+  throw new Error("The live budget instrument module is not available.");
+}
+console.log("PASS geometric styles and modular directory frontend assets");
 const adminPageResponse = await fetch(base + "/admin", { headers: { accept: "text/html" } });
 const adminPageHtml = await adminPageResponse.text();
-if (!adminPageResponse.ok || !adminPageHtml.includes('id="admin-dashboard"') || !adminPageHtml.includes('id="admin-stats"') || !adminPageHtml.includes('id="admin-listings"') || !adminPageHtml.includes("Admin dashboard") || !adminPageHtml.includes('id="admin-candidate-form"') || !adminPageHtml.includes("source website may be in any language")) {
+if (!adminPageResponse.ok || !adminPageHtml.includes('id="admin-dashboard"') || !adminPageHtml.includes('id="admin-stats"') || !adminPageHtml.includes('id="admin-listings"') || !adminPageHtml.includes("Admin dashboard") || !adminPageHtml.includes('id="admin-candidate-form"') || !adminPageHtml.includes('id="admin-listing-edits"') || !adminPageHtml.includes('id="admin-editorial-form"') || !adminPageHtml.includes("source website may be in any language")) {
   throw new Error("The English read-only administration workspace is missing its dashboard structure or language guidance.");
 }
 if ((adminPageHtml.match(/data-status=/g)||[]).length !== 4) {
@@ -120,6 +150,13 @@ for (const field of ["tagline","short_description","long_description","tags","pr
   if (!submitPageResponse.ok || !submitPageHtml.includes('name="' + field + '"')) throw new Error("Submission form is missing rich listing field " + field + ".");
 }
 console.log("PASS English read-only admin dashboard and rich listing fields");
+const ownerPageResponse = await fetch(base + "/owners", { headers: { accept: "text/html" } });
+const ownerPageHtml = await ownerPageResponse.text();
+for (const field of ['id="owner-listing-edit-form"','id="owner-edit-site"','id="owner-seo-form"','id="owner-edit-history"','id="owner-promotion-history"','class="budget-console"','id="owner-budget"','id="owner-promotion-articles"']) {
+  if (!ownerPageResponse.ok || !ownerPageHtml.includes(field)) throw new Error("Owner Studio is missing " + field + ".");
+}
+console.log("PASS owner claim, Listing Editor and SEO Manager structure");
+
 
 const robotsResponse = await fetch(base + "/robots.txt");
 const robotsText = await robotsResponse.text();
@@ -139,7 +176,7 @@ if (Number(health.published_sites || 0) < 1 && sitemapText.includes("/category/t
   throw new Error("Empty category pages must stay out of the pre-launch sitemap.");
 }
 console.log("PASS directory sitemap");
-for (const path of ["/categories","/category/tools-software","/submit","/about","/privacy","/terms","/admin"]) {
+for (const path of ["/categories","/category/tools-software","/submit","/about","/privacy","/terms","/owners","/admin"]) {
   const response = await fetch(base + path, { headers: { accept: "text/html" } });
   const html = await response.text();
   if (!response.ok || !html.includes('rel="canonical"') || !html.includes('id="app"') || !html.includes('name="robots" content="noindex,nofollow"')) {

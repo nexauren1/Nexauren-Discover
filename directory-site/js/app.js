@@ -567,6 +567,6 @@ function initGA4Consent(){
 
 function init(){
   const year=document.querySelector("#year");if(year)year.textContent=String(new Date().getFullYear());
-  setActiveNav();initSubmission();initSearch();initAdmin();initOwnerReview();initOwnerPortal();initDirectoryAnalytics();initGA4Consent();
+  setActiveNav();initSubmission();initSearch();initOwnerReview();initDirectoryAnalytics();initGA4Consent();
 }
 init();
