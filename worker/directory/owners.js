@@ -393,7 +393,7 @@ async function handlePromotionQuote(request,env) {
   await ownedSite(env.DB,user.id,String(body.site_id||""));
   const amount=Number(body.amount_usd);
   if(!Number.isFinite(amount)||Math.round(amount*100)!==amount*100||amount<1||amount>60)fail(422,"invalid_promotion_amount","Choose a promotion amount between $1 and $60.");
-  const benefits=promotionBenefits(Math.round(amount*100));
+  const benefits=calculatePromotionBenefits(Math.round(amount*100));
   return json({quote:benefits});
 }
 async function handlePromotionCreateOrder(request,env,url) {
