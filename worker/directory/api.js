@@ -465,13 +465,13 @@ async function apiRequest(request,env,url) {
       return json(result,201);
     }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
   }
-  const editorialArticleMatch=path.match(/^\\/api\\/v2\\/directory\\/admin\\/articles\\/([0-9a-f-]+)$/i);
-  if(editorialArticleMatch&&request.method==="PATCH") {
+  const editorialArticleId=path.startsWith("/api/v2/directory/admin/articles/")?path.slice("/api/v2/directory/admin/articles/".length):"";
+  if(editorialArticleId&&/^[0-9a-f-]{36}$/i.test(editorialArticleId)&&request.method==="PATCH") {
     try{
       if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
       const user=await adminUser(request,env);
       const body=await request.json().catch(()=>({}));
-      const result=await updateEditorialArticle(env.DB,editorialArticleMatch[1],user.id,body);
+      const result=await updateEditorialArticle(env.DB,editorialArticleId,user.id,body);
       if(!result.ok)return json({error:"editorial_article_update_failed",message:result.message},result.status||422);
       return json(result);
     }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
