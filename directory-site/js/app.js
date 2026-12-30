@@ -415,6 +415,47 @@ async function initOwnerPortal(){
     if(promotionPlacement)promotionPlacement.textContent=amount>=5?"Homepage + category":"Category rotation";
     if(payButton)payButton.disabled=!selectedSiteId;
   }
+  function storedList(value){try{const parsed=JSON.parse(value||"[]");return Array.isArray(parsed)?parsed.join(", "):"";}catch{return "";}}
+  function fillOwnerFields(){
+    const site=selectedSite();
+    if(seoTitle)seoTitle.value=site?.seo_title||"";
+    if(seoDescription)seoDescription.value=site?.seo_description||"";
+    if(ogTitle)ogTitle.value=site?.og_title||"";
+    if(ogDescription)ogDescription.value=site?.og_description||"";
+    if(seoStatus)seoStatus.textContent=site?"SEO metadata for "+site.website_name+".":"Choose a listing to manage SEO.";
+    for(const [field,node] of Object.entries(editFields)){
+      if(!node)continue;
+      if(!site){node.value="";node.disabled=true;continue;}
+      node.disabled=false;
+      const value=field==="tags"?storedList(site.tags_json):field==="platforms"?storedList(site.platforms_json):field==="features"?storedList(site.features_json):site[field];
+      node.value=value??"";
+    }
+    if(editStatus)editStatus.textContent=site?"Changes require editorial approval.":"Claim a listing to edit it.";
+  }
+  async function loadListingEditHistory(){
+    const site=selectedSite();if(!editHistory)return;
+    if(!site){editHistory.textContent="Select a listing to see edit history.";return;}
+    try{
+      const data=await ownerApi("/owner/listing-edits?site_id="+encodeURIComponent(site.id));
+      const edits=Array.isArray(data.edits)?data.edits:[];
+      editHistory.textContent=edits.map(item=>String(item.status)+" · "+String(item.submitted_at||"")).join(String.fromCharCode(10))||"No edits submitted yet.";
+    }catch(error){editHistory.textContent=error.message;}
+  }
+  async function loadPromotionHistory(){
+    const site=selectedSite();if(!promotionHistory)return;
+    if(!site){promotionHistory.textContent="Select a listing to see campaigns.";return;}
+    try{
+      const data=await ownerApi("/owner/promotions?site_id="+encodeURIComponent(site.id));
+      const campaigns=Array.isArray(data.promotions)?data.promotions:[];
+      promotionHistory.textContent=campaigns.map(item=>String(item.badge||"No badge")+" · "+String(item.duration_days||0)+" days · "+String(item.articles_used||0)+"/"+String(item.included_articles||0)+" articles").join(String.fromCharCode(10))||"No campaigns yet.";
+    }catch(error){promotionHistory.textContent=error.message;}
+  }
+  async function refreshSelectedSite(){
+    [siteSelect,promotionSelect,seoSiteSelect,editSiteSelect].forEach(node=>{if(node)node.value=selectedSiteId;});
+    fillOwnerFields();
+    await Promise.all([loadAnalytics(),loadListingEditHistory(),loadPromotionHistory()]);
+    updatePromotionPreview();
+  }
   async function loadAnalytics(){
     const site=selectedSite();
     if(!site||!analyticsNode){if(analyticsNode)analyticsNode.innerHTML='<div class="owner-empty">Claim a listing to view its statistics.</div>';if(chartWrap)chartWrap.hidden=true;return;}
