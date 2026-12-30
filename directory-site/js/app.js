@@ -608,6 +608,7 @@ async function initOwnerPortal(){
       selectedSiteId=promotionSelect.value;
       if(siteSelect)siteSelect.value=selectedSiteId;
       if(seoSiteSelect)seoSiteSelect.value=selectedSiteId;
+      if(editSiteSelect)editSiteSelect.value=selectedSiteId;
       if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
       fillSeoFields();fillListingEditor();
       void loadAnalytics();void loadListingEditHistory();updatePromotionPreview();
@@ -616,6 +617,7 @@ async function initOwnerPortal(){
       selectedSiteId=seoSiteSelect.value;
       if(siteSelect)siteSelect.value=selectedSiteId;
       if(promotionSelect)promotionSelect.value=selectedSiteId;
+      if(editSiteSelect)editSiteSelect.value=selectedSiteId;
       if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
       fillSeoFields();fillListingEditor();
       await Promise.all([loadAnalytics(),loadListingEditHistory()]);updatePromotionPreview();
