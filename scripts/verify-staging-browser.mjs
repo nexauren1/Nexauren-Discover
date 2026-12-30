@@ -89,9 +89,14 @@ try {
   if (await page.locator("#owner-seo-form").count() !== 1 || await page.locator("#owner-seo-site").count() !== 1 || await page.locator("#owner-seo-title").count() !== 1 || await page.locator("#owner-og-description").count() !== 1) throw new Error("Owner Studio is missing its SEO Manager controls.");
   if (await page.locator("#owner-listing-edit-form").count() !== 1 || await page.locator("#owner-edit-site").count() !== 1 || await page.locator("#owner-edit-short").count() !== 1) throw new Error("Owner Studio is missing its review-first Listing Editor.");
   if (await page.locator("#owner-promotion-history").count() !== 1) throw new Error("Owner Studio is missing promotion and editorial delivery history.");
+  if (await page.locator(".budget-console").count() !== 1 || await page.locator("#owner-budget").count() !== 1 || await page.locator("#owner-budget-value").count() !== 1) throw new Error("Owner Studio is missing the geometric budget instrument.");
+  if (!(await page.locator(".budget-readout").isVisible()) || !(await page.locator(".budget-milestones").isVisible())) throw new Error("Owner Studio budget instrument is not visible.");
+
   if (!(await page.locator("#owner-seo-form").getAttribute("class")).includes("owner-seo-form")) throw new Error("Owner SEO form styling hook is missing.");
   if (await page.locator("#admin-listing-edits").count() !== 1 || await page.locator("#admin-edits-refresh").count() !== 1) throw new Error("Admin workspace is missing its owner edit review panel.");
   if (await page.locator("#admin-editorial-form").count() !== 1 || await page.locator("#admin-editorial-slot").count() !== 1 || await page.locator("#admin-editorial-list").count() !== 1) throw new Error("Admin workspace is missing its editorial CMS.");
+  if (await page.locator("link[href*='discover-geometry.css']").count() !== 1) throw new Error("Geometric Discover stylesheet is missing.");
+
   if (await page.locator(".main-nav a[data-nav='news']").count() !== 1) throw new Error("Public navigation is missing Nexauren News.");
   if (await page.locator("#admin-google-signin").count() !== 1) throw new Error("Admin page must offer Google sign-in.");
   if (await page.locator("#admin-password").count() !== 0) throw new Error("Admin page must not request a password.");
