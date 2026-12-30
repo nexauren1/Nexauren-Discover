@@ -384,16 +384,13 @@ async function initOwnerPortal(){
   }
   function renderSiteOptions(){
     const options='<option value="">Select a claimed listing</option>'+ownerSites.map(site=>'<option value="'+escapeHtml(site.id)+'">'+escapeHtml(site.website_name)+'</option>').join("");
-    if(siteSelect)siteSelect.innerHTML=options;
-    if(promotionSelect)promotionSelect.innerHTML=options;
+    [siteSelect,promotionSelect,seoSiteSelect,editSiteSelect].forEach(node=>{if(node)node.innerHTML=options;});
     if(ownerSites.some(site=>site.id===selectedSiteId)){
-      if(siteSelect)siteSelect.value=selectedSiteId;
-      if(promotionSelect)promotionSelect.value=selectedSiteId;
+      [siteSelect,promotionSelect,seoSiteSelect,editSiteSelect].forEach(node=>{if(node)node.value=selectedSiteId;});
     }else if(ownerSites.length){
       selectedSiteId=ownerSites[0].id;
-      if(siteSelect)siteSelect.value=selectedSiteId;
-      if(promotionSelect)promotionSelect.value=selectedSiteId;
-    }
+      [siteSelect,promotionSelect,seoSiteSelect,editSiteSelect].forEach(node=>{if(node)node.value=selectedSiteId;});
+    }else selectedSiteId="";
   }
   function renderSites(){
     if(!sitesNode)return;
