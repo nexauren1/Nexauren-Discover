@@ -171,10 +171,12 @@ async function ownerSites(db,userId) {
 }
 export async function recordDirectorySiteEvent(env,request,siteId,eventType) {
   if(!env?.DB||!["listing_view","listing_impression","website_click"].includes(eventType))return;
+  const userAgent=(request.headers.get("user-agent")||"").slice(0,400);
+  if(/bot|crawler|spider|slurp|preview|headless|lighthouse|pagespeed|monitoring|uptime/i.test(userAgent))return;
   try{
     const day=new Date().toISOString().slice(0,10);
     const ip=request.headers.get("cf-connecting-ip")||"";
-    const agent=(request.headers.get("user-agent")||"").slice(0,400);
+    const agent=userAgent;
     const pepper=String(env.DIRECTORY_ANALYTICS_SECRET||"").trim();
     const visitorHash=await hashHex([pepper,siteId,day,ip,agent].join("|"));
     await env.DB.prepare(
@@ -400,8 +402,8 @@ async function handlePromotionCapture(request,env) {
 }
 export async function handleDirectoryOwnerApi(request,env,url) {
   const path=url.pathname;
-  if(path==="/api/v2/directory/analytics/event")return handleAnalyticsEvent(request,env);
   try{
+    if(path==="/api/v2/directory/analytics/event")return await handleAnalyticsEvent(request,env);
     if(path==="/api/v2/directory/owner/claims")return await handleClaimCreate(request,env);
     if(path==="/api/v2/directory/owner/claims/verify")return await handleClaimVerify(request,env);
     if(path==="/api/v2/directory/owner/sites")return await handleOwnerSites(request,env);
