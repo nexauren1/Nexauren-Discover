@@ -72,7 +72,7 @@ test("owner Listing Editor submits review requests and exposes request history",
   assert.ok(owners.includes("createOwnerListingEdit"));
   assert.ok(owners.includes("listOwnerListingEdits"));
   assert.ok(frontend.includes("#owner-listing-edit-form"));
-  assert.ok(frontend.includes('ownerApi("/owner/listing-edits"'));
+  assert.ok(frontend.includes('ownerApi("/listing-edits"'));
   assert.ok(frontend.includes("loadListingEditHistory"));
   assert.ok(publicPage.includes('id="owner-listing-edit-form"'));
   assert.ok(publicPage.includes("Changes appear only after editorial approval."));
