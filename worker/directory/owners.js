@@ -432,8 +432,9 @@ async function handlePromotionCapture(request,env) {
   const order=await env.DB.prepare("SELECT * FROM directory_payment_orders WHERE paypal_order_id=? AND user_id=? LIMIT 1").bind(orderId,user.id).first();
   if(!order)fail(404,"paypal_order_not_found","This PayPal order is not associated with your account.");
   if(order.status==="captured"){
-    const promotion=await env.DB.prepare("SELECT badge,placement,duration_days,ends_at FROM directory_promotions WHERE payment_order_id=? LIMIT 1").bind(order.id).first();
-    return json({ok:true,already_captured:true,promotion});
+    const promotion=await env.DB.prepare("SELECT id,badge,placement,duration_days,included_articles,articles_used,ends_at FROM directory_promotions WHERE payment_order_id=? LIMIT 1").bind(order.id).first();
+    const slots=promotion?await env.DB.prepare("SELECT id,slot_number,status,article_id FROM directory_promotion_article_slots WHERE promotion_id=? ORDER BY slot_number").bind(promotion.id).all():{results:[]};
+    return json({ok:true,already_captured:true,promotion,article_slots:slots.results||[]});
   }
   if(order.status!=="created")fail(409,"paypal_order_not_ready","This PayPal order is not ready to capture.");
   const paypal=await paypalAccessToken(env);
@@ -456,13 +457,33 @@ async function handlePromotionCapture(request,env) {
   }
   const benefits=JSON.parse(order.benefits_json||"{}");
   const start=new Date();
-  const end=new Date(start.getTime()+Number(benefits.duration_days||1)*86400000);
+  const durationDays=Math.max(1,Math.min(60,Number(benefits.duration_days)||1));
+  const end=new Date(start.getTime()+durationDays*86400000);
+  const includedArticles=Math.max(0,Math.min(5,Number(benefits.included_articles)||0));
   const promotionId=crypto.randomUUID();
-  await env.DB.prepare(
-    "INSERT INTO directory_promotions(id,site_id,user_id,payment_order_id,amount_cents,badge,placement,duration_days,status,starts_at,ends_at) VALUES(?,?,?,?,?,?,?,?, 'active',?,?)"
-  ).bind(promotionId,order.site_id,user.id,order.id,order.amount_cents,benefits.badge||"",benefits.placement||"category",benefits.duration_days,start.toISOString(),end.toISOString()).run();
-  await env.DB.prepare("UPDATE directory_payment_orders SET status='captured',captured_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(order.id).run();
-  return json({ok:true,promotion:{id:promotionId,badge:benefits.badge||"",placement:benefits.placement,duration_days:benefits.duration_days,ends_at:end.toISOString()}});
+  const statements=[
+    env.DB.prepare(
+      "INSERT INTO directory_promotions(id,site_id,user_id,payment_order_id,amount_cents,badge,placement,duration_days,status,starts_at,ends_at,included_articles,articles_used) VALUES(?,?,?,?,?,?,?,?, 'active',?,?,?,0)"
+    ).bind(promotionId,order.site_id,user.id,order.id,order.amount_cents,benefits.badge||"",benefits.placement||"category",durationDays,start.toISOString(),end.toISOString(),includedArticles),
+    env.DB.prepare("UPDATE directory_payment_orders SET status='captured',captured_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='created'").bind(order.id)
+  ];
+  for(let slot=1;slot<=includedArticles;slot++){
+    statements.push(env.DB.prepare(
+      "INSERT INTO directory_promotion_article_slots(id,promotion_id,site_id,user_id,slot_number,status) VALUES(?,?,?,?,?,'available')"
+    ).bind(crypto.randomUUID(),promotionId,order.site_id,user.id,slot));
+  }
+  try{
+    await env.DB.batch(statements);
+  }catch(error){
+    const existing=await env.DB.prepare("SELECT id,badge,placement,duration_days,included_articles,articles_used,ends_at FROM directory_promotions WHERE payment_order_id=? LIMIT 1").bind(order.id).first();
+    if(existing){
+      const slots=await env.DB.prepare("SELECT id,slot_number,status,article_id FROM directory_promotion_article_slots WHERE promotion_id=? ORDER BY slot_number").bind(existing.id).all();
+      return json({ok:true,already_captured:true,promotion:existing,article_slots:slots.results||[]});
+    }
+    fail(502,"promotion_activation_failed","PayPal confirmed payment, but Discover could not finish activating the campaign. The transaction has been retained for review.");
+  }
+  const articleSlots=await env.DB.prepare("SELECT id,slot_number,status,article_id FROM directory_promotion_article_slots WHERE promotion_id=? ORDER BY slot_number").bind(promotionId).all();
+  return json({ok:true,promotion:{id:promotionId,badge:benefits.badge||"",placement:benefits.placement,duration_days:durationDays,included_articles:includedArticles,articles_used:0,ends_at:end.toISOString()},article_slots:articleSlots.results||[]});
 }
 export async function handleDirectoryOwnerApi(request,env,url) {
   const path=url.pathname;
