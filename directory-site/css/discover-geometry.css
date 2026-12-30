@@ -320,3 +320,57 @@ body:before{
 @media(prefers-reduced-motion:reduce){
   .button:hover{transform:none}
 }
+
+/* Geometric framing for catalogue and navigation */
+.site-card,.category-card,.news-card,.admin-article-card,.admin-edit-card{
+  position:relative;overflow:hidden;border-radius:13px 3px 13px 3px!important
+}
+.site-card:before,.news-card:before,.admin-article-card:before,.admin-edit-card:before{
+  content:"";position:absolute;top:0;left:0;width:44px;height:2px;
+  background:linear-gradient(90deg,var(--violet),var(--cyan));opacity:.8
+}
+.category-card{
+  border-radius:10px 2px 10px 2px!important;
+  clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,0 100%)
+}
+.category-symbol{
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+  border-radius:0!important
+}
+.category-arrow{color:var(--cyan)!important}
+.site-card-top{align-items:flex-start}
+.site-card-bottom .text-link:after{content:"";display:inline-block;width:18px;height:1px;margin:0 0 3px 8px;background:var(--cyan)}
+.main-nav a.is-active{color:#f4f7ff!important}
+.header-owner{position:relative}
+.header-owner:before{content:"";display:inline-block;width:6px;height:6px;margin:0 7px 1px 0;background:var(--cyan);transform:rotate(45deg)}
+.owner-dashboard-heading{border-bottom:1px solid rgba(143,169,209,.12)}
+.owner-panel-heading{position:relative}
+.owner-panel-heading h3{letter-spacing:-.025em}
+.owner-panel-heading .owner-step{box-shadow:0 0 0 4px rgba(139,120,255,.05),0 0 18px rgba(139,120,255,.12)}
+.owner-listing-card{position:relative;overflow:hidden}
+.owner-listing-card:before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:2px;background:linear-gradient(var(--violet),var(--cyan))}
+.owner-select-label select{appearance:none;-webkit-appearance:none;padding-right:38px!important;background-image:linear-gradient(45deg,transparent 50%,#72d9e4 50%),linear-gradient(135deg,#72d9e4 50%,transparent 50%)!important;background-position:calc(100% - 17px) 18px,calc(100% - 12px) 18px!important;background-size:5px 5px,5px 5px!important;background-repeat:no-repeat!important}
+.owner-claim-form button,.owner-ga4-form button,.owner-edit-actions .button,.owner-seo-actions .button{min-height:45px}
+.admin-tabs{display:flex;gap:7px;flex-wrap:wrap;padding:7px;border:1px solid rgba(143,169,209,.14);border-radius:10px 2px 10px 2px;background:rgba(4,12,22,.38)}
+.admin-tabs button{
+  border:1px solid transparent;border-radius:7px 2px 7px 2px;
+  padding:9px 13px;background:transparent;color:#8fa2bd;font-size:10px;font-weight:800;cursor:pointer
+}
+.admin-tabs button:hover{color:#edf5ff;border-color:rgba(139,120,255,.3)}
+.admin-tabs button.is-active{color:#fff;border-color:rgba(139,120,255,.42);background:linear-gradient(115deg,rgba(139,120,255,.24),rgba(54,213,230,.1));box-shadow:inset 0 1px rgba(255,255,255,.06)}
+.admin-stat,.admin-stats>div{
+  color:#e8f1ff!important;background:linear-gradient(145deg,#14233a,#0c192a)!important;
+  border:1px solid rgba(143,169,209,.17)!important;border-radius:10px 2px 10px 2px!important
+}
+.admin-list-toolbar h3{color:#eef5ff!important}
+.admin-list-toolbar p,.admin-dashboard-head p:not(.eyebrow){color:#8fa2bd!important}
+.admin-listings,.admin-listing{color:#e7f0ff!important}
+.admin-listing{background:linear-gradient(145deg,#132139,#0c192b)!important;border:1px solid rgba(143,169,209,.18)!important;border-radius:12px 3px 12px 3px!important}
+.admin-listing-title h4{color:#f1f6ff!important}
+.admin-listing-description,.admin-preview-content,.admin-listing-meta{color:#9bb0ca!important}
+.admin-preview-details{border-color:rgba(143,169,209,.2)!important}
+.admin-preview-details summary{color:#bfb5ff!important}
+.admin-status{background:rgba(54,213,230,.06)!important;border-color:rgba(54,213,230,.22)!important;color:#94dce5!important}
+.form-message{background:rgba(255,255,255,.025)!important}
+.form-message.is-success{color:#8ce4cb!important;background:rgba(43,183,147,.09)!important;border-color:rgba(43,183,147,.24)!important}
+.form-message.is-error{color:#ffb3bd!important;background:rgba(215,77,102,.09)!important;border-color:rgba(215,77,102,.24)!important}
