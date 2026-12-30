@@ -3,6 +3,7 @@ import { normalizeWebsiteUrl } from "./validation.js";
 import { normalizeOwnerSeoInput } from "./owner-seo.js";
 import { normalizeOwnerListingChanges, createOwnerListingEdit, listOwnerListingEdits } from "./listing-edits.js";
 import { isPublicIpAddress } from "./verification-security.js";
+import { calculatePromotionBenefits } from "./promotion-benefits.js";
 
 function json(data,status=200) {
   return new Response(JSON.stringify(data),{
@@ -159,25 +160,7 @@ async function fetchVerificationHtml(websiteUrl) {
   }
   fail(422,"verification_redirect_limit","The website redirected too many times.");
 }
-export function promotionBenefits(amountCents) {
-  const dollars=Math.max(1,Math.min(60,Math.floor(Number(amountCents)/100)));
-  const badge=dollars>=20?"diamond":dollars>=10?"gold":dollars>=5?"blue":"";
-  const placement=dollars>=5?"homepage_and_category":"category";
-  const level=dollars>=20?"Diamond priority":dollars>=10?"Gold priority":dollars>=5?"Blue featured":"Category spotlight";
-  const includedArticles=dollars>=40?5:dollars>=30?4:dollars>=20?3:dollars>=10?2:dollars>=5?1:0;
-  return {
-    amount_cents:dollars*100,
-    amount_usd:(dollars).toFixed(2),
-    duration_days:dollars,
-    badge,
-    badge_label:badge?badge[0].toUpperCase()+badge.slice(1):"No badge",
-    placement,
-    placement_label:dollars>=5?"Homepage rotation + category rotation":"Category rotation",
-    included_articles:includedArticles,
-    editorial_label:includedArticles?"Up to "+includedArticles+" editorial "+(includedArticles===1?"article":"articles"):"No included editorial articles",
-    priority_label:level
-  };
-}
+
 async function paypalAccessToken(env) {
   const clientId=String(env.PAYPAL_CLIENT_ID||"").trim();
   const clientSecret=String(env.PAYPAL_CLIENT_SECRET||"").trim();
@@ -396,7 +379,7 @@ async function handlePromotionCreateOrder(request,env,url) {
   const amount=Number(body.amount_usd);
   if(!Number.isFinite(amount)||Math.round(amount*100)!==amount*100||amount<1||amount>60)fail(422,"invalid_promotion_amount","Choose a promotion amount between $1 and $60.");
   const amountCents=Math.round(amount*100);
-  const benefits=promotionBenefits(amountCents);
+  const benefits=calculatePromotionBenefits(amountCents);
   const localId=crypto.randomUUID();
   const paypal=await paypalAccessToken(env);
   await env.DB.prepare(
