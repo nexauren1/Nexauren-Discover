@@ -286,6 +286,32 @@ async function handleOwnerSites(request,env) {
   const user=await requireDiscoverUser(request,env);
   return json({sites:await ownerSites(env.DB,user.id)});
 }
+async function handleOwnerPromotions(request,env,url) {
+  if(request.method!=="GET")return json({error:"method_not_allowed"},405);
+  const user=await requireDiscoverUser(request,env);
+  const siteId=String(url.searchParams.get("site_id")||"").slice(0,80);
+  if(!siteId)fail(422,"site_required","Choose a listing to view its promotion history.");
+  await ownedSite(env.DB,user.id,siteId);
+  const result=await env.DB.prepare(
+    "SELECT p.id,p.amount_cents,p.badge,p.placement,p.duration_days,p.status,p.starts_at,p.ends_at,p.included_articles,p.articles_used,p.created_at,s.id AS slot_id,s.slot_number,s.status AS slot_status,a.title AS article_title,a.slug AS article_slug FROM directory_promotions p LEFT JOIN directory_promotion_article_slots s ON s.promotion_id=p.id LEFT JOIN directory_articles a ON a.id=s.article_id WHERE p.site_id=? AND p.user_id=? ORDER BY p.created_at DESC,s.slot_number ASC LIMIT 250"
+  ).bind(siteId,user.id).all();
+  const campaigns=new Map();
+  for(const row of result.results||[]){
+    if(!campaigns.has(row.id)){
+      campaigns.set(row.id,{
+        id:row.id,amount_cents:Number(row.amount_cents||0),badge:row.badge,placement:row.placement,
+        duration_days:Number(row.duration_days||0),status:row.status,starts_at:row.starts_at,ends_at:row.ends_at,
+        included_articles:Number(row.included_articles||0),articles_used:Number(row.articles_used||0),
+        created_at:row.created_at,article_slots:[]
+      });
+    }
+    if(row.slot_id)campaigns.get(row.id).article_slots.push({
+      id:row.slot_id,slot_number:Number(row.slot_number),status:row.slot_status,
+      article_title:row.article_title||"",article_slug:row.article_slug||""
+    });
+  }
+  return json({promotions:[...campaigns.values()]});
+}
 async function handleOwnerListingEdits(request,env,url) {
   const user=await requireDiscoverUser(request,env);
   if(request.method==="GET"){
@@ -495,6 +521,7 @@ export async function handleDirectoryOwnerApi(request,env,url) {
     if(path==="/api/v2/directory/owner/analytics")return await handleOwnerAnalytics(request,env,url);
     if(path==="/api/v2/directory/owner/listing-edits")return await handleOwnerListingEdits(request,env,url);
     if(path==="/api/v2/directory/owner/settings")return await handleOwnerSettings(request,env);
+    if(path==="/api/v2/directory/owner/promotions")return await handleOwnerPromotions(request,env,url);
     if(path==="/api/v2/directory/owner/promotions/quote")return await handlePromotionQuote(request,env);
     if(path==="/api/v2/directory/owner/promotions/create-order")return await handlePromotionCreateOrder(request,env,url);
     if(path==="/api/v2/directory/owner/promotions/capture")return await handlePromotionCapture(request,env);
