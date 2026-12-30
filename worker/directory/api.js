@@ -3,6 +3,7 @@ import { handleDirectoryOwnerApi, recordDirectorySiteEvent } from "./owners.js";
 import { normalizeWebsiteUrl, validateDirectorySubmission, detectTextLanguage } from "./validation.js";
 import { prepareEnglishListingMetadata } from "./translation.js";
 import { captureAndStoreWebsiteScreenshot } from "./screenshot.js";
+import { listAdminListingEdits, reviewDirectoryListingEdit } from "./listing-edits.js";
 
 function siteOrigin(env,url) { try { return new URL(env.DIRECTORY_CANONICAL_ORIGIN || url.origin).origin; } catch { return url.origin; } }
 const CATEGORIES = [
@@ -427,6 +428,25 @@ async function apiRequest(request,env,url) {
     return site?json({site},200,{"cache-control":"public, max-age=60, s-maxage=300"}):json({error:"not_found"},404);
   }
   if(path==="/api/v2/directory/submissions") return submitWebsite(request,env);
+  if(path==="/api/v2/directory/admin/listing-edits" && request.method==="GET") {
+    try{
+      await adminUser(request,env);
+      const status=["pending","approved","rejected"].includes(url.searchParams.get("status"))?url.searchParams.get("status"):"pending";
+      return json({edits:await listAdminListingEdits(env.DB,status)});
+    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
+  }
+  const listingEditReviewMatch=path.match(/^\/api\/v2\/directory\/admin\/listing-edits\/([0-9a-f-]+)\/review$/i);
+  if(listingEditReviewMatch&&request.method==="PATCH"){
+    try{
+      if(!originAllowed(request))return json({error:"origin_not_allowed"},403);
+      const user=await adminUser(request,env);
+      const body=await request.json().catch(()=>({}));
+      const decision=String(body.decision||"");
+      const result=await reviewDirectoryListingEdit(env.DB,listingEditReviewMatch[1],user.id,decision,String(body.note||""));
+      if(!result.ok)return json({error:"listing_edit_review_failed",message:result.message},result.status||422);
+      return json({ok:true,status:result.status,message:decision==="approved"?"Owner changes approved and published.":"Owner changes rejected."});
+    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
+  }
   if(path==="/api/v2/directory/admin/submissions" && request.method==="GET") {
     try {
       await adminUser(request,env);
