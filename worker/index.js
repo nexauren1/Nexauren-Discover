@@ -777,9 +777,19 @@ async function health(env) {
 
 export default {
   async scheduled(controller, env) {
-    // Do not run legacy cleanup jobs while the directory-only build is active.
-    if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") return;
     if (!env.DB) return;
+    // The directory-only staging Worker has its own retention policy.
+    if (String(env.DIRECTORY_V1 || "").toLowerCase() === "true") {
+      try {
+        await env.DB.prepare("DELETE FROM directory_site_analytics_uniques WHERE metric_date < date('now','-90 days')").run();
+        await env.DB.prepare("DELETE FROM directory_site_analytics_daily WHERE metric_date < date('now','-365 days')").run();
+        await env.DB.prepare("UPDATE directory_promotions SET status='expired' WHERE status='active' AND datetime(ends_at)<=datetime('now')").run();
+        await env.DB.prepare("UPDATE directory_owner_claims SET status='expired' WHERE status='pending' AND datetime(expires_at)<=datetime('now')").run();
+      } catch (error) {
+        console.warn("Directory retention cleanup failed", error?.message || "unknown_error");
+      }
+      return;
+    }
     try {
       await env.DB.prepare("DELETE FROM discover_search_interests WHERE expires_at <= datetime('now')").run();
       await env.DB.prepare("DELETE FROM discovery_analytics_uniques WHERE metric_date < date('now','-90 days')").run();
