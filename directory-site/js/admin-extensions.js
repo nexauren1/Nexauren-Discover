@@ -122,7 +122,7 @@ function initDiscoverAdminExtensions(){
         import("https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js"),
         import("https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js")
       ]);
-      const appName="nexauren-discover-admin-extensions";
+      const appName="nexauren-discover-admin";
       const app=appSdk.getApps().find(item=>item.name===appName)||appSdk.initializeApp({apiKey:config.apiKey,authDomain:config.authDomain,projectId:config.projectId,appId:config.appId},appName);
       const auth=authSdk.getAuth(app);await authSdk.setPersistence(auth,authSdk.browserLocalPersistence);
       authSdk.onAuthStateChanged(auth,async user=>{
