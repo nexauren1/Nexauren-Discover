@@ -289,6 +289,12 @@ async function initOwnerPortal(){
   const promotionPlacement=document.querySelector("#owner-promotion-placement");
   const payButton=document.querySelector("#owner-paypal-start");
   const payStatus=document.querySelector("#owner-paypal-status");
+  const seoForm=document.querySelector("#owner-seo-form");
+  const seoTitle=document.querySelector("#owner-seo-title");
+  const seoDescription=document.querySelector("#owner-seo-description");
+  const ogTitle=document.querySelector("#owner-og-title");
+  const ogDescription=document.querySelector("#owner-og-description");
+  const seoStatus=document.querySelector("#owner-seo-status");
   let authSdk=null,auth=null,activeToken=null,ownerSites=[],selectedSiteId="";
   const setStatus=(node,text,kind)=>{if(!node)return;node.textContent=text;node.className="owner-inline-status"+(kind?" is-"+kind:"");};
   async function ownerApi(path,options={}){
@@ -300,6 +306,15 @@ async function initOwnerPortal(){
   }
   function selectedSite(){
     return ownerSites.find(item=>item.id===selectedSiteId)||null;
+  }
+  function fillSeoFields(){
+    const site=selectedSite();
+    if(seoTitle)seoTitle.value=site?.seo_title||"";
+    if(seoDescription)seoDescription.value=site?.seo_description||"";
+    if(ogTitle)ogTitle.value=site?.og_title||"";
+    if(ogDescription)ogDescription.value=site?.og_description||"";
+    if(seoStatus&&!site)seoStatus.textContent="Claim a listing to manage its SEO metadata.";
+    else if(seoStatus&&site)seoStatus.textContent="Editing metadata for "+site.website_name+".";
   }
   function renderSiteOptions(){
     const options='<option value="">Select a claimed listing</option>'+ownerSites.map(site=>'<option value="'+escapeHtml(site.id)+'">'+escapeHtml(site.website_name)+'</option>').join("");
@@ -374,6 +389,7 @@ async function initOwnerPortal(){
     ownerSites=Array.isArray(data.sites)?data.sites:[];
     renderSiteOptions();renderSites();
     if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
+    fillSeoFields();
     await loadAnalytics();
     updatePromotionPreview();
     return ownerSites;
@@ -478,12 +494,14 @@ async function initOwnerPortal(){
       selectedSiteId=siteSelect.value;
       if(promotionSelect)promotionSelect.value=selectedSiteId;
       if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
+      fillSeoFields();
       await loadAnalytics();updatePromotionPreview();
     });
     promotionSelect?.addEventListener("change",()=>{
       selectedSiteId=promotionSelect.value;
       if(siteSelect)siteSelect.value=selectedSiteId;
       if(ga4Input)ga4Input.value=selectedSite()?.ga4_measurement_id||"";
+      fillSeoFields();
       void loadAnalytics();updatePromotionPreview();
     });
     ga4Form?.addEventListener("submit",async event=>{
@@ -496,6 +514,26 @@ async function initOwnerPortal(){
         setStatus(ga4Status,result.message,"success");
         await loadSites();
       }catch(error){setStatus(ga4Status,error.message,"error");}
+      finally{submit.disabled=false;}
+    });
+    seoForm?.addEventListener("submit",async event=>{
+      event.preventDefault();
+      if(!selectedSiteId){setStatus(seoStatus,"Choose a claimed listing first.","error");return;}
+      if(!seoForm.reportValidity())return;
+      const submit=seoForm.querySelector('button[type="submit"]');
+      const data=new FormData(seoForm);
+      submit.disabled=true;
+      try{
+        const result=await ownerApi("/owner/settings",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({
+          site_id:selectedSiteId,
+          seo_title:data.get("seo_title"),
+          seo_description:data.get("seo_description"),
+          og_title:data.get("og_title"),
+          og_description:data.get("og_description")
+        })});
+        setStatus(seoStatus,result.message||"SEO settings saved.","success");
+        await loadSites();
+      }catch(error){setStatus(seoStatus,error.message,"error");}
       finally{submit.disabled=false;}
     });
     budgetSlider?.addEventListener("input",updatePromotionPreview);
