@@ -731,6 +731,20 @@ a{color:inherit}
 .admin-edit-change p{font-size:11px;line-height:1.6;color:#35435e;margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .admin-edit-actions{display:flex;gap:8px;flex-wrap:wrap}
 .admin-edit-actions .button{min-height:37px;padding:8px 13px;font-size:10px}
+.owner-promotion-history-wrap{display:grid;gap:10px;margin-top:20px;padding-top:17px;border-top:1px solid #e7edf5}
+.owner-promotion-history-wrap>strong{font-size:11px;color:#45536e}
+.owner-promotion-history{display:grid;gap:10px}
+.owner-promotion-card{padding:13px;border:1px solid #e5ebf3;border-radius:12px;background:#fbfcff}
+.owner-promotion-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.owner-promotion-card-head>div{display:grid;gap:4px}
+.owner-promotion-card-head strong{font-size:11px;color:#293853}
+.owner-promotion-card-head small{font-size:9px;color:#8491a5}
+.owner-promotion-card>p{font-size:10px;color:#75839a;margin:9px 0 0}
+.owner-promotion-slots{display:grid;gap:6px;margin-top:11px}
+.owner-promotion-slot{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #e8edf4;border-radius:9px;background:#fff}
+.owner-promotion-slot span{font-size:9px;color:#77849a}
+.owner-promotion-slot strong{font-size:9px;color:#43536e;margin-left:auto}
+.owner-promotion-slot a{font-size:9px;color:#526bd8;font-weight:800}
 .owner-seo-form{display:grid;gap:15px}
 .owner-seo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .owner-seo-grid label{display:flex;flex-direction:column;gap:7px;color:#53617a;font-size:10px;font-weight:800}
@@ -800,6 +814,10 @@ a{color:inherit}
   .admin-edit-card-head{flex-direction:column}
   .admin-edit-owner{text-align:left}
   .admin-edit-actions .button{flex:1}
+  .owner-promotion-card-head{flex-direction:column}
+  .owner-promotion-slot{align-items:flex-start;flex-wrap:wrap}
+  .owner-promotion-slot strong{margin-left:0}
+  .owner-promotion-slot a{margin-left:auto}
   .owner-seo-grid{grid-template-columns:1fr}
   .owner-seo-actions{align-items:stretch;flex-direction:column}
   .owner-seo-actions .button{width:100%}
