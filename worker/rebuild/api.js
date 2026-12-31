@@ -107,14 +107,14 @@ async function organicListings(db, limit = 24, filters = {}) {
   const category = String(filters.category || "").trim().slice(0, 60);
   const result = await db.prepare(
     "SELECT s.id,s.slug,s.website_name,s.website_url,s.category_slug,s.description,s.tagline,s.short_description,s.long_description,s.favicon_url,s.image_url,s.published_at," +
-    "SUM(CASE WHEN e.event_type='listing_view' THEN 1 ELSE 0 END) AS views_30," +
+    "COUNT(DISTINCT CASE WHEN e.event_type='listing_view' THEN e.visitor_hash END) AS views_30," +
     "SUM(CASE WHEN e.event_type='listing_impression' THEN 1 ELSE 0 END) AS impressions_30," +
-    "SUM(CASE WHEN e.event_type='listing_view' AND e.created_at>=datetime('now','-7 days') THEN 1 ELSE 0 END) AS views_7," +
-    "SUM(CASE WHEN e.event_type='listing_view' AND e.created_at<datetime('now','-7 days') THEN 1 ELSE 0 END) AS views_previous_23," +
-    "SUM(CASE WHEN e.event_type='search_result_click' THEN 1 ELSE 0 END) AS search_clicks_30," +
-    "SUM(CASE WHEN e.event_type IN ('share_clicked','tracked_share_visit') THEN 1 ELSE 0 END) AS shares_30," +
-    "SUM(CASE WHEN e.event_type='save_added' THEN 1 ELSE 0 END) AS saves_30," +
-    "SUM(CASE WHEN e.event_type='outbound_click' THEN 1 ELSE 0 END) AS outbound_clicks_30 " +
+    "COUNT(DISTINCT CASE WHEN e.event_type='listing_view' AND e.created_at>=datetime('now','-7 days') THEN e.visitor_hash END) AS views_7," +
+    "COUNT(DISTINCT CASE WHEN e.event_type='listing_view' AND e.created_at<datetime('now','-7 days') THEN e.visitor_hash END) AS views_previous_23," +
+    "COUNT(DISTINCT CASE WHEN e.event_type='search_result_click' THEN e.visitor_hash END) AS search_clicks_30," +
+    "COUNT(DISTINCT CASE WHEN e.event_type IN ('share_clicked','tracked_share_visit') THEN e.visitor_hash END) AS shares_30," +
+    "COUNT(DISTINCT CASE WHEN e.event_type='save_added' THEN e.visitor_hash END) AS saves_30," +
+    "COUNT(DISTINCT CASE WHEN e.event_type='outbound_click' THEN e.visitor_hash END) AS outbound_clicks_30 " +
     "FROM directory_sites s LEFT JOIN nd_analytics_events e ON e.site_id=s.id AND e.created_at>=datetime('now','-30 days') " +
     "WHERE s.status='published' AND (?='' OR s.category_slug=?) AND (?='' OR instr(lower(s.website_name),lower(?))>0 OR instr(lower(s.description),lower(?))>0 OR instr(lower(s.tags_json),lower(?))>0) " +
     "GROUP BY s.id ORDER BY s.published_at DESC LIMIT 100"
@@ -272,7 +272,8 @@ async function listingDetail(env, url) {
 }
 
 async function recordEvent(request, env) {
-  if (!sameOrigin(request)) return fail("origin_not_allowed", 403, "This event source is not allowed.");
+  const eventOrigin = request.headers.get("origin");
+  if (!eventOrigin || !sameOrigin(request)) return fail("origin_not_allowed", 403, "This event source is not allowed.");
   const body = await readBody(request);
   const eventType = String(body.event_type || "");
   if (!PUBLIC_EVENT_TYPES.has(eventType)) return fail("invalid_event_type", 422, "This event type is not accepted.");
@@ -299,6 +300,11 @@ async function recordEvent(request, env) {
   }
 
   const visitorHash = await hashVisitor(body.visitor_id, env);
+  if (!visitorHash) return fail("visitor_session_required", 422, "A valid temporary analytics session is required.");
+  const recentSessionEvents = await env.DB.prepare(
+    "SELECT COUNT(*) AS total FROM nd_analytics_events WHERE visitor_hash=? AND created_at>=datetime('now','-5 minutes')"
+  ).bind(visitorHash).first();
+  if (Number(recentSessionEvents?.total || 0) >= 120) return fail("event_rate_limited", 429, "Too many activity events were recorded for this session.");
   const eventId = /^[A-Za-z0-9_-]{12,96}$/.test(String(body.event_id || ""))
     ? String(body.event_id)
     : crypto.randomUUID();
