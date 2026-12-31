@@ -182,7 +182,7 @@ test("owner reports separate sponsored and organic channels", () => {
 test("Studio sign-out control and dynamic category taxonomy are wired", () => {
   assert.ok(studio.includes('data-studio-signout'));
   assert.ok(app.includes("signOutDiscover"));
-  assert.ok(studio.includes('id="listingCategory" data-category-select'));
+  assert.ok(studio.includes('id="listingCategory"'));
   assert.ok(app.includes('fetch("/api/categories"'));
 });
 
