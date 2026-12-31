@@ -32,6 +32,9 @@ document.addEventListener("click", (event) => {
     tab.classList.add("active");
     const breadcrumb = document.querySelector(".breadcrumb strong");
     if (breadcrumb) breadcrumb.textContent = tab.textContent.trim();
+    const target = document.getElementById(tab.dataset.studioTab);
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    else showToast(tab.textContent.trim() + " is mapped in the rebuild plan and will be connected in a later phase.");
   }
 
   const dismiss = event.target.closest("[data-dismiss-warning]");
