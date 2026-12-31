@@ -668,7 +668,7 @@ async function loadOwnerCompetitors() {
 function render(){
  let html;
  if(path.startsWith("/studio/")) html=renderStudio(path);
- else if(["/login/","/register/","/forgot-password/","/welcome/"].includes(path)) html='<div class="shell">'+publicHeader("")+renderAccount(path)+footer()+'</div>';
+ else if(["/login/","/register/","/forgot-password/"].includes(path)) html='<div class="shell">'+publicHeader("")+renderAccount(path)+footer()+'</div>';
  else html='<div class="shell">'+publicHeader(path)+renderPublic(path)+footer()+'</div>';
  app.innerHTML=html;
  bindGlobal();
