@@ -98,8 +98,16 @@ try {
   console.log("PASS direct navigation across " + routes.length + " public, account and Owner Studio routes");
 
   await visit("/login/");
-  if (await page.locator("#app").innerText().then(text => !/Google|email|sign in/i.test(text))) {
-    throw new Error("Login page does not present an authentication path.");
+  await page.waitForFunction(() => {
+    const status = document.querySelector("[data-auth-status]");
+    return !!status && status.textContent.includes("Firebase is connected.");
+  }, null, { timeout: 20000 });
+  if (await page.locator("[data-google-signin]").count() !== 1 ||
+      await page.locator("[data-google-signin]").isDisabled()) {
+    throw new Error("Firebase client initialized, but Google sign-in is not available.");
+  }
+  if (await page.locator("#email").isDisabled() || await page.locator("#password").isDisabled()) {
+    throw new Error("Email sign-in controls should be enabled after Firebase initializes.");
   }
   await visit("/studio/competitors/");
   if (pageErrors.length) throw new Error("Browser runtime errors: " + pageErrors.join(" | "));
