@@ -447,6 +447,7 @@ async function loadOwnerCampaigns() {
  if(!panel)return;
  const message=panel.querySelector("[data-campaign-list-message]");
  const list=panel.querySelector("[data-campaign-list]");
+ const loading=panel.querySelector(".panel-loading");
  if(!list)return;
  try{
   const token=await getDiscoverToken();
@@ -520,17 +521,30 @@ async function loadOwnerCampaigns() {
    list.append(card);
   });
   if(message)message.textContent=campaigns.length+" saved campaign record(s) returned from Discover.";
+  if(loading)loading.remove();
  }catch(error){
-  if(message)message.textContent=(ownerErrorMessage(error,"Sign in with a verified account to view campaigns."))+" Open Sign in to continue.";
+  if(loading)loading.remove();
+  if(message){
+   message.replaceChildren();
+   message.append(document.createTextNode(ownerErrorMessage(error,"Sign in with a verified account to view campaigns.")+" "));
+   const retry=document.createElement("button");
+   retry.type="button";
+   retry.className="button button-secondary button-small";
+   retry.textContent="Try again";
+   retry.addEventListener("click",()=>void loadOwnerCampaigns());
+   message.append(retry);
+  }
  }
 }
 
 async function loadOwnerPayments() {
  const root=document.querySelector("[data-owner-payments]");
  if(!root)return;
- const message=root.querySelector("[data-payment-list-message]");
+ // Connection controls are in the preceding sibling card, not inside the transaction list.
+ const connection=document.querySelector(".paypal-readiness");
+ const message=connection?.querySelector("[data-payment-list-message]") || root.querySelector("[data-payment-list-message]");
  const list=root.querySelector("[data-payment-list]");
- const verify=root.querySelector("[data-paypal-verify]");
+ const verify=connection?.querySelector("[data-paypal-verify]") || root.querySelector("[data-paypal-verify]");
  const renderMessage=(value,isError=false)=>{if(message){message.textContent=value;message.classList.toggle("is-error",isError);}};
  const load=async()=>{
   try{
