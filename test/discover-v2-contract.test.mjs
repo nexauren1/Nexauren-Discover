@@ -150,3 +150,17 @@ test("favicon raster assets exist and are declared by the homepage", () => {
   assert.match(index, /sizes="96x96" href="\\/favicon-96x96\\.png"/);
   assert.match(index, /sizes="192x192" href="\\/favicon-192x192\\.png"/);
 });
+
+test("Owner Studio exposes Firebase account state and sign-out", () => {
+  assert.match(studio, /data-studio-signout/);
+  assert.match(app, /loadStudioSession/);
+  assert.match(app, /signOutDiscover/);
+});
+
+test("competitor research renders a side-by-side owner listing comparison", () => {
+  assert.match(app, /competitor-comparison/);
+  assert.match(app, /YOUR PRODUCT/);
+  assert.match(app, /PUBLIC COMPETITOR/);
+  assert.match(api, /own_listing_summary/);
+  assert.match(api, /pricing_notes/);
+});
