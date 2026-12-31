@@ -112,10 +112,20 @@ export function initDiscoverAnalytics(root = document) {
 
     const result = target.closest("[data-result-site-id]");
     if (result && (location.pathname.startsWith("/explore/") || location.pathname.startsWith("/search/"))) {
+      const campaignId = result.dataset.campaignId || null;
       recordDiscoverEvent("search_result_click", {
         site_id: result.dataset.resultSiteId,
+        campaign_id: campaignId,
         surface: "search"
       });
+      if (campaignId) {
+        recordDiscoverEvent("campaign_click", {
+          site_id: result.dataset.resultSiteId,
+          campaign_id: campaignId,
+          source: "campaign",
+          surface: "featured"
+        });
+      }
     }
   }, { capture: true });
 
