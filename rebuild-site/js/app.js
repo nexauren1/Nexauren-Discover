@@ -177,7 +177,7 @@ async function loadPublicCatalog() {
  try{
   const response=await fetch(url,{headers:{accept:"application/json"},cache:"no-store"});
   const payload=await response.json().catch(()=>({}));
-  if(!response.ok||!payload.ok)throw new Error(payload?.ownerErrorMessage(error,"Discover catalogue unavailable"));
+  if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"Discover catalogue unavailable"));
   const organic=Array.isArray(payload.organic)?payload.organic:[];
   const featured=Array.isArray(payload.featured)?payload.featured:[];
   featuredGrids.forEach(target=>{
@@ -333,7 +333,7 @@ async function completePaypalReturn() {
    body:JSON.stringify({order_id:orderId})
   });
   const payload=await response.json().catch(()=>({}));
-  if(!response.ok||!payload.ok)throw new Error(payload?.ownerErrorMessage(error,"The payment could not be verified."));
+  if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"The payment could not be verified."));
   status.textContent="Sandbox payment verified. Campaign "+payload.payment.campaign_id+" is now active in Discover.";
   status.classList.add("is-success");
  }catch(error){
@@ -356,7 +356,7 @@ async function loadOwnerAnalytics() {
     headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"
    });
    const payload=await response.json().catch(()=>({}));
-   if(!response.ok||!payload.ok)throw new Error(payload?.ownerErrorMessage(error,"The report could not be loaded."));
+   if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"The report could not be loaded."));
    const summary=payload.summary||{};
    const number=value=>Number(value||0).toLocaleString("en-US");
    panel.querySelectorAll("[data-metric]").forEach(node=>{
@@ -451,7 +451,7 @@ async function loadOwnerCampaigns() {
   const token=await getDiscoverToken();
   const response=await fetch("/api/owner/campaigns",{headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"});
   const payload=await response.json().catch(()=>({}));
-  if(!response.ok||!payload.ok)throw new Error(payload?.ownerErrorMessage(error,"Campaign history could not be loaded."));
+  if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"Campaign history could not be loaded."));
   list.replaceChildren();
   const campaigns=payload.campaigns||[];
   if(!campaigns.length){
@@ -536,7 +536,7 @@ async function loadOwnerPayments() {
    const token=await getDiscoverToken();
    const response=await fetch("/api/owner/payments",{headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"});
    const payload=await response.json().catch(()=>({}));
-   if(!response.ok||!payload.ok)throw new Error(payload?.ownerErrorMessage(error,"Payment history could not be loaded."));
+   if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"Payment history could not be loaded."));
    if(list){
     list.replaceChildren();
     const payments=payload.payments||[];
@@ -569,7 +569,7 @@ async function loadOwnerPayments() {
      body:"{}"
     });
     const payload=await response.json().catch(()=>({}));
-    if(!response.ok||!payload.ok)throw new Error(payload?.ownerErrorMessage(error,"PayPal verification failed."));
+    if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"PayPal verification failed."));
     if(message)message.dataset.verified="true";
     renderMessage("PayPal credentials verified. The test webhook is registered and checkout is ready.");
    }catch(error){renderMessage(ownerErrorMessage(error,"PayPal verification failed."),true);}
@@ -596,7 +596,7 @@ async function loadOwnerListingsPage() {
   const token=await getDiscoverToken();
   const response=await fetch("/api/owner/listings",{headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"});
   const payload=await response.json().catch(()=>({}));
-  if(!response.ok||!payload.ok)throw new Error(payload?.ownerErrorMessage(error,"Your listing data could not be loaded."));
+  if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"Your listing data could not be loaded."));
   const owned=Array.isArray(payload.listings)?payload.listings:[];
   const claimable=Array.isArray(payload.claimable_listings)?payload.claimable_listings:[];
   const submissions=Array.isArray(payload.submissions)?payload.submissions:[];
@@ -706,7 +706,7 @@ async function loadOwnerCompetitors() {
   token=await getDiscoverToken();
   const response=await fetch("/api/owner/listings",{headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"});
   const payload=await response.json().catch(()=>({}));
-  if(!response.ok||!payload.ok)throw new Error(payload?.ownerErrorMessage(error,"Your verified listings could not be loaded."));
+  if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"Your verified listings could not be loaded."));
   ownedListings=Array.isArray(payload.listings)?payload.listings:[];
  }catch(error){
   if(formSelect){formSelect.replaceChildren(new Option("Sign in and verify ownership first",""));formSelect.disabled=true;}
@@ -743,7 +743,7 @@ async function loadOwnerCompetitors() {
     headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"
    });
    const payload=await response.json().catch(()=>({}));
-   if(!response.ok||!payload.ok)throw new Error(payload?.ownerErrorMessage(error,"Competitor research could not be loaded."));
+   if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"Competitor research could not be loaded."));
    list.replaceChildren();
    const competitors=Array.isArray(payload.competitors)?payload.competitors:[];
    if(!competitors.length){
@@ -812,7 +812,7 @@ async function loadOwnerCompetitors() {
     method:"DELETE",headers:{authorization:"Bearer "+token,accept:"application/json"}
    });
    const payload=await response.json().catch(()=>({}));
-   if(!response.ok||!payload.ok)throw new Error(payload?.ownerErrorMessage(error,"Competitor could not be removed."));
+   if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"Competitor could not be removed."));
    if(message)message.textContent="Competitor removed from your private comparison set.";
    await loadList();
   }catch(error){if(message)message.textContent=ownerErrorMessage(error,"Competitor could not be removed.");button.disabled=false;}
@@ -838,7 +838,7 @@ async function loadOwnerCompetitors() {
      })
     });
     const payload=await response.json().catch(()=>({}));
-    if(!response.ok||!payload.ok)throw new Error(payload?.ownerErrorMessage(error,"Competitor could not be saved."));
+    if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"Competitor could not be saved."));
     setStatus(formMessage,"Competitor saved to your private research workspace.");
     form.reset();
     await loadList();
@@ -859,7 +859,7 @@ async function loadStudioSession() {
   const token=await getDiscoverToken();
   const response=await fetch("/api/session",{headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"});
   const payload=await response.json().catch(()=>({}));
-  if(!response.ok||!payload.ok)throw new Error(payload?.ownerErrorMessage(error,"Owner session could not be verified."));
+  if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"Owner session could not be verified."));
   const label=payload.user?.display_name||payload.user?.email||"Verified account";
   if(state)state.textContent=label;
   if(banner)banner.textContent="Account connected";
@@ -1078,7 +1078,7 @@ function bindGlobal(){
      })
     });
     const payload=await response.json().catch(()=>({}));
-    if(!response.ok||!payload.ok)throw new Error(payload?.ownerErrorMessage(error,"Your listing could not be submitted. Please try again."));
+    if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"Your listing could not be submitted. Please try again."));
     setListingMessage("Submitted for editorial review. Your listing is private until it is approved. No payment has been made.");
     listingForm.reset();
     const link=document.createElement("a");link.href="/studio/listings/";link.className="button button-secondary";link.textContent="View submission status";
@@ -1177,7 +1177,7 @@ function bindGlobal(){
    const token=await getDiscoverToken();
    const response=await fetch("/api/owner/listings",{headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"});
    const payload=await response.json().catch(()=>({}));
-   if(!response.ok||!payload.ok)throw new Error(payload?.ownerErrorMessage(error,"Could not verify your listings."));
+   if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"Could not verify your listings."));
    select.innerHTML="";
    if(!payload.listings?.length){
     const option=document.createElement("option");option.value="";option.textContent="No verified owner listings available";select.append(option);select.disabled=true;return;
@@ -1216,7 +1216,7 @@ function bindGlobal(){
      })
     });
     const payload=await response.json().catch(()=>({}));
-    if(!response.ok||!payload.ok)throw new Error(payload?.ownerErrorMessage(error,"Campaign draft could not be saved."));
+    if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"Campaign draft could not be saved."));
     message.classList.add("show");
     message.textContent=tier.name+" draft saved. Preparing PayPal checkout…";
     const paymentResponse=await fetch("/api/payments/create-order",{
@@ -1226,7 +1226,8 @@ function bindGlobal(){
     });
     const payment=await paymentResponse.json().catch(()=>({}));
     if(!paymentResponse.ok||!payment.ok){
-     message.textContent="Your campaign is saved. Secure checkout is temporarily unavailable. You can return to your saved campaign and try again later.";
+     const checkoutError=ownerErrorMessage(new Error(payment?.error?.message || payment?.error?.code || ""), "Secure checkout is temporarily unavailable. No payment has been taken.");
+     message.textContent="Your campaign is saved. "+checkoutError+" You can return to your saved campaign and try again later.";
      const link=document.createElement("a");link.href="/studio/campaigns/";link.className="button button-secondary";link.textContent="Open saved campaigns";
      message.append(" ",link);
      await loadOwnedListings();
