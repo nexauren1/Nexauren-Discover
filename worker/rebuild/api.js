@@ -115,7 +115,7 @@ async function organicListings(db, limit = 24, filters = {}) {
     "COUNT(DISTINCT CASE WHEN e.event_type IN ('share_clicked','tracked_share_visit') THEN e.visitor_hash END) AS shares_30," +
     "COUNT(DISTINCT CASE WHEN e.event_type='save_added' THEN e.visitor_hash END) AS saves_30," +
     "COUNT(DISTINCT CASE WHEN e.event_type='outbound_click' THEN e.visitor_hash END) AS outbound_clicks_30 " +
-    "FROM directory_sites s LEFT JOIN nd_analytics_events e ON e.site_id=s.id AND e.created_at>=datetime('now','-30 days') " +
+    "FROM directory_sites s LEFT JOIN nd_analytics_events e ON e.site_id=s.id AND e.campaign_id IS NULL AND e.created_at>=datetime('now','-30 days') " +
     "WHERE s.status='published' AND (?='' OR s.category_slug=?) AND (?='' OR instr(lower(s.website_name),lower(?))>0 OR instr(lower(s.description),lower(?))>0 OR instr(lower(s.tags_json),lower(?))>0) " +
     "GROUP BY s.id ORDER BY s.published_at DESC LIMIT 100"
   ).bind(category, category, query, query, query, query).all();
@@ -190,6 +190,7 @@ async function featuredCampaigns(db, limit = 8) {
     "s.slug,s.website_name,s.website_url,s.category_slug,s.short_description,s.image_url,s.favicon_url," +
     "SUM(CASE WHEN e.event_type='campaign_impression' THEN 1 ELSE 0 END) AS served_impressions " +
     "FROM nd_campaigns c JOIN directory_sites s ON s.id=c.site_id " +
+    "JOIN nd_campaign_payments p ON p.campaign_id=c.id AND p.status='captured' " +
     "LEFT JOIN nd_analytics_events e ON e.campaign_id=c.id AND e.created_at>=datetime('now','-1 day') " +
     "WHERE c.status='active' AND s.status='published' AND datetime(c.starts_at)<=datetime('now') AND datetime(c.ends_at)>datetime('now') " +
     "GROUP BY c.id ORDER BY CASE c.package_id WHEN 'diamond' THEN 4 WHEN 'gold' THEN 3 WHEN 'blue' THEN 2 ELSE 1 END DESC, " +
