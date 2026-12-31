@@ -505,9 +505,22 @@ async function loadOwnerCampaigns() {
     const checkout=document.createElement("button");
     checkout.type="button";checkout.className="button button-primary campaign-checkout-button";
     checkout.textContent=pendingAtLoad?"Check PayPal status":"Continue to PayPal ↗";
+    const feedback=textNode("p","owner-data-message campaign-reconcile-feedback","");
+    feedback.setAttribute("role","status");
+    feedback.setAttribute("aria-live","polite");
+    feedback.hidden=true;
+    const setCheckoutFeedback=(value,isError=false)=>{
+     feedback.textContent=String(value||"");
+     feedback.hidden=!value;
+     feedback.classList.toggle("is-error",Boolean(isError));
+    };
     checkout.addEventListener("click",async()=>{
      checkout.disabled=true;
-     if(message)message.textContent=isPaymentPending?"Checking the existing PayPal order…":"Starting secure Sandbox checkout…";
+     checkout.textContent=isPaymentPending?"Checking PayPal…":"Opening PayPal…";
+     checkout.setAttribute("aria-busy","true");
+     setCheckoutFeedback(isPaymentPending
+      ?"Checking the existing PayPal capture. No new payment will be created."
+      :"Preparing secure PayPal Sandbox checkout. No payment is submitted by this check.");
      try{
       const sessionToken=await getDiscoverToken();
       if(isPaymentPending){
@@ -519,12 +532,17 @@ async function loadOwnerCampaigns() {
        const result=await response.json().catch(()=>({}));
        if(!response.ok||!result.ok)throw new Error(ownerErrorMessage(new Error(result?.error?.message||result?.error?.code||""),"PayPal status could not be checked."));
        if(result.payment?.status==="captured"){
-        if(message)message.textContent="PayPal confirmed the capture. Your campaign is now active.";
+        setCheckoutFeedback("PayPal confirmed the capture. Your campaign is now active.");
         void loadOwnerCampaigns();void loadOwnerPayments();return;
        }
        if(result.payment?.status==="review"){
-        if(message)message.textContent=paypalPendingMessage(result.payment.capture_reason);
-        checkout.disabled=false;return;
+        isPaymentPending=true;
+        setCheckoutFeedback(paypalPendingMessage(result.payment.capture_reason));
+        return;
+       }
+       if(result.payment?.status==="failed"){
+        setCheckoutFeedback("PayPal reported that this payment failed. The campaign remains inactive. Review the Sandbox transaction before taking any further action.",true);
+        return;
        }
        throw new Error("PayPal has not confirmed this payment. Check Billing & Payments before proceeding.");
       }
@@ -537,21 +555,25 @@ async function loadOwnerCampaigns() {
       if(!response.ok||!payment.ok)throw new Error(ownerErrorMessage(new Error(payment?.error?.message||payment?.error?.code||""),"PayPal checkout could not start."));
       if(payment.approval_url){location.assign(payment.approval_url);return;}
       if(payment.payment?.status==="captured"){
-       if(message)message.textContent="Payment already verified. Your campaign is active.";
+       setCheckoutFeedback("Payment already verified. Your campaign is active.");
        void loadOwnerCampaigns();void loadOwnerPayments();return;
       }
       if(payment.payment?.status==="review"){
-       isPaymentPending=true;checkout.textContent="Check PayPal status";
-       if(message)message.textContent="An earlier PayPal capture is still pending. Do not pay again. Use Check PayPal status to reconcile it.";
-       void loadOwnerPayments();checkout.disabled=false;return;
+       isPaymentPending=true;
+       checkout.textContent="Check PayPal status";
+       setCheckoutFeedback("An earlier PayPal capture is still pending. Do not pay again. Use Check PayPal status to reconcile it.");
+       void loadOwnerPayments();return;
       }
       throw new Error("PayPal did not return an approval link.");
      }catch(error){
-      if(message)message.textContent=ownerErrorMessage(error,"PayPal checkout could not start.");
+      setCheckoutFeedback(ownerErrorMessage(error,"PayPal checkout could not start."),true);
+     }finally{
       checkout.disabled=false;
+      checkout.textContent=isPaymentPending?"Check PayPal status":"Continue to PayPal ↗";
+      checkout.removeAttribute("aria-busy");
      }
     });
-    card.append(checkout);
+    card.append(checkout,feedback);
    }
    if(campaign.tracked_url&&(campaign.package_id==="gold"||campaign.package_id==="diamond")){
     const share=document.createElement("div");share.className="campaign-share-actions";
