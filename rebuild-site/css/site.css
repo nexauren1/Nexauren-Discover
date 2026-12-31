@@ -550,3 +550,6 @@ body.mobile-menu-open{overflow:hidden}
 
 /* Keep the tilted editorial hero board within narrow mobile viewports. */
 @media(max-width:420px){.hero-board{transform:none}}
+
+/* Let footer navigation wrap instead of widening narrow mobile viewports. */
+@media(max-width:760px){.footer-links{flex-wrap:wrap;gap:10px 16px;max-width:100%}}
