@@ -108,14 +108,14 @@ async function organicListings(db, limit = 24, filters = {}) {
   const sort = filters.sort === "newest" ? "newest" : "recommended";
   const result = await db.prepare(
     "SELECT s.id,s.slug,s.website_name,s.website_url,s.category_slug,s.description,s.tagline,s.short_description,s.long_description,s.favicon_url,s.image_url,s.published_at," +
-    "COUNT(DISTINCT CASE WHEN e.event_type='listing_view' THEN e.visitor_hash END) AS views_30," +
+    "COUNT(DISTINCT CASE WHEN e.event_type='listing_view' THEN COALESCE(e.visitor_hash,e.id) END) AS views_30," +
     "SUM(CASE WHEN e.event_type='listing_impression' THEN 1 ELSE 0 END) AS impressions_30," +
-    "COUNT(DISTINCT CASE WHEN e.event_type='listing_view' AND e.created_at>=datetime('now','-7 days') THEN e.visitor_hash END) AS views_7," +
-    "COUNT(DISTINCT CASE WHEN e.event_type='listing_view' AND e.created_at<datetime('now','-7 days') THEN e.visitor_hash END) AS views_previous_23," +
-    "COUNT(DISTINCT CASE WHEN e.event_type='search_result_click' THEN e.visitor_hash END) AS search_clicks_30," +
-    "COUNT(DISTINCT CASE WHEN e.event_type IN ('share_clicked','tracked_share_visit') THEN e.visitor_hash END) AS shares_30," +
-    "COUNT(DISTINCT CASE WHEN e.event_type='save_added' THEN e.visitor_hash END) AS saves_30," +
-    "COUNT(DISTINCT CASE WHEN e.event_type='outbound_click' THEN e.visitor_hash END) AS outbound_clicks_30 " +
+    "COUNT(DISTINCT CASE WHEN e.event_type='listing_view' AND e.created_at>=datetime('now','-7 days') THEN COALESCE(e.visitor_hash,e.id) END) AS views_7," +
+    "COUNT(DISTINCT CASE WHEN e.event_type='listing_view' AND e.created_at<datetime('now','-7 days') THEN COALESCE(e.visitor_hash,e.id) END) AS views_previous_23," +
+    "COUNT(DISTINCT CASE WHEN e.event_type='search_result_click' THEN COALESCE(e.visitor_hash,e.id) END) AS search_clicks_30," +
+    "COUNT(DISTINCT CASE WHEN e.event_type IN ('share_clicked','tracked_share_visit') THEN COALESCE(e.visitor_hash,e.id) END) AS shares_30," +
+    "COUNT(DISTINCT CASE WHEN e.event_type='save_added' THEN COALESCE(e.visitor_hash,e.id) END) AS saves_30," +
+    "COUNT(DISTINCT CASE WHEN e.event_type='outbound_click' THEN COALESCE(e.visitor_hash,e.id) END) AS outbound_clicks_30 " +
     "FROM directory_sites s LEFT JOIN nd_analytics_events e ON e.site_id=s.id AND e.campaign_id IS NULL AND e.created_at>=datetime('now','-30 days') " +
     "WHERE s.status='published' AND (?='' OR s.category_slug=?) AND (?='' OR instr(lower(s.website_name),lower(?))>0 OR instr(lower(s.description),lower(?))>0 OR instr(lower(s.tags_json),lower(?))>0) " +
     "GROUP BY s.id ORDER BY s.published_at DESC LIMIT 100"
@@ -180,6 +180,9 @@ async function organicListings(db, limit = 24, filters = {}) {
 
   ranked.sort((a, b) => {
     if (sort === "newest") return String(b.published_at || "").localeCompare(String(a.published_at || ""));
+    if (sort === "trending" && Number(b.metrics?.views_7d || 0) !== Number(a.metrics?.views_7d || 0)) {
+      return Number(b.metrics?.views_7d || 0) - Number(a.metrics?.views_7d || 0);
+    }
     if (b.organic_score !== a.organic_score) return b.organic_score - a.organic_score;
     return String(b.published_at || "").localeCompare(String(a.published_at || ""));
   });
@@ -236,7 +239,7 @@ async function catalog(request, env, url) {
     ok: true,
     featured,
     organic,
-    filters: { query, category, sort: sort === "newest" ? "newest" : "recommended" },
+    filters: { query, category, sort: ["newest","trending"].includes(sort) ? sort : "recommended" },
     ranking: {
       mode: "measured_organic_signals",
       window_days: 30,
