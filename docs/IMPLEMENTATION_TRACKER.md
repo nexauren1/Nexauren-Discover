@@ -68,7 +68,7 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 ## Gate 4 — Ranking
 
 - [x] Implement separate paid Featured inventory query with Sponsored flag and package order (requires staging deployment and QA).
-- [x] Implement initial configurable organic ranking formula from measured D1 events and listing quality (runtime calibration requires real traffic/QA).
+- [x] Implement initial configurable organic ranking formula from measured D1 events and listing quality, including a real seven-day Rising Interest sort and exclusion of paid events (runtime calibration requires real traffic/QA).
 - [x] Keep paid campaign events out of the organic ranking score.
 - [x] Add confidence labels based on measured event volume, paid Featured exposure rotation and first-party event abuse controls.
 - [ ] Test ordering deterministically with controlled data.
@@ -108,7 +108,7 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 
 ## Gate 8 — QA and release
 
-- [x] GitHub Actions syntax and contract checks passed (run 52941111969: Worker modules, browser modules and 19 contract tests; 0 failures).
+- [x] GitHub Actions syntax and contract checks passed (run 52941607659: Worker modules, browser modules and 24 contract tests; 0 failures).
 - [ ] Desktop/tablet/mobile visual and functional checks on the deployed staging domain.
 - [ ] Keyboard and accessibility checks.
 - [ ] Security and abuse tests.
