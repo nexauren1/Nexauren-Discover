@@ -136,7 +136,7 @@ test("PayPal checks existing pending captures before creating another capture re
   const end = api.indexOf("async function createPaypalOrder", start);
   const section = api.slice(start, end);
   const pendingCheck = section.indexOf('captures.find(item => item.status === "PENDING")');
-  const captureRequest = section.indexOf('"/capture"');
+  const captureRequest = section.indexOf("/capture");
   assert.ok(pendingCheck >= 0 && captureRequest > pendingCheck);
 });
 
@@ -152,7 +152,7 @@ test("campaigns with a pending PayPal capture reuse the existing order and do no
 });
 
 test("PayPal order history allows an earlier pending capture to reconcile after a later order exists", () => {
-  assert.match(api, /CREATE TABLE IF NOT EXISTS nd_campaign_payment_orders/);
+  assert.match(captureMigration, /CREATE TABLE IF NOT EXISTS nd_campaign_payment_orders/);
   assert.match(api, /JOIN nd_campaign_payment_orders po ON po.campaign_id=p.campaign_id/);
   assert.match(api, /SELECT campaign_id FROM nd_campaign_payment_orders WHERE provider_order_id=\?/);
   assert.match(api, /provider_order_id=\?,provider_capture_id=COALESCE/);
