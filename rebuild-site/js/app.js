@@ -2,7 +2,6 @@ import {renderPublic} from "./pages/public.js";
 import {renderStudio} from "./pages/studio.js";
 import {renderAccount} from "./pages/account.js";
 import {publicHeader,footer,toast} from "./components.js";
-import {listings} from "./data.js";
 import {savedIds,saveIds} from "./utils.js";
 import {checkFirebaseAvailability,signInWithGoogle,signInWithEmail,registerWithEmail,sendPasswordReset,getDiscoverToken} from "./firebase-auth.js";
 import {initDiscoverAnalytics,recordDiscoverEvent} from "./analytics.js";
@@ -23,10 +22,15 @@ function textNode(tag,className,value) {
  return element;
 }
 function renderCatalogCard(item,isSponsored=false) {
+ const siteId=item.site_id||item.id||"";
+ const campaignId=isSponsored?(item.campaign_id||item.id||""):"";
+ const badge=String(item.badge||"").toLowerCase();
+ const tierName={blue:"Blue Spotlight",gold:"Gold Spotlight",diamond:"Diamond Spotlight"}[badge]||"";
  const article=document.createElement("article");
- article.className="discovery-card live-discovery-card"+(isSponsored?" sponsored-discovery-card":"");
- article.dataset.siteId=item.site_id||item.id||"";
- if(isSponsored&&item.id)article.dataset.campaignId=item.id;
+ article.className="discovery-card live-discovery-card"+(isSponsored?" sponsored-discovery-card tier-"+(badge||"quick"):"");
+ article.dataset.siteId=siteId;
+ article.dataset.resultSiteId=siteId;
+ if(campaignId)article.dataset.campaignId=campaignId;
  const detail="/item/"+encodeURIComponent(item.slug)+"/";
  const artwork=document.createElement("a");
  artwork.className="card-art live-card-art";
@@ -40,21 +44,24 @@ function renderCatalogCard(item,isSponsored=false) {
  }
  const ribbon=textNode("span","live-card-ribbon",isSponsored?"SPONSORED":item.confidence==="measured"?"MEASURED INTEREST":"APPROVED DISCOVERY");
  artwork.append(ribbon);
+ if(isSponsored&&tierName){
+  const seal=textNode("span","live-card-seal "+badge,tierName.toUpperCase());
+  artwork.append(seal);
+ }
  const body=document.createElement("div");body.className="card-body";
  const meta=document.createElement("div");meta.className="card-meta";
- const type=textNode("span","card-type",(item.category||"Discovery").replaceAll("-"," "));
- meta.append(type);
- if(isSponsored&&item.badge){
-  const badge=textNode("span","live-tier-badge "+item.badge,item.badge.toUpperCase());
-  meta.append(badge);
+ const categoryName=(item.category||"Discovery").replaceAll("-"," ");
+ meta.append(textNode("span","card-type",categoryName));
+ if(isSponsored){
+  meta.append(textNode("span","live-tier-badge "+(badge||"quick"),tierName||"FEATURED"));
  }
  const save=document.createElement("button");
- save.type="button";save.className="save-button";save.dataset.saveId=item.site_id||item.id||"";
+ save.type="button";save.className="save-button";save.dataset.saveId=siteId;
  save.setAttribute("aria-label","Save "+(item.name||"discovery"));save.setAttribute("aria-pressed","false");save.textContent="♡";
- const ids=savedIds();if(ids.includes(save.dataset.saveId)){save.setAttribute("aria-pressed","true");save.textContent="♥";}
+ const ids=savedIds();if(ids.includes(siteId)){save.setAttribute("aria-pressed","true");save.textContent="♥";}
  save.addEventListener("click",()=>{
-  const id=save.dataset.saveId,current=savedIds(),exists=current.includes(id);
-  saveIds(exists?current.filter(value=>value!==id):current.concat(id));
+  const current=savedIds(),exists=current.includes(siteId);
+  saveIds(exists?current.filter(value=>value!==siteId):current.concat(siteId));
   save.setAttribute("aria-pressed",String(!exists));save.textContent=exists?"♡":"♥";
   toast(exists?"Removed from saved discoveries.":"Saved to your library on this device.");
  });
@@ -68,10 +75,10 @@ function renderCatalogCard(item,isSponsored=false) {
  if(destination){
   const outbound=textNode("a","live-outbound-link","Visit website ↗");
   outbound.href=destination;outbound.target="_blank";outbound.rel="noopener noreferrer";
-  outbound.dataset.outboundSiteId=item.site_id||item.id||"";
-  if(isSponsored){outbound.dataset.campaignId=item.id;outbound.dataset.outboundSiteId=item.site_id;}
+  outbound.dataset.outboundSiteId=siteId;
+  if(campaignId)outbound.dataset.campaignId=campaignId;
   foot.append(outbound);
- }else foot.append(textNode("span","",""));
+ }
  body.append(meta,title,description,foot);
  article.append(artwork,body);
  return article;
@@ -131,15 +138,18 @@ function renderRealListing(listing) {
  return main;
 }
 async function loadPublicCatalog() {
- const grids=[...document.querySelectorAll("[data-catalog-organic]")];
- if(!grids.length)return;
- const grid=grids[0];
+ const organicGrids=[...document.querySelectorAll("[data-catalog-organic]")];
+ const featuredGrids=[...document.querySelectorAll("[data-catalog-featured]")];
+ if(!organicGrids.length&&!featuredGrids.length)return;
+ const filterGrid=organicGrids[0]||featuredGrids[0];
  const url=new URL("/api/catalog",location.origin);
  const params=new URLSearchParams(location.search);
  const query=params.get("q")||"";
- const category=grid.dataset.categoryFilter||params.get("category")||"";
+ const category=filterGrid.dataset.categoryFilter||params.get("category")||"";
+ const sort=params.get("sort")||"recommended";
  if(query)url.searchParams.set("q",query);
  if(category)url.searchParams.set("category",category);
+ if(sort)url.searchParams.set("sort",sort);
  if(params.get("limit"))url.searchParams.set("limit",params.get("limit"));
  try{
   const response=await fetch(url,{headers:{accept:"application/json"},cache:"no-store"});
@@ -147,9 +157,20 @@ async function loadPublicCatalog() {
   if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Discover catalogue unavailable");
   const organic=Array.isArray(payload.organic)?payload.organic:[];
   const featured=Array.isArray(payload.featured)?payload.featured:[];
-  grids.forEach(target=>{
+  featuredGrids.forEach(target=>{
    target.replaceChildren();
-   const isExplore=location.pathname.startsWith("/explore/");
+   target.setAttribute("aria-busy","false");
+   if(featured.length){
+    featured.forEach(item=>target.append(renderCatalogCard(item,true)));
+   }else{
+    const empty=textNode("div","featured-empty","");
+    empty.append(textNode("strong","","Featured products will appear here"));
+    empty.append(textNode("p","","Approved paid campaigns are shown first. There are no active paid placements for this filter yet."));
+    target.append(empty);
+   }
+  });
+  organicGrids.forEach(target=>{
+   target.replaceChildren();
    const count=document.querySelector("[data-catalog-count]");
    if(count)count.textContent=organic.length+" approved discoveries";
    organic.forEach(item=>target.append(renderCatalogCard(item,false)));
@@ -157,26 +178,13 @@ async function loadPublicCatalog() {
    if(!organic.length){
     const empty=textNode("div","catalog-empty","");
     empty.append(textNode("h3","","No approved discoveries found yet"));
-    empty.append(textNode("p","","Try another search or explore the categories while new listings are reviewed."));
+    empty.append(textNode("p","","Try another search or category. New listings appear after approval."));
     target.append(empty);
    }
   });
-  if(featured.length){
-   const section=document.createElement("section");section.className="section container live-featured-section";
-   const heading=document.createElement("div");heading.className="section-head";
-   const copy=document.createElement("div");copy.append(textNode("div","eyebrow","DISCOVER FEATURED"));
-   copy.append(textNode("h2","","Priority discoveries"));
-   copy.append(textNode("p","","Sponsored products receive maximum priority in this clearly labelled space."));
-   heading.append(copy);section.append(heading);
-   const cards=document.createElement("div");cards.className="discovery-grid";
-   featured.forEach(item=>cards.append(renderCatalogCard(item,true)));
-   section.append(cards);
-   const organicSection=grid.closest("section");
-   if(organicSection?.parentNode)organicSection.parentNode.insertBefore(section,organicSection);
-  }
   initDiscoverAnalytics(document);
  }catch(error){
-  grids.forEach(target=>{
+  [...featuredGrids,...organicGrids].forEach(target=>{
    target.replaceChildren();
    const empty=textNode("div","catalog-empty","");
    empty.append(textNode("h3","","Discover is reconnecting"));
@@ -186,14 +194,79 @@ async function loadPublicCatalog() {
   const count=document.querySelector("[data-catalog-count]");if(count)count.textContent="Catalogue temporarily unavailable";
  }
 }
+
+async function loadPublicCategories(){
+ const response=await fetch("/api/categories",{headers:{accept:"application/json"},cache:"no-store"}).catch(()=>null);
+ if(!response?.ok)return;
+ const payload=await response.json().catch(()=>({}));
+ const categories=Array.isArray(payload.categories)?payload.categories:[];
+ if(!categories.length)return;
+ const categoryBySlug=new Map(categories.map(item=>[item.slug,item]));
+ document.querySelectorAll("[data-category-select]").forEach(select=>{
+  const current=new URLSearchParams(location.search).get("category")||"";
+  select.replaceChildren();
+  const all=document.createElement("option");all.value="";all.textContent="All categories";select.append(all);
+  categories.forEach(item=>{
+   const option=document.createElement("option");option.value=item.slug;option.textContent=item.name;select.append(option);
+  });
+  select.value=current;
+ });
+ document.querySelectorAll("[data-category-grid]").forEach(grid=>{
+  const source=grid.querySelectorAll("[data-category-slug]");
+  source.forEach(node=>{
+   const item=categoryBySlug.get(node.dataset.categorySlug);
+   if(item){const title=node.querySelector("strong"),desc=node.querySelector("small");if(title)title.textContent=item.name;if(desc)desc.textContent=item.description||"";}
+  });
+ });
+}
+
+async function loadSavedListings(){
+ const target=document.querySelector("[data-saved-list]");
+ if(!target)return;
+ target.replaceChildren();
+ const ids=savedIds();
+ if(!ids.length){
+  const empty=textNode("div","catalog-empty","");
+  empty.append(textNode("h3","","Your saved list is empty"));
+  empty.append(textNode("p","","Save a product from Discover and it will appear here on this device."));
+  target.append(empty);target.setAttribute("aria-busy","false");return;
+ }
+ const results=await Promise.all(ids.slice(0,48).map(async id=>{
+  try{
+   const response=await fetch("/api/listing?id="+encodeURIComponent(id),{headers:{accept:"application/json"},cache:"no-store"});
+   if(!response.ok)return null;
+   const payload=await response.json();return payload?.listing||null;
+  }catch{return null;}
+ }));
+ results.filter(Boolean).forEach(item=>target.append(renderCatalogCard({
+  id:item.id,site_id:item.id,slug:item.slug,name:item.name,url:item.url,category:item.category,
+  description:item.description,image:item.image,confidence:"approved"
+ },false)));
+ target.setAttribute("aria-busy","false");
+ if(!target.children.length){
+  const empty=textNode("div","catalog-empty","");
+  empty.append(textNode("h3","","Saved products are no longer available"));
+  empty.append(textNode("p","","Some listings may have been removed or hidden. You can explore the catalogue again."));
+  target.append(empty);
+ }
+}
 async function loadPublicListing() {
  const match=location.pathname.match(/^\/item\/([^/]+)\/?$/);
  if(!match)return;
  try{
   const response=await fetch("/api/listing?slug="+encodeURIComponent(decodeURIComponent(match[1])),{headers:{accept:"application/json"},cache:"no-store"});
   const payload=await response.json().catch(()=>({}));
-  if(!response.ok||!payload.ok||!payload.listing)return;
-  const app=document.getElementById("app");
+  if(!response.ok||!payload.ok||!payload.listing){
+   const oldMain=app.querySelector("main");
+   if(oldMain){
+    const empty=textNode("main","container","");
+    empty.append(textNode("h1","","This approved listing is unavailable"));
+    empty.append(textNode("p","","The listing may have been removed or is not public."));
+    const back=textNode("a","button button-primary","Back to Discover");back.href="/explore/";empty.append(back);
+    oldMain.replaceWith(empty);
+   }
+   return;
+  }
   const oldMain=app.querySelector("main");
   if(oldMain)oldMain.replaceWith(renderRealListing(payload.listing));
   const trackingParams=new URLSearchParams(location.search);
@@ -203,9 +276,11 @@ async function loadPublicListing() {
    recordDiscoverEvent("tracked_share_visit",{site_id:payload.listing.id,campaign_id:campaignId,source:"share",surface:"detail"});
   }
   initDiscoverAnalytics(app);
- }catch{}
+ }catch{
+  const loading=app.querySelector("[data-live-listing]");
+  if(loading)loading.append(textNode("p","", "The approved listing could not be loaded right now."));
+ }
 }
-
 
 async function loadOwnerAnalytics() {
  const panel=document.querySelector("[data-owner-analytics]");
