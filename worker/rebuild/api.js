@@ -269,6 +269,12 @@ async function listingDetail(env, url) {
     const parsed = new URL(row.website_url);
     if (parsed.protocol === "https:") destination = parsed.href;
   } catch {}
+  const promotion = await env.DB.prepare(
+    "SELECT c.id,c.package_id,c.badge,c.duration_days,c.ends_at FROM nd_campaigns c " +
+    "JOIN nd_campaign_payments p ON p.campaign_id=c.id AND p.status='captured' " +
+    "WHERE c.site_id=? AND c.status='active' AND datetime(c.starts_at)<=datetime('now') AND datetime(c.ends_at)>datetime('now') " +
+    "ORDER BY CASE c.package_id WHEN 'diamond' THEN 4 WHEN 'gold' THEN 3 WHEN 'blue' THEN 2 ELSE 1 END DESC LIMIT 1"
+  ).bind(row.id).first();
   return json({
     ok: true,
     listing: {
@@ -279,7 +285,15 @@ async function listingDetail(env, url) {
       tagline: row.tagline, image: row.image_url || row.favicon_url || null,
       favicon: row.favicon_url || null, language: row.language_code,
       pricing_model: row.pricing_model, platforms, gallery, features, tags,
-      published_at: row.published_at, verified_status: "approved"
+      published_at: row.published_at, verified_status: "approved",
+      promotion: promotion ? {
+        campaign_id: promotion.id,
+        package: promotion.package_id,
+        badge: promotion.badge,
+        duration_days: Number(promotion.duration_days),
+        ends_at: promotion.ends_at,
+        sponsored: true
+      } : null
     }
   }, 200, { "cache-control": "public, max-age=60, s-maxage=120" });
 }
@@ -310,7 +324,8 @@ async function recordEvent(request, env) {
   if (campaignId) {
     if (!siteId) return fail("campaign_site_required", 422, "A campaign-linked listing is required.");
     const campaign = await env.DB.prepare(
-      "SELECT id FROM nd_campaigns WHERE id=? AND site_id=? AND status='active' AND datetime(starts_at)<=datetime('now') AND datetime(ends_at)>datetime('now') LIMIT 1"
+      "SELECT c.id FROM nd_campaigns c JOIN nd_campaign_payments p ON p.campaign_id=c.id AND p.status='captured' " +
+      "WHERE c.id=? AND c.site_id=? AND c.status='active' AND datetime(c.starts_at)<=datetime('now') AND datetime(c.ends_at)>datetime('now') LIMIT 1"
     ).bind(campaignId, siteId).first();
     if (!campaign) return fail("campaign_not_active", 404, "This campaign is not currently active.");
   }
