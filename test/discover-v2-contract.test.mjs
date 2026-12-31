@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const migration = await readFile(new URL("../migrations/rebuild-test/0001_discover_v2_automation.sql", import.meta.url), "utf8");
+const api = await readFile(new URL("../worker/rebuild/api.js", import.meta.url), "utf8");
+const auth = await readFile(new URL("../rebuild-site/js/firebase-auth.js", import.meta.url), "utf8");
+const app = await readFile(new URL("../rebuild-site/js/app.js", import.meta.url), "utf8");
+const studio = await readFile(new URL("../rebuild-site/js/pages/studio.js", import.meta.url), "utf8");
+const index = await readFile(new URL("../rebuild-site/index.html", import.meta.url), "utf8");
+
+test("campaign database enforces the requested $1 to $50 package bands", () => {
+  assert.match(migration, /budget_cents INTEGER NOT NULL CHECK\(budget_cents BETWEEN 100 AND 5000\)/);
+  assert.match(migration, /package_id='quick' AND budget_cents BETWEEN 100 AND 499/);
+  assert.match(migration, /package_id='blue' AND budget_cents BETWEEN 500 AND 999/);
+  assert.match(migration, /package_id='gold' AND budget_cents BETWEEN 1000 AND 1999/);
+  assert.match(migration, /package_id='diamond' AND budget_cents BETWEEN 2000 AND 5000/);
+});
+
+test("editorial article entitlements match the approved reward ladder", () => {
+  assert.match(migration, /package_id='quick'[\s\S]*?articles_entitled=0/);
+  assert.match(migration, /package_id='blue'[\s\S]*?articles_entitled=2/);
+  assert.match(migration, /package_id='gold'[\s\S]*?articles_entitled=2/);
+  assert.match(migration, /package_id='diamond'[\s\S]*?articles_entitled=10/);
+  assert.match(api, /id: "gold", badge: "gold", duration: 14, articles: 2/);
+  assert.match(api, /id: "diamond", badge: "diamond", duration: 30, articles: 10/);
+});
+
+test("paid Featured is separate from organic ranking and paid activity is excluded", () => {
+  assert.match(api, /async function featuredCampaigns/);
+  assert.match(api, /async function organicListings/);
+  assert.match(api, /package_id WHEN 'diamond' THEN 4 WHEN 'gold' THEN 3 WHEN 'blue' THEN 2/);
+  assert.match(api, /organic_score/);
+  assert.doesNotMatch(api, /normalize\([^\n]*budget_cents/);
+});
+
+test("campaign API requires ownership and rejects budgets over $50", () => {
+  assert.match(api, /budget_cents BETWEEN 100 AND 5000/);
+  assert.match(api, /cents < 100 \|\| cents > 5000/);
+  assert.match(api, /listing_not_owned/);
+  assert.match(api, /INSERT INTO nd_campaign_article_entitlements/);
+});
+
+test("Firebase client provides Google, email/password, verification and reset flows", () => {
+  assert.match(auth, /signInWithGoogle/);
+  assert.match(auth, /signInWithEmail/);
+  assert.match(auth, /registerWithEmail/);
+  assert.match(auth, /sendPasswordReset/);
+  assert.match(auth, /emailVerified/);
+  assert.match(api, /requireDiscoverUser/);
+});
+
+test("campaign planner uses US$1–50 and renders package rewards", () => {
+  assert.match(studio, /min="1" max="50"/);
+  assert.match(studio, /Blue Spotlight/);
+  assert.match(studio, /Gold Spotlight/);
+  assert.match(studio, /Diamond Spotlight/);
+  assert.match(app, /function activeTier/);
+  assert.match(app, /getDiscoverToken/);
+});
+
+test("homepage exposes stable root favicon URLs and staging stays noindex", () => {
+  assert.match(index, /rel="icon" href="\/favicon\.ico"/);
+  assert.match(index, /rel="icon" type="image\/svg\+xml" href="\/favicon\.svg"/);
+  assert.match(index, /name="robots" content="noindex,nofollow"/);
+});
