@@ -21,6 +21,7 @@ function textNode(tag,className,value) {
  element.textContent=String(value||"");
  return element;
 }
+// Keep provider diagnostics useful while filtering internal runtime details from owner-facing messages.
 function ownerErrorMessage(error,fallback) {
  const message=String(error?.message||"").trim();
  if(!message)return fallback;
