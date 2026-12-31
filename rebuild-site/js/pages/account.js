@@ -1,0 +1,45 @@
+import {esc} from "../utils.js";
+
+export function renderAccount(path){
+  const isRegister=path==="/register/";
+  const isForgot=path==="/forgot-password/";
+  const isWelcome=path==="/welcome/";
+  const mode=isRegister?"register":isForgot?"reset":isWelcome?"welcome":"login";
+  const title=isRegister?"Create your account":isForgot?"Reset your password":isWelcome?"Make Discover yours":"Welcome back";
+  const intro=isRegister
+    ?"Create a secure account to save useful discoveries and manage products you own."
+    :isForgot
+      ?"Enter the email address associated with your Firebase account."
+      :isWelcome
+        ?"Choose a few interests to shape your discovery experience."
+        :"Sign in to your personal library and Owner Studio.";
+
+  const fields=isWelcome
+    ?'<div class="field"><label>Choose interests</label><div class="tag-list">'+["Technology","AI & Automation","Business","Design","Productivity","Education","Creative Tools"].map(x=>'<label class="tag"><input type="checkbox" value="'+esc(x)+'"> '+esc(x)+'</label>').join("")+'</div></div>'
+    :'<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com"></div>'+
+      (isForgot?"":'<div class="field"><label for="password">Password</label><input id="password" name="password" type="password" required minlength="8" autocomplete="'+(isRegister?"new-password":"current-password")+'" placeholder="At least 8 characters"></div>')+
+      (isRegister?'<div class="field"><label for="fullName">Your name</label><input id="fullName" name="fullName" required maxlength="80" autocomplete="name" placeholder="Name"></div><div class="field"><label for="confirmPassword">Confirm password</label><input id="confirmPassword" name="confirmPassword" type="password" required minlength="8" autocomplete="new-password" placeholder="Repeat your password"></div>':"");
+
+  const links=isRegister
+    ?'<a href="/login/">Already registered? Sign in</a>'
+    :isForgot
+      ?'<a href="/login/">Back to sign in</a>'
+      :'<a href="/forgot-password/">Forgot password?</a> · <a href="/register/">Create an account</a>';
+
+  const googleButton=(!isForgot&&!isWelcome)
+    ?'<button class="button button-secondary google-auth-button" type="button" data-google-signin><span class="google-g" aria-hidden="true">G</span> Continue with Google</button><div class="auth-divider"><span>OR CONTINUE WITH EMAIL</span></div>'
+    :"";
+
+  const form='<form class="auth-form" data-auth-form data-auth-mode="'+mode+'">'+fields+
+    (isRegister?'<label class="field consent-field"><span><input type="checkbox" required> I agree to the <a href="/terms/">Terms</a> and <a href="/privacy/">Privacy Policy</a>.</span></label>':"")+
+    '<button class="button button-primary" type="submit">'+(isRegister?"Create account":isForgot?"Send password reset link":isWelcome?"Save interests":"Sign in")+' ↗</button>'+
+    '<div class="inline-message" data-auth-message role="status" aria-live="polite"></div></form>';
+
+  return '<main class="container"><section class="auth-wrap">'+
+    '<div class="eyebrow">NEXAUREN DISCOVER</div><h1>'+esc(title)+'</h1><p>'+esc(intro)+'</p>'+
+    '<div class="auth-note" data-auth-status role="status">Checking Firebase sign-in configuration…</div>'+
+    googleButton+form+
+    '<p class="auth-links">'+links+'</p>'+
+    '<p class="auth-security">Firebase securely manages sign-in. Nexauren Discover never stores your password.</p>'+
+    '</section></main>';
+}
