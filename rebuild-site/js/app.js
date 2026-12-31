@@ -435,6 +435,85 @@ async function loadOwnerCampaigns() {
  }
 }
 
+async function loadOwnerListingsPage() {
+ const root=document.querySelector("[data-owner-listings]");
+ const claimRoot=document.querySelector("[data-claimable-listings]");
+ if(!root&&!claimRoot)return;
+ const ownedList=root?.querySelector("[data-owned-list]");
+ const ownedMessage=root?.querySelector("[data-owned-list-message]");
+ const claimList=claimRoot?.querySelector("[data-claimable-list]");
+ const claimMessage=claimRoot?.querySelector("[data-claim-list-message]");
+ const setMessage=(node,value,isError=false)=>{
+  if(!node)return;node.textContent=value;node.style.color=isError?"#FFB4BD":"";
+ };
+ try{
+  const token=await getDiscoverToken();
+  const response=await fetch("/api/owner/listings",{headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"});
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Your listing data could not be loaded.");
+  const owned=Array.isArray(payload.listings)?payload.listings:[];
+  const claimable=Array.isArray(payload.claimable_listings)?payload.claimable_listings:[];
+  if(ownedList){
+   ownedList.replaceChildren();
+   if(!owned.length){
+    const empty=textNode("div","catalog-empty","");
+    empty.append(textNode("h3","","No products connected yet"));
+    empty.append(textNode("p","","Claim one of the eligible published products below, or prepare a new listing for review."));
+    ownedList.append(empty);
+   }else owned.forEach(item=>{
+    const card=document.createElement("article");card.className="owner-listing-card";
+    card.append(textNode("span","owner-listing-state","VERIFIED OWNER"));
+    card.append(textNode("h3","",item.website_name));
+    card.append(textNode("p","",item.website_url));
+    const actions=document.createElement("div");actions.className="owner-listing-actions";
+    const view=textNode("a","button button-secondary","View public page ↗");view.href="/item/"+encodeURIComponent(item.slug)+"/";
+    const edit=textNode("a","button button-secondary","Edit details");edit.href="/studio/listings/"+encodeURIComponent(item.slug)+"/edit/";
+    actions.append(view,edit);card.append(actions);ownedList.append(card);
+   });
+  }
+  if(claimList){
+   claimList.replaceChildren();
+   if(!claimable.length){
+    const empty=textNode("div","catalog-empty","");
+    empty.append(textNode("h3","","No additional listings match this verified email"));
+    empty.append(textNode("p","","Only listings whose approved submission contact email matches your Firebase-verified email can be self-claimed. Other ownership requests need manual review."));
+    claimList.append(empty);
+   }else claimable.forEach(item=>{
+    const card=document.createElement("article");card.className="claimable-listing-card";
+    const details=document.createElement("div");
+    details.append(textNode("h3","",item.website_name));
+    details.append(textNode("p","",item.website_url));
+    const button=textNode("button","button button-primary","Claim listing");
+    button.type="button";button.dataset.claimSiteId=item.id;
+    card.append(details,button);claimList.append(card);
+   });
+  }
+  if(ownedMessage)setMessage(ownedMessage,owned.length+" verified listing(s) linked to your account.");
+  if(claimMessage)setMessage(claimMessage,claimable.length+" published listing(s) are eligible for email-match claiming.");
+  claimList?.addEventListener("click",async event=>{
+   const button=event.target.closest("[data-claim-site-id]");
+   if(!button)return;
+   button.disabled=true;button.textContent="Verifying…";
+   try{
+    const claimResponse=await fetch("/api/owner/claims",{
+     method:"POST",
+     headers:{"content-type":"application/json",authorization:"Bearer "+token,accept:"application/json"},
+     body:JSON.stringify({site_id:button.dataset.claimSiteId})
+    });
+    const claimPayload=await claimResponse.json().catch(()=>({}));
+    if(!claimResponse.ok||!claimPayload.ok)throw new Error(claimPayload?.error?.message||"The listing could not be claimed.");
+    setMessage(claimMessage,"Ownership verified. "+(claimPayload.listing?.name||"The listing")+" is now connected to Owner Studio.");
+    await loadOwnerListingsPage();
+   }catch(error){setMessage(claimMessage,error?.message||"The listing could not be claimed.",true);button.disabled=false;button.textContent="Claim listing";}
+  });
+ }catch(error){
+  setMessage(ownedMessage,error?.message||"Sign in with a verified Firebase account to manage listings.",true);
+  setMessage(claimMessage,"Your verified owner session is required before claiming any product.",true);
+  if(ownedList)ownedList.replaceChildren();
+  if(claimList)claimList.replaceChildren();
+ }
+}
+
 async function loadOwnerCompetitors() {
  const form=document.querySelector("[data-competitor-form]");
  const panel=document.querySelector("[data-owner-competitors]");
