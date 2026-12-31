@@ -270,3 +270,29 @@ test("automatic reconciliation only polls existing pending captures and activate
   assert.doesNotMatch(section, /\/capture["']/);
   assert.match(app, /Discover checks automatically and will activate the campaign/);
 });
+
+test("PayPal webhook verifies every delivery before duplicate-event acknowledgement", () => {
+  const start = api.indexOf("async function paypalWebhook");
+  const end = api.indexOf("async function ownerPayments", start);
+  const section = api.slice(start, end);
+  const verification = section.indexOf("const verification = await paypalRequest");
+  const duplicate = section.indexOf("const duplicate = await env.DB.prepare");
+  assert.ok(verification >= 0 && duplicate > verification);
+});
+
+test("PayPal capture notifications correlate by order ID and fall back to stored capture ID", () => {
+  const helperStart = api.indexOf("async function findPaypalEventPayment");
+  const helperEnd = api.indexOf("async function paypalWebhook", helperStart);
+  const resolver = api.slice(helperStart, helperEnd);
+  assert.match(resolver, /po\.provider_order_id=\?/);
+  assert.match(resolver, /WHERE p\.provider_order_id=\?/);
+  assert.match(resolver, /WHERE p\.provider_capture_id=\?/);
+
+  const webhookStart = api.indexOf("async function paypalWebhook");
+  const webhookEnd = api.indexOf("async function ownerPayments", webhookStart);
+  const webhook = api.slice(webhookStart, webhookEnd);
+  assert.match(webhook, /findPaypalEventPayment\(env,orderId,resource\.id\)/);
+  assert.match(webhook, /unmatched_capture_completed/);
+  assert.match(webhook, /unmatched_capture_pending/);
+  assert.match(webhook, /unmatched_capture_denied/);
+});
