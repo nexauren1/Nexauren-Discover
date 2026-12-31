@@ -168,6 +168,8 @@ try {
   for (const selector of ["#listingName", "#listingType", "#listingCategory", "#listingWebsite", "#listingShort", "#listingDescription", "#listingConsent"]) {
     if (!(await page.locator(selector).isVisible())) throw new Error("Listing form is missing " + selector);
   }
+  await page.waitForFunction(() => document.querySelector("#listingCategory option[value='music-audio']") && document.querySelector("#listingCategory option[value='security-privacy']"));
+  if (await page.locator("#listingCategory option").count() < 12) throw new Error("Owner listing form does not expose the complete live category taxonomy.");
   if (await page.locator("[data-wizard-next]").count()) throw new Error("The non-persistent five-step listing wizard is still present.");
   console.log("PASS listing form, review disclosure and simplified Owner Studio navigation");
 

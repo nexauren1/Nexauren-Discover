@@ -108,3 +108,10 @@ test("Owner Studio maps machine auth errors to plain customer-facing guidance", 
   assert.match(account, /Google and email\/password are separate methods until they are linked/);
   assert.doesNotMatch(app, /message\.textContent=error\?\.message/);
 });
+
+test("owner listing category select is populated from the live Discover category taxonomy", () => {
+  assert.match(app, /data-owner-category-select/);
+  assert.match(app, /Choose a category/);
+  assert.match(studio, /data-owner-category-select required/);
+  assert.doesNotMatch(studio, /option value="music-audio"/);
+});

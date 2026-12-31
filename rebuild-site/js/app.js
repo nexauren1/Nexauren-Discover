@@ -225,6 +225,15 @@ async function loadPublicCategories(){
  const categories=Array.isArray(payload.categories)?payload.categories:[];
  if(!categories.length)return;
  const categoryBySlug=new Map(categories.map(item=>[item.slug,item]));
+ document.querySelectorAll("[data-owner-category-select]").forEach(select=>{
+  const current=select.value||"";
+  select.replaceChildren();
+  const choose=document.createElement("option");choose.value="";choose.textContent="Choose a category";select.append(choose);
+  categories.forEach(item=>{
+   const option=document.createElement("option");option.value=item.slug;option.textContent=item.name;select.append(option);
+  });
+  select.value=current;
+ });
  document.querySelectorAll("[data-category-select]").forEach(select=>{
   const current=new URLSearchParams(location.search).get("category")||"";
   select.replaceChildren();
