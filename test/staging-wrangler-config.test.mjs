@@ -44,20 +44,25 @@ test("staging Wrangler config can only target the dedicated test Worker and D1",
   }
 });
 
-test("staging deployment automation is isolated to develop and the guarded staging script",()=>{
+test("staging deployment automation is isolated to the Discover v2 test Worker and D1",()=>{
   const workflow=readFileSync(new URL("../.github/workflows/deploy-staging.yml",import.meta.url),"utf8");
+  const v2=JSON.parse(readFileSync(new URL("../wrangler.discover-v2-test.jsonc",import.meta.url),"utf8"));
   assert.match(workflow,/branches:\s*\[develop\]/);
-  assert.match(workflow,/WORKERS_CI_BRANCH:\s*develop/);
-  assert.match(workflow,/run: bash scripts\/deploy-staging\.sh/);
+  assert.match(workflow,/wrangler deploy --config wrangler\.discover-v2-test\.jsonc/);
   assert.match(workflow,/nexauren-discover-staging/);
+  assert.equal(v2.main,"./worker/rebuild-test.js");
+  assert.equal(v2.assets.directory,"./rebuild-site");
+  assert.equal(v2.routes[0].pattern,"test.nexaurenstory.com");
+  assert.equal(v2.d1_databases[0].database_name,"discover-test-db");
+  assert.equal(v2.d1_databases[0].database_id,"6a17feac-47fb-40f5-a4e2-d8c171a16954");
 });
 
-test("staging workflow verifies the English-only owner-approved directory on mobile",()=>{
+test("staging workflow verifies Discover v2 APIs and the real mobile catalogue",()=>{
   const workflow=readFileSync(new URL("../.github/workflows/deploy-staging.yml",import.meta.url),"utf8");
-  const browserTest=readFileSync(new URL("../scripts/verify-staging-browser.mjs",import.meta.url),"utf8");
-  assert.match(workflow,/Verify discovery navigation in a real mobile browser/);
-  assert.match(workflow,/node scripts\/verify-staging-browser\.mjs/);
-  for(const token of ["#directory-search","/category/tools-software","#submission-form","website_url","tagline","short_description","long_description","contact_email","#admin-dashboard","#admin-listings","admin-candidate-form","/review/","input[type=\"file\"]","horizontal overflow"])assert.ok(browserTest.includes(token),token);
+  const browserTest=readFileSync(new URL("../scripts/verify-discover-v2-test.mjs",import.meta.url),"utf8");
+  assert.match(workflow,/Run real mobile browser and API verification/);
+  assert.match(workflow,/node scripts\/verify-discover-v2-test\.mjs/);
+  for(const token of ["/api/firebase-config","/api/categories","/api/catalog","[data-catalog-featured]","[data-catalog-organic]","gridTemplateColumns","[data-menu-toggle]","/studio/competitors/","/api/owner/competitors","/api/payments/create-order"])assert.ok(browserTest.includes(token),token);
 });
 
 test("production deployment uses a dedicated Worker config, separate from staging",()=>{
