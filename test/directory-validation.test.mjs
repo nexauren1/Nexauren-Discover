@@ -43,6 +43,16 @@ test("accepts a complete directory submission and normalizes its private contact
   assert.match(result.value.description, /independent teams/);
 });
 
+test("accepts all active seeded directory categories", () => {
+  const categories = ["tools-software","ai-technology","websites-platforms","apps-games","business-services","education-resources","design-creativity","marketing-seo","security-privacy","lifestyle","music-audio","other"];
+  for (const category of categories) {
+    const input = validInput();
+    input.category = category;
+    const result = validateDirectorySubmission(input);
+    assert.equal(result.ok, true, category);
+  }
+});
+
 test("requires every one of the five agreed fields and the submitter confirmation", () => {
   const cases = [
     ["website_url", value => { value.website_url = ""; }],
