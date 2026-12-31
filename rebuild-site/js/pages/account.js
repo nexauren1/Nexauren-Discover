@@ -1,4 +1,5 @@
 import {esc} from "../utils.js";
+import {brand} from "../components.js";
 
 export function renderAccount(path){
   const isRegister=path==="/register/";
@@ -38,8 +39,11 @@ export function renderAccount(path){
   const methodNote=mode==="login"
     ?'<p class="auth-method-note">Use the same sign-in method linked to your account. Google and email/password are separate methods until they are linked.</p>'
     :"";
-  return '<main class="container"><section class="auth-wrap">'+
-    '<div class="eyebrow">NEXAUREN DISCOVER</div><h1>'+esc(title)+'</h1><p>'+esc(intro)+'</p>'+
+  const story=isForgot
+    ?'<div class="auth-story-art"><span class="auth-story-spark">✳</span><span class="auth-story-orbit orbit-one"></span><span class="auth-story-orbit orbit-two"></span><strong>Back to your space.</strong></div><h2>Access should feel simple.</h2><p>Reset your password securely, then return to the discoveries and products connected to your account.</p>'
+    :'<div class="auth-story-art"><span class="auth-story-spark">✳</span><span class="auth-story-orbit orbit-one"></span><span class="auth-story-orbit orbit-two"></span><div class="auth-preview-card"><small>NEXAUREN / DISCOVER</small><strong>Make room for better finds.</strong><div><i></i><i></i><i></i></div></div></div><h2>A useful space for what you find and build.</h2><p>Keep your discoveries close, manage the products you own and understand the activity that Discover actually measures.</p><div class="auth-story-points"><span><b>01</b> Save useful finds</span><span><b>02</b> Manage your listings</span><span><b>03</b> Review measured activity</span></div>';
+  return '<main class="container auth-page"><aside class="auth-story"><a class="auth-story-brand" href="/">'+brand()+'</a>'+story+'<div class="auth-story-footer"><span>USEFUL OVER NOISY</span><span>© 2026 NEXAUREN</span></div></aside>'+
+    '<section class="auth-wrap"><div class="eyebrow">NEXAUREN DISCOVER</div><h1>'+esc(title)+'</h1><p>'+esc(intro)+'</p>'+
     '<div class="auth-note" data-auth-status role="status">Preparing secure sign-in…</div>'+
     googleButton+methodNote+form+
     '<p class="auth-links">'+links+'</p>'+
