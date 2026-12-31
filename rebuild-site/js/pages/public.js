@@ -23,7 +23,7 @@ function categoryPage(slug){
 function listingPage(slug){
   const item=listings.find(x=>x.slug===slug);if(!item)return notFound();
   const similar=listings.filter(x=>x.slug!==slug&&(x.categorySlug===item.categorySlug||x.tags.some(t=>item.tags.includes(t)))).slice(0,3);
-  return '<main class="container"><div class="page-intro"><div class="eyebrow"><a href="/explore/">Explore</a> / '+esc(item.category)+'</div></div><section class="detail-hero"><div class="detail-art '+esc(item.art)+'"><strong class="card-symbol">'+esc(item.symbol)+'</strong></div><div class="detail-copy"><div class="kicker">'+esc(item.category)+' · '+esc(item.type)+' <span class="preview-label">Preview entry</span></div><h1>'+esc(item.name)+'</h1><p>'+esc(item.description)+'</p><div class="detail-actions"><button class="button button-secondary" data-save-id="'+esc(item.id)+'" aria-pressed="false">♡ Save discovery</button><button class="button button-secondary" data-share="'+esc(item.slug)+'">Share ↗</button><a class="button button-primary" href="/explore/">Continue exploring</a></div><p class="kicker" style="margin-top:17px">Illustrative staging content · Not a live or verified product</p></div></section><section class="detail-section"><h2>About this discovery</h2><p style="max-width:820px;color:var(--muted);line-height:1.85">'+esc(item.long)+'</p></section><section class="detail-section"><h2>What it is designed to help with</h2><ul>'+item.features.map(x=>'<li style="margin:10px 0;color:var(--muted)">'+esc(x)+'</li>').join("")+'</ul></section><section class="detail-section"><h2>Topics</h2><div class="tag-list">'+item.tags.map(t=>'<span class="tag">'+esc(t)+'</span>').join("")+'</div></section>'+(similar.length?'<section class="section"><div class="section-head"><div><div class="eyebrow">KEEP EXPLORING</div><h2>Related discoveries</h2></div></div><div class="discovery-grid">'+similar.map(listingCard).join("")+'</div></section>':'')+'</main>';
+  return '<main class="container"><div class="page-intro"><div class="eyebrow"><a href="/explore/">Explore</a> / '+esc(item.category)+'</div></div><section class="detail-hero"><div class="detail-art '+esc(item.art)+'"><strong class="card-symbol">'+esc(item.symbol)+'</strong></div><div class="detail-copy"><div class="kicker">'+esc(item.category)+' · '+esc(item.type)+' <span class="preview-label">Preview entry</span></div><h1>'+esc(item.name)+'</h1><p>'+esc(item.description)+'</p><div class="detail-actions"><button class="button button-secondary" data-save-id="'+esc(item.id)+'" aria-pressed="false">♡ Save discovery</button><button class="button button-secondary" data-share="/item/'+esc(item.slug)+'/">Share ↗</button><a class="button button-primary" href="/explore/">Continue exploring</a></div><p class="kicker" style="margin-top:17px">Illustrative staging content · Not a live or verified product</p></div></section><section class="detail-section"><h2>About this discovery</h2><p style="max-width:820px;color:var(--muted);line-height:1.85">'+esc(item.long)+'</p></section><section class="detail-section"><h2>What it is designed to help with</h2><ul>'+item.features.map(x=>'<li style="margin:10px 0;color:var(--muted)">'+esc(x)+'</li>').join("")+'</ul></section><section class="detail-section"><h2>Topics</h2><div class="tag-list">'+item.tags.map(t=>'<span class="tag">'+esc(t)+'</span>').join("")+'</div></section>'+(similar.length?'<section class="section"><div class="section-head"><div><div class="eyebrow">KEEP EXPLORING</div><h2>Related discoveries</h2></div></div><div class="discovery-grid">'+similar.map(listingCard).join("")+'</div></section>':'')+'</main>';
 }
 function trending(){
   return pageIntro("WHAT’S GAINING ATTENTION","Trending discoveries","Explore what is drawing attention. Rankings will only be shown when supported by validated platform activity.")+'<main class="container">'+emptyState("↗","Trending is warming up","There is not enough verified activity to publish a trustworthy ranking yet. Explore curated collections while the catalogue grows.",'<a class="button button-primary" href="/collections/">Explore collections</a>')+'</main>';
@@ -34,7 +34,7 @@ function collectionsPage(){
 function collectionPage(slug){
   const c=collections.find(x=>x.slug===slug);if(!c)return notFound();
   const items=c.items.map(id=>listings.find(x=>x.id===id)).filter(Boolean);
-  return pageIntro("CURATED COLLECTION",c.title,c.desc)+'<main class="container"><div class="section-head"><div><h2>Included discoveries</h2><p>These entries are illustrative examples in the staging preview.</p></div><button class="button button-secondary" data-share="'+esc(c.slug)+'">Share collection ↗</button></div><div class="discovery-grid">'+items.map(listingCard).join("")+'</div></main>';
+  return pageIntro("CURATED COLLECTION",c.title,c.desc)+'<main class="container"><div class="section-head"><div><h2>Included discoveries</h2><p>These entries are illustrative examples in the staging preview.</p></div><button class="button button-secondary" data-share="/collection/'+esc(c.slug)+'/">Share collection ↗</button></div><div class="discovery-grid">'+items.map(listingCard).join("")+'</div></main>';
 }
 function savedPage(){
   let ids=[];try{ids=JSON.parse(localStorage.getItem("nd_saved")||"[]")}catch{}
@@ -55,6 +55,20 @@ function infoPage(path){
  const p=pages[path];if(!p)return notFound();
  return pageIntro(p[0],p[1],p[2])+'<main class="container"><article class="studio-card" style="max-width:900px;margin-bottom:80px"><p style="color:var(--muted);font-size:13px;line-height:1.9">'+esc(p[3])+'</p></article></main>';
 }
+
+function checkoutPage(slug){
+ return pageIntro("SECURE CHECKOUT","Review your campaign payment","Campaign reference: "+slug+". This page is a staging preview; payment cannot proceed until the owner session, campaign eligibility, server-side pricing and PayPal Sandbox order verification are connected.")+'<main class="container"><section class="auth-wrap"><div class="eyebrow">PAYMENT SAFETY</div><h2>Nothing has been charged.</h2><p>The checkout service is not enabled in this staging build. Do not treat this page or a browser redirect as payment confirmation.</p><div class="auth-note">A real checkout must confirm the amount and currency on the server, create a PayPal order, verify capture and independently confirm the webhook.</div><div class="detail-actions"><a class="button button-primary" href="/studio/campaigns/">Return to campaigns</a><a class="button button-secondary" href="/help/">Payment help</a></div></section></main>';
+}
+function paymentResult(cancelled){
+ const title=cancelled?"Payment not completed":"Payment verification pending";
+ const desc=cancelled?"The checkout was interrupted or cancelled. The final payment state must still be checked against the server record.":"You have returned from the payment provider. This page does not prove that a payment was captured.";
+ const body=cancelled?"No campaign will be activated from this return page. Check the transaction status before trying again.":"Discover must independently verify the PayPal capture and webhook before showing a payment as approved.";
+ return pageIntro("PAYMENT STATUS",title,desc)+'<main class="container"><section class="auth-wrap"><div class="auth-note">'+esc(body)+'</div><div class="detail-actions"><a class="button button-primary" href="/studio/payments/">View payment history</a><a class="button button-secondary" href="/studio/">Return to Studio</a></div></section></main>';
+}
+function adminPage(){
+ return pageIntro("PLATFORM ADMINISTRATION","Restricted administration","Moderation and platform controls are reserved for authorized Nexauren administrators.")+'<main class="container"><section class="auth-wrap"><div class="auth-note">The admin interface is intentionally unavailable in this staging preview. A protected route must verify the administrator role on the server for every page and API action.</div><p>Do not use a front-end flag or hidden link as an access control.</p><a class="button button-primary" href="/login/">Sign in</a></section></main>';
+}
+
 function notFound(){return pageIntro("404","This discovery is off the map","The page may have moved, or the address may be incorrect.")+'<main class="container">'+emptyState("⌕","Nothing here yet","Go back to Discover and find another starting point.",'<a class="button button-primary" href="/">Back to Discover</a>')+'</main>'}
 export function renderPublic(path){
  if(path==="/"||path==="")return home();
@@ -66,6 +80,10 @@ export function renderPublic(path){
  if(path==="/following/")return accountGate("Following","Keep up with creators, owners and categories you care about.");
  if(path==="/notifications/")return accountGate("Notifications","Updates about your saved items, followed creators and campaigns.");
  if(path==="/pricing/")return pricing();
+ if(path==="/admin/")return adminPage();
+ if(path==="/payment/success/")return paymentResult(false);
+ if(path==="/payment/cancelled/")return paymentResult(true);
+ if(path.startsWith("/checkout/"))return checkoutPage(path.split("/")[2]||"unknown");
  if(path==="/about/"||path==="/help/"||path==="/privacy/"||path==="/terms/")return infoPage(path);
  if(path.startsWith("/category/"))return categoryPage(path.split("/")[2]);
  if(path.startsWith("/item/"))return listingPage(path.split("/")[2]);
