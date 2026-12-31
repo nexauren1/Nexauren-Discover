@@ -187,7 +187,12 @@ async function loadPublicListing() {
   const app=document.getElementById("app");
   const oldMain=app.querySelector("main");
   if(oldMain)oldMain.replaceWith(renderRealListing(payload.listing));
-  recordDiscoverEvent("listing_view",{site_id:payload.listing.id,surface:"detail"});
+  const trackingParams=new URLSearchParams(location.search);
+  const campaignId=trackingParams.get("campaign")||null;
+  recordDiscoverEvent("listing_view",{site_id:payload.listing.id,campaign_id:campaignId,surface:"detail"});
+  if(trackingParams.get("src")==="share"&&campaignId){
+   recordDiscoverEvent("tracked_share_visit",{site_id:payload.listing.id,campaign_id:campaignId,source:"share",surface:"detail"});
+  }
   initDiscoverAnalytics(app);
  }catch{}
 }
@@ -323,6 +328,15 @@ async function loadOwnerCampaigns() {
    }
    if(campaign.status==="draft"||campaign.status==="pending_payment"){
     card.append(textNode("p","owner-campaign-note","Draft saved. No payment has been created or captured."));
+   }
+   if(campaign.tracked_url&&(campaign.package_id==="gold"||campaign.package_id==="diamond")){
+    const share=document.createElement("div");share.className="campaign-share-actions";
+    const link=document.createElement("a");link.href=campaign.tracked_url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Open tracked campaign page ↗";
+    const copy=document.createElement("button");copy.type="button";copy.className="button button-secondary";copy.textContent="Copy campaign link";
+    copy.addEventListener("click",async()=>{
+     try{await navigator.clipboard.writeText(campaign.tracked_url);copy.textContent="Copied";}catch{copy.textContent="Copy unavailable";}
+    });
+    share.append(link,copy);card.append(share);
    }
    list.append(card);
   });
