@@ -491,7 +491,7 @@ async function loadOwnerCampaigns() {
        body:JSON.stringify({campaign_id:campaign.id})
       });
       const payment=await response.json().catch(()=>({}));
-      if(!response.ok||!payment.ok)throw new Error(payment?.ownerErrorMessage(error,"PayPal checkout could not start."));
+      if(!response.ok||!payment.ok)throw new Error(ownerErrorMessage(new Error(payment?.error?.message || payment?.error?.code || ""), "PayPal checkout could not start."));
       if(payment.approval_url){location.assign(payment.approval_url);return;}
       if(payment.payment?.status==="captured"){
        if(message)message.textContent="Payment already verified. Your campaign is active.";
@@ -670,7 +670,7 @@ async function loadOwnerListingsPage() {
       body:JSON.stringify({site_id:button.dataset.claimSiteId})
      });
      const claimPayload=await claimResponse.json().catch(()=>({}));
-     if(!claimResponse.ok||!claimPayload.ok)throw new Error(claimPayload?.ownerErrorMessage(error,"The listing could not be claimed."));
+     if(!claimResponse.ok||!claimPayload.ok)throw new Error(ownerErrorMessage(new Error(claimPayload?.error?.message || claimPayload?.error?.code || ""), "The listing could not be claimed."));
      setMessage(claimMessage,"Ownership verified. "+(claimPayload.listing?.name||"The listing")+" is now connected to Owner Studio.");
      await loadOwnerListingsPage();
     }catch(error){setMessage(claimMessage,ownerErrorMessage(error,"The listing could not be claimed."),true);button.disabled=false;button.textContent="Claim listing";}
