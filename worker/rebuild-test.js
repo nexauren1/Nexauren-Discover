@@ -33,7 +33,7 @@ export default {
     }
     if(request.method!=="GET"&&request.method!=="HEAD")return new Response("Method not allowed",{status:405,headers:{...security,"Allow":"GET, HEAD"}});
     if(!env.ASSETS)return new Response("Static assets binding unavailable", {status:503,headers:security});
-    const assetPath=/\\.(?:css|js|svg|png|jpe?g|webp|avif|ico|txt|json|woff2?)$/i.test(url.pathname);
+    const assetPath=/\.(?:css|js|svg|png|jpe?g|webp|avif|ico|txt|json|woff2?)$/i.test(url.pathname);
     const assetRequest=assetPath?request:new Request(new URL("/",request.url),request);
     const response=await env.ASSETS.fetch(assetRequest);
     const headers=new Headers(response.headers);
