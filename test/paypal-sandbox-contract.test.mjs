@@ -216,7 +216,10 @@ test("pending capture reconciliation polls PayPal's capture resource and recogni
 
 test("owner sees a clear payment-waiting state without provider internals", () => {
   assert.match(api, /p\.status AS payment_status/);
-  assert.doesNotMatch(api, /p\.provider_capture_status,p\.provider_capture_reason/);
+  const ownerStart = api.indexOf("async function ownerCampaigns");
+  const ownerEnd = api.indexOf("async function ownerPayments", ownerStart);
+  const ownerResponse = api.slice(ownerStart, ownerEnd);
+  assert.doesNotMatch(ownerResponse, /provider_capture_status|provider_capture_reason/);
   assert.match(app, /PayPal is still reviewing this capture/);
   assert.match(app, /Do not pay again/);
   assert.match(app, /AWAITING PAYMENT/);
