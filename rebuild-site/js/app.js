@@ -597,20 +597,37 @@ async function loadOwnerCompetitors() {
      const remove=textNode("button","competitor-delete","Remove");
      remove.type="button";remove.dataset.deleteCompetitor=item.id;
      top.append(identity,remove);card.append(top);
-     const notes=document.createElement("div");notes.className="competitor-notes-grid";
-     const blocks=[
-      ["Pricing",item.pricing_notes],
+     const comparison=document.createElement("div");comparison.className="competitor-comparison";
+     const ownPanel=document.createElement("section");ownPanel.className="competitor-side own-side";
+     ownPanel.append(textNode("span","competitor-side-label","YOUR PRODUCT"));
+     ownPanel.append(textNode("h4","",item.own_listing_name||"Your listing"));
+     if(item.own_listing_url){
+      const ownLink=textNode("a","competitor-domain",new URL(item.own_listing_url).hostname);
+      ownLink.href=item.own_listing_url;ownLink.target="_blank";ownLink.rel="noopener noreferrer";ownPanel.append(ownLink);
+     }
+     ownPanel.append(textNode("span","competitor-data-label","Category"));
+     ownPanel.append(textNode("p","",String(item.own_listing_category||"Not assigned").replaceAll("-"," ")));
+     ownPanel.append(textNode("span","competitor-data-label","Public description"));
+     ownPanel.append(textNode("p","",item.own_listing_summary||"No public summary available."));
+     ownPanel.append(textNode("span","competitor-data-label","Pricing model"));
+     ownPanel.append(textNode("p","",({free:"Free",freemium:"Freemium",paid:"Paid","open-source":"Open source",unknown:"Not specified"})[item.own_listing_pricing_model]||"Not specified"));
+     const rivalPanel=document.createElement("section");rivalPanel.className="competitor-side rival-side";
+     rivalPanel.append(textNode("span","competitor-side-label","PUBLIC COMPETITOR"));
+     rivalPanel.append(textNode("h4","",item.competitor_name));
+     const rivalLink=textNode("a","competitor-domain",item.normalized_host||item.competitor_url);
+     rivalLink.href=item.competitor_url;rivalLink.target="_blank";rivalLink.rel="noopener noreferrer";rivalPanel.append(rivalLink);
+     const rivalBlocks=[
+      ["Pricing observation",item.pricing_notes],
       ["Visible strengths",item.strengths_notes],
-      ["Opportunity",item.opportunity_notes],
-      ["Positioning",item.positioning_notes]
-     ].filter(row=>String(row[1]||"").trim());
-     if(blocks.length){
-      blocks.forEach(([label,value])=>{
-       const block=document.createElement("div");block.className="competitor-note";
-       block.append(textNode("strong","",label),textNode("p","",value));notes.append(block);
-      });
-     }else notes.append(textNode("p","competitor-no-notes","No research notes have been added yet."));
-     card.append(notes);
+      ["Positioning",item.positioning_notes],
+      ["Opportunity for your product",item.opportunity_notes]
+     ];
+     rivalBlocks.forEach(([label,value])=>{
+      rivalPanel.append(textNode("span","competitor-data-label",label));
+      rivalPanel.append(textNode("p","",String(value||"Not recorded yet.")));
+     });
+     comparison.append(ownPanel,rivalPanel);
+     card.append(comparison);
      const review=textNode("span","competitor-last-reviewed",item.last_reviewed_at?"Last reviewed "+item.last_reviewed_at:"Saved for research");
      card.append(review);list.append(card);
     });
