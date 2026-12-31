@@ -111,7 +111,7 @@ export function initDiscoverAnalytics(root = document) {
     }
 
     const result = target.closest("[data-result-site-id]");
-    if (result && (location.pathname.startsWith("/explore/") || location.pathname.startsWith("/search/"))) {
+    if (result && (location.pathname === "/" || location.pathname.startsWith("/explore/") || location.pathname.startsWith("/search/"))) {
       const campaignId = result.dataset.campaignId || null;
       recordDiscoverEvent("search_result_click", {
         site_id: result.dataset.resultSiteId,
