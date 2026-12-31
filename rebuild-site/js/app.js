@@ -325,7 +325,7 @@ async function completePaypalReturn() {
  }
 }
 
-function loadOwnerAnalytics() {
+async function loadOwnerAnalytics() {
  const panel=document.querySelector("[data-owner-analytics]");
  if(!panel)return;
  const message=panel.querySelector("[data-report-message]");
