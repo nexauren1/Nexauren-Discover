@@ -97,7 +97,16 @@ function renderRealListing(listing) {
   toast(exists?"Removed from saved discoveries.":"Saved to your library on this device.");
  });
  actions.append(save);
- const share=document.createElement("button");share.type="button";share.className="button button-secondary";share.dataset.share="/item/"+listing.slug+"/";share.textContent="Share ↗";
+ const share=document.createElement("button");share.type="button";share.className="button button-secondary";share.dataset.share="/item/"+listing.slug+"/";share.dataset.shareSiteId=listing.id;share.textContent="Share ↗";
+ share.addEventListener("click",async()=>{
+  const shareUrl=new URL(share.dataset.share,location.origin).href;
+  const shareData={title:listing.name||"Nexauren Discover",text:listing.description||"Discover this product on Nexauren Discover.",url:shareUrl};
+  try{
+   if(navigator.share)await navigator.share(shareData);
+   else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(shareUrl);toast("Discovery link copied.");}
+   else toast("Sharing is not available in this browser.");
+  }catch(error){if(error?.name!=="AbortError")toast("The share link could not be copied.");}
+ });
  actions.append(share);
  const destination=safeHttpUrl(listing.url);
  if(destination){
