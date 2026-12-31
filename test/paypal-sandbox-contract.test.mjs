@@ -234,6 +234,7 @@ test("campaign payment reconciliation shows live feedback beside the button that
   const end = app.indexOf("async function loadOwnerPayments", start);
   const section = app.slice(start, end);
   assert.match(section, /campaign-reconcile-feedback/);
+  assert.match(section, /checkout\.setAttribute\("aria-describedby",feedback\.id\)/);
   assert.match(section, /setAttribute\("aria-live","polite"\)/);
   assert.match(section, /checkout\.textContent=isPaymentPending\?"Checking PayPal…"/);
   assert.match(section, /No new payment will be created/);
