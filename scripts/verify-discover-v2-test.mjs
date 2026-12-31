@@ -35,6 +35,7 @@ try {
   if (health.environment !== "test" ||
       services.database !== "connected" ||
       services.schema !== "v2_ready" ||
+      services.paypalSchema !== "paypal_sandbox_ready" ||
       services.authentication !== "client_configured" ||
       services.paypalMode !== "sandbox" ||
       !["configured_pending_verification", "credentials_required"].includes(services.paypalCheckout)) {
@@ -108,7 +109,7 @@ try {
   await visit("/studio/competitors/");
   if (pageErrors.length) throw new Error("Browser runtime errors: " + pageErrors.join(" | "));
   const robots = await (await page.request.get(base + "/robots.txt")).text();
-  if (!/noindex|Disallow:\\s*\\//i.test(robots)) throw new Error("Staging robots.txt must prevent indexing.");
+  if (!/noindex|Disallow:\s*\//i.test(robots)) throw new Error("Staging robots.txt must prevent indexing.");
   const favicon = await page.request.get(base + "/favicon.svg");
   if (!favicon.ok() || !(favicon.headers()["content-type"] || "").includes("image/svg+xml")) {
     throw new Error("SVG favicon is missing or has the wrong MIME type.");
