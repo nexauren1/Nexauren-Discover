@@ -110,7 +110,7 @@ export async function checkFirebaseAvailability() {
 
 function useGoogleRedirect() {
   const agent = String(globalThis.navigator?.userAgent || "");
-  return /android|iphone|ipad|ipod|mobile|; wv\\)|webview|fban|fbav|instagram/i.test(agent);
+  return /android|iphone|ipad|ipod|mobile|; wv\)|webview|fban|fbav|instagram/i.test(agent);
 }
 
 export async function signInWithGoogle() {
