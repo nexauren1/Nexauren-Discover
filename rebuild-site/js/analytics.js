@@ -80,7 +80,10 @@ export function initDiscoverAnalytics(root = document) {
     }
 
     const share = target.closest("[data-share]");
-    if (share) recordDiscoverEvent("share_clicked", { surface: "collection" });
+    if (share) recordDiscoverEvent("share_clicked", {
+      site_id: share.dataset.shareSiteId || null,
+      surface: "detail"
+    });
 
     const outbound = target.closest("[data-outbound-site-id]");
     if (outbound) {
