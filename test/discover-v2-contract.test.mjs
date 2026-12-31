@@ -169,7 +169,7 @@ test("paid interactions keep campaign IDs out of the organic ranking pool", () =
   assert.ok(analytics.includes('campaign_id: details.campaign_id || new URLSearchParams(location.search).get("campaign") || null'));
   assert.ok(analytics.includes('campaign_id: card?.dataset.campaignId || null'));
   assert.ok(api.includes("e.campaign_id IS NULL"));
-  assert.ok(api.includes("campaign_id=? AND site_id=?"));
+  assert.ok(api.includes("WHERE c.id=? AND c.site_id=?"));
 });
 
 test("owner reports separate sponsored and organic channels", () => {
