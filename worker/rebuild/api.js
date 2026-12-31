@@ -294,10 +294,13 @@ async function recordEvent(request, env) {
 
   if (eventType === "campaign_impression" || eventType === "campaign_click") {
     if (!campaignId || !siteId) return fail("campaign_required", 422, "An active sponsored campaign is required.");
+  }
+  if (campaignId) {
+    if (!siteId) return fail("campaign_site_required", 422, "A campaign-linked listing is required.");
     const campaign = await env.DB.prepare(
       "SELECT id FROM nd_campaigns WHERE id=? AND site_id=? AND status='active' AND datetime(starts_at)<=datetime('now') AND datetime(ends_at)>datetime('now') LIMIT 1"
     ).bind(campaignId, siteId).first();
-    if (!campaign) return fail("campaign_not_active", 404, "This sponsored placement is not active.");
+    if (!campaign) return fail("campaign_not_active", 404, "This campaign is not currently active.");
   }
 
   const visitorHash = await hashVisitor(body.visitor_id, env);
@@ -403,12 +406,20 @@ async function ownerAnalytics(request, env, url) {
 async function ownerCampaigns(request, env) {
   const user = await userFrom(request, env);
   const result = await env.DB.prepare(
-    "SELECT c.id,c.site_id,s.website_name,c.campaign_name,c.objective,c.audience_region,c.placement,c.package_id,c.budget_cents,c.currency,c.duration_days,c.badge,c.articles_entitled,c.status,c.starts_at,c.ends_at,c.created_at," +
+    "SELECT c.id,c.site_id,s.slug,s.website_name,c.campaign_name,c.objective,c.audience_region,c.placement,c.package_id,c.budget_cents,c.currency,c.duration_days,c.badge,c.articles_entitled,c.status,c.starts_at,c.ends_at,c.created_at," +
     "(SELECT COUNT(*) FROM nd_campaign_article_entitlements a WHERE a.campaign_id=c.id) AS article_slots," +
     "(SELECT COUNT(*) FROM nd_campaign_article_entitlements a WHERE a.campaign_id=c.id AND a.status='published') AS articles_published " +
     "FROM nd_campaigns c JOIN directory_sites s ON s.id=c.site_id WHERE c.owner_user_id=? ORDER BY c.created_at DESC LIMIT 100"
   ).bind(user.id).all();
-  return json({ ok: true, campaigns: result.results || [] });
+  const origin = new URL(request.url).origin;
+  const campaigns = (result.results || []).map(campaign => ({
+    ...campaign,
+    tracked_url: new URL(
+      "/item/" + encodeURIComponent(campaign.slug) + "/?src=share&campaign=" + encodeURIComponent(campaign.id),
+      origin
+    ).href
+  }));
+  return json({ ok: true, campaigns });
 }
 
 async function createCampaign(request, env) {
