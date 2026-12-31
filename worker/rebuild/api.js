@@ -969,22 +969,65 @@ function amountMatches(value, cents) {
   return typeof value === "string" && /^\d+\.\d{2}$/.test(value) && Math.round(Number(value) * 100) === Number(cents);
 }
 
-async function applyCompletedPaypalCapture(env, payment, orderId, capture) {
+async function validatePaypalCapture(payment, capture) {
   const amount = capture?.amount || {};
   if (
     !capture?.id ||
-    capture.status !== "COMPLETED" ||
     amount.currency_code !== "USD" ||
     !amountMatches(amount.value, payment.amount_cents)
   ) {
     throw Object.assign(new Error("paypal_capture_not_verified"), { status: 409, code: "paypal_capture_not_verified" });
   }
+  return amount;
+}
+
+async function recordPendingPaypalCapture(env, payment, orderId, capture) {
+  await validatePaypalCapture(payment, capture);
+  const reason = String(capture.status_details?.reason || "").slice(0, 80) || null;
+  await env.DB.prepare(
+    "UPDATE nd_campaign_payments SET provider_capture_id=?,provider_capture_status='PENDING'," +
+    "provider_capture_reason=?,status='review',verified_at=NULL,updated_at=CURRENT_TIMESTAMP " +
+    "WHERE campaign_id=? AND provider_order_id=? AND status IN ('created','approved','review')"
+  ).bind(capture.id, reason, payment.campaign_id, orderId).run();
+  return {
+    capture_id: capture.id,
+    status: "review",
+    capture_status: "PENDING",
+    capture_reason: reason,
+    campaign_id: payment.campaign_id
+  };
+}
+
+async function recordFailedPaypalCapture(env, payment, orderId, capture) {
+  await validatePaypalCapture(payment, capture);
+  const providerStatus = String(capture.status || "FAILED").slice(0, 24);
+  const reason = String(capture.status_details?.reason || "").slice(0, 80) || null;
+  await env.DB.prepare(
+    "UPDATE nd_campaign_payments SET provider_capture_id=?,provider_capture_status=?," +
+    "provider_capture_reason=?,status='failed',updated_at=CURRENT_TIMESTAMP " +
+    "WHERE campaign_id=? AND provider_order_id=? AND status IN ('created','approved','review','failed')"
+  ).bind(capture.id, providerStatus, reason, payment.campaign_id, orderId).run();
+  return {
+    capture_id: capture.id,
+    status: "failed",
+    capture_status: providerStatus,
+    capture_reason: reason,
+    campaign_id: payment.campaign_id
+  };
+}
+
+async function applyCompletedPaypalCapture(env, payment, orderId, capture) {
+  await validatePaypalCapture(payment, capture);
+  if (capture.status !== "COMPLETED") {
+    throw Object.assign(new Error("paypal_capture_not_verified"), { status: 409, code: "paypal_capture_not_verified" });
+  }
 
   await env.DB.batch([
     env.DB.prepare(
-      "UPDATE nd_campaign_payments SET provider_capture_id=?,status='captured',verified_at=CURRENT_TIMESTAMP," +
+      "UPDATE nd_campaign_payments SET provider_capture_id=?,provider_capture_status='COMPLETED'," +
+      "provider_capture_reason=NULL,status='captured',verified_at=CURRENT_TIMESTAMP," +
       "captured_at=COALESCE(captured_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP " +
-      "WHERE campaign_id=? AND provider_order_id=? AND status IN ('created','approved','captured')"
+      "WHERE campaign_id=? AND provider_order_id=? AND status IN ('created','approved','review','captured')"
     ).bind(capture.id, payment.campaign_id, orderId),
     env.DB.prepare(
       "UPDATE nd_campaigns SET status='active',starts_at=COALESCE(starts_at,CURRENT_TIMESTAMP)," +
@@ -1023,10 +1066,14 @@ async function capturePaypalOrder(env, payment) {
     throw Object.assign(new Error("paypal_order_amount_mismatch"), { status: 409, code: "paypal_order_amount_mismatch" });
   }
 
-  let capture;
-  if (order.status === "COMPLETED") {
-    capture = (purchase.payments?.captures || []).find(item => item.status === "COMPLETED");
-  } else {
+  // A prior capture can be PENDING even while the parent order is COMPLETED.
+  // Reuse its reference and never issue a second capture while it is unsettled.
+  let captures = purchase.payments?.captures || [];
+  let capture = captures.find(item => item.status === "COMPLETED") ||
+    captures.find(item => item.status === "PENDING") ||
+    captures.find(item => ["DECLINED", "FAILED"].includes(item.status));
+
+  if (!capture && order.status === "APPROVED") {
     const captured = await paypalRequest(
       token,
       "/v2/checkout/orders/" + encodeURIComponent(payment.provider_order_id) + "/capture",
@@ -1039,16 +1086,25 @@ async function capturePaypalOrder(env, payment) {
     const capturedPurchase = (captured.purchase_units || []).find(unit =>
       unit.custom_id === payment.campaign_id || unit.reference_id === payment.campaign_id
     );
-    capture = (capturedPurchase?.payments?.captures || []).find(item => item.status === "COMPLETED");
-    if (!capture && captured.status === "COMPLETED") {
-      capture = (capturedPurchase?.payments?.captures || [])[0];
-    }
+    captures = capturedPurchase?.payments?.captures || [];
+    capture = captures.find(item => item.status === "COMPLETED") ||
+      captures.find(item => item.status === "PENDING") ||
+      captures.find(item => ["DECLINED", "FAILED"].includes(item.status));
   }
 
   if (!capture) {
     throw Object.assign(new Error("paypal_capture_pending"), { status: 409, code: "paypal_capture_pending" });
   }
-  return await applyCompletedPaypalCapture(env, payment, payment.provider_order_id, capture);
+  if (capture.status === "COMPLETED") {
+    return await applyCompletedPaypalCapture(env, payment, payment.provider_order_id, capture);
+  }
+  if (capture.status === "PENDING") {
+    return await recordPendingPaypalCapture(env, payment, payment.provider_order_id, capture);
+  }
+  if (["DECLINED", "FAILED"].includes(capture.status)) {
+    return await recordFailedPaypalCapture(env, payment, payment.provider_order_id, capture);
+  }
+  throw Object.assign(new Error("paypal_capture_not_verified"), { status: 409, code: "paypal_capture_not_verified" });
 }
 
 async function createPaypalOrder(request, env) {
@@ -1195,6 +1251,27 @@ async function capturePaypalOrderRoute(request, env) {
   return json({ ok: true, payment: result });
 }
 
+async function reconcilePaypalPayment(request, env) {
+  if (!sameOrigin(request)) return fail("origin_not_allowed", 403, "This payment request is not allowed.");
+  const user = await userFrom(request, env);
+  const body = await readBody(request);
+  const campaignId = String(body.campaign_id || "").trim().slice(0, 80);
+  if (!campaignId) return fail("campaign_required", 422, "Choose a campaign to check its PayPal payment.");
+
+  const payment = await env.DB.prepare(
+    campaignPaymentQuery() + "WHERE p.campaign_id=? AND c.owner_user_id=? LIMIT 1"
+  ).bind(campaignId, user.id).first();
+  if (!payment) return fail("payment_not_found", 404, "This campaign payment does not belong to the signed-in owner.");
+  if (payment.payment_status === "captured" && payment.provider_capture_id) {
+    return json({ ok: true, payment: { campaign_id: payment.campaign_id, capture_id: payment.provider_capture_id, status: "captured" }, idempotent: true });
+  }
+  if (["failed", "cancelled", "refunded"].includes(payment.payment_status)) {
+    return fail("payment_not_reconcilable", 409, "This payment is not in a reconcilable state. Contact Discover support.");
+  }
+  const result = await capturePaypalOrder(env, payment);
+  return json({ ok: true, payment: result });
+}
+
 async function paypalWebhook(request, env) {
   const body = await readBody(request, 50000);
   if (!body || typeof body.id !== "string" || typeof body.event_type !== "string") {
@@ -1257,8 +1334,10 @@ async function paypalWebhook(request, env) {
       const refreshed = await env.DB.prepare(
         campaignPaymentQuery() + "WHERE p.provider_order_id=? LIMIT 1"
       ).bind(orderId).first();
-      await capturePaypalOrder(env, refreshed || payment);
-      outcome = "captured";
+      const captureResult = await capturePaypalOrder(env, refreshed || payment);
+      outcome = captureResult.status === "captured" ? "captured"
+        : captureResult.status === "review" ? "pending_review"
+        : captureResult.status === "failed" ? "failed" : "processed";
     }
   } else if (body.event_type === "PAYMENT.CAPTURE.COMPLETED") {
     const payment = typeof orderId === "string"
@@ -1280,9 +1359,14 @@ async function paypalWebhook(request, env) {
     }
   } else if (body.event_type === "PAYMENT.CAPTURE.PENDING" && typeof orderId === "string") {
     await env.DB.prepare(
-      "UPDATE nd_campaign_payments SET status='review',updated_at=CURRENT_TIMESTAMP " +
-      "WHERE provider_order_id=? AND status IN ('created','approved')"
-    ).bind(orderId).run();
+      "UPDATE nd_campaign_payments SET provider_capture_id=COALESCE(?,provider_capture_id)," +
+      "provider_capture_status='PENDING',provider_capture_reason=?,status='review',updated_at=CURRENT_TIMESTAMP " +
+      "WHERE provider_order_id=? AND status IN ('created','approved','review')"
+    ).bind(
+      typeof resource.id === "string" ? resource.id : null,
+      String(resource.status_details?.reason || "").slice(0, 80) || null,
+      orderId
+    ).run();
     outcome = "pending_review";
   } else if (
     body.event_type === "PAYMENT.CAPTURE.DENIED" ||
@@ -1290,9 +1374,15 @@ async function paypalWebhook(request, env) {
   ) {
     if (typeof orderId === "string") {
       await env.DB.prepare(
-        "UPDATE nd_campaign_payments SET status='failed',updated_at=CURRENT_TIMESTAMP " +
+        "UPDATE nd_campaign_payments SET provider_capture_id=COALESCE(?,provider_capture_id)," +
+        "provider_capture_status=?,provider_capture_reason=?,status='failed',updated_at=CURRENT_TIMESTAMP " +
         "WHERE provider_order_id=? AND status IN ('created','approved','review')"
-      ).bind(orderId).run();
+      ).bind(
+        typeof resource.id === "string" ? resource.id : null,
+        String(resource.status || "DENIED").slice(0, 24),
+        String(resource.status_details?.reason || "").slice(0, 80) || null,
+        orderId
+      ).run();
       outcome = "failed";
     }
   } else if (body.event_type === "PAYMENT.CAPTURE.REFUNDED" || body.event_type === "PAYMENT.CAPTURE.REVERSED") {
@@ -1322,8 +1412,8 @@ async function paypalWebhook(request, env) {
 async function ownerPayments(request, env) {
   const user = await userFrom(request, env);
   const result = await env.DB.prepare(
-    "SELECT p.id,p.campaign_id,p.provider_order_id,p.provider_capture_id,p.amount_cents,p.currency,p.status," +
-    "p.verified_at,p.captured_at,p.created_at,c.campaign_name,c.package_id,s.website_name " +
+    "SELECT p.id,p.campaign_id,p.provider_order_id,p.provider_capture_id,p.provider_capture_status,p.provider_capture_reason," +
+    "p.amount_cents,p.currency,p.status,p.verified_at,p.captured_at,p.created_at,c.campaign_name,c.package_id,s.website_name " +
     "FROM nd_campaign_payments p JOIN nd_campaigns c ON c.id=p.campaign_id " +
     "JOIN directory_sites s ON s.id=c.site_id WHERE c.owner_user_id=? ORDER BY p.created_at DESC LIMIT 100"
   ).bind(user.id).all();
@@ -1428,6 +1518,10 @@ export async function handleRebuildApi(request, env) {
     if (path === "/api/payments/capture-order" && request.method === "POST") {
       if (!env.DB) return fail("database_unavailable", 503, "Payment capture is unavailable.");
       return await capturePaypalOrderRoute(request, env);
+    }
+    if (path === "/api/payments/reconcile" && request.method === "POST") {
+      if (!env.DB) return fail("database_unavailable", 503, "Payment reconciliation is unavailable.");
+      return await reconcilePaypalPayment(request, env);
     }
     if (path === "/api/payments/webhook" && request.method === "POST") {
       if (!env.DB) return fail("database_unavailable", 503, "Payment webhook is unavailable.");
