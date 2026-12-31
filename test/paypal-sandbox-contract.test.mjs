@@ -89,9 +89,17 @@ test("Sandbox webhook and payment records have a dedicated additive migration", 
   assert.match(migration, /CREATE TABLE IF NOT EXISTS nd_payment_provider_config/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS nd_paypal_webhook_events/);
   assert.match(migration, /0003_paypal_sandbox\.sql/);
-  assert.match(worker, /paypalWebhookConfigured/);
-  assert.match(worker, /paypalMode/);
-  assert.match(worker, /paypalSchema/);
+  assert.match(worker, /return json\(\{ok:true\}\)/);
+  assert.doesNotMatch(worker, /paypalWebhookConfigured|paypalCredentialsPresent|firebaseProjectId|X-Discover-Release/);
+  assert.doesNotMatch(worker, /environment:"test"|release:RELEASE/);
+});
+
+test("public payment error messages do not reveal secret names or infrastructure settings", () => {
+  const start = api.indexOf("const safeMessages = {");
+  const end = api.indexOf("if (safeMessages[code])", start);
+  const messages = api.slice(start, end);
+  assert.doesNotMatch(messages, /PAYPAL_CLIENT_ID|PAYPAL_CLIENT_SECRET|Cloudflare|Worker secret|Sandbox credentials/);
+  assert.match(messages, /No payment has been taken/);
 });
 
 test("Owner Studio verifies Sandbox credentials and lists server-confirmed payments", () => {

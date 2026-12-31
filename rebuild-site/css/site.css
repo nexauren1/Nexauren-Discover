@@ -553,3 +553,68 @@ body.mobile-menu-open{overflow:hidden}
 
 /* Let footer navigation wrap instead of widening narrow mobile viewports. */
 @media(max-width:760px){.footer-links{flex-wrap:wrap;gap:10px 16px;max-width:100%}}
+
+
+/* Campaign builder: a guided, three-step budget and checkout flow. */
+.campaign-builder{display:grid;gap:22px;padding:clamp(16px,3vw,28px)}
+.campaign-step{min-width:0;padding:clamp(15px,2.4vw,22px);border:1px solid rgba(145,170,205,.16);border-radius:17px;background:linear-gradient(145deg,rgba(26,39,58,.56),rgba(12,19,29,.62))}
+.campaign-step-heading{display:flex;align-items:flex-start;gap:13px;margin-bottom:19px}
+.campaign-step-number{display:grid;flex:none;width:35px;height:35px;place-items:center;border:1px solid rgba(120,169,255,.35);border-radius:11px;background:rgba(91,143,232,.12);color:#B8D2FF;font:800 12px var(--font-display)}
+.campaign-step-heading h2{margin:3px 0 4px;font:800 clamp(17px,2.3vw,21px) var(--font-display);letter-spacing:-.025em}
+.campaign-step-heading p{margin:0;color:var(--muted);font-size:10px;line-height:1.55}
+.campaign-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.campaign-fields .full{grid-column:1/-1}
+.campaign-budget-panel{padding:clamp(14px,2.5vw,22px);border:1px solid rgba(108,161,238,.24);border-radius:15px;background:radial-gradient(ellipse at 100% 0%,rgba(73,134,218,.13),transparent 50%),rgba(7,15,25,.45)}
+.budget-selection-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(145px,.55fr);align-items:end;gap:15px}
+.budget-input-control{display:grid;gap:7px;color:#C3D2E7;font-size:10px;font-weight:700}
+.budget-number-wrap{display:flex;align-items:center;gap:9px;max-width:250px;padding:7px 11px;border:1px solid rgba(127,165,218,.28);border-radius:11px;background:#0D1724}
+.budget-number-wrap>span{color:#A9C8F4;font-weight:800}
+.budget-number-wrap input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#F4F8FF;font:800 22px var(--font-display)}
+.budget-total-display{display:grid;justify-items:end;gap:2px}
+.budget-total-display>span{color:#9CB5D5;font-size:8px;font-weight:900;letter-spacing:.14em}
+.budget-total-display strong{color:#EAF4FF;font:850 clamp(24px,4vw,34px) var(--font-display);letter-spacing:-.04em}
+.budget-total-display small{color:#90A3BA;font-size:8px}
+.budget-slider-label{display:block;margin:19px 0 5px;color:#C3D2E7;font-size:10px;font-weight:700}
+.budget-presets{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:17px 0}
+.budget-presets>span{margin-right:3px;color:var(--muted);font-size:9px}
+.budget-presets button{min-height:33px;padding:0 12px;border:1px solid rgba(134,165,208,.2);border-radius:999px;background:rgba(255,255,255,.025);color:#D9E7FA;font-size:9px;font-weight:800}
+.budget-presets button.selected,.budget-presets button:hover{border-color:#78B8FF;background:rgba(89,155,238,.15);color:#DDF0FF}
+.budget-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px}
+.budget-summary-grid>div{min-width:0;padding:11px 12px;border:1px solid rgba(145,170,205,.13);border-radius:10px;background:rgba(255,255,255,.025)}
+.budget-summary-grid span,.budget-summary-grid strong,.budget-summary-grid small{display:block}
+.budget-summary-grid span{color:#99AFC9;font-size:8px}
+.budget-summary-grid strong{margin-top:5px;color:#F1F6FF;font:750 13px var(--font-display);overflow-wrap:anywhere}
+.budget-summary-grid small{margin-top:4px;color:var(--muted);font-size:8px;line-height:1.4}
+.campaign-budget-note{display:grid;gap:3px;margin-top:14px;padding:12px 14px;border-left:3px solid #76B9FF;border-radius:0 10px 10px 0;background:rgba(85,143,218,.08)}
+.campaign-budget-note strong{color:#DCEBFF;font-size:10px}
+.campaign-budget-note span{color:#AEBED2;font-size:9px;line-height:1.5}
+.package-bands-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:21px 0 10px}
+.package-bands-heading strong{font:750 13px var(--font-display)}
+.package-bands-heading span{color:var(--muted);font-size:8px}
+.campaign-package-grid{margin-top:0}
+.package-mini{cursor:default}
+.package-mini.selected:after{content:"SELECTED";display:inline-flex;align-self:flex-start;margin-top:6px;padding:4px 7px;border-radius:999px;background:rgba(103,181,255,.13);color:#BDE3FF;font-size:7px;font-weight:950;letter-spacing:.12em}
+.package-mini[data-package-card="gold"].selected:after{background:rgba(230,185,79,.13);color:#FFE19A}
+.package-mini[data-package-card="diamond"].selected:after{background:rgba(165,233,255,.13);color:#DDF8FF}
+.campaign-confirm{display:flex;align-items:flex-start;gap:10px;margin-top:18px;padding:14px;border:1px solid rgba(133,165,210,.2);border-radius:11px;background:rgba(255,255,255,.025);color:#D4E1F2;font-size:10px;line-height:1.5}
+.campaign-confirm input{flex:none;margin-top:2px;accent-color:#77B9FF}
+.campaign-confirm:has(input:checked){border-color:rgba(112,190,145,.45);background:rgba(70,165,111,.07)}
+.campaign-builder>.form-actions{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+@media(max-width:620px){
+ .campaign-builder{gap:14px}
+ .campaign-fields{grid-template-columns:1fr}
+ .campaign-fields .full{grid-column:auto}
+ .budget-selection-row{grid-template-columns:1fr 1fr;gap:8px}
+ .budget-total-display{align-items:end}
+ .budget-summary-grid{grid-template-columns:1fr 1fr}
+ .package-bands-heading{align-items:flex-start;flex-direction:column;gap:4px}
+ .campaign-builder>.form-actions .button{flex:1;justify-content:center}
+}
+@media(max-width:390px){
+ .budget-selection-row{grid-template-columns:1fr}
+ .budget-total-display{justify-items:start}
+ .budget-number-wrap{max-width:100%}
+}
+
+/* Account state and checkout copy stay user-facing, never implementation-facing. */
+.preview-banner [data-studio-session-banner]{max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

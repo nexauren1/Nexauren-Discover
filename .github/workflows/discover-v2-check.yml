@@ -41,4 +41,4 @@ jobs:
           node --input-type=module --check < rebuild-site/js/pages/public.js
 
       - name: Test campaign and product contracts
-        run: node --test test/discover-v2-contract.test.mjs test/paypal-sandbox-contract.test.mjs
+        run: node --test test/discover-v2-contract.test.mjs test/paypal-sandbox-contract.test.mjs test/auth-budget-privacy-contract.test.mjs

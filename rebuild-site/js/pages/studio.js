@@ -16,7 +16,7 @@ const navGroups=[
 ];
 function shell(path,content,title){
  const side=navGroups.map(g=>'<div class="sidebar-label '+(g[0]==="WORKSPACE"?"":"spaced")+'">'+g[0]+'</div><nav class="studio-nav">'+g[1].map(n=>'<a href="'+n[0]+'" class="'+(path===n[0]?'active':'')+'"><span class="nav-ico">'+n[1]+'</span>'+n[2]+'</a>').join("")+'</nav>').join("");
- return '<div class="preview-banner"><i class="preview-dot"></i><span>Owner Studio · staging</span><span data-studio-session-banner>Checking secure account session…</span></div><div class="studio-shell"><aside class="studio-sidebar" data-studio-sidebar>'+brand('studio-brand')+'<a class="studio-back" href="/">← Back to Discover</a>'+side+'<div class="studio-side-bottom"><strong>Need a hand?</strong><p>Find guidance about listings and campaigns.</p><a class="text-link" href="/help/">Open Help Center ↗</a></div></aside><main class="studio-main"><header class="studio-topbar"><div class="breadcrumb"><span>Owner Studio</span><b>/</b><strong>'+esc(title)+'</strong></div><div class="studio-top-actions"><span class="status-badge"><i></i><span data-studio-account-state>Checking account…</span></span><button class="mobile-menu studio-nav-toggle" data-studio-menu type="button" aria-label="Open workspace menu">☰</button><a class="button button-small button-secondary" data-studio-signin href="/login/">Sign in</a><button class="button button-small button-secondary" data-studio-signout type="button" hidden>Sign out</button></div></header><div class="studio-content">'+content+'</div><footer class="studio-footer"><span>© 2026 Nexauren Discover</span><span>OWNER STUDIO · TEST ENVIRONMENT</span></footer></main></div><div class="toast-region" aria-live="polite"></div>';
+ return '<div class="preview-banner"><i class="preview-dot"></i><span>Owner Studio</span><span data-studio-session-banner>Connecting account…</span></div><div class="studio-shell"><aside class="studio-sidebar" data-studio-sidebar>'+brand('studio-brand')+'<a class="studio-back" href="/">← Back to Discover</a>'+side+'<div class="studio-side-bottom"><strong>Need a hand?</strong><p>Find guidance about listings and campaigns.</p><a class="text-link" href="/help/">Open Help Center ↗</a></div></aside><main class="studio-main"><header class="studio-topbar"><div class="breadcrumb"><span>Owner Studio</span><b>/</b><strong>'+esc(title)+'</strong></div><div class="studio-top-actions"><span class="status-badge"><i></i><span data-studio-account-state>Connecting account…</span></span><button class="mobile-menu studio-nav-toggle" data-studio-menu type="button" aria-label="Open workspace menu">☰</button><a class="button button-small button-secondary" data-studio-signin href="/login/">Sign in</a><button class="button button-small button-secondary" data-studio-signout type="button" hidden>Sign out</button></div></header><div class="studio-content">'+content+'</div><footer class="studio-footer"><span>© 2026 Nexauren Discover</span><span>OWNER STUDIO</span></footer></main></div><div class="toast-region" aria-live="polite"></div>';
 }
 function heading(kicker,title,desc,action){return '<div class="studio-heading"><div><div class="eyebrow">'+esc(kicker)+'</div><h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p></div>'+(action||'')+'</div>'}
 function notice(title,text){return '<div class="workspace-callout"><span class="callout-ico">i</span><div><strong>'+esc(title)+'</strong><p>'+esc(text)+'</p></div></div>'}
@@ -47,34 +47,57 @@ function campaignsPage(){
 }
 function newCampaign(){
  const packageCards='<div class="campaign-package-grid">'+
-  '<article class="package-mini" data-package-card="quick"><span class="package-tag">ENTRY</span><strong>Quick Highlight</strong><b>$1–4.99</b><small>3 days · Basic featured visibility</small></article>'+
-  '<article class="package-mini" data-package-card="blue"><span class="package-tag">BLUE GLOW</span><strong>Blue Spotlight</strong><b>$5–9.99</b><small>7 days · Blue badge · 2 blog articles</small></article>'+
-  '<article class="package-mini" data-package-card="gold"><span class="package-tag">GOLD PRESTIGE</span><strong>Gold Spotlight</strong><b>$10–19.99</b><small>14 days · Gold badge · 2 articles · Launch Kit</small></article>'+
-  '<article class="package-mini" data-package-card="diamond"><span class="package-tag">DIAMOND ELITE</span><strong>Diamond Spotlight</strong><b>$20–50</b><small>30 days · Diamond badge · 10 articles · Full Launch Kit</small></article>'+
+  '<article class="package-mini" data-package-card="quick"><span class="package-tag">ENTRY</span><strong>Quick Highlight</strong><b>US$1–4.99</b><small>3 days · Basic highlighted card · No articles</small></article>'+
+  '<article class="package-mini" data-package-card="blue"><span class="package-tag">BLUE GLOW</span><strong>Blue Spotlight</strong><b>US$5–9.99</b><small>7 days · Blue badge · 2 original articles</small></article>'+
+  '<article class="package-mini" data-package-card="gold"><span class="package-tag">GOLD PRESTIGE</span><strong>Gold Spotlight</strong><b>US$10–19.99</b><small>14 days · Gold badge · 2 articles · Launch Kit</small></article>'+
+  '<article class="package-mini" data-package-card="diamond"><span class="package-tag">DIAMOND ELITE</span><strong>US$20–50</b><small>30 days · Diamond badge · 10 articles · Full Launch Kit</small></article>'+
  '</div>';
  const preview='<section class="tier-preview tier-blue" data-tier-preview data-tier="blue" aria-live="polite">'+
-  '<div class="tier-preview-top"><div><div class="kicker">YOUR REWARD PACKAGE</div><h3 data-tier-name>Blue Spotlight</h3><p data-tier-description>Make your product stand out with a luminous blue identity.</p></div><span class="tier-badge blue" data-tier-badge>BLUE GLOW</span></div>'+
-  '<div class="tier-reward-grid"><div><strong data-tier-duration>7 days</strong><small>Featured window</small></div><div><strong data-tier-articles>2 articles</strong><small>Editorial rewards</small></div><div><strong data-tier-kit>Not included</strong><small>Discover Launch Kit</small></div></div>'+
+  '<div class="tier-preview-top"><div><div class="kicker">PACKAGE INCLUDED IN YOUR BUDGET</div><h3 data-tier-name>Blue Spotlight</h3><p data-tier-description>A luminous blue identity plus two original blog articles.</p></div><span class="tier-badge blue" data-tier-badge>BLUE GLOW</span></div>'+
+  '<div class="tier-reward-grid"><div><strong data-tier-duration>7 days</strong><small>Promotion period</small></div><div><strong data-tier-articles>2 articles</strong><small>Editorial rewards</small></div><div><strong data-tier-kit>Not included</strong><small>Launch Kit</small></div></div>'+
   '<ul class="tier-benefits" data-tier-benefits><li>Blue luminous product border</li><li>Priority in paid Featured placements</li><li>Expanded verified performance report</li></ul>'+
  '</section>';
- return heading("WORKSPACE / CAMPAIGNS","Create a campaign","Choose a published product, set a budget and review the rewards. Checkout uses PayPal Sandbox only.")+
+ return heading("WORKSPACE / CAMPAIGNS","Create a campaign","Follow the steps below. Your full budget is a one-time payment, not a daily or monthly subscription.")+
  '<form class="studio-card campaign-builder" data-campaign-form>'+
-  '<div class="kicker">CAMPAIGN PLANNER · UP TO US$50</div>'+
-  packageCards+
-  '<div class="form-grid" style="margin-top:22px">'+
-   '<div class="field full"><label for="campaignName">Campaign name</label><input id="campaignName" required minlength="3" maxlength="80" placeholder="e.g. Product launch"></div>'+
-   '<div class="field full"><label for="campaignListing">Product to promote</label><select id="campaignListing" required><option value="">Checking verified owner listings…</option></select><small>Only published products verified as belonging to your account can be promoted.</small></div>'+
-   '<div class="field"><label for="campaignObjective">Campaign objective</label><select id="campaignObjective"><option value="discovery">Discovery</option><option value="visibility">Visibility</option><option value="traffic">Website traffic</option></select></div>'+
-   '<div class="field"><label for="campaignRegion">Audience region</label><select id="campaignRegion"><option value="global">Global</option><option value="africa">Africa</option><option value="europe">Europe</option><option value="north_america">North America</option><option value="asia_pacific">Asia-Pacific</option><option value="latin_america">Latin America</option></select></div>'+
-   '<div class="field full"><div class="budget-box"><div class="budget-row"><div><div class="kicker">YOUR TOTAL CAMPAIGN BUDGET</div><small style="color:var(--muted)">Every extra dollar unlocks a clearer set of promotion benefits.</small></div><strong data-budget-value>$5.00</strong></div>'+
-    '<input class="range" type="range" min="1" max="50" step="0.5" value="5" id="campaignBudget" aria-label="Campaign budget in US dollars">'+
+  '<section class="campaign-step">'+
+   '<div class="campaign-step-heading"><span class="campaign-step-number">01</span><div><div class="kicker">CAMPAIGN SETUP</div><h2>Choose what to promote</h2><p>Start with the product and the goal. You can review everything before payment.</p></div></div>'+
+   '<div class="campaign-fields">'+
+    '<div class="field full"><label for="campaignName">Campaign name</label><input id="campaignName" required minlength="3" maxlength="80" placeholder="e.g. Product launch"></div>'+
+    '<div class="field full"><label for="campaignListing">Product to promote</label><select id="campaignListing" required><option value="">Select a product from your account</option></select><small>Only published products verified as belonging to your account can be promoted.</small></div>'+
+    '<div class="field"><label for="campaignObjective">Main objective</label><select id="campaignObjective"><option value="discovery">Help people discover my product</option><option value="visibility">Increase product visibility</option><option value="traffic">Send visitors to my website</option></select></div>'+
+    '<div class="field"><label for="campaignRegion">Audience region</label><select id="campaignRegion"><option value="global">Global</option><option value="africa">Africa</option><option value="europe">Europe</option><option value="north_america">North America</option><option value="asia_pacific">Asia-Pacific</option><option value="latin_america">Latin America</option></select></div>'+
+   '</div>'+
+  '</section>'+
+  '<section class="campaign-step">'+
+   '<div class="campaign-step-heading"><span class="campaign-step-number">02</span><div><div class="kicker">TOTAL CAMPAIGN BUDGET</div><h2>Set the amount you want to spend</h2><p>Your budget automatically selects the matching package and promotion period.</p></div></div>'+
+   '<div class="campaign-budget-panel">'+
+    '<div class="budget-selection-row">'+
+     '<label class="budget-input-control" for="campaignBudgetInput"><span>Enter total budget</span><span class="budget-number-wrap"><span>US$</span><input id="campaignBudgetInput" type="number" min="1" max="50" step="0.5" value="5.00" inputmode="decimal" aria-label="Exact campaign budget in US dollars"></span></label>'+
+     '<div class="budget-total-display"><span>ONE-TIME TOTAL</span><strong data-budget-value>US$5.00</strong><small>No recurring charge</small></div>'+
+    '</div>'+
+    '<label class="budget-slider-label" for="campaignBudget">Or drag to adjust your budget</label>'+
+    '<input class="range" type="range" min="1" max="50" step="0.5" value="5" id="campaignBudget" aria-label="Campaign budget from 1 to 50 US dollars">'+
     '<div class="budget-meta"><span>US$1 minimum</span><span>US$50 maximum</span></div>'+
-    '<div class="summary-list"><div class="summary-line"><span>Selected package</span><strong data-tier-summary>Blue Spotlight</strong></div><div class="summary-line"><span>Budget per day</span><strong data-budget-daily>$0.71</strong></div><div class="summary-line"><span>Campaign duration</span><strong data-duration-summary>7 days</strong></div><div class="summary-line"><span>Paid placement</span><strong>Sponsored · priority inventory</strong></div></div>'+
-   '</div></div>'+
-   '<div class="field full">'+preview+'</div>'+
-  '</div>'+
-  '<div class="campaign-trust-note"><strong>Clear terms, no invented results.</strong><p>Paid campaigns receive priority in clearly labelled Sponsored areas. Payment does not buy organic ranking, Google ranking, guaranteed traffic, clicks or sales. Blog articles are original editorial work and require factual review.</p></div>'+
-  '<div class="form-actions"><a class="button button-secondary" href="/studio/campaigns/">Cancel</a><button class="button button-primary" type="submit">Create & continue to PayPal Sandbox ↗</button></div>'+
+    '<div class="budget-presets" aria-label="Quick budget choices"><span>Quick choices</span><button type="button" data-budget-preset="3">US$3</button><button type="button" data-budget-preset="7">US$7</button><button type="button" data-budget-preset="15">US$15</button><button type="button" data-budget-preset="35">US$35</button></div>'+
+    '<div class="budget-summary-grid">'+
+     '<div><span>Selected package</span><strong data-tier-summary>Blue Spotlight</strong></div>'+
+     '<div><span>Promotion period</span><strong data-duration-summary>7 days</strong></div>'+
+     '<div><span>Editorial articles</span><strong data-articles-summary>2</strong></div>'+
+     '<div><span>Launch Kit</span><strong data-kit-summary>Not included</strong></div>'+
+     '<div><span>Average per day</span><strong data-budget-average>US$0.71</strong><small>For comparison only. Not charged separately.</small></div>'+
+    '</div>'+
+    '<div class="campaign-budget-note"><strong>The amount above is the full campaign price.</strong><span>It is paid once at checkout. There is no daily billing or automatic renewal.</span></div>'+
+   '</div>'+
+   '<div class="package-bands-heading"><strong>Package levels</strong><span>The highlighted package is selected by your budget.</span></div>'+
+   packageCards+
+  '</section>'+
+  '<section class="campaign-step">'+
+   '<div class="campaign-step-heading"><span class="campaign-step-number">03</span><div><div class="kicker">FINAL REVIEW</div><h2>Check your benefits before paying</h2><p>Review the package, duration and included deliverables.</p></div></div>'+
+   preview+
+   '<label class="campaign-confirm"><input id="campaignConfirm" type="checkbox" required><span>I have reviewed the one-time total and the benefits included in this package.</span></label>'+
+   '<div class="campaign-trust-note"><strong>Transparent promotion.</strong><p>Paid campaigns are labelled Sponsored. Payment does not buy organic ranking, Google ranking, guaranteed traffic, clicks or sales. Editorial articles are original work and are subject to factual review.</p></div>'+
+  '</section>'+
+  '<div class="form-actions"><a class="button button-secondary" href="/studio/campaigns/">Cancel</a><button class="button button-primary" type="submit">Confirm budget & continue to payment ↗</button></div>'+
   '<div class="inline-message" data-campaign-message role="status" aria-live="polite"></div>'+
  '</form>';
 }
@@ -127,12 +150,12 @@ function competitorsPage(){
  notice("Data integrity","Discover cannot see a competitor's private traffic, revenue or customer analytics. This workspace stores public website references and research notes you enter, with the date last reviewed.");
 }
 function billingPage(){
- return heading("FINANCIAL / BILLING","Billing & payments","Verify the PayPal Sandbox connection and review server-confirmed campaign payments.")+
- '<section class="studio-card paypal-readiness"><div class="kicker">SANDBOX CONNECTION</div><h2>PayPal Sandbox readiness</h2><p>Discover uses the PayPal test environment only. Credentials stay in Cloudflare Worker secrets and are never displayed in this workspace.</p><div class="detail-actions"><button class="button button-primary" type="button" data-paypal-verify>Verify Sandbox credentials</button><span class="payment-mode-note">TEST MODE · NO LIVE CHARGES</span></div><div class="owner-data-message" data-payment-list-message role="status" aria-live="polite">Sign in with a verified account to check the Sandbox connection.</div></section>'+
+ return heading("FINANCIAL / BILLING","Billing & payments","Check your payment connection and review confirmed campaign payments.")+
+ '<section class="studio-card paypal-readiness"><div class="kicker">PAYMENT CONNECTION</div><h2>Secure payment setup</h2><p>Check that your payment provider is ready. Never enter private payment credentials into a message or public form.</p><div class="detail-actions"><button class="button button-primary" type="button" data-paypal-verify>Check payment connection</button><span class="payment-mode-note">SECURE CHECKOUT</span></div><div class="owner-data-message" data-payment-list-message role="status" aria-live="polite">Sign in with a verified account to check the Sandbox connection.</div></section>'+
  '<section class="studio-card owner-data-panel" data-owner-payments><div class="kicker">VERIFIED TRANSACTIONS</div><h2>Payment history</h2><p>Only captures confirmed by PayPal and reconciled by the Discover Worker appear here.</p><div class="owner-payment-list" data-payment-list><div class="panel-loading">Loading payment records…</div></div></section>';
 }
 function settingsPage(){
- return heading("ACCOUNT / SETTINGS","Studio settings","Manage your owner profile, business details, notifications and security.")+notice("Sign in to manage settings","Account settings are private and require a verified owner session. The staging authentication flow is not enabled.")+'<a class="button button-primary" href="/login/">Sign in</a>';
+ return heading("ACCOUNT / SETTINGS","Studio settings","Manage your owner profile, business details, notifications and security.")+notice("Connect your account","Sign in with your verified account to manage your workspace preferences.")+'<a class="button button-primary" href="/login/">Sign in</a>';
 }
 export function renderStudio(path){
  let content,title;

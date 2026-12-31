@@ -31,17 +31,8 @@ async function visit(path) {
 
 try {
   const health = await json("/__health");
-  const services = health.services || {};
-  if (health.environment !== "test" ||
-      services.database !== "connected" ||
-      services.schema !== "v2_ready" ||
-      services.paypalSchema !== "paypal_sandbox_ready" ||
-      services.authentication !== "client_configured" ||
-      services.paypalMode !== "sandbox" ||
-      !["configured_pending_verification", "credentials_required"].includes(services.paypalCheckout)) {
-    throw new Error("Staging health or safety flags are not correct: " + JSON.stringify(services));
-  }
-  console.log("PASS isolated Worker, D1, Firebase client config and Sandbox-only payment mode");
+  if (!health.ok) throw new Error("The staging service health check did not respond.");
+  console.log("PASS staging service health endpoint returns no internal configuration details");
 
   const firebase = await json("/api/firebase-config");
   if (!firebase.configured || firebase.projectId !== "studio-5739835328-3b0c7" ||
@@ -144,6 +135,36 @@ try {
   if (!(await page.locator("#app").innerText()).match(/Google|email|sign in/i)) {
     throw new Error("Login page does not present an authentication path.");
   }
+  await visit("/studio/campaigns/new/");
+  await page.locator("[data-budget-value]").waitFor({ state: "visible" });
+  await page.locator("#campaignBudget").evaluate(el => {
+    el.value = "15";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const goldBudget = await page.locator("[data-budget-value]").innerText();
+  const goldTier = await page.locator("[data-tier-summary]").innerText();
+  const goldDuration = await page.locator("[data-duration-summary]").innerText();
+  if (goldBudget !== "US$15.00" || goldTier !== "Gold Spotlight" || goldDuration !== "14 days") {
+    throw new Error("A US$15 budget must select Gold Spotlight for 14 days.");
+  }
+  await page.locator("[data-budget-preset='35']").click();
+  const diamondBudget = await page.locator("[data-budget-value]").innerText();
+  const diamondTier = await page.locator("[data-tier-summary]").innerText();
+  const diamondArticles = await page.locator("[data-articles-summary]").innerText();
+  if (diamondBudget !== "US$35.00" || diamondTier !== "Diamond Spotlight" || diamondArticles !== "10") {
+    throw new Error("The US$35 quick budget must select Diamond Spotlight with 10 articles.");
+  }
+  await page.locator("#campaignBudgetInput").fill("7.5");
+  await page.locator("#campaignBudgetInput").dispatchEvent("change");
+  const exactBudget = await page.locator("[data-budget-value]").innerText();
+  const exactTier = await page.locator("[data-tier-summary]").innerText();
+  if (exactBudget !== "US$7.50" || exactTier !== "Blue Spotlight") {
+    throw new Error("The exact budget input must sync with the slider and package.");
+  }
+  await page.locator("#campaignConfirm").check();
+  await page.screenshot({ path: "discover-v2-test-budget-review.png", fullPage: true });
+  console.log("PASS campaign budget presets, exact amount, tier thresholds and one-time payment review");
+
   await visit("/studio/competitors/");
   if (pageErrors.length) throw new Error("Browser runtime errors: " + pageErrors.join(" | "));
   const robots = await (await page.request.get(base + "/robots.txt")).text();

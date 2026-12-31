@@ -1,17 +1,71 @@
 let clientPromise = null;
 
+function codedError(code) {
+  return Object.assign(new Error(code), { code });
+}
+
+function waitForInitialAuthState(auth, authSdk, timeoutMs = 12000) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let unsubscribe = () => {};
+    let unsubscribeAfterAttach = false;
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (unsubscribeAfterAttach) unsubscribe();
+      else unsubscribeAfterAttach = true;
+      callback(value);
+    };
+    const timer = setTimeout(() => finish(reject, codedError("auth/initialization-timeout")), timeoutMs);
+    unsubscribe = authSdk.onAuthStateChanged(
+      auth,
+      user => finish(resolve, user),
+      () => finish(reject, codedError("auth/network-request-failed"))
+    );
+    if (settled) unsubscribe();
+  });
+}
+
+async function establishServerSession(user) {
+  if (!user) throw codedError("session/user-missing");
+  if (!user.emailVerified) {
+    try { await user.getIdToken(true); } catch {}
+    throw codedError("session/email-unverified");
+  }
+  const token = await user.getIdToken(true);
+  const response = await fetch("/api/session", {
+    headers: { authorization: "Bearer " + token, accept: "application/json" },
+    cache: "no-store"
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.ok) {
+    const code = String(payload?.error?.code || "session/verification-failed");
+    throw codedError(code);
+  }
+  return payload.user;
+}
+
 async function firebaseClient() {
   if (clientPromise) return clientPromise;
   clientPromise = (async () => {
-    const response = await fetch("/api/firebase-config", {
-      headers: { accept: "application/json" },
-      cache: "no-store"
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    let response;
+    try {
+      response = await fetch("/api/firebase-config", {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+        signal: controller.signal
+      });
+    } catch {
+      throw codedError("auth/network-request-failed");
+    } finally {
+      clearTimeout(timer);
+    }
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || !payload.configured) {
-      const error = new Error(payload?.error?.message || "Firebase authentication is not configured on this staging Worker yet.");
-      error.code = payload?.error?.code || "firebase_client_config_missing";
-      throw error;
+      throw codedError("auth/config-unavailable");
     }
 
     const [appSdk, authSdk] = await Promise.all([
@@ -28,50 +82,57 @@ async function firebaseClient() {
       }, appName);
     const auth = authSdk.getAuth(app);
     await authSdk.setPersistence(auth, authSdk.browserLocalPersistence);
-    await new Promise(resolve => {
-      const unsubscribe = authSdk.onAuthStateChanged(auth, () => {
-        unsubscribe();
-        resolve();
-      });
-    });
-    return { auth, authSdk };
+
+    // Resolve the Google redirect before the app starts checking private owner routes.
+    const redirectResult = await authSdk.getRedirectResult(auth);
+    await waitForInitialAuthState(auth, authSdk);
+    let redirectSession = null;
+    if (redirectResult?.user) {
+      redirectSession = await establishServerSession(redirectResult.user);
+    }
+    return { auth, authSdk, redirectSession };
   })().catch(error => {
     clientPromise = null;
+    if (error?.name === "AbortError") throw codedError("auth/network-request-failed");
     throw error;
   });
   return clientPromise;
 }
 
-async function establishServerSession(user) {
-  if (!user) throw new Error("A signed-in Firebase user is required.");
-  if (!user.emailVerified) {
-    try { await user.getIdToken(true); } catch {}
-    throw new Error("Verify your email address before entering Owner Studio. Check your inbox for the Firebase verification message.");
-  }
-  const token = await user.getIdToken(true);
-  const response = await fetch("/api/session", {
-    headers: { authorization: "Bearer " + token, accept: "application/json" },
-    cache: "no-store"
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || !payload.ok) {
-    throw new Error(payload?.error?.message || "Discover could not verify this account session.");
-  }
-  return payload.user;
+export async function checkFirebaseAvailability() {
+  const client = await firebaseClient();
+  return {
+    ready: true,
+    authenticated: Boolean(client.auth.currentUser),
+    redirectCompleted: Boolean(client.redirectSession)
+  };
 }
 
-export async function checkFirebaseAvailability() {
-  await firebaseClient();
-  return true;
+function useGoogleRedirect() {
+  const agent = String(globalThis.navigator?.userAgent || "");
+  return /android|iphone|ipad|ipod|mobile|; wv\\)|webview|fban|fbav|instagram/i.test(agent);
 }
 
 export async function signInWithGoogle() {
   const { auth, authSdk } = await firebaseClient();
   const provider = new authSdk.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
-  const result = await authSdk.signInWithPopup(auth, provider);
-  const user = await establishServerSession(result.user);
-  return user;
+
+  if (useGoogleRedirect()) {
+    await authSdk.signInWithRedirect(auth, provider);
+    return { redirecting: true };
+  }
+
+  try {
+    const result = await authSdk.signInWithPopup(auth, provider);
+    return { user: await establishServerSession(result.user) };
+  } catch (error) {
+    if (["auth/popup-blocked", "auth/web-storage-unsupported"].includes(error?.code)) {
+      await authSdk.signInWithRedirect(auth, provider);
+      return { redirecting: true };
+    }
+    throw error;
+  }
 }
 
 export async function signInWithEmail(email, password) {
@@ -109,7 +170,7 @@ export async function signOutDiscover() {
 export async function getDiscoverToken() {
   const { auth } = await firebaseClient();
   const user = auth.currentUser;
-  if (!user) throw new Error("Sign in to your Firebase account first.");
-  if (!user.emailVerified) throw new Error("Verify your email address before continuing.");
+  if (!user) throw codedError("session/sign-in-required");
+  if (!user.emailVerified) throw codedError("session/email-unverified");
   return user.getIdToken(true);
 }

@@ -64,7 +64,7 @@ jobs:
           node --input-type=module --check < rebuild-site/js/pages/account.js
           node --input-type=module --check < rebuild-site/js/pages/studio.js
           node --input-type=module --check < rebuild-site/js/pages/public.js
-          node --test test/discover-v2-contract.test.mjs test/paypal-sandbox-contract.test.mjs
+          node --test test/discover-v2-contract.test.mjs test/paypal-sandbox-contract.test.mjs test/auth-budget-privacy-contract.test.mjs
 
       - name: Install Wrangler
         run: npm install --global wrangler@4

@@ -718,7 +718,7 @@ async function firebaseConfig(env) {
     appId: String(env.FIREBASE_WEB_APP_ID || "")
   };
   if (!config.apiKey || !config.authDomain || !config.projectId || !config.appId) {
-    return fail("firebase_client_config_missing", 503, "Firebase Web configuration is incomplete on the staging Worker. Authentication is not available yet.");
+    return fail("sign_in_unavailable", 503, "Sign-in is temporarily unavailable. Please try again shortly.");
   }
   return json({ ok: true, configured: true, ...config });
 }
@@ -1313,21 +1313,30 @@ export async function handleRebuildApi(request, env) {
     const status = Number(error?.status) || 500;
     const code = String(error?.code || error?.message || "request_failed");
     const safeMessages = {
-      paypal_credentials_required: "Add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET as Cloudflare Worker secrets for the test Worker.",
-      paypal_sandbox_only: "Discover checkout is restricted to PayPal Sandbox.",
-      paypal_sandbox_auth_failed: "PayPal Sandbox rejected these credentials. Check that both values belong to the Sandbox app.",
-      paypal_webhook_url_not_configured: "The Sandbox webhook URL is missing from the test Worker configuration.",
-      paypal_webhook_registration_failed: "PayPal could not register the Discover Sandbox webhook. Check the Sandbox app permissions.",
-      paypal_order_not_approved: "Approve the PayPal Sandbox order before returning to Discover.",
-      paypal_order_amount_mismatch: "The PayPal order amount did not match the saved campaign budget.",
-      paypal_capture_pending: "PayPal has not confirmed a completed capture yet.",
-      paypal_capture_not_verified: "PayPal did not return a completed capture for this campaign."
+      paypal_credentials_required: "Secure checkout is temporarily unavailable. Please try again later.",
+      paypal_sandbox_only: "Secure checkout is temporarily unavailable. Please try again later.",
+      paypal_sandbox_auth_failed: "We could not connect to the payment provider. No payment has been taken.",
+      paypal_webhook_url_not_configured: "Payment setup is still being completed. No payment has been taken.",
+      paypal_webhook_registration_failed: "We could not prepare secure checkout. No payment has been taken.",
+      paypal_order_not_approved: "The payment was not approved. Your campaign has not started.",
+      paypal_order_amount_mismatch: "The payment amount could not be verified. No campaign has been activated.",
+      paypal_capture_pending: "The payment is still awaiting confirmation. Your campaign is not active yet.",
+      paypal_capture_not_verified: "The payment could not be confirmed. Your campaign is not active."
     };
-    if (safeMessages[code]) return fail(code, status, safeMessages[code]);
+    if (safeMessages[code]) return fail("payment_unavailable", status, safeMessages[code]);
     if (status >= 500) {
-      // Keep technical details and SQL errors out of public responses.
-      return fail("service_error", status, "Discover could not complete this request safely. Please try again later.");
+      return fail("service_error", status, "We could not complete this request safely. Please try again later.");
     }
-    return fail(code, status, code === "authentication_required" ? "Sign in to continue." : "The request could not be completed.");
+    const safeAuthCodes = new Set(["authentication_required","verified_email_required","account_not_active"]);
+    const publicCode = code.startsWith("paypal_") ? "payment_unavailable"
+      : code.startsWith("identity_") || code.startsWith("account_sync_") ? "sign_in_unavailable"
+      : safeAuthCodes.has(code) ? code : "request_failed";
+    const publicMessage = publicCode === "authentication_required" ? "Sign in to continue."
+      : publicCode === "verified_email_required" ? "Verify your email address before continuing."
+      : publicCode === "account_not_active" ? "This account is not currently enabled. Contact support for help."
+      : publicCode === "sign_in_unavailable" ? "We could not verify your account. Please try again shortly."
+      : publicCode === "payment_unavailable" ? "Secure checkout is temporarily unavailable. No payment has been taken."
+      : "The request could not be completed. Please try again.";
+    return fail(publicCode, status, publicMessage);
   }
 }
