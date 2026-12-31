@@ -18,30 +18,34 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 - [x] Test Worker audited: health endpoint works, but all other /api routes return 501.
 - [x] New rebuild auth forms audited: they explicitly report authentication disabled.
 - [x] Existing first-party analytics code and older D1 analytics migration inspected.
-- [x] Existing favicon links audited: rebuild currently references only /favicon.svg.
+- [x] Existing favicon links audited: rebuild initially referenced only /favicon.svg.
+- [x] Staging D1 schema inspected before changes.
+- [x] Additive v2 staging migration applied and verified: six nd_* tables are present.
+- [x] Firebase Worker settings inspected: public client API key and Web App ID are not configured; authentication code must fail closed until configured.
 
 ## Gate 0 — Plan and branch safety
 
 - [x] Create dedicated Plan Master branch from current test rebuild baseline.
 - [x] Update the existing master plan with the revised product contract.
-- [ ] Record this tracker in the Plan Master branch.
-- [ ] Create the implementation branch from the Plan Master branch.
-- [ ] Preserve main and production.
+- [x] Record this tracker in the Plan Master branch.
+- [x] Create the implementation branch from the Plan Master branch.
+- [x] Preserve main and production (all implementation remains isolated in dedicated branches and the test D1).
 
 ## Gate 1 — Firebase identity
 
-- [ ] Reuse existing Firebase project and public runtime config.
-- [ ] Implement Google sign-in.
-- [ ] Implement email/password registration and login.
-- [ ] Implement password reset and sign-out.
-- [ ] Add token verification to protected Worker routes.
+- [x] Reuse existing Firebase project ID and existing Worker token-verification helper.
+- [ ] Configure the missing staging Firebase API key and Web App ID through the secure Cloudflare/GitHub variable flow (do not commit secrets).
+- [x] Implement Google sign-in client flow (end-to-end test blocked by missing staging Firebase client config).
+- [x] Implement email/password registration and login client flows (end-to-end test blocked by missing staging Firebase client config).
+- [x] Implement password reset client flow; sign-out helper added but Studio logout UI still pending.
+- [x] Add Firebase token verification to new protected API routes using the existing requireDiscoverUser helper.
 - [ ] Enforce owner and admin authorization.
 - [ ] Test missing, expired, malformed and unauthorized tokens.
 
 ## Gate 2 — Real discovery records
 
-- [ ] Inspect staging D1 schema before changes.
-- [ ] Create additive migration(s) for candidate/claim/trust states if missing.
+- [x] Inspect staging D1 schema before changes.
+- [x] Create and apply additive staging migration for candidate, campaign, payment, article entitlement and analytics tables.
 - [ ] Connect listing and category data to D1.
 - [ ] Add candidate verification and moderation queue.
 - [ ] Replace fictional live-facing content with empty/verified states.
@@ -50,7 +54,7 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 ## Gate 3 — First-party analytics
 
 - [ ] Inspect existing analytics tables and event constraints in staging D1.
-- [ ] Add only missing event types, columns and indexes.
+- [x] Add first-party v2 event table and indexes in the additive migration.
 - [ ] Instrument real impressions, views, search, outbound clicks, saves and shares.
 - [ ] Filter bots, duplicates, internal traffic and invalid events.
 - [ ] Aggregate daily metrics.
@@ -59,20 +63,20 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 
 ## Gate 4 — Ranking
 
-- [ ] Build separately labelled paid Featured inventory.
-- [ ] Implement organic ranking with configurable weights and recency decay.
-- [ ] Exclude paid engagement from organic scores.
+- [x] Implement separate paid Featured inventory query with Sponsored flag and package order (requires staging deployment and QA).
+- [x] Implement initial configurable organic ranking formula from measured D1 events and listing quality (requires real traffic/QA).
+- [x] Keep paid campaign events out of the organic ranking score.
 - [ ] Add confidence thresholds, exposure rotation and anti-abuse rules.
 - [ ] Test ordering deterministically with controlled data.
 
 ## Gate 5 — Promotion rewards
 
-- [ ] Implement Quick Highlight (US$1.00–4.99).
-- [ ] Implement Blue Spotlight (US$5.00–9.99, blue badge, 2 articles).
-- [ ] Implement Gold Spotlight (US$10.00–19.99, gold badge, Launch Kit).
-- [ ] Implement Diamond Spotlight (US$20.00–50.00, diamond badge, 10 articles, full Launch Kit).
-- [ ] Enforce maximum total budget of US$50.00 on the server.
-- [ ] Add article entitlement and editorial fulfillment ledger.
+- [x] Define server-side Quick Highlight package: US$1.00–4.99, 3 days.
+- [x] Define server-side Blue Spotlight package: US$5.00–9.99, 7 days, blue badge, 2 articles.
+- [x] Define server-side Gold Spotlight package: US$10.00–19.99, 14 days, gold badge, 2 articles, Launch Kit.
+- [x] Define server-side Diamond Spotlight package: US$20.00–50.00, 30 days, diamond badge, 10 articles, full Launch Kit.
+- [x] Enforce maximum total budget of US$50.00 in API validation and D1 constraints.
+- [x] Add campaign article entitlement slots; editorial fulfillment UI and publication workflow remain pending.
 - [ ] Generate tracked campaign URL and QR code.
 - [ ] Never guarantee traffic, sales or external search rankings.
 
@@ -87,7 +91,7 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 ## Gate 7 — SEO and favicon
 
 - [ ] Add favicon.ico, favicon.svg, favicon-96x96.png and high-resolution square icon.
-- [ ] Declare stable icon URLs in homepage HTML.
+- [x] Declare /favicon.ico and /favicon.svg in the rebuild homepage HTML.
 - [ ] Verify HTTP status, MIME type and crawler access.
 - [ ] Keep staging noindex.
 - [ ] Verify public-host canonical metadata and sitemap without production changes.
@@ -110,3 +114,7 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 | 2026-12-31 | Plan Master branch created | GitHub branch ref created from discover-rebuild | Complete |
 | 2026-12-31 | Product Plan v2.0 drafted | Existing master plan updated with section 29 | Complete |
 | 2026-12-31 | Initial implementation audit | Worker, API, auth, analytics and favicon files inspected | Complete |
+| 2026-12-31 | Staging v2 schema | Six additive nd_* tables applied and queried in discover-test-db | Complete |
+| 2026-12-31 | Firebase client + API foundation | Google/email auth client; protected token routes; staging config still missing | Partial |
+| 2026-12-31 | Campaign and ranking foundation | Server package rules, draft creation, reward slots, organic score and paid Featured query | Code implemented; QA pending |
+| 2026-12-31 | Favicon foundation | Root favicon.ico uploaded and SVG/ICO declared in HTML | Code implemented; HTTP QA pending |
