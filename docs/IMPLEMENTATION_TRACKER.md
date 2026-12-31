@@ -81,7 +81,11 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 - [x] Define server-side Diamond Spotlight package: US$20.00–50.00, 30 days, diamond badge, 10 articles, full Launch Kit.
 - [x] Enforce maximum total budget of US$50.00 in API validation and D1 constraints.
 - [x] Add campaign article entitlement slots; editorial fulfillment UI and publication workflow remain pending.
+- [x] Carry paid campaign IDs into card clicks, product detail views, outbound clicks, saves and tracked shares; server verifies campaign is active and captured.
 - [x] Add responsive package badge styling and featured-card tier treatments to the UI.
+- [x] Show the active paid badge on listing detail pages, not only in the Featured rail.
+- [x] Add side-by-side own-product vs competitor comparison using public listing data and owner-entered competitor observations.
+- [x] Add Firebase session status and sign-out controls to the Owner Studio shell.
 - [x] Add separate Featured horizontal rail before organic listings on the homepage and Explore page.
 - [ ] Generate tracked campaign URL and QR code and fulfil Launch Kit assets.
 - [ ] Never guarantee traffic, sales or external search rankings.
@@ -96,7 +100,7 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 
 ## Gate 7 — SEO and favicon
 
-- [ ] Add favicon-96x96.png and favicon-192x192.png; favicon.ico and favicon.svg are already present in source.
+- [x] Add favicon.ico, favicon.svg, favicon-96x96.png and favicon-192x192.png and declare all formats in homepage HTML.
 - [x] Declare /favicon.ico and /favicon.svg in the rebuild homepage HTML.
 - [ ] Verify favicon HTTP status, MIME type and crawler access on deployed staging.
 - [ ] Keep staging noindex.
@@ -104,7 +108,7 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 
 ## Gate 8 — QA and release
 
-- [x] GitHub Actions syntax and contract checks passed (run 52939374127: Worker modules, browser modules and 15 contract tests).
+- [x] GitHub Actions syntax and contract checks passed (run 52941111969: Worker modules, browser modules and 19 contract tests; 0 failures).
 - [ ] Desktop/tablet/mobile visual and functional checks on the deployed staging domain.
 - [ ] Keyboard and accessibility checks.
 - [ ] Security and abuse tests.
@@ -127,6 +131,6 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 | 2026-12-31 | Favicon foundation | Root favicon.ico uploaded and SVG/ICO declared in HTML | Code implemented; HTTP QA pending |
 | 2026-12-31 | Page architecture v2.1 | Page map and page order added to the Plan Master and implementation branch | Complete |
 | 2026-12-31 | Mobile discovery UI | Featured horizontal rail, responsive premium seals, mobile menu overlay and 2-column organic grid | Code implemented; live-browser QA pending |
-| 2026-12-31 | Competitor workspace | Private nd_competitors table, migration, owner-protected API and Owner Studio page | Code implemented; Firebase/owner claim needed for runtime use |
+| 2026-12-31 | Competitor workspace | Private nd_competitors table, migration, owner-protected API and side-by-side comparison in Owner Studio | Code implemented; Firebase/owner claim needed for runtime use |
 | 2026-12-31 | Listing ownership | Email-matched claim endpoint and My Listings claim panel | Code implemented; end-to-end Firebase test pending |
 | 2026-12-31 | Automated checks | GitHub Actions run 52939374127 / retry completed successfully for syntax and contract tests | Passed; staging runtime QA pending |
