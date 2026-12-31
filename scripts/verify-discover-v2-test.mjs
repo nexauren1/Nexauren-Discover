@@ -200,12 +200,12 @@ try {
   if (goldBudget !== "US$15.00" || goldTier !== "Gold Spotlight" || goldDuration !== "14 days") {
     throw new Error("A US$15 budget must select Gold Spotlight for 14 days.");
   }
-  await page.locator("[data-budget-preset='35']").click();
+  await page.locator("[data-budget-preset='30']").click();
   const diamondBudget = await page.locator("[data-budget-value]").innerText();
   const diamondTier = await page.locator("[data-tier-summary]").innerText();
   const diamondArticles = await page.locator("[data-articles-summary]").innerText();
-  if (diamondBudget !== "US$35.00" || diamondTier !== "Diamond Spotlight" || diamondArticles !== "10") {
-    throw new Error("The US$35 quick budget must select Diamond Spotlight with 10 articles.");
+  if (diamondBudget !== "US$30.00" || diamondTier !== "Diamond Spotlight" || diamondArticles !== "10") {
+    throw new Error("The US$30 Diamond preset must select Diamond Spotlight with 10 articles.");
   }
   await page.locator("#campaignBudgetInput").fill("7.5");
   await page.locator("#campaignBudgetInput").dispatchEvent("change");
@@ -214,9 +214,16 @@ try {
   if (exactBudget !== "US$7.50" || exactTier !== "Blue Spotlight") {
     throw new Error("The exact budget input must sync with the slider and package.");
   }
-  await page.locator("#campaignConfirm").check();
+  const paymentNote = await page.locator(".compact-trust-note").innerText();
+  const checkoutButton = page.getByRole("button", { name: /Continue to secure checkout/i });
+  if (!paymentNote.includes("only after PayPal confirms") || !(await checkoutButton.isVisible())) {
+    throw new Error("Promotion must explain PayPal-confirmed activation and show the secure checkout action.");
+  }
+  if (await page.locator("#campaignConfirm").count()) {
+    throw new Error("The redundant campaign confirmation screen should not be present.");
+  }
   await page.screenshot({ path: "discover-v2-test-budget-review.png", fullPage: true });
-  console.log("PASS campaign budget presets, exact amount, tier thresholds and one-time payment review");
+  console.log("PASS compact promotion flow, budget presets, exact amount, tier thresholds and PayPal activation note");
 
   await visit("/studio/competitors/");
   if (pageErrors.length) throw new Error("Browser runtime errors: " + pageErrors.join(" | "));
