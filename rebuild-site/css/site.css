@@ -511,3 +511,15 @@ body.mobile-menu-open{overflow:hidden}
  .competitor-comparison{grid-template-columns:1fr}
  .detail-hero.promoted-detail{padding:15px}
 }
+
+/* Clear channel-level metric comparison in the owner report. */
+.channel-card{min-width:0;padding:15px;border:1px solid var(--border);border-radius:13px;background:linear-gradient(145deg,#172538,#111A27)}
+.organic-channel{border-color:rgba(122,167,231,.24)}
+.sponsored-channel{border-color:rgba(100,186,255,.34);background:linear-gradient(145deg,rgba(33,79,123,.25),#111A27)}
+.channel-card>strong{display:block;margin-bottom:11px;color:#F0F5FF;font:750 13px var(--font-display)}
+.channel-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.channel-metrics>div{min-width:0;padding:8px 7px;border:1px solid rgba(154,177,211,.12);border-radius:9px;background:rgba(5,12,21,.25)}
+.channel-metrics span{display:block;overflow:hidden;color:#EAF2FF;font:800 15px var(--font-display);text-overflow:ellipsis}
+.channel-metrics small{display:block;margin-top:4px;color:var(--subtle);font-size:7px;line-height:1.35}
+.channel-card>small{display:block;margin-top:10px;color:var(--muted);font-size:8px}
+.mobile-menu{color:#D8E6FF;font-size:18px}
