@@ -538,6 +538,10 @@ body.mobile-menu-open{overflow:hidden}
 .payment-status.status-refunded,.payment-status.status-review,.payment-status.status-failed{color:#ffb0b7;background:rgba(220,76,93,.12);}
 .payment-reference{overflow-wrap:anywhere;}
 .campaign-checkout-button{margin-top:13px;}
+.campaign-reconcile-feedback{margin:10px 0 0;padding:11px 13px;border:1px solid rgba(90,190,255,.22);border-radius:10px;background:rgba(57,129,197,.09);color:#D5E5F8;font-size:10px;line-height:1.6}
+.campaign-reconcile-feedback[hidden]{display:none!important}
+.campaign-reconcile-feedback.is-error{border-color:rgba(255,110,130,.3);background:rgba(220,76,93,.08);color:#ffbac2}
+.campaign-checkout-button[aria-busy="true"]{opacity:.78;cursor:wait}
 .owner-data-message.is-error,.inline-message.is-error{color:#ffb0b7;}
 [data-paypal-capture-status].is-success{border-color:rgba(90,210,144,.36);color:#a0edbf;}
 [data-paypal-capture-status].is-error{border-color:rgba(255,110,130,.38);color:#ffbac2;}
