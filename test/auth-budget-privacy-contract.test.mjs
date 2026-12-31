@@ -50,17 +50,16 @@ test("sign-in UI uses customer-safe messages rather than raw Firebase or worker 
   assert.doesNotMatch(account, /Firebase is connected/);
 });
 
-test("campaign budget has clear steps, exact amount, presets and a one-time payment confirmation", () => {
-  assert.match(studio, /CAMPAIGN SETUP/);
-  assert.match(studio, /TOTAL CAMPAIGN BUDGET/);
-  assert.match(studio, /FINAL REVIEW/);
+test("promotion setup is compact, shows exact budget and one-time checkout", () => {
+  assert.match(studio, /GROWTH \/ PROMOTION/);
+  assert.match(studio, /CHOOSE A PROMOTION/);
   assert.match(studio, /campaignBudgetInput/);
   assert.match(studio, /data-budget-preset/);
-  assert.match(studio, /ONE-TIME TOTAL/);
-  assert.match(studio, /not a daily or monthly subscription/i);
-  assert.match(studio, /campaignConfirm/);
+  assert.match(studio, /ONE-TIME PAYMENT/);
+  assert.match(studio, /Continue to secure checkout/);
+  assert.doesNotMatch(studio, /campaignConfirm|FINAL REVIEW/);
   assert.match(app, /function setCampaignBudget/);
-  assert.match(app, /data-budget-average/);
+  assert.match(app, /data-tier-summary/);
 });
 
 test("budget amount bands and reward durations remain aligned with the server payment tiers", () => {
