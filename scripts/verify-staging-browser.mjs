@@ -60,8 +60,16 @@ try {
 
   await page.goto(base + "/categories", { waitUntil: "domcontentloaded", timeout: 30000 });
   await page.waitForSelector("#app .category-grid-large .category-card", { timeout: 15000 });
-  if (await page.locator("#app .category-grid-large .category-card").count() !== 8) {
-    throw new Error("The directory should display the eight agreed categories.");
+  const expectedCategorySlugs = [
+    "tools-software","ai-technology","websites-platforms","apps-games",
+    "business-services","education-resources","design-creativity","marketing-seo",
+    "security-privacy","lifestyle","music-audio","other"
+  ];
+  const displayedCategorySlugs = await page.locator("#app .category-grid-large .category-card")
+    .evaluateAll(cards => cards.map(card => new URL(card.href).pathname.split("/").pop()));
+  if (displayedCategorySlugs.length !== expectedCategorySlugs.length ||
+      expectedCategorySlugs.some(slug => !displayedCategorySlugs.includes(slug))) {
+    throw new Error("The directory should display all twelve agreed categories.");
   }
   if (!(await page.locator("#app .page-intro h1").textContent()).includes("categories")) {
     throw new Error("The categories page heading is not in English.");
@@ -70,8 +78,8 @@ try {
 
   await page.goto(base + "/category/tools-software", { waitUntil: "domcontentloaded", timeout: 30000 });
   await page.waitForSelector("#app .page-intro h1", { timeout: 15000 });
-  if (!(await page.locator("#app .page-intro h1").textContent()).includes("Tools & Software")) {
-    throw new Error("Direct category route did not render the English category name.");
+  if (!(await page.locator("#app .page-intro h1").textContent()).includes("Productivity & Utilities")) {
+    throw new Error("Direct category route did not render the seeded English category name.");
   }
   console.log("PASS category detail route and refresh");
 
