@@ -185,3 +185,15 @@ test("Studio sign-out control and dynamic category taxonomy are wired", () => {
   assert.ok(studio.includes('id="listingCategory" data-category-select'));
   assert.ok(app.includes('fetch("/api/categories"'));
 });
+
+test("rising-interest filter sorts by seven-day activity and paid events stay excluded", async () => {
+  assert.ok(api.includes('const sort = ["newest", "trending"].includes(filters.sort)'));
+  assert.ok(api.includes('if (sort === "trending" && Number(b.metrics?.views_7d || 0)'));
+  assert.ok(api.includes("e.campaign_id IS NULL"));
+});
+
+test("analytics separates catalogue surfaces and does not miscount outbound links as search clicks", () => {
+  assert.ok(analytics.includes('const isOutbound = Boolean(target.closest("[data-outbound-site-id]"))'));
+  assert.ok(analytics.includes('location.pathname.startsWith("/category/") ? "category"'));
+  assert.ok(analytics.includes('location.pathname.startsWith("/collection/") ? "collection"'));
+});
