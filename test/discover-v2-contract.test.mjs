@@ -72,8 +72,10 @@ test("organic ranking excludes campaign-linked activity and paid slots require c
 
 test("real catalogue search and public detail are served from published D1 records", () => {
   assert.match(api, /async function listingDetail/);
-  assert.match(api, /FROM directory_sites WHERE slug=\? AND status='published'/);
-  assert.match(api, /organicListings\(env\.DB,[^\n]*\{ query, category \}\)/);
+  assert.match(api, /FROM directory_sites WHERE status='published' AND/);
+  assert.match(api, /id=\?/);
+  assert.match(api, /slug=\?/);
+  assert.match(api, /organicListings\(env\.DB,[^\n]*\{ query, category, sort \}\)/);
   assert.match(app, /fetch\(url/);
   assert.match(app, /fetch\("\/api\/listing\?slug=/);
 });
@@ -92,4 +94,40 @@ test("analytics events are session-scoped, origin-checked and rate limited", () 
   assert.match(api, /visitor_session_required/);
   assert.match(api, /event_rate_limited/);
   assert.match(api, /COUNT\(\*\) AS total FROM nd_analytics_events WHERE visitor_hash/);
+});
+
+test("featured-first page hierarchy and mobile 2-column catalogue are present", async () => {
+  const publicPages = await readFile(new URL("../rebuild-site/js/pages/public.js", import.meta.url), "utf8");
+  const css = await readFile(new URL("../rebuild-site/css/site.css", import.meta.url), "utf8");
+  assert.match(publicPages, /data-catalog-featured/);
+  assert.match(publicPages, /data-catalog-organic/);
+  assert.match(publicPages, /featured\s+rail|Featured discoveries/i);
+  assert.match(css, /\.featured-track\s*\{/);
+  assert.match(css, /\.live-catalog-grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+});
+
+test("competitor research is private, owner-authenticated and owner-linked", () => {
+  assert.match(api, /async function ownerCompetitors/);
+  assert.match(api, /async function createCompetitor/);
+  assert.match(api, /requireDiscoverUser/);
+  assert.match(api, /listing_not_owned/);
+  assert.match(api, /nd_competitors/);
+  assert.match(studio, /function competitorsPage/);
+  assert.match(app, /loadOwnerCompetitors/);
+});
+
+test("legacy duplicate pages are redirected into the consolidated navigation", () => {
+  assert.match(app, /"\/search\/":"\/explore\//);
+  assert.match(app, /"\/categories\/":"\/explore\//);
+  assert.match(app, /"\/trending\/":"\/explore\//);
+  assert.match(studio, /\/studio\/competitors\//);
+  assert.doesNotMatch(app, /function\s+renderFollowingPage/);
+});
+
+test("page map is versioned in the repository", async () => {
+  const pageMap = await readFile(new URL("../docs/DISCOVER_PAGE_MAP.md", import.meta.url), "utf8");
+  assert.match(pageMap, /Public pages/);
+  assert.match(pageMap, /Owner Studio pages/);
+  assert.match(pageMap, /Competitor research function/);
+  assert.match(pageMap, /Mobile organic grid: exactly two columns/);
 });
