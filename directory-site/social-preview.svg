@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7965F5"/><stop offset="1" stop-color="#28BDD1"/></linearGradient><radialGradient id="halo"><stop stop-color="#7965F5" stop-opacity=".25"/><stop offset="1" stop-color="#0B1220" stop-opacity="0"/></radialGradient></defs>
+<rect width="1200" height="630" fill="#0B1220"/>
+<circle cx="920" cy="320" r="360" fill="url(#halo)"/>
+<rect x="98" y="106" width="68" height="68" rx="20" fill="url(#g)"/>
+<path d="M117 154v-30h7l15 19v-19h7v30h-7l-15-19v19z" fill="#fff"/>
+<text x="190" y="152" fill="#F4F7FB" font-family="Arial,sans-serif" font-size="29" font-weight="700">NEXAUREN</text>
+<text x="190" y="181" fill="#9BAAC0" font-family="Arial,sans-serif" font-size="16" letter-spacing="5">DISCOVER</text>
+<text x="100" y="330" fill="#F4F7FB" font-family="Arial,sans-serif" font-size="68" font-weight="700" letter-spacing="-3">Discover useful websites</text>
+<text x="100" y="414" fill="#A99DFF" font-family="Arial,sans-serif" font-size="68" font-weight="700" letter-spacing="-3">and independent projects.</text>
+<text x="104" y="489" fill="#9BAAC0" font-family="Arial,sans-serif" font-size="24">A calmer way to find the useful side of the web.</text>
+<rect x="100" y="535" width="216" height="4" rx="2" fill="url(#g)"/>
+<circle cx="1018" cy="160" r="90" fill="none" stroke="#7965F5" stroke-opacity=".25" stroke-width="2"/>
+<circle cx="1018" cy="160" r="130" fill="none" stroke="#28BDD1" stroke-opacity=".18" stroke-width="2"/>
+<circle cx="1018" cy="160" r="16" fill="url(#g)"/>
+</svg>

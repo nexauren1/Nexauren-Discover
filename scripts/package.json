@@ -1,0 +1,12 @@
+{
+  "name": "nexauren-discover-firebase-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "seed": "node seed-firestore.mjs",
+    "admin": "node set-admin.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

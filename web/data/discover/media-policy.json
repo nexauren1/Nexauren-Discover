@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "storage": "imagekit",
+  "acceptedMimeTypes": [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/avif"
+  ],
+  "limits": {
+    "creatorAvatarBytes": 2097152,
+    "listingImageBytes": 921600,
+    "listingImageCount": 4,
+    "coverImageCount": 1,
+    "galleryImageCount": 3
+  },
+  "uploadRules": [
+    "Images only in release one; no APK, PDF, audio, video or general file uploads.",
+    "Uploads require short-lived server-generated authorization.",
+    "Verify actual file type, byte size, decoded dimensions and upload ownership.",
+    "Creator and discovery media must be moderated before public display.",
+    "One cover image plus up to three gallery screenshots per project.",
+    "Each listing image must remain below 900 KiB after client-side WebP compression.",
+    "Cover image URLs and public social preview URLs must use HTTPS and be directly accessible.",
+    "Never store binary media in D1."
+  ]
+}

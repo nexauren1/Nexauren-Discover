@@ -1,0 +1,55 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function verified() {
+      return signedIn() && request.auth.token.email_verified == true;
+    }
+
+    function admin() {
+      return signedIn() && request.auth.token.admin == true;
+    }
+
+    function owns(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function validImageUpload() {
+      return request.resource != null
+        && request.resource.size <= 3 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    match /creator-drafts/{uid}/{discoveryId}/{fileName} {
+      allow read: if owns(uid) || admin();
+      allow create, update: if owns(uid)
+        && verified()
+        && validImageUpload()
+        && firestore.exists(
+          /databases/(default)/documents/creatorProfiles/$(uid)
+        );
+      allow delete: if owns(uid) || admin();
+    }
+
+    match /published-discoveries/{discoveryId}/{fileName} {
+      allow read: if firestore.exists(
+          /databases/(default)/documents/discoveries/$(discoveryId)
+        )
+        && firestore.get(
+          /databases/(default)/documents/discoveries/$(discoveryId)
+        ).data.status == 'published'
+        && firestore.get(
+          /databases/(default)/documents/discoveries/$(discoveryId)
+        ).data.visibility == 'public';
+      allow write: if admin() && validImageUpload();
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
