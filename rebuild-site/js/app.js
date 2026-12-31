@@ -222,6 +222,11 @@ async function loadOwnerAnalytics() {
      node.textContent=impressions>0?((clicks/impressions)*100).toFixed(2)+"%":"—";
     }else node.textContent=number(summary[key]);
    });
+   const channelBreakdown=payload.channel_breakdown||{};
+   panel.querySelectorAll("[data-channel-metric]").forEach(node=>{
+    const channel=node.dataset.channel,key=node.dataset.channelMetric;
+    node.textContent=number(channelBreakdown?.[channel]?.[key]||0);
+   });
    const period=panel.querySelector("[data-report-period]");
    if(period)period.textContent="Last "+payload.period_days+" days";
    const refreshed=panel.querySelector("[data-report-last-refresh]");
