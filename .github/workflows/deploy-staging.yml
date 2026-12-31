@@ -1,4 +1,4 @@
-name: Deploy Nexauren Discover staging
+name: Deploy Nexauren Discover v2 staging
 
 on:
   push:
@@ -9,9 +9,8 @@ permissions:
   contents: read
 
 concurrency:
-  # Versioned staging lock avoids being blocked by stale queued runs from older workflow revisions.
-  group: nexauren-discover-staging-v2
-  cancel-in-progress: true
+  group: nexauren-discover-staging
+  cancel-in-progress: false
 
 jobs:
   deploy-staging:
@@ -28,27 +27,54 @@ jobs:
         with:
           node-version: 22
 
-      - name: Confirm this workflow targets the test environment
+      - name: Enforce the isolated test deployment target
         run: |
-          grep -Fq '"name": "nexauren-discover"' wrangler.jsonc
-          grep -Fq '"database_name": "discover-test-db"' wrangler.jsonc
-          grep -Fq '"database_id": "6a17feac-47fb-40f5-a4e2-d8c171a16954"' wrangler.jsonc
-          grep -Fq '"pattern": "test.nexaurenstory.com"' wrangler.jsonc
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const config = JSON.parse(fs.readFileSync("wrangler.discover-v2-test.jsonc", "utf8"));
+          if (config.name !== "nexauren-discover" || config.main !== "./worker/rebuild-test.js") throw new Error("Wrong staging Worker.");
+          if (config.assets?.directory !== "./rebuild-site") throw new Error("Wrong staging asset directory.");
+          if (config.routes?.length !== 1 || config.routes[0].pattern !== "test.nexaurenstory.com") throw new Error("Refusing non-test hostname.");
+          if (config.d1_databases?.length !== 1 || config.d1_databases[0].database_name !== "discover-test-db" ||
+              config.d1_databases[0].database_id !== "6a17feac-47fb-40f5-a4e2-d8c171a16954") throw new Error("Refusing non-test D1.");
+          if (config.vars?.DIRECTORY_CANONICAL_ORIGIN !== "https://test.nexaurenstory.com") throw new Error("Wrong canonical origin.");
+          console.log("PASS: test Worker, test hostname and test D1 only.");
+          NODE
+
+      - name: Check Worker and browser modules
+        run: |
+          node --check worker/rebuild-test.js
+          node --check worker/rebuild/api.js
+          node --check worker/discover/auth.js
+          node --input-type=module --check < rebuild-site/js/app.js
+          node --input-type=module --check < rebuild-site/js/firebase-auth.js
+          node --input-type=module --check < rebuild-site/js/pages/account.js
+          node --input-type=module --check < rebuild-site/js/pages/studio.js
+          node --input-type=module --check < rebuild-site/js/pages/public.js
+          node --test test/discover-v2-contract.test.mjs
 
       - name: Install Wrangler
         run: npm install --global wrangler@4
 
-      - name: Deploy and verify only the test Worker and D1
+      - name: Deploy only to test.nexaurenstory.com
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WORKERS_CI_BRANCH: develop
-        run: bash scripts/deploy-staging.sh
+        run: wrangler deploy --config wrangler.discover-v2-test.jsonc
 
-      - name: Verify discovery navigation in a real mobile browser
+      - name: Run real mobile browser and API verification
         env:
-          DISCOVER_STAGING_URL: https://test.nexaurenstory.com
+          DISCOVER_V2_TEST_URL: https://test.nexaurenstory.com
         run: |
           npm install --no-save --package-lock=false playwright
           npx playwright install --with-deps chromium
-          node scripts/verify-staging-browser.mjs
+          node scripts/verify-discover-v2-test.mjs
+
+      - name: Upload mobile verification screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: discover-v2-test-mobile-verification
+          path: discover-v2-test-mobile-home.png
+          if-no-files-found: ignore
+          retention-days: 7
