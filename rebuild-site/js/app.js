@@ -5,9 +5,197 @@ import {publicHeader,footer,toast} from "./components.js";
 import {listings} from "./data.js";
 import {savedIds,saveIds} from "./utils.js";
 import {checkFirebaseAvailability,signInWithGoogle,signInWithEmail,registerWithEmail,sendPasswordReset,getDiscoverToken} from "./firebase-auth.js";
+import {initDiscoverAnalytics,recordDiscoverEvent} from "./analytics.js";
 
 const app=document.getElementById("app");
 const path=(location.pathname.endsWith("/")?location.pathname:location.pathname+"/").replace(/\/{2,}/g,"/");
+
+function safeHttpUrl(value) {
+ try {
+  const url=new URL(value,location.origin);
+  return ["https:","http:"].includes(url.protocol)?url.href:null;
+ } catch { return null; }
+}
+function textNode(tag,className,value) {
+ const element=document.createElement(tag);
+ if(className)element.className=className;
+ element.textContent=String(value||"");
+ return element;
+}
+function renderCatalogCard(item,isSponsored=false) {
+ const article=document.createElement("article");
+ article.className="discovery-card live-discovery-card"+(isSponsored?" sponsored-discovery-card":"");
+ article.dataset.siteId=item.site_id||item.id||"";
+ if(isSponsored&&item.id)article.dataset.campaignId=item.id;
+ const detail="/item/"+encodeURIComponent(item.slug)+"/";
+ const artwork=document.createElement("a");
+ artwork.className="card-art live-card-art";
+ artwork.href=detail;
+ artwork.setAttribute("aria-label","Open "+(item.name||"discovery"));
+ const imageUrl=safeHttpUrl(item.image);
+ if(imageUrl){
+  const image=document.createElement("img");
+  image.src=imageUrl;image.alt="";image.loading="lazy";image.decoding="async";
+  artwork.append(image);
+ }
+ const ribbon=textNode("span","live-card-ribbon",isSponsored?"SPONSORED":item.confidence==="measured"?"MEASURED INTEREST":"APPROVED DISCOVERY");
+ artwork.append(ribbon);
+ const body=document.createElement("div");body.className="card-body";
+ const meta=document.createElement("div");meta.className="card-meta";
+ const type=textNode("span","card-type",(item.category||"Discovery").replaceAll("-"," "));
+ meta.append(type);
+ if(isSponsored&&item.badge){
+  const badge=textNode("span","live-tier-badge "+item.badge,item.badge.toUpperCase());
+  meta.append(badge);
+ }
+ const save=document.createElement("button");
+ save.type="button";save.className="save-button";save.dataset.saveId=item.site_id||item.id||"";
+ save.setAttribute("aria-label","Save "+(item.name||"discovery"));save.setAttribute("aria-pressed","false");save.textContent="♡";
+ const ids=savedIds();if(ids.includes(save.dataset.saveId)){save.setAttribute("aria-pressed","true");save.textContent="♥";}
+ save.addEventListener("click",()=>{
+  const id=save.dataset.saveId,current=savedIds(),exists=current.includes(id);
+  saveIds(exists?current.filter(value=>value!==id):current.concat(id));
+  save.setAttribute("aria-pressed",String(!exists));save.textContent=exists?"♡":"♥";
+  toast(exists?"Removed from saved discoveries.":"Saved to your library on this device.");
+ });
+ meta.append(save);
+ const title=textNode("h3","");
+ const titleLink=textNode("a","",item.name||"Untitled discovery");titleLink.href=detail;title.append(titleLink);
+ const description=textNode("p","",item.description||"An approved public discovery.");
+ const foot=document.createElement("div");foot.className="card-foot";
+ foot.append(textNode("span","",isSponsored?"Priority paid placement":"Organic discovery"));
+ const destination=safeHttpUrl(item.url);
+ if(destination){
+  const outbound=textNode("a","live-outbound-link","Visit website ↗");
+  outbound.href=destination;outbound.target="_blank";outbound.rel="noopener noreferrer";
+  outbound.dataset.outboundSiteId=item.site_id||item.id||"";
+  if(isSponsored){outbound.dataset.campaignId=item.id;outbound.dataset.outboundSiteId=item.site_id;}
+  foot.append(outbound);
+ }else foot.append(textNode("span","",""));
+ body.append(meta,title,description,foot);
+ article.append(artwork,body);
+ return article;
+}
+function renderRealListing(listing) {
+ const main=document.createElement("main");main.className="container live-listing-page";
+ const section=document.createElement("section");section.className="detail-hero";
+ const artwork=document.createElement("div");artwork.className="detail-art live-detail-art";
+ const imageUrl=safeHttpUrl(listing.image);
+ if(imageUrl){const image=document.createElement("img");image.src=imageUrl;image.alt="";image.loading="eager";artwork.append(image);}
+ const content=document.createElement("div");content.className="detail-copy";
+ content.append(textNode("div","kicker","APPROVED DISCOVERY · "+String(listing.category||"").replaceAll("-"," ").toUpperCase()));
+ content.append(textNode("h1","",listing.name));
+ if(listing.tagline)content.append(textNode("p","detail-tagline",listing.tagline));
+ content.append(textNode("p","",listing.description||""));
+ const actions=document.createElement("div");actions.className="detail-actions";
+ const save=document.createElement("button");save.type="button";save.className="button button-secondary";save.dataset.saveId=listing.id;save.textContent="♡ Save discovery";
+ save.addEventListener("click",()=>{
+  const ids=savedIds(),exists=ids.includes(listing.id);
+  saveIds(exists?ids.filter(id=>id!==listing.id):ids.concat(listing.id));
+  save.textContent=exists?"♡ Save discovery":"♥ Saved";
+  save.setAttribute("aria-pressed",String(!exists));
+  toast(exists?"Removed from saved discoveries.":"Saved to your library on this device.");
+ });
+ actions.append(save);
+ const share=document.createElement("button");share.type="button";share.className="button button-secondary";share.dataset.share="/item/"+listing.slug+"/";share.textContent="Share ↗";
+ actions.append(share);
+ const destination=safeHttpUrl(listing.url);
+ if(destination){
+  const visit=textNode("a","button button-primary","Visit official website ↗");
+  visit.href=destination;visit.target="_blank";visit.rel="noopener noreferrer";visit.dataset.outboundSiteId=listing.id;
+  actions.append(visit);
+ }
+ content.append(actions);
+ section.append(artwork,content);main.append(section);
+ const about=document.createElement("section");about.className="detail-section";
+ about.append(textNode("h2","","About this discovery"),textNode("p","",listing.long_description||listing.description||""));
+ main.append(about);
+ if(Array.isArray(listing.features)&&listing.features.length){
+  const features=document.createElement("section");features.className="detail-section";features.append(textNode("h2","","What it offers"));
+  const list=document.createElement("ul");listing.features.forEach(value=>list.append(textNode("li","",value)));features.append(list);main.append(features);
+ }
+ if(Array.isArray(listing.tags)&&listing.tags.length){
+  const tags=document.createElement("section");tags.className="detail-section";tags.append(textNode("h2","","Topics"));
+  const list=document.createElement("div");list.className="tag-list";listing.tags.forEach(value=>list.append(textNode("span","tag",value)));tags.append(list);main.append(tags);
+ }
+ const back=document.createElement("a");back.className="text-link";back.href="/explore/";back.textContent="← Back to Discover";main.append(back);
+ return main;
+}
+async function loadPublicCatalog() {
+ const grids=[...document.querySelectorAll("[data-catalog-organic]")];
+ if(!grids.length)return;
+ const grid=grids[0];
+ const url=new URL("/api/catalog",location.origin);
+ const params=new URLSearchParams(location.search);
+ const query=params.get("q")||"";
+ const category=grid.dataset.categoryFilter||params.get("category")||"";
+ if(query)url.searchParams.set("q",query);
+ if(category)url.searchParams.set("category",category);
+ if(params.get("limit"))url.searchParams.set("limit",params.get("limit"));
+ try{
+  const response=await fetch(url,{headers:{accept:"application/json"},cache:"no-store"});
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Discover catalogue unavailable");
+  const organic=Array.isArray(payload.organic)?payload.organic:[];
+  const featured=Array.isArray(payload.featured)?payload.featured:[];
+  grids.forEach(target=>{
+   target.replaceChildren();
+   const isExplore=location.pathname.startsWith("/explore/");
+   const count=document.querySelector("[data-catalog-count]");
+   if(count)count.textContent=organic.length+" approved discoveries";
+   organic.forEach(item=>target.append(renderCatalogCard(item,false)));
+   target.setAttribute("aria-busy","false");
+   if(!organic.length){
+    const empty=textNode("div","catalog-empty","");
+    empty.append(textNode("h3","","No approved discoveries found yet"));
+    empty.append(textNode("p","","Try another search or explore the categories while new listings are reviewed."));
+    target.append(empty);
+   }
+  });
+  if(featured.length){
+   const section=document.createElement("section");section.className="section container live-featured-section";
+   const heading=document.createElement("div");heading.className="section-head";
+   const copy=document.createElement("div");copy.append(textNode("div","eyebrow","DISCOVER FEATURED"));
+   copy.append(textNode("h2","","Priority discoveries"));
+   copy.append(textNode("p","","Sponsored products receive maximum priority in this clearly labelled space."));
+   heading.append(copy);section.append(heading);
+   const cards=document.createElement("div");cards.className="discovery-grid";
+   featured.forEach(item=>cards.append(renderCatalogCard(item,true)));
+   section.append(cards);
+   const organicSection=grid.closest("section");
+   if(organicSection?.parentNode)organicSection.parentNode.insertBefore(section,organicSection);
+  }
+  initDiscoverAnalytics(document);
+ }catch(error){
+  grids.forEach(target=>{
+   target.replaceChildren();
+   const empty=textNode("div","catalog-empty","");
+   empty.append(textNode("h3","","Discover is reconnecting"));
+   empty.append(textNode("p","","The live catalogue could not be loaded. No preview products are being shown as real listings."));
+   target.append(empty);target.setAttribute("aria-busy","false");
+  });
+  const count=document.querySelector("[data-catalog-count]");if(count)count.textContent="Catalogue temporarily unavailable";
+ }
+}
+async function loadPublicListing() {
+ const match=location.pathname.match(/^\/item\/([^/]+)\/?$/);
+ if(!match)return;
+ try{
+  const response=await fetch("/api/listing?slug="+encodeURIComponent(decodeURIComponent(match[1])),{headers:{accept:"application/json"},cache:"no-store"});
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok||!payload.ok||!payload.listing)return;
+  const app=document.getElementById("app");
+  const wrapper=document.createElement("div");wrapper.className="shell";
+  const header=document.querySelector(".public-header");if(header)wrapper.append(header.cloneNode(true));
+  wrapper.append(renderRealListing(payload.listing));
+  const siteFooter=document.querySelector(".site-footer");if(siteFooter)wrapper.append(siteFooter.cloneNode(true));
+  const toastRegion=document.querySelector(".toast-region");if(toastRegion)wrapper.append(toastRegion.cloneNode(true));
+  app.replaceChildren(wrapper);
+  recordDiscoverEvent("listing_view",{site_id:payload.listing.id,surface:"detail"});
+  initDiscoverAnalytics(app);
+ }catch{}
+}
+
 function render(){
  let html;
  if(path.startsWith("/studio/")) html=renderStudio(path);
@@ -221,3 +409,6 @@ function bindGlobal(){
  }
 }
 render();
+initDiscoverAnalytics(document);
+void loadPublicCatalog();
+void loadPublicListing();
