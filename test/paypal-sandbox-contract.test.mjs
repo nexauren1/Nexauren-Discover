@@ -207,7 +207,7 @@ test("pending capture reconciliation polls PayPal's capture resource and recogni
   const end = api.indexOf("async function createPaypalOrder", start);
   const section = api.slice(start, end);
   assert.match(section, /\/v2\/payments\/captures\//);
-  assert.ok(section.indexOf("/v2/payments/captures/") < section.indexOf("/capture"));
+  assert.ok(section.indexOf("/v2/payments/captures/") < section.indexOf('"/v2/checkout/orders/" + encodeURIComponent(payment.provider_order_id) + "/capture"'));
   assert.match(section, /refreshedCapture\.status === "COMPLETED"/);
   assert.match(section, /recordPendingPaypalCapture\(env, payment, payment\.provider_order_id, refreshedCapture\)/);
 });
