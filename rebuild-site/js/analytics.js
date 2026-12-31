@@ -118,19 +118,25 @@ export function initDiscoverAnalytics(root = document) {
 
     const result = target.closest("[data-result-site-id]");
     if (result && (location.pathname === "/" || location.pathname.startsWith("/explore/") || location.pathname.startsWith("/search/"))) {
-      const campaignId = result.dataset.campaignId || null;
-      recordDiscoverEvent("search_result_click", {
-        site_id: result.dataset.resultSiteId,
-        campaign_id: campaignId,
-        surface: "search"
-      });
-      if (campaignId) {
-        recordDiscoverEvent("campaign_click", {
+      const isOutbound = Boolean(target.closest("[data-outbound-site-id]"));
+      if (!isOutbound) {
+        const campaignId = result.dataset.campaignId || null;
+        const surface = location.pathname.startsWith("/category/") ? "category" :
+          location.pathname.startsWith("/collection/") ? "collection" :
+          location.pathname === "/" ? "home" : "search";
+        recordDiscoverEvent("search_result_click", {
           site_id: result.dataset.resultSiteId,
           campaign_id: campaignId,
-          source: "campaign",
-          surface: "featured"
+          surface
         });
+        if (campaignId) {
+          recordDiscoverEvent("campaign_click", {
+            site_id: result.dataset.resultSiteId,
+            campaign_id: campaignId,
+            source: "campaign",
+            surface: "featured"
+          });
+        }
       }
     }
   }, { capture: true });
@@ -147,12 +153,16 @@ export function initDiscoverAnalytics(root = document) {
         const siteId = card.dataset.siteId;
         if (!siteId) continue;
         const campaignId = card.dataset.campaignId || null;
+        const surface = location.pathname.startsWith("/category/") ? "category" :
+          location.pathname.startsWith("/collection/") ? "collection" :
+          location.pathname === "/" ? (campaignId ? "featured" : "home") :
+          location.pathname.startsWith("/saved/") ? "other" : "explore";
         if (campaignId) {
           recordDiscoverEvent("campaign_impression", {
-            site_id: siteId, campaign_id: campaignId, surface: "featured"
+            site_id: siteId, campaign_id: campaignId, surface
           });
         } else {
-          recordDiscoverEvent("listing_impression", { site_id: siteId, surface: "explore" });
+          recordDiscoverEvent("listing_impression", { site_id: siteId, surface });
         }
         observer.unobserve(card);
       }
@@ -164,10 +174,16 @@ export function initDiscoverAnalytics(root = document) {
       const seen = window.__ndImpressionSeen || (window.__ndImpressionSeen = new WeakSet());
       seen.add(card);
       const siteId = card.dataset.siteId;
-      if (siteId) recordDiscoverEvent(card.dataset.campaignId ? "campaign_impression" : "listing_impression", {
-        site_id: siteId, campaign_id: card.dataset.campaignId || null,
-        surface: card.dataset.campaignId ? "featured" : "explore"
-      });
+      if (siteId) {
+        const campaignId = card.dataset.campaignId || null;
+        const surface = location.pathname.startsWith("/category/") ? "category" :
+          location.pathname.startsWith("/collection/") ? "collection" :
+          location.pathname === "/" ? (campaignId ? "featured" : "home") :
+          location.pathname.startsWith("/saved/") ? "other" : "explore";
+        recordDiscoverEvent(campaignId ? "campaign_impression" : "listing_impression", {
+          site_id: siteId, campaign_id: campaignId, surface
+        });
+      }
     });
   }
 }
