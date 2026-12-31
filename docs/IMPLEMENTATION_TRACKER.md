@@ -37,7 +37,7 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 ## Gate 1 — Firebase identity
 
 - [x] Reuse existing Firebase project ID and existing Worker token-verification helper.
-- [ ] Configure the missing staging Firebase API key and Web App ID through the secure Cloudflare/GitHub variable flow (do not commit secrets).
+- [x] Configure Firebase public client API key and Web App ID in the isolated staging Worker runtime; health reports client_configured. End-to-end account sign-in still needs an owner session test.
 - [x] Implement Google sign-in client flow (end-to-end test blocked by missing staging Firebase client config).
 - [x] Implement email/password registration and login client flows (end-to-end test blocked by missing staging Firebase client config).
 - [x] Implement password reset client flow; sign-out helper added but Studio logout UI still pending.
@@ -92,30 +92,34 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 
 ## Gate 6 — PayPal Sandbox
 
-- [ ] Confirm test credentials exist in staging without exposing values.
-- [ ] Implement server-authoritative order creation.
-- [ ] Implement capture and webhook verification.
-- [ ] Add idempotency and payment-state reconciliation.
-- [ ] Keep live payment functionality disabled.
+- [x] Confirm PayPal client ID and secret bindings exist in the staging Worker without reading or exposing their values; health reports both fields present. Sandbox validity still requires the authenticated Verify Sandbox action.
+- [x] Implement server-authoritative order creation, tied to an authenticated owner and the D1 campaign budget.
+- [x] Implement capture verification, amount/currency reconciliation and PayPal webhook signature verification.
+- [x] Add webhook event deduplication, idempotent capture and payment-state reconciliation.
+- [x] Pin the endpoint and Worker configuration to PayPal Sandbox only; no Live endpoint is included.
+- [x] Apply the additive 0003_paypal_sandbox.sql migration to discover-test-db.
+- [ ] Complete authenticated OAuth credential verification, webhook registration and an end-to-end Sandbox buyer capture.
 
 ## Gate 7 — SEO and favicon
 
 - [x] Add favicon.ico, favicon.svg, favicon-96x96.png and favicon-192x192.png and declare all formats in homepage HTML.
 - [x] Declare /favicon.ico and /favicon.svg in the rebuild homepage HTML.
 - [ ] Verify favicon HTTP status, MIME type and crawler access on deployed staging.
-- [ ] Keep staging noindex.
+- [x] Keep staging noindex: robots.txt blocks crawling and the homepage HTML declares noindex,nofollow.
 - [ ] Verify public-host canonical metadata and sitemap without production changes.
 
 ## Gate 8 — QA and release
 
-- [x] GitHub Actions syntax and contract checks passed (run 52941607659: Worker modules, browser modules and 24 contract tests; 0 failures).
-- [ ] Desktop/tablet/mobile visual and functional checks on the deployed staging domain.
+- [x] GitHub Actions syntax and contract checks passed (run 52945206356: Worker modules, browser modules and 34 contract tests; 0 failures).
+- [x] Deploy Discover v2 to the dedicated staging Worker and test D1; Cloudflare release `discover-rebuild-v2-2026-12-31` verified active on test.nexaurenstory.com.
+- [ ] Desktop/tablet/mobile visual and functional checks on the deployed staging domain; the Playwright route/mobile run is still in progress.
 - [ ] Keyboard and accessibility checks.
 - [ ] Security and abuse tests.
 - [ ] Reconcile reports against source events.
 - [ ] Reconcile package entitlements against fulfilled deliverables.
 - [ ] PayPal Sandbox success and negative-path tests.
-- [ ] Staging-only deployment and rollback verification (not yet performed).
+- [x] Staging-only deployment completed through the dedicated Wrangler config; deployment target guard verifies test Worker, host and D1.
+- [ ] Verify rollback procedure separately.
 - [ ] Owner review before any production release. Production is not deployed or modified by this implementation.
 
 ## Evidence log
@@ -134,3 +138,33 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 | 2026-12-31 | Competitor workspace | Private nd_competitors table, migration, owner-protected API and side-by-side comparison in Owner Studio | Code implemented; Firebase/owner claim needed for runtime use |
 | 2026-12-31 | Listing ownership | Email-matched claim endpoint and My Listings claim panel | Code implemented; end-to-end Firebase test pending |
 | 2026-12-31 | Automated checks | GitHub Actions run 52939374127 / retry completed successfully for syntax and contract tests | Passed; staging runtime QA pending |
+
+
+## Gate 9 — Staging deployment and live readiness (2026-12-31)
+
+- [x] Bind the test Worker to the Discover v2 entry point and the rebuild-site assets directory.
+- [x] Keep the only custom domain route on test.nexaurenstory.com; workers.dev and preview URLs remain disabled.
+- [x] Confirm the test D1 binding is discover-test-db (6a17feac-47fb-40f5-a4e2-d8c171a16954).
+- [x] Configure PayPal environment and webhook URL as Sandbox/test-only.
+- [x] Preserve PayPal client ID and client secret as Cloudflare secret_text bindings; values are not retrieved or printed.
+- [x] Confirm live staging health: D1 connected, Discover schema ready, PayPal Sandbox schema ready, Firebase client configured, PayPal fields present.
+- [x] Confirm public homepage and primary routes respond with Discover v2 content; two approved D1 records are shown, Featured rail is separate and above organic catalogue.
+- [x] Confirm mobile computed grid tracks are two columns (175px + 175px at 390px viewport); fix the Playwright verifier's regex so it counts grid tracks correctly.
+- [x] Confirm staging crawler exclusion through robots.txt Disallow: / and noindex,nofollow in HTML.
+- [x] Confirm private competitor and payment creation APIs reject unauthenticated requests.
+- [ ] Complete the full Playwright mobile and route suite and preserve its screenshot artifact.
+- [ ] Complete a signed-in Firebase owner session test and the authenticated PayPal Sandbox verification/webhook-registration action.
+- [ ] Complete an actual Sandbox buyer approval and capture, including the success and negative paths.
+- [ ] Complete remaining listing create/edit persistence, moderation, campaign detail, Launch Kit generation and editorial fulfilment.
+- [x] Production remains unchanged. No production domain, Worker or database was targeted.
+
+### Staging evidence
+
+| Date | Evidence | Status |
+|---|---|---|
+| 2026-12-31 | Discover v2 contract workflow run 52945206356: 34 tests passed, 0 failed | Passed |
+| 2026-12-31 | Cloudflare deployment on test.nexaurenstory.com, release discover-rebuild-v2-2026-12-31 | Deployed |
+| 2026-12-31 | Live /__health: D1, v2 schema, PayPal Sandbox schema and Firebase client config ready | Passed |
+| 2026-12-31 | Live homepage, Explore, Collections, Pricing, Login, Owner Studio, Competitors, Campaigns and Billing routes | Responding |
+| 2026-12-31 | PayPal credentials fields exist as secret_text; PayPal webhook not registered yet | Needs owner verification |
+| 2026-12-31 | Playwright mobile and route suite | Running |
