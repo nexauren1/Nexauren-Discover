@@ -3132,6 +3132,8 @@ Featured rail uses only active, approved campaigns whose payment status is serve
 - Featured cards remain a single horizontal scrolling rail on mobile.
 - Cards must use real approved listing images where available, otherwise a branded fallback.
 - Blue, Gold and Diamond seals have tier-specific border and glow treatment.
+- An active captured paid promotion also appears as a sponsored badge on its listing detail page.
+- Campaign attribution survives the click from Featured card to listing details and subsequent save/share/outbound actions; the Worker verifies captured payment and active campaign before accepting paid attribution.
 - Diamond is visually strongest, Gold second, Blue third. Sponsored labelling must remain clear.
 - At wider viewport sizes, organic columns expand responsively without reducing mobile readability.
 
