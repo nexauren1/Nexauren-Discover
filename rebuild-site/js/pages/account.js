@@ -35,10 +35,13 @@ export function renderAccount(path){
     '<button class="button button-primary" type="submit">'+(isRegister?"Create account":isForgot?"Send password reset link":isWelcome?"Save interests":"Sign in")+' ↗</button>'+
     '<div class="inline-message" data-auth-message role="status" aria-live="polite"></div></form>';
 
+  const methodNote=mode==="login"
+    ?'<p class="auth-method-note">Use the same sign-in method linked to your account. Google and email/password are separate methods until they are linked.</p>'
+    :"";
   return '<main class="container"><section class="auth-wrap">'+
     '<div class="eyebrow">NEXAUREN DISCOVER</div><h1>'+esc(title)+'</h1><p>'+esc(intro)+'</p>'+
     '<div class="auth-note" data-auth-status role="status">Preparing secure sign-in…</div>'+
-    googleButton+form+
+    googleButton+methodNote+form+
     '<p class="auth-links">'+links+'</p>'+
     '<p class="auth-security">Your sign-in details are handled by our secure identity provider. Nexauren Discover never sees your password.</p>'+
     '</section></main>';

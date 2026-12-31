@@ -128,7 +128,7 @@ try {
   const routes = [
     "/explore/", "/collections/", "/saved/", "/pricing/", "/about/", "/help/",
     "/privacy/", "/terms/", "/login/", "/register/", "/forgot-password/",
-    "/studio/", "/studio/listings/", "/studio/competitors/",
+    "/studio/", "/studio/listings/", "/studio/listings/new/", "/studio/competitors/",
     "/studio/campaigns/", "/studio/campaigns/new/", "/studio/analytics/",
     "/studio/billing/", "/studio/settings/", "/payment/success/", "/payment/cancelled/",
     "/category/tools-software/", "/item/sample-item/"
@@ -155,6 +155,37 @@ try {
   if (!/Sign in to access your workspace|Account connected/i.test(studioBanner)) {
     throw new Error("Owner Studio did not resolve its account state.");
   }
+  await visit("/studio/");
+  const overviewText = await page.locator("#app").innerText();
+  if (/Preview workspace|does not contain a signed-in owner account/i.test(overviewText)) {
+    throw new Error("Owner Studio overview still shows a static preview/account state.");
+  }
+  const studioNav = await page.locator("[data-studio-sidebar]").innerText();
+  if (/Settings/i.test(studioNav)) throw new Error("Unavailable Settings page is still in Owner Studio navigation.");
+
+  await visit("/studio/listings/new/");
+  await page.locator("[data-listing-form]").waitFor({ state: "visible" });
+  for (const selector of ["#listingName", "#listingType", "#listingCategory", "#listingWebsite", "#listingShort", "#listingDescription", "#listingConsent"]) {
+    if (!(await page.locator(selector).isVisible())) throw new Error("Listing form is missing " + selector);
+  }
+  if (await page.locator("[data-wizard-next]").count()) throw new Error("The non-persistent five-step listing wizard is still present.");
+  console.log("PASS listing form, review disclosure and simplified Owner Studio navigation");
+
+  const unauthListingSubmit = await page.request.post(base + "/api/owner/listings", {
+    data: { website_name: "QA Test", product_type: "tool", category_slug: "tools-software", website_url: "https://example.com", short_description: "A long enough example description for a safe QA test.", long_description: "This is a test listing description long enough to satisfy the minimum content rule, but the test is not authorized to create a record.", consent: true }
+  });
+  if (unauthListingSubmit.status() < 400 || unauthListingSubmit.status() >= 500) {
+    throw new Error("Owner listing submission must reject unauthenticated writes without creating records.");
+  }
+  const unauthorizedBody = await unauthListingSubmit.text();
+  if (/FIREBASE_API_KEY|Cloudflare|Worker secret|SQLITE_ERROR|stack trace/i.test(unauthorizedBody)) {
+    throw new Error("Listing API exposed an internal error or configuration detail.");
+  }
+  console.log("PASS listing API rejects unauthenticated writes without exposing internals");
+
+  await visit("/studio/settings/");
+  if (!page.url().endsWith("/studio/")) throw new Error("Legacy Settings route did not redirect to the workspace overview.");
+
   await visit("/studio/campaigns/new/");
   await page.locator("[data-budget-value]").waitFor({ state: "visible" });
   await page.locator("#campaignBudget").evaluate(el => {

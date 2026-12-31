@@ -101,3 +101,10 @@ test("Owner Studio explains actual steps and no longer exposes the fake listing 
   assert.doesNotMatch(studio, /\/studio\/settings\//);
   assert.match(app, /fetch\("\/api\/owner\/listings"/);
 });
+
+test("Owner Studio maps machine auth errors to plain customer-facing guidance", () => {
+  assert.match(app, /function ownerErrorMessage/);
+  assert.match(app, /ownerErrorMessage\(error,/);
+  assert.match(account, /Google and email\/password are separate methods until they are linked/);
+  assert.doesNotMatch(app, /message\.textContent=error\?\.message/);
+});

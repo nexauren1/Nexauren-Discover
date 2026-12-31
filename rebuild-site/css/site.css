@@ -618,3 +618,29 @@ body.mobile-menu-open{overflow:hidden}
 
 /* Account state and checkout copy stay user-facing, never implementation-facing. */
 .preview-banner [data-studio-session-banner]{max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+
+/* Owner Studio: clear status cards and a calmer submission form. */
+.owner-listings-grid,.claimable-listings-grid,.owner-submission-list{display:grid;gap:11px;margin-top:15px}
+.owner-listing-card,.claimable-listing-card,.owner-submission-card{min-width:0;padding:15px;border:1px solid rgba(150,175,210,.16);border-radius:12px;background:linear-gradient(145deg,rgba(26,39,58,.64),rgba(13,21,32,.75))}
+.owner-listing-card h3,.claimable-listing-card h3,.owner-submission-card h3{margin:5px 0 4px;color:var(--text);font:700 13px var(--font-display);overflow-wrap:anywhere}
+.owner-listing-card p,.claimable-listing-card p,.owner-submission-card p{margin:4px 0 0;color:var(--muted);font-size:10px;line-height:1.6;overflow-wrap:anywhere}
+.owner-listing-state{display:inline-flex;padding:5px 8px;border:1px solid rgba(85,211,167,.25);border-radius:99px;color:#8CE2C2;font-size:8px;font-weight:800;letter-spacing:.07em}
+.owner-listing-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.owner-listing-actions .button{min-height:34px;padding:0 11px;font-size:9px}
+.owner-submission-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.owner-submission-status{flex:none;padding:5px 8px;border:1px solid rgba(241,194,110,.25);border-radius:99px;color:#F0CC8C;font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+.owner-submission-status.status-rejected{border-color:rgba(255,130,145,.28);color:#FFB6C0}
+.owner-submission-note{font-size:9px!important}
+.listing-submit-form{display:grid;gap:10px}
+.listing-submit-form .field{min-width:0}
+.listing-submit-form input,.listing-submit-form select,.listing-submit-form textarea{width:100%;max-width:100%;box-sizing:border-box}
+.listing-submit-form textarea{resize:vertical}
+.listing-submit-form .field small{display:block;margin-top:5px;color:var(--subtle);font-size:9px;line-height:1.5}
+.listing-submit-form .consent-field input{width:auto;max-width:none}
+.auth-method-note{margin:13px 0;padding:10px 12px;border-left:2px solid rgba(117,171,255,.42);background:rgba(102,147,218,.055);color:var(--muted);font-size:10px;line-height:1.6}
+@media(max-width:520px){
+ .owner-submission-heading{align-items:flex-start;flex-direction:column;gap:7px}
+ .owner-listing-actions .button{flex:1}
+ .listing-submit-form{padding:15px}
+}
