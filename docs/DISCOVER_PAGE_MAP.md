@@ -32,17 +32,17 @@
 | /privacy/ | Privacy | Staging legal draft; requires final legal review before launch | Placeholder/draft |
 | /terms/ | Terms | Staging commercial terms draft; requires legal review before sales | Placeholder/draft |
 | /admin/ | Administration entry | Restricted admin entry point; must not expose records without server role checks | Placeholder; admin console not implemented |
-| /checkout/:id/ | Checkout status | Payment safety surface, no actual charge until verified server-side flow exists | Placeholder; PayPal Sandbox disabled |
-| /payment/success/ | Payment return | Clearly says browser return is not proof of capture | Placeholder |
-| /payment/cancelled/ | Payment cancelled | Shows cancellation state without activating a campaign | Placeholder |
+| /checkout/:id/ | Checkout status | Payment safety surface, no actual charge until verified server-side flow exists | Reserved route; checkout is initiated from the campaign flow |
+| /payment/success/ | Payment return | Server verifies the PayPal Sandbox order and capture before reporting success | Implemented; requires authenticated owner and an approved Sandbox order |
+| /payment/cancelled/ | Payment cancelled | Shows cancellation state without activating a campaign | Implemented |
 
 ## Account pages
 
 | Route | Page | Role | Current implementation state |
 |---|---|---|---|
-| /login/ | Sign in | Google or email/password sign-in | Firebase client flow implemented; blocked by missing staging Web API key and Web App ID |
-| /register/ | Create account | Email/password registration and verification email | Firebase client flow implemented; blocked by missing staging Web API key and Web App ID |
-| /forgot-password/ | Password reset | Firebase reset email request | Firebase client flow implemented; blocked by missing staging Web API key and Web App ID |
+| /login/ | Sign in | Google or email/password sign-in | Firebase client configuration is present in staging; signed-in end-to-end QA pending |
+| /register/ | Create account | Email/password registration and verification email | Firebase client configuration is present in staging; verified account QA pending |
+| /forgot-password/ | Password reset | Firebase reset email request | Firebase client configuration is present in staging; email reset QA pending |
 
 ## Owner Studio pages
 
@@ -53,11 +53,11 @@
 | /studio/listings/new/ | Create Listing | Five-step listing preparation flow | UI preview; save/moderation API still pending |
 | /studio/listings/:slug/edit/ | Edit Listing | Owner edits for an existing listing | Route present; full authenticated form/API still pending |
 | /studio/competitors/ | Competitor Research | Private competitor records linked to an owned listing | UI and protected GET/POST/DELETE API implemented; requires claimed listing |
-| /studio/campaigns/ | Campaigns | Campaign drafts, package and article reward status | UI and API prepared; no live checkout |
-| /studio/campaigns/new/ | Create Campaign | Budget slider, package rewards, listing selector and secure campaign draft | UI and protected draft API prepared; requires owned listing |
+| /studio/campaigns/ | Campaigns | Campaign drafts, package and article reward status | UI/API deployed; PayPal Sandbox checkout integrated, owner auth and campaign-fulfilment QA pending |
+| /studio/campaigns/new/ | Create Campaign | Budget slider, package rewards, listing selector and secure campaign draft | UI/API deployed; secure Sandbox order flow integrated; requires claimed listing and owner session |
 | /studio/campaigns/:id/ | Campaign detail | Individual campaign state and delivery details | Route placeholder; full detail view pending |
 | /studio/analytics/ | Performance Report | First-party Discover metrics and connected-source states | Report UI/API prepared; reconciliation against deployed event data pending |
-| /studio/billing/ | Billing & Payments | Unified payment history, receipts and payment status | Unified page; PayPal Sandbox flow remains disabled |
+| /studio/billing/ | Billing & Payments | PayPal Sandbox readiness verification and server-confirmed payment history | Deployed; OAuth/webhook registration requires authenticated owner action; test capture QA pending |
 | /studio/settings/ | Settings | Account, profile and security settings | Page placeholder; settings actions pending |
 
 ## Legacy routes consolidated
@@ -127,13 +127,21 @@ Competitor research is an Owner Studio workspace, not a public page. Records are
 
 ## Remaining page-level release gates
 
-- Supply the existing Firebase Web API key and Web App ID through secure staging runtime variables; never commit credentials.
-- Complete and test owner authentication end-to-end.
+- Test Firebase sign-in/registration/reset end to end with an authorized owner account; staging client configuration is now present.
 - Test email-matched listing claiming with a verified account.
 - Complete real create/edit listing persistence and moderation.
 - Complete campaign detail and editorial article fulfillment views.
-- Implement and test PayPal Sandbox order, capture, webhook and idempotency.
+- Verify PayPal Sandbox credentials and register the webhook from Billing; complete a Sandbox buyer order/capture and negative-path tests.
 - Complete report reconciliation against D1 event records.
 - Generate favicon PNG sizes and verify icon URLs on the test host.
-- Desktop/mobile visual QA and accessibility checks.
+- Finish the Playwright mobile and route suite, screenshot artifact and accessibility checks.
 - Keep the test host noindex and do not deploy to production as part of this branch.
+
+
+## Staging deployment update — 2026-12-31
+
+Discover v2 is deployed to the dedicated test Worker and test D1. Live checks confirm public routes render the v2 page structure, Firebase client configuration is available, and Owner Studio pages require a verified session for private data. The homepage places the horizontal Featured rail before the organic catalogue; mobile CSS computes a two-column organic grid at 390px.
+
+PayPal Sandbox is implemented server-side and is configured with test-only API base URL, test webhook destination and secret bindings. Billing includes the Verify Sandbox credentials action and verified payment history. The PayPal OAuth check, webhook registration and buyer capture remain pending an authenticated owner session. Do not treat presence of secret bindings as proof that credentials are valid.
+
+Production has not been deployed or modified.
