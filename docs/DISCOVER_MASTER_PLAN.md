@@ -3145,3 +3145,40 @@ Competitor research is located at /studio/competitors/. Records are private to a
 
 The complete public/account/Studio route inventory and status are recorded in `docs/DISCOVER_PAGE_MAP.md`. A page being present in source code does not mean its upstream capability is complete. Staging Firebase configuration, verified ownership, listing create/edit and moderation, campaign fulfilment, PayPal Sandbox, data reconciliation and favicon verification remain separate release gates.
 
+
+
+---
+
+# 31. Staging release status — 2026-12-31
+
+## 31.1 Isolated test deployment
+
+Discover v2 has been deployed to the dedicated staging Worker through `wrangler.discover-v2-test.jsonc`. The configuration is guarded to permit only:
+- Worker: `nexauren-discover`
+- Host: `test.nexaurenstory.com`
+- Asset source: `rebuild-site`
+- Database: `discover-test-db` (test D1)
+
+The deployed Worker release reports `discover-rebuild-v2-2026-12-31`. The production Worker, domain and database were not targeted or modified. Staging remains noindex and has a crawler-wide `Disallow: /` rule.
+
+## 31.2 Firebase and PayPal readiness
+
+Firebase public client configuration is now present in the staging Worker and the live health endpoint reports `client_configured`. The full sign-in and verified-owner journey still requires a real owner session test.
+
+PayPal payment code is implemented against the PayPal Sandbox API only. Client ID and secret bindings exist as Cloudflare Worker secrets; their values are never retrieved or exposed. The health endpoint confirms both bindings are non-empty, but cannot prove that they are valid Sandbox credentials. An authenticated owner must use **Verify Sandbox credentials** in Billing & Payments. That action validates OAuth and registers the test webhook. A Sandbox buyer checkout and completed capture still need to be exercised end to end before payment readiness can be marked complete. There is no Live endpoint or production payment configuration in this staging implementation.
+
+## 31.3 Implemented Sandbox payment routes
+
+- `POST /api/payments/verify-sandbox`: verifies Sandbox credentials and registers the test webhook.
+- `POST /api/payments/create-order`: creates an order using the authenticated owner's saved campaign and server-side amount.
+- `POST /api/payments/capture-order`: reconciles the approved order and confirms completed capture before activating the campaign.
+- `POST /api/payments/webhook`: validates PayPal webhook signatures, handles approval/capture/refund/reversal events and deduplicates event IDs.
+- `GET /api/owner/payments`: lists server-confirmed payment records for the owner.
+
+The additive test migration `0003_paypal_sandbox.sql` creates webhook configuration and event-deduplication tables in test D1 only.
+
+## 31.4 Verification evidence and remaining gates
+
+The latest contract workflow reports 34 passing tests. The live staging health, Firebase configuration, catalog/category APIs, unauthenticated protection of owner/payment endpoints and key route responses have been checked. The mobile browser test has confirmed the CSS grid computes two tracks at a 390px viewport; the automated checker was corrected to count tracks accurately. The full Playwright mobile/route pass and screenshot artifact are still pending.
+
+Before any production review, complete: signed-in Firebase owner flow, authenticated PayPal Sandbox OAuth/webhook registration, a test-buyer capture and negative payment paths, listing persistence/moderation, campaign fulfilment and the remaining accessibility/security/reconciliation checks.
