@@ -3,7 +3,7 @@ import {renderStudio} from "./pages/studio.js";
 import {renderAccount} from "./pages/account.js";
 import {publicHeader,footer,toast} from "./components.js";
 import {savedIds,saveIds} from "./utils.js";
-import {checkFirebaseAvailability,signInWithGoogle,signInWithEmail,registerWithEmail,sendPasswordReset,getDiscoverToken} from "./firebase-auth.js";
+import {checkFirebaseAvailability,signInWithGoogle,signInWithEmail,registerWithEmail,sendPasswordReset,getDiscoverToken,signOutDiscover} from "./firebase-auth.js";
 import {initDiscoverAnalytics,recordDiscoverEvent} from "./analytics.js";
 
 const app=document.getElementById("app");
@@ -690,6 +690,43 @@ async function loadOwnerCompetitors() {
   });
  }
  await loadList();
+}
+
+async function loadStudioSession() {
+ if(!path.startsWith("/studio/"))return;
+ const state=document.querySelector("[data-studio-account-state]");
+ const banner=document.querySelector("[data-studio-session-banner]");
+ const signIn=document.querySelector("[data-studio-signin]");
+ const signOut=document.querySelector("[data-studio-signout]");
+ try{
+  const token=await getDiscoverToken();
+  const response=await fetch("/api/session",{headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"});
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Owner session could not be verified.");
+  const label=payload.user?.display_name||payload.user?.email||"Verified account";
+  if(state)state.textContent=label;
+  if(banner)banner.textContent="Signed in · verified owner session";
+  if(signIn)signIn.hidden=true;
+  if(signOut)signOut.hidden=false;
+ }catch{
+  if(state)state.textContent="Guest preview";
+  if(banner)banner.textContent="Sign in to manage listings, reports and campaigns";
+  if(signIn)signIn.hidden=false;
+  if(signOut)signOut.hidden=true;
+ }
+ if(signOut&&!signOut.dataset.bound){
+  signOut.dataset.bound="true";
+  signOut.addEventListener("click",async()=>{
+   signOut.disabled=true;
+   try{
+    await signOutDiscover();
+    location.href="/login/";
+   }catch(error){
+    toast(error?.message||"Could not sign out.");
+    signOut.disabled=false;
+   }
+  });
+ }
 }
 
 function render(){
