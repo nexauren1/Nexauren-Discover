@@ -77,8 +77,16 @@ try {
   const featuredPosition = await page.locator("[data-catalog-featured]").evaluate(el => el.getBoundingClientRect().top);
   const organicPosition = await page.locator("[data-catalog-organic]").evaluate(el => el.getBoundingClientRect().top);
   if (featuredPosition >= organicPosition) throw new Error("Featured rail must appear before organic results.");
-  const columns = await page.locator("[data-catalog-organic]").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length);
-  if (columns !== 2) throw new Error("Mobile organic listing grid must be two columns; found " + columns + ".");
+  const gridMetrics = await page.locator("[data-catalog-organic]").evaluate(el => {
+    const style = getComputedStyle(el);
+    return { className: el.className, display: style.display, template: style.gridTemplateColumns,
+      columns: style.gridTemplateColumns.split(/\\s+/).filter(Boolean).length,
+      width: Math.round(el.getBoundingClientRect().width),
+      mobileQuery: matchMedia("(max-width:760px)").matches };
+  });
+  if (gridMetrics.columns !== 2 || gridMetrics.display !== "grid") {
+    throw new Error("Mobile organic listing grid must be two columns: " + JSON.stringify(gridMetrics));
+  }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   if (overflow) throw new Error("Homepage has horizontal overflow at 390px.");
 
