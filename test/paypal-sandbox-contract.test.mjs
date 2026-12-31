@@ -167,3 +167,27 @@ test("pending payment messages never invite a second checkout attempt", () => {
   const messages = api.slice(start, end);
   assert.match(messages, /Do not submit another payment until its status is reconciled/);
 });
+
+
+test("PayPal reconciliation never starts a second capture while any campaign order is pending", () => {
+  const reconcileStart = api.indexOf("async function reconcilePaypalPayment");
+  const reconcileEnd = api.indexOf("async function paypalWebhook", reconcileStart);
+  const reconcile = api.slice(reconcileStart, reconcileEnd);
+  assert.match(reconcile, /const hasPendingReview\s*=\s*payment\.payment_status\s*===\s*"review"\s*\|\|\s*orders\.some/);
+  assert.match(reconcile, /allowNewCapture:\s*!hasPendingReview\s*&&\s*order\.status\s*!==\s*"review"/);
+
+  const createStart = api.indexOf("async function createPaypalOrder");
+  const createEnd = api.indexOf("async function verifyPaypalSandbox", createStart);
+  const create = api.slice(createStart, createEnd);
+  assert.match(create, /provider_order_id:unresolved\.provider_order_id,payment_status:"review"\}\s*,?\s*\{allowNewCapture:false\}/);
+
+  const returnStart = api.indexOf("async function capturePaypalOrderRoute");
+  const returnEnd = api.indexOf("async function reconcilePaypalPayment", returnStart);
+  const returnRoute = api.slice(returnStart, returnEnd);
+  assert.match(returnRoute, /allowNewCapture:orderState\?\.status!=="review"&&payment\.payment_status!=="review"/);
+
+  const webhookStart = api.indexOf("async function paypalWebhook");
+  const webhookEnd = api.indexOf("async function ownerPayments", webhookStart);
+  const webhook = api.slice(webhookStart, webhookEnd);
+  assert.match(webhook, /allowNewCapture:orderState\?\.status!=="review"&&payment\.payment_status!=="review"/);
+});
