@@ -6,6 +6,7 @@ const api = await readFile(new URL("../worker/rebuild/api.js", import.meta.url),
 const worker = await readFile(new URL("../worker/rebuild-test.js", import.meta.url), "utf8");
 const migration = await readFile(new URL("../migrations/rebuild-test/0003_paypal_sandbox.sql", import.meta.url), "utf8");
 const wrangler = JSON.parse(await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
+const stagingWrangler = JSON.parse(await readFile(new URL("../wrangler.discover-v2-test.jsonc", import.meta.url), "utf8"));
 const app = await readFile(new URL("../rebuild-site/js/app.js", import.meta.url), "utf8");
 const studio = await readFile(new URL("../rebuild-site/js/pages/studio.js", import.meta.url), "utf8");
 const publicPages = await readFile(new URL("../rebuild-site/js/pages/public.js", import.meta.url), "utf8");
@@ -22,6 +23,12 @@ test("Discover v2 deploy target is isolated to the test Worker and test D1", () 
   assert.ok(wrangler.secrets.required.includes("PAYPAL_CLIENT_SECRET"));
   assert.equal(wrangler.workers_dev, false);
   assert.equal(wrangler.preview_urls, false);
+  assert.equal(stagingWrangler.main, "./worker/rebuild-test.js");
+  assert.equal(stagingWrangler.assets.directory, "./rebuild-site");
+  assert.deepEqual(stagingWrangler.routes.map(route => route.pattern), ["test.nexaurenstory.com"]);
+  assert.equal(stagingWrangler.d1_databases[0].database_id, "6a17feac-47fb-40f5-a4e2-d8c171a16954");
+  assert.equal(stagingWrangler.vars.PAYPAL_ENVIRONMENT, "sandbox");
+  assert.equal(stagingWrangler.vars.PAYPAL_WEBHOOK_URL, "https://test.nexaurenstory.com/api/payments/webhook");
 });
 
 test("PayPal API endpoint is pinned to Sandbox and live checkout is not present", () => {
