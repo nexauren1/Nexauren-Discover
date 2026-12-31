@@ -75,6 +75,12 @@ When this occurs:
 
 A `PENDING_REVIEW` result is not fixed by changing the webhook URL, recreating the order, or deploying the Worker again. The PayPal Sandbox transaction must change state at PayPal before Discover can activate the campaign. Do not delete or rewrite pending payment records to make a campaign appear paid.
 
+### Turn off Sandbox Payment Review for normal checkout tests
+
+PayPal Sandbox can deliberately hold captures for manual review. To test the normal successful checkout path, open the PayPal Developer Dashboard, go to **Testing Tools → Sandbox Accounts**, locate the **Business (seller)** account whose REST app credentials are configured on the Discover test Worker, and open **View/Edit → Settings**. Set **Payment Review** to **Off**. Use a **Personal (buyer)** Sandbox account for the checkout. PayPal's current Sandbox guide confirms the Business account is the seller and the Personal account is the buyer; the Payment Review switch controls whether test captures are held for review.
+
+This setting applies only to the Sandbox seller used for testing. Do not change Live account settings or replace production credentials. After changing it, use a new small Sandbox test purchase to verify that PayPal returns `COMPLETED`. Existing captures already marked `PENDING_REVIEW` must remain in reconciliation; do not pay for them again or rewrite their database status.
+
 ## Safe verification checklist
 
 Before running a new Sandbox purchase, verify:
