@@ -297,7 +297,35 @@ async function loadPublicListing() {
  }
 }
 
-async function loadOwnerAnalytics() {
+async async function completePaypalReturn() {
+ if(location.pathname!=="/payment/success/")return;
+ const status=document.querySelector("[data-paypal-capture-status]");
+ if(!status)return;
+ const params=new URLSearchParams(location.search);
+ const orderId=params.get("token");
+ if(!orderId){
+  status.textContent="No PayPal order reference was returned. No campaign has been activated.";
+  return;
+ }
+ status.textContent="Verifying the PayPal Sandbox capture with Discover…";
+ try{
+  const token=await getDiscoverToken();
+  const response=await fetch("/api/payments/capture-order",{
+   method:"POST",
+   headers:{"content-type":"application/json",authorization:"Bearer "+token,accept:"application/json"},
+   body:JSON.stringify({order_id:orderId})
+  });
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"The payment could not be verified.");
+  status.textContent="Sandbox payment verified. Campaign "+payload.payment.campaign_id+" is now active in Discover.";
+  status.classList.add("is-success");
+ }catch(error){
+  status.textContent=(error?.message||"The capture is still awaiting verification.")+" No campaign is activated until the server confirms payment.";
+  status.classList.add("is-error");
+ }
+}
+
+function loadOwnerAnalytics() {
  const panel=document.querySelector("[data-owner-analytics]");
  if(!panel)return;
  const message=panel.querySelector("[data-report-message]");
@@ -431,7 +459,36 @@ async function loadOwnerCampaigns() {
     card.append(textNode("p","owner-campaign-dates",(campaign.starts_at||"Start pending")+" → "+(campaign.ends_at||"End pending")));
    }
    if(campaign.status==="draft"||campaign.status==="pending_payment"){
-    card.append(textNode("p","owner-campaign-note","Draft saved. No payment has been created or captured."));
+    card.append(textNode("p","owner-campaign-note","Draft saved. No payment has been captured."));
+    const checkout=document.createElement("button");
+    checkout.type="button";checkout.className="button button-primary campaign-checkout-button";
+    checkout.textContent="Continue to PayPal Sandbox ↗";
+    checkout.addEventListener("click",async()=>{
+     checkout.disabled=true;
+     if(message)message.textContent="Starting secure Sandbox checkout…";
+     try{
+      const sessionToken=await getDiscoverToken();
+      const response=await fetch("/api/payments/create-order",{
+       method:"POST",
+       headers:{"content-type":"application/json",authorization:"Bearer "+sessionToken,accept:"application/json"},
+       body:JSON.stringify({campaign_id:campaign.id})
+      });
+      const payment=await response.json().catch(()=>({}));
+      if(!response.ok||!payment.ok)throw new Error(payment?.error?.message||"PayPal Sandbox checkout could not start.");
+      if(payment.approval_url){location.assign(payment.approval_url);return;}
+      if(payment.payment?.status==="captured"){
+       if(message)message.textContent="Payment already verified. Your campaign is active.";
+       void loadOwnerCampaigns();
+       void loadOwnerPayments();
+       return;
+      }
+      throw new Error("PayPal did not return an approval link.");
+     }catch(error){
+      if(message)message.textContent=error?.message||"PayPal Sandbox checkout could not start.";
+      checkout.disabled=false;
+     }
+    });
+    card.append(checkout);
    }
    if(campaign.tracked_url&&(campaign.package_id==="gold"||campaign.package_id==="diamond")){
     const share=document.createElement("div");share.className="campaign-share-actions";
@@ -448,6 +505,61 @@ async function loadOwnerCampaigns() {
  }catch(error){
   if(message)message.textContent=(error?.message||"Sign in with a verified account to view campaigns.")+" Open Sign in to continue.";
  }
+}
+
+async function loadOwnerPayments() {
+ const root=document.querySelector("[data-owner-payments]");
+ if(!root)return;
+ const message=root.querySelector("[data-payment-list-message]");
+ const list=root.querySelector("[data-payment-list]");
+ const verify=root.querySelector("[data-paypal-verify]");
+ const renderMessage=(value,isError=false)=>{if(message){message.textContent=value;message.classList.toggle("is-error",isError);}};
+ const load=async()=>{
+  try{
+   const token=await getDiscoverToken();
+   const response=await fetch("/api/owner/payments",{headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"});
+   const payload=await response.json().catch(()=>({}));
+   if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Payment history could not be loaded.");
+   if(list){
+    list.replaceChildren();
+    const payments=payload.payments||[];
+    if(!payments.length){list.append(textNode("div","catalog-empty","No PayPal Sandbox transactions yet."));}
+    payments.forEach(payment=>{
+     const card=document.createElement("article");card.className="owner-payment-card";
+     const title=textNode("strong","",payment.campaign_name||payment.website_name||"Campaign payment");
+     const status=textNode("span","payment-status status-"+String(payment.status||"created"),String(payment.status||"created").replaceAll("_"," "));
+     const amount=textNode("b","",new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(Number(payment.amount||0)));
+     const meta=textNode("small","",String(payment.package_id||"").toUpperCase()+" · "+(payment.captured_at||payment.created_at||"Pending"));
+     card.append(title,status,amount,meta);
+     if(payment.provider_capture_id)card.append(textNode("small","payment-reference","Sandbox capture reference: "+payment.provider_capture_id));
+     list.append(card);
+    });
+   }
+   if(message&&!message.dataset.verified)renderMessage("Payment records are read directly from Discover's test database. No live payments are enabled.");
+  }catch(error){
+   renderMessage((error?.message||"Sign in to see payment history.")+" Open Sign in to continue.",true);
+  }
+ };
+ if(verify&&!verify.dataset.bound){
+  verify.dataset.bound="true";
+  verify.addEventListener("click",async()=>{
+   verify.disabled=true;renderMessage("Checking PayPal Sandbox credentials and registering the test webhook…");
+   try{
+    const token=await getDiscoverToken();
+    const response=await fetch("/api/payments/verify-sandbox",{
+     method:"POST",
+     headers:{"content-type":"application/json",authorization:"Bearer "+token,accept:"application/json"},
+     body:"{}"
+    });
+    const payload=await response.json().catch(()=>({}));
+    if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"PayPal Sandbox verification failed.");
+    if(message)message.dataset.verified="true";
+    renderMessage("PayPal Sandbox credentials verified. The test webhook is registered and checkout is ready.");
+   }catch(error){renderMessage(error?.message||"PayPal Sandbox verification failed.",true);}
+   finally{verify.disabled=false;}
+  });
+ }
+ await load();
 }
 
 async function loadOwnerListingsPage() {
@@ -953,10 +1065,28 @@ function bindGlobal(){
     const payload=await response.json().catch(()=>({}));
     if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Campaign draft could not be saved.");
     message.classList.add("show");
-    message.textContent=tier.name+" draft saved for "+payload.campaign.listing_name+". "+payload.campaign.articles_entitled+" article entitlement(s) recorded. No payment has been created or taken.";
-    campaignForm.reset();
-    if(budget){budget.value="5";updateBudget();}
-    await loadOwnedListings();
+    message.textContent=tier.name+" draft saved. Preparing PayPal Sandbox checkout…";
+    const paymentResponse=await fetch("/api/payments/create-order",{
+     method:"POST",
+     headers:{"content-type":"application/json",authorization:"Bearer "+token,accept:"application/json"},
+     body:JSON.stringify({campaign_id:payload.campaign.id})
+    });
+    const payment=await paymentResponse.json().catch(()=>({}));
+    if(!paymentResponse.ok||!payment.ok){
+     message.textContent="Campaign draft saved. Checkout is not ready yet: "+(payment?.error?.message||"PayPal Sandbox setup required.")+" You can continue this draft from Campaigns after configuring the Sandbox credentials.";
+     const link=document.createElement("a");link.href="/studio/campaigns/";link.className="button button-secondary";link.textContent="Open saved campaigns";
+     message.append(" ",link);
+     await loadOwnedListings();
+     return;
+    }
+    if(payment.approval_url){location.assign(payment.approval_url);return;}
+    if(payment.payment?.status==="captured"){
+     message.textContent="Payment was already verified and the campaign is active.";
+     campaignForm.reset();
+     if(budget){budget.value="5";updateBudget();}
+     return;
+    }
+    throw new Error("PayPal did not return an approval link.");
    }catch(error){
     message.classList.add("show");
     message.textContent=error?.message||"Campaign draft could not be saved.";
@@ -980,8 +1110,10 @@ if(legacyRedirects[path]){
  void loadPublicCategories();
  void loadPublicCatalog();
  void loadPublicListing();
+ void completePaypalReturn();
  void loadSavedListings();
  void loadOwnerAnalytics();
  void loadOwnerCampaigns();
  void loadOwnerCompetitors();
+ void loadOwnerPayments();
 }
