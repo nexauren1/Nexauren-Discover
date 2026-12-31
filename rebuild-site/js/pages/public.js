@@ -1,84 +1,147 @@
-import {categories,listings,collections} from "../data.js";
+import {categories,collections} from "../data.js";
 import {esc} from "../utils.js";
-import {pageIntro,listingCard,categoryCard,emptyState} from "../components.js";
+import {pageIntro,categoryCard,emptyState} from "../components.js";
+
+function catalogSection(title,description,kind="organic"){
+  return '<section class="section container catalog-section">'+
+    '<div class="section-head"><div><div class="eyebrow">'+(kind==="featured"?"PRIORITY DISCOVERIES":"THE DISCOVER CATALOGUE")+'</div>'+
+    '<h2>'+esc(title)+'</h2><p>'+esc(description)+'</p></div></div>'+
+    '<div class="'+(kind==="featured"?"featured-track":"discovery-grid live-catalog-grid")+'" data-catalog-'+kind+' aria-busy="true"></div>'+
+    '</section>';
+}
 
 function home(){
-  return '<main><section class="hero container"><div class="hero-copy"><div class="eyebrow">A more intentional way to explore</div><h1>Discover<br><span>something better.</span></h1><p>Explore useful products, innovative tools, independent businesses and ideas worth knowing. Less noise. More discoveries that help you move forward.</p><form class="hero-search" action="/search/" method="get" role="search"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.4"/><path d="m16 16 4.2 4.2"/></svg><input name="q" type="search" placeholder="Search tools, products, businesses and ideas…" aria-label="Search Discover"><button class="button button-primary">Explore <span>↗</span></button></form><div class="hero-chips"><span>Start with</span><a class="chip" href="/category/ai/">AI & automation</a><a class="chip" href="/category/business/">Business</a><a class="chip" href="/category/design/">Design</a></div><div class="hero-proof"><span class="proof-icon">✓</span> Useful over viral · New voices welcome · Curated for discovery</div></div><div class="hero-visual"><div class="hero-glow"></div><div class="hero-board"><div class="board-top"><span class="board-window-dots"><i></i><i></i><i></i></span><span>THE DISCOVERY EDIT</span><span>01 / 04</span></div><div class="board-feature"><div class="board-kicker">A CURATED STARTING POINT</div><h2>Make space<br>for better ideas.</h2><p>Thoughtful tools for thoughtful work.</p></div><div class="board-grid"><div class="board-tile"><i>01 / BUILD</i><b>Make it real</b><small>Ideas into action</small></div><div class="board-tile"><i>02 / CREATE</i><b>Think clearly</b><small>Room to explore</small></div><div class="board-tile"><i>03 / GROW</i><b>Move forward</b><small>Progress with purpose</small></div></div></div><div class="float-note top"><span class="proof-icon">✳</span><span><strong>Thoughtfully selected</strong><small>Discover with intention</small></span></div><div class="float-note bottom"><span class="proof-icon">↗</span><span><strong>Fresh perspectives</strong><small>New ideas, every week</small></span></div></div></section><div class="container signal-row"><div><b>01</b> Useful over viral</div><div><b>02</b> New voices welcome</div><div><b>03</b> Clear sponsored labels</div><div class="signal-end">MADE FOR THE CURIOUS ✳</div></div><section class="section container"><div class="section-head"><div><div class="eyebrow">START SOMEWHERE</div><h2>Explore by interest</h2><p>Follow a thread. See where it takes you.</p></div><a class="text-link" href="/categories/">All categories ↗</a></div><div class="category-grid">'+categories.slice(0,6).map(categoryCard).join("")+'</div></section><section class="section container"><div class="section-head"><div><div class="eyebrow">THE EDITOR’S DESK</div><h2>A few things worth a closer look.</h2><p>Distinct ideas, selected for the ways they can help people make progress.</p></div><a class="text-link" href="/collections/">View collections ↗</a></div><div class="editorial-grid"><a class="editorial-card" href="/collection/creative-momentum/"><div class="editorial-art large"><span>THE CREATOR’S TOOLKIT</span><strong>Make room for<br>creative momentum.</strong></div><div class="editorial-card-body"><span class="kicker">COLLECTION · EDITORIAL PREVIEW</span><h3>Move from inspiration to finished work</h3><p>Tools and resources for thoughtful creative work.</p></div></a><a class="editorial-card" href="/collection/small-business/"><div class="editorial-art"><span>FIELD NOTES · SMALL BUSINESS</span><strong>Build with<br>a clearer view.</strong></div><div class="editorial-card-body"><span class="kicker">SMALL BUSINESS</span><h3>Make decisions with more clarity</h3><p>Practical resources for independent teams.</p></div></a><a class="editorial-card" href="/collection/thoughtful-automation/"><div class="editorial-art"><span>TOOLS, NOT HYPE</span><strong>Explore AI<br>with intention.</strong></div><div class="editorial-card-body"><span class="kicker">DISCOVERY GUIDE</span><h3>Find automation that fits your work</h3><p>A more considered place to begin.</p></div></a></div></section><section class="section container"><div class="section-head"><div><div class="eyebrow">RECENTLY DISCOVERED</div><h2>Fresh finds</h2><p>Live approved listings, ranked by validated interest, quality and relevance.</p></div><a class="text-link" href="/explore/?sort=newest">Explore all ↗</a></div><div class="discovery-grid" data-catalog-organic aria-busy="true"></div></section><section class="section container"><div class="section-head"><div><div class="eyebrow">FOLLOW YOUR CURIOSITY</div><h2>Collections to keep exploring</h2><p>Curated themes that connect useful ideas.</p></div><a class="text-link" href="/collections/">All collections ↗</a></div><div class="discovery-grid">'+collections.slice(0,3).map((c,i)=>'<a class="editorial-card" href="/collection/'+esc(c.slug)+'/"><div class="editorial-art"><span>CURATED COLLECTION · 0'+(i+1)+'</span><strong>'+esc(c.title)+'</strong></div><div class="editorial-card-body"><h3>'+esc(c.title)+'</h3><p>'+esc(c.desc)+'</p></div></a>').join("")+'</div></section><section class="container promo-band"><div><div class="eyebrow">FOR MAKERS, FOUNDERS & TEAMS</div><h2>Built something worth discovering?</h2><p>Give your work a considered place to be seen. Publish a listing and manage its presence from Owner Studio.</p></div><a class="button button-primary" href="/studio/">Explore Owner Studio ↗</a></section></main>';
+  const categoryLinks=categories.slice(0,6).map(category=>
+    '<a class="chip" href="/category/'+esc(category.slug)+'/">'+esc(category.name)+'</a>'
+  ).join("");
+  return '<main>'+
+    '<section class="hero container"><div class="hero-copy">'+
+      '<div class="eyebrow">A more intentional way to explore</div>'+
+      '<h1>Discover<br><span>something better.</span></h1>'+
+      '<p>Find useful products, thoughtful tools, independent businesses and ideas worth knowing. Less noise. More discoveries that help you move forward.</p>'+
+      '<form class="hero-search" action="/explore/" method="get" role="search">'+
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4"/><path d="m16 16 4.2 4.2"/></svg>'+
+        '<input name="q" type="search" placeholder="Search products, tools and businesses…" aria-label="Search Discover">'+
+        '<button class="button button-primary">Explore <span>↗</span></button>'+
+      '</form>'+
+      '<div class="home-filter-row"><span>Explore by interest</span>'+categoryLinks+'</div>'+
+      '<div class="hero-proof"><span class="proof-icon">✓</span> Useful over viral · Verified listings · Clear sponsored labels</div>'+
+    '</div><div class="hero-visual"><div class="hero-glow"></div><div class="hero-board">'+
+      '<div class="board-top"><span class="board-window-dots"><i></i><i></i><i></i></span><span>THE DISCOVERY EDIT</span><span>01 / 04</span></div>'+
+      '<div class="board-feature"><div class="board-kicker">A BETTER PLACE TO BEGIN</div><h2>Find what<br>moves you forward.</h2><p>Useful products. Clear choices. Better discovery.</p></div>'+
+      '<div class="board-grid"><div class="board-tile"><i>01 / BUILD</i><b>Build better</b><small>Tools for real work</small></div><div class="board-tile"><i>02 / CREATE</i><b>Create more</b><small>Room for new ideas</small></div><div class="board-tile"><i>03 / GROW</i><b>Grow clearly</b><small>Find your next step</small></div></div>'+
+    '</div><div class="float-note top"><span class="proof-icon">✳</span><span><strong>Verified discoveries</strong><small>Selected for usefulness</small></span></div><div class="float-note bottom"><span class="proof-icon">↗</span><span><strong>Promoted transparently</strong><small>Sponsored means sponsored</small></span></div></div></section>'+
+    '<div class="container signal-row"><div><b>01</b> Useful over viral</div><div><b>02</b> New voices welcome</div><div><b>03</b> Clear sponsored labels</div><div class="signal-end">MADE FOR THE CURIOUS ✳</div></div>'+
+    catalogSection("Featured discoveries","Paid campaigns appear first in this clearly labelled priority space.","featured")+
+    catalogSection("Explore the catalogue","Approved products ranked by measured interest, quality and relevance.","organic")+
+    '<section class="section container"><div class="section-head"><div><div class="eyebrow">BROWSE THE CATALOGUE</div><h2>Explore by category</h2><p>Choose a subject and find products that fit.</p></div><a class="text-link" href="/explore/">All discoveries ↗</a></div>'+
+      '<div class="category-grid">'+categories.slice(0,8).map(categoryCard).join("")+'</div></section>'+
+    '<section class="section container"><div class="section-head"><div><div class="eyebrow">CURATED STARTING POINTS</div><h2>Explore a collection</h2><p>Useful themes that make the catalogue easier to navigate.</p></div><a class="text-link" href="/collections/">All collections ↗</a></div>'+
+      '<div class="collection-grid">'+collections.slice(0,3).map((item,index)=>'<a class="editorial-card" href="/collection/'+esc(item.slug)+'/"><div class="editorial-art"><span>COLLECTION · 0'+(index+1)+'</span><strong>'+esc(item.title)+'</strong></div><div class="editorial-card-body"><h3>'+esc(item.title)+'</h3><p>'+esc(item.desc)+'</p></div></a>').join("")+'</div></section>'+
+    '<section class="container promo-band"><div><div class="eyebrow">FOR MAKERS, FOUNDERS & TEAMS</div><h2>Built something worth discovering?</h2><p>Claim your listing, understand your performance and promote it with transparent campaign options.</p></div><a class="button button-primary" href="/studio/">Open Owner Studio ↗</a></section>'+
+  '</main>';
 }
+
 function explore(){
-  const params=new URLSearchParams(location.search),q=(params.get("q")||"").toLowerCase(),cat=params.get("category")||"",sort=params.get("sort")||"recommended";
-  let result=listings.filter(x=>(!cat||x.categorySlug===cat||x.category===cat)&&(!q||[x.name,x.category,x.description,x.tags.join(" ")].join(" ").toLowerCase().includes(q)));
-  if(sort==="newest")result=result.slice().reverse();
-  if(sort==="trending")result=result.slice().sort((a,b)=>a.name.localeCompare(b.name));
-  return pageIntro("THE DISCOVERY CATALOGUE","Explore useful discoveries","Browse approved tools, products, apps, independent businesses and ideas, ordered by real interest and quality.")+'<main class="container"><form class="filter-panel" action="/explore/" method="get"><input class="search-input" name="q" value="'+esc(params.get("q")||"")+'" placeholder="Search by name, category or idea"><select name="category"><option value="">All categories</option>'+categories.map(c=>'<option value="'+esc(c.slug)+'" '+(cat===c.slug?'selected':'')+'>'+esc(c.name)+'</option>').join("")+'</select><select name="sort"><option value="recommended" '+(sort==="recommended"?'selected':'')+'>Recommended</option><option value="trending" '+(sort==="trending"?'selected':'')+'>Trending</option><option value="newest" '+(sort==="newest"?'selected':'')+'>Newest</option></select><button class="button button-primary">Apply filters</button><a class="button button-secondary" href="/explore/">Reset</a></form><div class="section-head"><div><h2 data-catalog-count>Loading approved discoveries…</h2><p>Results are ranked using measured activity when enough valid data is available.</p></div></div><div class="discovery-grid" data-catalog-organic aria-busy="true"></div></main>';
+  const params=new URLSearchParams(location.search),query=params.get("q")||"",category=params.get("category")||"",sort=params.get("sort")||"recommended";
+  return pageIntro("THE DISCOVERY CATALOGUE","Explore useful discoveries","Search approved products, tools, apps and businesses. Featured campaigns are shown separately from organic results.")+
+  '<main class="container"><form class="filter-panel explore-filter-panel" action="/explore/" method="get" role="search">'+
+    '<label class="search-input-wrap"><span class="sr-only">Search the catalogue</span><input class="search-input" name="q" type="search" value="'+esc(query)+'" placeholder="Search by product, category or idea"></label>'+
+    '<label class="filter-select-wrap"><span class="sr-only">Category</span><select name="category"><option value="">All categories</option>'+categories.map(item=>'<option value="'+esc(item.slug)+'" '+(category===item.slug?'selected':'')+'>'+esc(item.name)+'</option>').join("")+'</select></label>'+
+    '<label class="filter-select-wrap"><span class="sr-only">Sort results</span><select name="sort"><option value="recommended" '+(sort==="recommended"?'selected':'')+'>Recommended</option><option value="trending" '+(sort==="trending"?'selected':'')+'>Rising interest</option><option value="newest" '+(sort==="newest"?'selected':'')+'>Newest</option></select></label>'+
+    '<button class="button button-primary">Apply filters</button><a class="button button-secondary" href="/explore/">Reset</a>'+
+  '</form>'+
+  '<section class="section catalog-section explore-featured"><div class="section-head"><div><div class="eyebrow">SPONSORED · MAXIMUM PAID PRIORITY</div><h2>Featured discoveries</h2><p>Premium campaigns lead the page. Every paid listing is clearly labelled.</p></div></div><div class="featured-track" data-catalog-featured aria-busy="true"></div></section>'+
+  '<section class="section catalog-section explore-organic"><div class="section-head"><div><div class="eyebrow">ORGANIC DISCOVERY</div><h2 data-catalog-count>Loading approved discoveries…</h2><p>Normal listings follow the featured section and are ranked by real performance and quality.</p></div></div><div class="discovery-grid live-catalog-grid" data-catalog-organic aria-busy="true"></div></section></main>';
 }
-function categoriesPage(){
-  return pageIntro("BROWSE BY INTEREST","Explore categories","Find a useful starting point across technology, business, creativity, learning and more.")+'<main class="container"><div class="category-grid">'+categories.map(categoryCard).join("")+'</div></main>';
-}
+
 function categoryPage(slug){
-  const c=categories.find(x=>x.slug===slug),items=listings.filter(x=>x.categorySlug===slug);
-  if(!c)return notFound();
-  return pageIntro("CATEGORY","Explore "+c.name,c.desc)+'<main class="container"><div class="section-head"><div><h2>Discover in '+esc(c.name)+'</h2><p>Approved listings, ordered by verified interest and quality.</p></div><a class="text-link" href="/categories/">All categories ↗</a></div><div class="discovery-grid" data-catalog-organic data-category-filter="'+esc(slug)+'" aria-busy="true"></div></main>';
+  const category=categories.find(item=>item.slug===slug);
+  if(!category)return notFound();
+  return pageIntro("CATEGORY","Explore "+category.name,category.desc)+
+    '<main class="container">'+
+    '<section class="section catalog-section"><div class="section-head"><div><div class="eyebrow">SPONSORED IN THIS CATEGORY</div><h2>Featured in '+esc(category.name)+'</h2></div></div><div class="featured-track" data-catalog-featured data-category-filter="'+esc(slug)+'" aria-busy="true"></div></section>'+
+    '<section class="section catalog-section"><div class="section-head"><div><div class="eyebrow">APPROVED LISTINGS</div><h2 data-catalog-count>'+esc(category.name)+'</h2><p>Organic results are ranked separately from paid placements.</p></div></div><div class="discovery-grid live-catalog-grid" data-catalog-organic data-category-filter="'+esc(slug)+'" aria-busy="true"></div></section>'+
+    '<section class="section"><div class="section-head"><div><h2>More categories</h2></div><a class="text-link" href="/explore/">Open all filters ↗</a></div><div class="category-grid">'+categories.filter(item=>item.slug!==slug).slice(0,6).map(categoryCard).join("")+'</div></section></main>';
 }
+
 function listingPage(slug){
-  const item=listings.find(x=>x.slug===slug);if(!item)return notFound();
-  const similar=listings.filter(x=>x.slug!==slug&&(x.categorySlug===item.categorySlug||x.tags.some(t=>item.tags.includes(t)))).slice(0,3);
-  return '<main class="container"><div class="page-intro"><div class="eyebrow"><a href="/explore/">Explore</a> / '+esc(item.category)+'</div></div><section class="detail-hero"><div class="detail-art '+esc(item.art)+'"><strong class="card-symbol">'+esc(item.symbol)+'</strong></div><div class="detail-copy"><div class="kicker">'+esc(item.category)+' · '+esc(item.type)+' <span class="preview-label">Preview entry</span></div><h1>'+esc(item.name)+'</h1><p>'+esc(item.description)+'</p><div class="detail-actions"><button class="button button-secondary" data-save-id="'+esc(item.id)+'" aria-pressed="false">♡ Save discovery</button><button class="button button-secondary" data-share="/item/'+esc(item.slug)+'/">Share ↗</button><a class="button button-primary" href="/explore/">Continue exploring</a></div><p class="kicker" style="margin-top:17px">Illustrative staging content · Not a live or verified product</p></div></section><section class="detail-section"><h2>About this discovery</h2><p style="max-width:820px;color:var(--muted);line-height:1.85">'+esc(item.long)+'</p></section><section class="detail-section"><h2>What it is designed to help with</h2><ul>'+item.features.map(x=>'<li style="margin:10px 0;color:var(--muted)">'+esc(x)+'</li>').join("")+'</ul></section><section class="detail-section"><h2>Topics</h2><div class="tag-list">'+item.tags.map(t=>'<span class="tag">'+esc(t)+'</span>').join("")+'</div></section>'+(similar.length?'<section class="section"><div class="section-head"><div><div class="eyebrow">KEEP EXPLORING</div><h2>Related discoveries</h2></div></div><div class="discovery-grid">'+similar.map(listingCard).join("")+'</div></section>':'')+'</main>';
+  return '<main class="container listing-loading" data-live-listing><div class="page-intro"><div class="eyebrow"><a href="/explore/">Discover</a> / Approved listing</div></div><section class="auth-wrap"><div class="eyebrow">LOADING APPROVED LISTING</div><h1>'+esc(slug.replaceAll("-"," "))+'</h1><p>Checking the live catalogue record…</p></section></main>';
 }
-function trending(){
-  return pageIntro("WHAT’S GAINING ATTENTION","Trending discoveries","Explore what is drawing attention. Rankings will only be shown when supported by validated platform activity.")+'<main class="container">'+emptyState("↗","Trending is warming up","There is not enough verified activity to publish a trustworthy ranking yet. Explore curated collections while the catalogue grows.",'<a class="button button-primary" href="/collections/">Explore collections</a>')+'</main>';
-}
+
 function collectionsPage(){
-  return pageIntro("THE EDITOR’S DESK","Curated collections","Useful themes, considered starting points and connected ideas worth exploring.")+'<main class="container"><div class="discovery-grid">'+collections.map((c,i)=>'<a class="editorial-card" href="/collection/'+esc(c.slug)+'/"><div class="editorial-art"><span>COLLECTION · 0'+(i+1)+'</span><strong>'+esc(c.title)+'</strong></div><div class="editorial-card-body"><h3>'+esc(c.title)+'</h3><p>'+esc(c.desc)+'</p><span class="text-link" style="margin-top:13px">Open collection ↗</span></div></a>').join("")+'</div></main>';
+  return pageIntro("CURATED STARTING POINTS","Collections","Explore useful themes built around approved catalogue categories.")+
+    '<main class="container"><div class="collection-grid">'+collections.map((item,index)=>
+      '<a class="editorial-card" href="/collection/'+esc(item.slug)+'/"><div class="editorial-art"><span>COLLECTION · 0'+(index+1)+'</span><strong>'+esc(item.title)+'</strong></div><div class="editorial-card-body"><h3>'+esc(item.title)+'</h3><p>'+esc(item.desc)+'</p><span class="text-link">Explore collection ↗</span></div></a>'
+    ).join("")+'</div></main>';
 }
+
 function collectionPage(slug){
-  const c=collections.find(x=>x.slug===slug);if(!c)return notFound();
-  const items=c.items.map(id=>listings.find(x=>x.id===id)).filter(Boolean);
-  return pageIntro("CURATED COLLECTION",c.title,c.desc)+'<main class="container"><div class="section-head"><div><h2>Included discoveries</h2><p>These entries are illustrative examples in the staging preview.</p></div><button class="button button-secondary" data-share="/collection/'+esc(c.slug)+'/">Share collection ↗</button></div><div class="discovery-grid">'+items.map(listingCard).join("")+'</div></main>';
+  const item=collections.find(entry=>entry.slug===slug);
+  if(!item)return notFound();
+  return pageIntro("CURATED COLLECTION",item.title,item.desc)+
+    '<main class="container">'+
+    '<section class="section catalog-section"><div class="section-head"><div><div class="eyebrow">SPONSORED IN THIS COLLECTION</div><h2>Featured discoveries</h2></div></div><div class="featured-track" data-catalog-featured data-category-filter="'+esc(item.category)+'" aria-busy="true"></div></section>'+
+    '<section class="section catalog-section"><div class="section-head"><div><div class="eyebrow">APPROVED CATALOGUE</div><h2>Explore this topic</h2></div></div><div class="discovery-grid live-catalog-grid" data-catalog-organic data-category-filter="'+esc(item.category)+'" aria-busy="true"></div></section></main>';
 }
+
 function savedPage(){
-  let ids=[];try{ids=JSON.parse(localStorage.getItem("nd_saved")||"[]")}catch{}
-  const items=listings.filter(x=>ids.includes(x.id));
-  return pageIntro("YOUR LIBRARY","Saved discoveries","Keep useful finds close at hand. Saved items are stored locally in this staging preview.")+'<main class="container">'+(items.length?'<div class="discovery-grid">'+items.map(listingCard).join("")+'</div>':emptyState("♡","Your saved list is empty","Save a discovery with the heart icon and it will appear here on this device.",'<a class="button button-primary" href="/explore/">Explore discoveries</a>'))+'</main>';
+  return pageIntro("YOUR LIBRARY","Saved discoveries","Keep useful finds close at hand. Saved items are stored on this device.")+
+    '<main class="container"><div class="saved-library-grid discovery-grid live-catalog-grid" data-saved-list aria-busy="true"></div></main>';
 }
-function accountGate(title,desc){return pageIntro("YOUR DISCOVER ACCOUNT",title,desc)+'<main class="container">'+emptyState("◉","Sign in to continue","This area belongs to your personal Discover account. Staging authentication is not enabled yet.",'<a class="button button-primary" href="/login/">Sign in</a> <a class="button button-secondary" href="/register/">Create account</a>')+'</main>'}
+
 function pricing(){
-  return pageIntro("PROMOTE WITH PURPOSE","Campaigns & promotion","Choose a budget that works for your goals. Placements, pricing rules and availability must be confirmed before a campaign can be purchased.")+'<main class="container"><div class="discovery-grid"><article class="studio-card"><div class="kicker">VISIBILITY</div><h2>Featured Discovery</h2><p>Give an eligible listing a featured placement in relevant discovery spaces.</p><a class="card-action" href="/studio/campaigns/new/">Plan a campaign ↗</a></article><article class="studio-card"><div class="kicker">RELEVANCE</div><h2>Category Promotion</h2><p>Reach people exploring categories related to your product or service.</p><a class="card-action" href="/studio/campaigns/new/">Plan a campaign ↗</a></article><article class="studio-card"><div class="kicker">TRAFFIC</div><h2>Sponsored Placement</h2><p>Promote an approved listing with a clear Sponsored label.</p><a class="card-action" href="/studio/campaigns/new/">Plan a campaign ↗</a></article></div><div class="workspace-callout" style="margin-top:24px"><span class="callout-ico">i</span><div><strong>Transparent campaign terms</strong><p>No fixed price, guaranteed impressions or clicks are advertised on this staging page. The final amount and availability must be confirmed by the server before PayPal checkout.</p></div></div></main>';
+  const packages=[
+    ["quick","QUICK HIGHLIGHT","US$1–4.99","3 days","Basic highlight","No articles"],
+    ["blue","BLUE SPOTLIGHT","US$5–9.99","7 days","Luminous blue badge","2 original blog articles"],
+    ["gold","GOLD SPOTLIGHT","US$10–19.99","14 days","Gold badge + priority collections","2 articles + Launch Kit"],
+    ["diamond","DIAMOND SPOTLIGHT","US$20–50","30 days","Diamond badge + maximum paid priority","10 articles + full Launch Kit"]
+  ];
+  return pageIntro("PROMOTE WITH PURPOSE","Campaign packages","Choose a total budget up to US$50. Your selected package determines the campaign window and editorial rewards.")+
+    '<main class="container"><div class="campaign-package-grid public-package-grid">'+packages.map(item=>
+      '<article class="package-mini public-package '+esc(item[0])+'"><span class="package-tag">'+esc(item[1])+'</span><strong>'+esc(item[1].replaceAll("_"," "))+'</strong><b>'+esc(item[2])+'</b><small>'+esc(item[3])+' · '+esc(item[4])+'</small><p>'+esc(item[5])+'</p><a class="button button-secondary" href="/studio/campaigns/new/">Plan this campaign ↗</a></article>'
+    ).join("")+'</div>'+
+    '<div class="campaign-trust-note"><strong>Transparent promotion.</strong><p>Paid listings receive priority in a separate Sponsored area and are labelled. Payment never changes organic ranking and does not guarantee traffic, sales, external search ranking or publication dates. Editorial articles are original and subject to review.</p></div></main>';
 }
+
 function infoPage(path){
  const pages={
-  "/about/":["ABOUT NEXAUREN DISCOVER","Discover something better","Nexauren Discover is being built to help people find useful tools, products, independent businesses, services and ideas. The aim is to make discovery more useful, fair and trustworthy.","Useful discovery comes before monetization. Public listings should be accurate, sponsored placement should be clearly labeled, and creators should understand how their work is presented."],
-  "/help/":["HELP CENTER","How can we help?","Find guidance for discovering products, publishing listings, planning campaigns and understanding payments.","Support articles and direct account support will be enabled as the platform services are connected."],
+  "/about/":["ABOUT NEXAUREN DISCOVER","Discover something better","Nexauren Discover helps people find useful tools, products, independent businesses, services and ideas. The goal is useful, fair and trustworthy discovery.","Approved public listings are kept separate from paid placement. Sponsored campaigns are labelled and organic ranking is based on measured interest and quality."],
+  "/help/":["HELP CENTER","How can we help?","Find guidance for discovering products, managing listings, planning campaigns and understanding performance reports.","Owner Studio provides listing management, campaign planning, competitor research and verified performance reports. Features that are not connected are clearly marked."],
   "/privacy/":["LEGAL","Privacy Policy","This staging page is a draft and is not a final legal policy. Before production, Nexauren must publish reviewed information about data collection, purposes, cookies, analytics, retention, third-party services and user rights.","Do not submit sensitive personal data through this staging preview. No public account or payment workflow is enabled here."],
-  "/terms/":["LEGAL","Terms of Service","This staging page is a draft and is not a final contract. Before production, Nexauren must publish reviewed terms covering platform use, listing requirements, campaigns, payments, refunds, moderation, intellectual property and disputes.","Paid campaigns must not be sold until the commercial terms and refund rules are reviewed and published."]
+  "/terms/":["LEGAL","Terms of Service","This staging page is a draft and is not a final contract. Before production, Nexauren must publish reviewed terms covering listings, campaigns, payments, refunds, editorial rewards, moderation, intellectual property and disputes.","Paid campaigns must not be sold until the commercial terms and refund rules are reviewed and published."]
  };
- const p=pages[path];if(!p)return notFound();
- return pageIntro(p[0],p[1],p[2])+'<main class="container"><article class="studio-card" style="max-width:900px;margin-bottom:80px"><p style="color:var(--muted);font-size:13px;line-height:1.9">'+esc(p[3])+'</p></article></main>';
+ const page=pages[path];if(!page)return notFound();
+ return pageIntro(page[0],page[1],page[2])+'<main class="container"><article class="studio-card legal-copy" style="max-width:900px;margin-bottom:80px"><p>'+esc(page[3])+'</p></article></main>';
 }
 
-function checkoutPage(slug){
- return pageIntro("SECURE CHECKOUT","Review your campaign payment","Campaign reference: "+slug+". This page is a staging preview; payment cannot proceed until the owner session, campaign eligibility, server-side pricing and PayPal Sandbox order verification are connected.")+'<main class="container"><section class="auth-wrap"><div class="eyebrow">PAYMENT SAFETY</div><h2>Nothing has been charged.</h2><p>The checkout service is not enabled in this staging build. Do not treat this page or a browser redirect as payment confirmation.</p><div class="auth-note">A real checkout must confirm the amount and currency on the server, create a PayPal order, verify capture and independently confirm the webhook.</div><div class="detail-actions"><a class="button button-primary" href="/studio/campaigns/">Return to campaigns</a><a class="button button-secondary" href="/help/">Payment help</a></div></section></main>';
+function checkoutPage(id){
+ return pageIntro("SECURE CHECKOUT","Review your campaign payment","Campaign reference: "+id+". Checkout remains in staging until server-side PayPal order, capture and webhook verification are complete.")+
+   '<main class="container"><section class="auth-wrap"><div class="eyebrow">PAYMENT SAFETY</div><h2>Nothing has been charged.</h2><p>This staging flow does not create real charges. A browser redirect is never proof of payment.</p><div class="auth-note">The Worker must verify the server-calculated amount, currency, order ID, capture and PayPal webhook before activating a campaign.</div><div class="detail-actions"><a class="button button-primary" href="/studio/campaigns/">Return to campaigns</a><a class="button button-secondary" href="/help/">Payment help</a></div></section></main>';
 }
+
 function paymentResult(cancelled){
  const title=cancelled?"Payment not completed":"Payment verification pending";
- const desc=cancelled?"The checkout was interrupted or cancelled. The final payment state must still be checked against the server record.":"You have returned from the payment provider. This page does not prove that a payment was captured.";
- const body=cancelled?"No campaign will be activated from this return page. Check the transaction status before trying again.":"Discover must independently verify the PayPal capture and webhook before showing a payment as approved.";
- return pageIntro("PAYMENT STATUS",title,desc)+'<main class="container"><section class="auth-wrap"><div class="auth-note">'+esc(body)+'</div><div class="detail-actions"><a class="button button-primary" href="/studio/payments/">View payment history</a><a class="button button-secondary" href="/studio/">Return to Studio</a></div></section></main>';
-}
-function adminPage(){
- return pageIntro("PLATFORM ADMINISTRATION","Restricted administration","Moderation and platform controls are reserved for authorized Nexauren administrators.")+'<main class="container"><section class="auth-wrap"><div class="auth-note">The admin interface is intentionally unavailable in this staging preview. A protected route must verify the administrator role on the server for every page and API action.</div><p>Do not use a front-end flag or hidden link as an access control.</p><a class="button button-primary" href="/login/">Sign in</a></section></main>';
+ const description=cancelled?"The checkout was cancelled. Check the payment record before trying again.":"You returned from the payment provider. This page does not prove payment capture.";
+ const note=cancelled?"No campaign will be activated from this return page.":"Discover must verify the PayPal capture and webhook before marking a payment as approved.";
+ return pageIntro("PAYMENT STATUS",title,description)+'<main class="container"><section class="auth-wrap"><div class="auth-note">'+esc(note)+'</div><div class="detail-actions"><a class="button button-primary" href="/studio/billing/">View billing & payments</a><a class="button button-secondary" href="/studio/">Return to Studio</a></div></section></main>';
 }
 
-function notFound(){return pageIntro("404","This discovery is off the map","The page may have moved, or the address may be incorrect.")+'<main class="container">'+emptyState("⌕","Nothing here yet","Go back to Discover and find another starting point.",'<a class="button button-primary" href="/">Back to Discover</a>')+'</main>'}
+function adminPage(){
+ return pageIntro("PLATFORM ADMINISTRATION","Restricted administration","Moderation and platform controls are reserved for authorized Nexauren administrators.")+
+ '<main class="container"><section class="auth-wrap"><div class="auth-note">This route is restricted. Administration must verify the role on the server for every page and API action.</div><a class="button button-primary" href="/login/">Sign in</a></section></main>';
+}
+
+function notFound(){
+ return pageIntro("404","This discovery is off the map","The page may have moved, or the address may be incorrect.")+
+   '<main class="container">'+emptyState("⌕","Nothing here yet","Return to Discover and find another starting point.",'<a class="button button-primary" href="/">Back to Discover</a>')+'</main>';
+}
+
 export function renderPublic(path){
  if(path==="/"||path==="")return home();
- if(path==="/explore/"||path==="/search/")return explore();
- if(path==="/categories/")return categoriesPage();
- if(path==="/trending/")return trending();
+ if(path==="/explore/")return explore();
  if(path==="/collections/")return collectionsPage();
  if(path==="/saved/")return savedPage();
- if(path==="/following/")return accountGate("Following","Keep up with creators, owners and categories you care about.");
- if(path==="/notifications/")return accountGate("Notifications","Updates about your saved items, followed creators and campaigns.");
  if(path==="/pricing/")return pricing();
  if(path==="/admin/")return adminPage();
  if(path==="/payment/success/")return paymentResult(false);
@@ -88,6 +151,5 @@ export function renderPublic(path){
  if(path.startsWith("/category/"))return categoryPage(path.split("/")[2]);
  if(path.startsWith("/item/"))return listingPage(path.split("/")[2]);
  if(path.startsWith("/collection/"))return collectionPage(path.split("/")[2]);
- if(path.startsWith("/u/"))return accountGate("Public profile","Creator profiles will appear here when account profiles are enabled.");
  return notFound();
 }
