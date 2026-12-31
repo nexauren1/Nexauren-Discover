@@ -104,13 +104,14 @@ test("public payment error messages do not reveal secret names or infrastructure
   assert.match(messages, /No payment has been taken/);
 });
 
-test("Owner Studio verifies Sandbox credentials and lists server-confirmed payments", () => {
-  assert.match(studio, /data-paypal-verify/);
+test("Owner Studio shows simple payment history without PayPal connection diagnostics", () => {
+  assert.doesNotMatch(studio, /data-paypal-verify|PAYMENT CONNECTION|Secure payment setup/);
   assert.match(studio, /data-owner-payments/);
-  assert.match(app, /\/api\/payments\/verify-sandbox/);
+  assert.doesNotMatch(app, /\/api\/payments\/verify-sandbox/);
   assert.match(app, /\/api\/owner\/payments/);
   assert.match(app, /\/api\/payments\/create-order/);
   assert.match(app, /\/api\/payments\/capture-order/);
+  assert.match(api, /async function verifyPaypalSandbox/);
 });
 
 test("the payment return page never treats a browser redirect as proof of payment", () => {
@@ -213,11 +214,12 @@ test("pending capture reconciliation polls PayPal's capture resource and recogni
   assert.match(section, /recordPendingPaypalCapture\(env, payment, payment\.provider_order_id, refreshedCapture\)/);
 });
 
-test("campaign payment review state is exposed to the owner without implying checkout rejection", () => {
-  assert.match(api, /p\.provider_capture_status,p\.provider_capture_reason/);
+test("owner sees a clear payment-waiting state without provider internals", () => {
+  assert.match(api, /p\.status AS payment_status/);
+  assert.doesNotMatch(api, /p\.provider_capture_status,p\.provider_capture_reason/);
   assert.match(app, /PayPal is still reviewing this capture/);
   assert.match(app, /Do not pay again/);
-  assert.match(app, /paypalPendingMessage\(campaign\.provider_capture_reason\)/);
+  assert.match(app, /AWAITING PAYMENT/);
 });
 
 test("an old approval webhook cannot capture a second order after the campaign is already paid", () => {

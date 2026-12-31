@@ -9,7 +9,7 @@ const navGroups=[
   ["/studio/analytics/","◷","Performance"]
  ]],
  ["ACCOUNT",[
-  ["/studio/billing/","◈","Billing & Payments"]
+  ["/studio/billing/","◈","Payments"]
  ]]
 ];
 function shell(path,content,title){
@@ -24,7 +24,7 @@ function overview(){
  '<div class="studio-grid">'+
   '<article class="studio-card"><div class="kicker">01 · START HERE</div><h2>Submit a product</h2><p>Add your website and explain what it offers. Every new listing goes through editorial review.</p><a class="card-action" href="/studio/listings/new/">Submit a listing ↗</a></article>'+
   '<article class="studio-card"><div class="kicker">02 · YOUR PRODUCTS</div><h2>My Listings</h2><p>See products linked to your account, check review status or claim an eligible published listing.</p><a class="card-action" href="/studio/listings/">Open my listings ↗</a></article>'+
-  '<article class="studio-card"><div class="kicker">03 · GROWTH</div><h2>Campaigns</h2><p>Plan a sponsored campaign after at least one published product is linked to your account.</p><a class="card-action" href="/studio/campaigns/">Manage campaigns ↗</a></article>'+
+  '<article class="studio-card"><div class="kicker">03 · GROWTH</div><h2>Promote</h2><p>Choose a clear budget and promote one of your published products.</p><a class="card-action" href="/studio/campaigns/">View promotions ↗</a></article>'+
  '</div>'+
  '<section class="studio-card" style="margin-top:16px"><div class="kicker">HOW DISCOVER WORKS</div><h2>Four clear steps</h2><div class="setup-list">'+
   '<div class="setup-step"><span>1</span><div><strong>Submit your product</strong><small>Provide its public website, description and category.</small></div></div>'+
@@ -107,6 +107,30 @@ function newCampaign(){
    '<div class="inline-message" data-campaign-message role="status" aria-live="polite"></div>'+
   '</form>';
 }
+function analyticsPage(){
+ return heading("WORKSPACE / ANALYTICS","Performance report","See what real visitors do on Nexauren Discover. External search and social metrics stay separate until connected.")+
+ '<section class="studio-card owner-report" data-owner-analytics>'+
+  '<div class="report-toolbar"><div><div class="kicker">MEASURED ACTIVITY · FIRST-PARTY DATA</div><p class="report-period" data-report-period>Last 30 days</p></div><label class="report-period-select">Period <select data-report-days><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label></div>'+
+  '<div class="report-metrics">'+
+   '<div class="report-metric"><span>Valid impressions</span><strong data-metric="impressions">—</strong><small>Cards rendered in visible placements</small></div>'+
+   '<div class="report-metric"><span>Listing views</span><strong data-metric="views">—</strong><small>Approved listing detail visits</small></div>'+
+   '<div class="report-metric"><span>Outbound clicks</span><strong data-metric="outbound_clicks">—</strong><small>Visits sent to your website</small></div>'+
+   '<div class="report-metric"><span>Search result clicks</span><strong data-metric="search_result_clicks">—</strong><small>Clicks from Discover search</small></div>'+
+   '<div class="report-metric"><span>Share actions / visits</span><strong data-metric="shares">—</strong><small>Share button and tracked link activity</small></div>'+
+   '<div class="report-metric"><span>Saved by visitors</span><strong data-metric="saves">—</strong><small>Save actions recorded on Discover</small></div>'+
+   '<div class="report-metric"><span>Outbound click rate</span><strong data-metric="ctr">—</strong><small>Outbound clicks / visible impressions</small></div>'+
+  '</div>'+
+  '<div class="report-chart-wrap"><div class="report-chart-heading"><div><div class="kicker">ACTIVITY OVER TIME</div><h3>Daily performance</h3></div><span data-report-last-refresh>Not refreshed yet</span></div><div class="report-chart" data-report-chart><div class="chart-placeholder">No measured events yet.</div></div><div class="report-chart-labels" data-report-chart-labels></div></div>'+
+  '<div class="report-channel-wrap"><div class="kicker">ORGANIC VS SPONSORED</div><div class="report-channel-grid">'+
+   '<div class="channel-card organic-channel"><strong>Organic</strong><div class="channel-metrics"><div><span data-channel="organic" data-channel-metric="impressions">—</span><small>Impressions</small></div><div><span data-channel="organic" data-channel-metric="views">—</span><small>Views</small></div><div><span data-channel="organic" data-channel-metric="outbound_clicks">—</span><small>Outbound clicks</small></div></div><small>Unpaid discovery activity</small></div>'+
+   '<div class="channel-card sponsored-channel"><strong>Sponsored</strong><div class="channel-metrics"><div><span data-channel="sponsored" data-channel-metric="impressions">—</span><small>Impressions</small></div><div><span data-channel="sponsored" data-channel-metric="views">—</span><small>Views</small></div><div><span data-channel="sponsored" data-channel-metric="campaign_clicks">—</span><small>Campaign clicks</small></div></div><small>Activity from paid campaigns</small></div>'+
+  '</div></div>'+
+  '<div class="report-sources"><div class="kicker">CONNECTED DATA SOURCES</div><div class="source-status-list" data-report-sources><p>Checking source connections…</p></div></div>'+
+  '<div class="report-disclaimer" data-report-message role="status">Reports only include verified activity collected by Discover. No traffic, sales or external search performance is estimated.</div>'+
+  '<div class="report-footnote">CTR is calculated only when valid impressions and clicks are available. Google Search Console, Google Analytics and social data require separate owner authorization.</div>'+
+ '</section>';
+}
+
 function competitorsPage(){
  return heading("WORKSPACE / MARKET RESEARCH","Competitor research","Compare your product's public positioning with competitors. Save pricing observations, strengths and market opportunities — never estimated private traffic or sales.")+
  '<section class="studio-card competitor-workspace">'+
