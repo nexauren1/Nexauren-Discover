@@ -50,7 +50,7 @@ function newCampaign(){
   '<article class="package-mini" data-package-card="quick"><span class="package-tag">ENTRY</span><strong>Quick Highlight</strong><b>US$1–4.99</b><small>3 days · Basic highlighted card · No articles</small></article>'+
   '<article class="package-mini" data-package-card="blue"><span class="package-tag">BLUE GLOW</span><strong>Blue Spotlight</strong><b>US$5–9.99</b><small>7 days · Blue badge · 2 original articles</small></article>'+
   '<article class="package-mini" data-package-card="gold"><span class="package-tag">GOLD PRESTIGE</span><strong>Gold Spotlight</strong><b>US$10–19.99</b><small>14 days · Gold badge · 2 articles · Launch Kit</small></article>'+
-  '<article class="package-mini" data-package-card="diamond"><span class="package-tag">DIAMOND ELITE</span><strong>US$20–50</b><small>30 days · Diamond badge · 10 articles · Full Launch Kit</small></article>'+
+  '<article class="package-mini" data-package-card="diamond"><span class="package-tag">DIAMOND ELITE</span><strong>Diamond Spotlight</strong><b>US$20–50</b><small>30 days · Diamond badge · 10 articles · Full Launch Kit</small></article>'+
  '</div>';
  const preview='<section class="tier-preview tier-blue" data-tier-preview data-tier="blue" aria-live="polite">'+
   '<div class="tier-preview-top"><div><div class="kicker">PACKAGE INCLUDED IN YOUR BUDGET</div><h3 data-tier-name>Blue Spotlight</h3><p data-tier-description>A luminous blue identity plus two original blog articles.</p></div><span class="tier-badge blue" data-tier-badge>BLUE GLOW</span></div>'+
