@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 const api = await readFile(new URL("../worker/rebuild/api.js", import.meta.url), "utf8");
 const worker = await readFile(new URL("../worker/rebuild-test.js", import.meta.url), "utf8");
 const migration = await readFile(new URL("../migrations/rebuild-test/0003_paypal_sandbox.sql", import.meta.url), "utf8");
+const captureMigration = await readFile(new URL("../migrations/rebuild-test/0004_paypal_pending_capture_reconciliation.sql", import.meta.url), "utf8");
 const wrangler = JSON.parse(await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 const stagingWrangler = JSON.parse(await readFile(new URL("../wrangler.discover-v2-test.jsonc", import.meta.url), "utf8"));
 const app = await readFile(new URL("../rebuild-site/js/app.js", import.meta.url), "utf8");
@@ -80,7 +81,7 @@ test("PayPal webhooks require signature verification and deduplicate event IDs",
 
 test("the webhook can finish an approved Sandbox order if the browser return never happens", () => {
   assert.match(api, /CHECKOUT\.ORDER\.APPROVED/);
-  assert.match(api, /await capturePaypalOrder\(env, refreshed \|\| payment\)/);
+  assert.match(api, /await capturePaypalOrder\(env,\s*\{\.\.\.refreshed,\s*provider_order_id:orderId\}\)/);
   assert.match(api, /PAYMENT\.CAPTURE\.COMPLETED/);
   assert.match(api, /PAYMENT\.CAPTURE\.PENDING/);
   assert.match(api, /PAYMENT\.CAPTURE\.DENIED/);
@@ -127,4 +128,42 @@ test("PayPal order creation accepts PAYER_ACTION_REQUIRED while awaiting buyer a
   assert.ok(section.includes("!acceptedOrderStatuses.has(created.status)"));
   assert.ok(section.includes('link.rel === "approve" || link.rel === "payer-action"'));
   assert.ok(api.includes("paypal_order_creation_failed:"));
+});
+
+
+test("PayPal checks existing pending captures before creating another capture request", () => {
+  const start = api.indexOf("async function capturePaypalOrder");
+  const end = api.indexOf("async function createPaypalOrder", start);
+  const section = api.slice(start, end);
+  const pendingCheck = section.indexOf('captures.find(item => item.status === "PENDING")');
+  const captureRequest = section.indexOf('"/capture"');
+  assert.ok(pendingCheck >= 0 && captureRequest > pendingCheck);
+});
+
+test("campaigns with a pending PayPal capture reuse the existing order and do not create another invoice", () => {
+  const start = api.indexOf("async function createPaypalOrder");
+  const end = api.indexOf("async function verifyPaypalSandbox", start);
+  const section = api.slice(start, end);
+  assert.match(section, /status='review'/);
+  assert.match(section, /if\(unresolved\?\.provider_order_id\)/);
+  assert.match(section, /const invoiceId=/);
+  assert.match(section, /INSERT INTO nd_campaign_payment_orders/);
+  assert.match(section, /if\(existing\?\.payment_status===\"captured\"\)/);
+});
+
+test("PayPal order history allows an earlier pending capture to reconcile after a later order exists", () => {
+  assert.match(api, /CREATE TABLE IF NOT EXISTS nd_campaign_payment_orders/);
+  assert.match(api, /JOIN nd_campaign_payment_orders po ON po.campaign_id=p.campaign_id/);
+  assert.match(api, /SELECT campaign_id FROM nd_campaign_payment_orders WHERE provider_order_id=\?/);
+  assert.match(api, /provider_order_id=\?,provider_capture_id=COALESCE/);
+  assert.match(api, /status IN \('created','approved','review','captured'\)/);
+  assert.match(captureMigration, /CREATE TABLE IF NOT EXISTS nd_campaign_payment_orders/);
+  assert.match(captureMigration, /provider_capture_status/);
+});
+
+test("pending payment messages never invite a second checkout attempt", () => {
+  const start = api.indexOf("const safeMessages = {");
+  const end = api.indexOf("if (safeMessages[code])", start);
+  const messages = api.slice(start, end);
+  assert.match(messages, /Do not submit another payment until its status is reconciled/);
 });
