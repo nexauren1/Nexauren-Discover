@@ -164,3 +164,24 @@ test("competitor research renders a side-by-side owner listing comparison", () =
   assert.match(api, /own_listing_summary/);
   assert.match(api, /pricing_notes/);
 });
+
+test("paid interactions keep campaign IDs out of the organic ranking pool", () => {
+  assert.ok(analytics.includes('campaign_id: details.campaign_id || new URLSearchParams(location.search).get("campaign") || null'));
+  assert.ok(analytics.includes('campaign_id: card?.dataset.campaignId || null'));
+  assert.ok(api.includes("e.campaign_id IS NULL"));
+  assert.ok(api.includes("campaign_id=? AND site_id=?"));
+});
+
+test("owner reports separate sponsored and organic channels", () => {
+  assert.ok(api.includes("AS campaign_clicks"));
+  assert.ok(api.includes("channel_breakdown: channelBreakdown"));
+  assert.ok(studio.includes('data-channel-metric="impressions"'));
+  assert.ok(studio.includes('data-channel-metric="campaign_clicks"'));
+});
+
+test("Studio sign-out control and dynamic category taxonomy are wired", () => {
+  assert.ok(studio.includes('data-studio-signout'));
+  assert.ok(app.includes("signOutDiscover"));
+  assert.ok(studio.includes('id="listingCategory" data-category-select'));
+  assert.ok(app.includes('fetch("/api/categories"'));
+});
