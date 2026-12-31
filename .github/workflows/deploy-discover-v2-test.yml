@@ -47,6 +47,10 @@ jobs:
           if (config.vars?.DIRECTORY_CANONICAL_ORIGIN !== "https://test.nexaurenstory.com") {
             throw new Error("Staging canonical origin mismatch.");
           }
+          if (config.vars?.PAYPAL_ENVIRONMENT !== "sandbox" ||
+              config.vars?.PAYPAL_WEBHOOK_URL !== "https://test.nexaurenstory.com/api/payments/webhook") {
+            throw new Error("PayPal must be hard-pinned to the test webhook and Sandbox environment.");
+          }
           console.log("PASS: dedicated test Worker, test hostname and test D1 only.");
           NODE
 
@@ -60,10 +64,16 @@ jobs:
           node --input-type=module --check < rebuild-site/js/pages/account.js
           node --input-type=module --check < rebuild-site/js/pages/studio.js
           node --input-type=module --check < rebuild-site/js/pages/public.js
-          node --test test/discover-v2-contract.test.mjs
+          node --test test/discover-v2-contract.test.mjs test/paypal-sandbox-contract.test.mjs
 
       - name: Install Wrangler
         run: npm install --global wrangler@4
+
+      - name: Apply additive PayPal Sandbox migration to test D1 only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: wrangler d1 execute discover-test-db --remote --config wrangler.discover-v2-test.jsonc --file migrations/rebuild-test/0003_paypal_sandbox.sql
 
       - name: Deploy only Discover v2 to the test Worker
         env:
