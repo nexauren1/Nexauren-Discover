@@ -1113,7 +1113,7 @@ async function createPaypalOrder(request, env) {
   ).bind(campaignId).first();
   if(unresolved?.provider_order_id){
     const payment=await env.DB.prepare(campaignPaymentQuery()+"WHERE p.campaign_id=? LIMIT 1").bind(campaignId).first();
-    const result=await capturePaypalOrder(env,{...payment,provider_order_id:unresolved.provider_order_id,payment_status:"review"});
+    const result=await capturePaypalOrder(env,{...payment,provider_order_id:unresolved.provider_order_id,payment_status:"review"},{allowNewCapture:false});
     return json({ok:true,payment:result,reused:true});
   }
   if(existing?.payment_status==="review"){
@@ -1200,7 +1200,12 @@ async function capturePaypalOrderRoute(request, env) {
   ).bind(orderId,user.id).first();
   if(!payment)return fail("payment_not_found",404,"This payment does not belong to the signed-in owner.");
   if(payment.payment_status==="captured"&&payment.provider_capture_id)return json({ok:true,payment:{campaign_id:payment.campaign_id,capture_id:payment.provider_capture_id,status:"captured"},idempotent:true});
-  const result=await capturePaypalOrder(env,{...payment,provider_order_id:orderId});
+  const orderState=await env.DB.prepare("SELECT status FROM nd_campaign_payment_orders WHERE provider_order_id=? LIMIT 1").bind(orderId).first();
+  const result=await capturePaypalOrder(
+    env,
+    {...payment,provider_order_id:orderId},
+    {allowNewCapture:orderState?.status!=="review"&&payment.payment_status!=="review"}
+  );
   return json({ok:true,payment:result});
 }
 
@@ -1219,9 +1224,14 @@ async function reconcilePaypalPayment(request, env) {
   const orders=history.results||[];
   if(!orders.length&&payment.provider_order_id)orders.push({provider_order_id:payment.provider_order_id,status:payment.payment_status});
   if(!orders.length)return fail("payment_not_reconcilable",409,"No open PayPal order exists for this campaign.");
+  const hasPendingReview=payment.payment_status==="review"||orders.some(order=>order.status==="review");
   let pending=null;
   for(const order of orders){
-    const result=await capturePaypalOrder(env,{...payment,provider_order_id:order.provider_order_id,payment_status:order.status});
+    const result=await capturePaypalOrder(
+      env,
+      {...payment,provider_order_id:order.provider_order_id,payment_status:order.status},
+      {allowNewCapture:!hasPendingReview&&order.status!=="review"}
+    );
     if(result.status==="captured")return json({ok:true,payment:result});
     if(result.status==="review")pending=result;
   }
@@ -1261,12 +1271,17 @@ async function paypalWebhook(request, env) {
       campaignPaymentQuery()+"JOIN nd_campaign_payment_orders po ON po.campaign_id=p.campaign_id WHERE po.provider_order_id=? LIMIT 1"
     ).bind(orderId).first();
     if(payment){
+      const orderState=await env.DB.prepare("SELECT status FROM nd_campaign_payment_orders WHERE provider_order_id=? LIMIT 1").bind(orderId).first();
       await env.DB.prepare(
         "UPDATE nd_campaign_payment_orders SET status='approved',updated_at=CURRENT_TIMESTAMP WHERE provider_order_id=? AND status='created'"
       ).bind(orderId).run();
       const refreshed=await env.DB.prepare(campaignPaymentQuery()+"WHERE p.campaign_id=? LIMIT 1").bind(payment.campaign_id).first();
       try{
-        const result=await capturePaypalOrder(env,{...refreshed,provider_order_id:orderId});
+        const result=await capturePaypalOrder(
+          env,
+          {...refreshed,provider_order_id:orderId},
+          {allowNewCapture:orderState?.status!=="review"&&payment.payment_status!=="review"}
+        );
         outcome=result.status==="captured"?"captured":result.status==="review"?"pending_review":result.status==="failed"?"failed":"processed";
       }catch{
         await env.DB.batch([
