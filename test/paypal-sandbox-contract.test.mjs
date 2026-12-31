@@ -271,7 +271,7 @@ test("automatic reconciliation only polls existing pending captures and activate
   assert.match(section, /allowNewCapture:false/);
   assert.match(section, /current\.status === "captured"/);
   assert.doesNotMatch(section, /\/capture["']/);
-  assert.match(app, /Discover checks automatically and will activate the campaign/);
+  assert.match(app, /Discover checks this capture automatically/);
 });
 
 test("PayPal webhook verifies every delivery before duplicate-event acknowledgement", () => {
