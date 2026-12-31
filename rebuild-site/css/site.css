@@ -1177,3 +1177,9 @@ body:before{
  .auth-story-points span{display:flex;align-items:center;gap:9px}
  .auth-story-points b{margin:0}
 }
+
+/* Keep the horizontal featured carousel inside the mobile viewport. */
+@media(max-width:760px){
+ .featured-track{width:100%;max-width:100%;min-width:0;margin-right:0;padding-right:2px;box-sizing:border-box}
+ .featured-track>.discovery-card{max-width:min(78vw,280px)}
+}
