@@ -3179,6 +3179,22 @@ The additive test migration `0003_paypal_sandbox.sql` creates webhook configurat
 
 ## 31.4 Verification evidence and remaining gates
 
-The latest contract workflow reports 34 passing tests. The live staging health, Firebase configuration, catalog/category APIs, unauthenticated protection of owner/payment endpoints and key route responses have been checked. The mobile browser test has confirmed the CSS grid computes two tracks at a 390px viewport; the automated checker was corrected to count tracks accurately. The full Playwright mobile/route pass and screenshot artifact are still pending.
+The latest contract workflow reports 34 passing tests. The live staging health, Firebase configuration, catalog/category APIs, unauthenticated protection of owner/payment endpoints and key route responses have been checked. The Playwright mobile/route suite has now passed at a 390px viewport. It confirms no horizontal overflow, a two-column organic grid, Featured before organic, a working open/close mobile menu, 23 responding routes, staging noindex and valid favicon SVG MIME. Screenshot artifact `discover-v2-test-mobile-verification` (artifact 18322611154) was retained.
 
-Before any production review, complete: signed-in Firebase owner flow, authenticated PayPal Sandbox OAuth/webhook registration, a test-buyer capture and negative payment paths, listing persistence/moderation, campaign fulfilment and the remaining accessibility/security/reconciliation checks.
+Before any production review, complete: signed-in Firebase owner flow, authenticated PayPal Sandbox OAuth/webhook registration, a test-buyer capture and negative payment paths, listing persistence/moderation, campaign fulfilment and the remaining accessibility/security/reconciliation checks. Separate desktop/tablet review and rollback verification also remain open.
+
+
+## 31.5 Final mobile QA and test-worker cleanup
+
+The latest staging contract and deployment workflows completed successfully:
+- Contract suite: run `52946359738`, 34 passing tests, 0 failures.
+- Isolated staging deployment and Playwright suite: run `52946359689`, successful.
+- Mobile browser: 390px viewport, no horizontal document/body overflow; Featured and organic ordering correct; organic listing grid exactly two columns; mobile navigation drawer opens and closes.
+- Route coverage: 23 public, account, payment and Owner Studio routes.
+- Staging SEO behavior: robots.txt returns `Disallow: /`; HTML declares `noindex,nofollow`.
+- Favicon: `/favicon.svg` responds successfully with `image/svg+xml`.
+- Screenshot artifact: `discover-v2-test-mobile-verification`, GitHub artifact ID `18322611154`.
+
+Cloudflare's live schedule endpoint showed a legacy `0 3 * * *` cron on the test Worker. It was removed from `nexauren-discover`; a subsequent GET returned an empty schedule list. The production Worker was not touched.
+
+The remaining payment gate is operational rather than code scaffolding: a signed-in Firebase owner must run **Verify Sandbox credentials** in Billing & Payments. This validates the configured Sandbox client ID/secret and registers the test webhook. Then a Sandbox buyer must approve an order and confirm a completed capture. The secret fields are present but their values have not been exposed or proven valid by presence checks alone.
