@@ -8,6 +8,9 @@ const auth = await readFile(new URL("../rebuild-site/js/firebase-auth.js", impor
 const app = await readFile(new URL("../rebuild-site/js/app.js", import.meta.url), "utf8");
 const studio = await readFile(new URL("../rebuild-site/js/pages/studio.js", import.meta.url), "utf8");
 const index = await readFile(new URL("../rebuild-site/index.html", import.meta.url), "utf8");
+const analytics = await readFile(new URL("../rebuild-site/js/analytics.js", import.meta.url), "utf8");
+const favicon96 = await readFile(new URL("../rebuild-site/favicon-96x96.png", import.meta.url));
+const favicon192 = await readFile(new URL("../rebuild-site/favicon-192x192.png", import.meta.url));
 
 test("campaign database enforces the requested $1 to $50 package bands", () => {
   assert.match(migration, /budget_cents INTEGER NOT NULL CHECK\(budget_cents BETWEEN 100 AND 5000\)/);
@@ -130,4 +133,20 @@ test("page map is versioned in the repository", async () => {
   assert.match(pageMap, /Owner Studio pages/);
   assert.match(pageMap, /Competitor research function/);
   assert.match(pageMap, /Mobile organic grid: exactly two columns/);
+});
+
+test("paid product detail shows its verified promotion badge and attribution", () => {
+  assert.match(api, /JOIN nd_campaign_payments p ON p\\.campaign_id=c\\.id AND p\\.status='captured'/);
+  assert.match(api, /promotion: promotion \\? \\{/);
+  assert.match(api, /campaign_not_active/);
+  assert.match(app, /listing\\.promotion\\?\\.sponsored/);
+  assert.match(app, /\\?campaign=/);
+  assert.match(analytics, /recordDiscoverEvent\\("campaign_click"/);
+});
+
+test("favicon raster assets exist and are declared by the homepage", () => {
+  assert.equal(favicon96.subarray(1, 4).toString("ascii"), "PNG");
+  assert.equal(favicon192.subarray(1, 4).toString("ascii"), "PNG");
+  assert.match(index, /sizes="96x96" href="\\/favicon-96x96\\.png"/);
+  assert.match(index, /sizes="192x192" href="\\/favicon-192x192\\.png"/);
 });
