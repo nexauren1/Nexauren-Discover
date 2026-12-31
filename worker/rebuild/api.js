@@ -237,6 +237,40 @@ async function catalog(request, env, url) {
   }, 200, { "cache-control": "public, max-age=30, s-maxage=60" });
 }
 
+async function listingDetail(env, url) {
+  const slug = String(url.searchParams.get("slug") || "").trim().slice(0, 180);
+  if (!slug) return fail("slug_required", 422, "A public listing slug is required.");
+  const row = await env.DB.prepare(
+    "SELECT id,slug,website_name,website_url,category_slug,description,tagline,short_description,long_description," +
+    "favicon_url,image_url,language_code,pricing_model,platforms_json,gallery_json,features_json,tags_json,published_at " +
+    "FROM directory_sites WHERE slug=? AND status='published' LIMIT 1"
+  ).bind(slug).first();
+  if (!row) return fail("listing_not_found", 404, "This approved discovery could not be found.");
+  let tags = [], platforms = [], gallery = [], features = [];
+  try { tags = JSON.parse(row.tags_json || "[]"); } catch {}
+  try { platforms = JSON.parse(row.platforms_json || "[]"); } catch {}
+  try { gallery = JSON.parse(row.gallery_json || "[]"); } catch {}
+  try { features = JSON.parse(row.features_json || "[]"); } catch {}
+  let destination = null;
+  try {
+    const parsed = new URL(row.website_url);
+    if (parsed.protocol === "https:") destination = parsed.href;
+  } catch {}
+  return json({
+    ok: true,
+    listing: {
+      id: row.id, slug: row.slug, name: row.website_name,
+      url: destination, category: row.category_slug,
+      description: row.short_description || row.description,
+      long_description: row.long_description || row.description,
+      tagline: row.tagline, image: row.image_url || row.favicon_url || null,
+      favicon: row.favicon_url || null, language: row.language_code,
+      pricing_model: row.pricing_model, platforms, gallery, features, tags,
+      published_at: row.published_at, verified_status: "approved"
+    }
+  }, 200, { "cache-control": "public, max-age=60, s-maxage=120" });
+}
+
 async function recordEvent(request, env) {
   if (!sameOrigin(request)) return fail("origin_not_allowed", 403, "This event source is not allowed.");
   const body = await readBody(request);
@@ -483,6 +517,10 @@ export async function handleRebuildApi(request, env) {
     if (path === "/api/catalog" && request.method === "GET") {
       if (!env.DB) return fail("database_unavailable", 503, "Discover data is temporarily unavailable.");
       return await catalog(request, env, url);
+    }
+    if (path === "/api/listing" && request.method === "GET") {
+      if (!env.DB) return fail("database_unavailable", 503, "Discover data is temporarily unavailable.");
+      return await listingDetail(env, url);
     }
     if (path === "/api/featured" && request.method === "GET") {
       if (!env.DB) return fail("database_unavailable", 503, "Featured discoveries are temporarily unavailable.");
