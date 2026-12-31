@@ -42,8 +42,8 @@ test("PayPal API endpoint is pinned to Sandbox and live checkout is not present"
 
 test("PayPal order creation uses the current PayPal payment-source experience context", () => {
   assert.match(api, /payment_source:\s*\{\s*paypal:\s*\{\s*experience_context:/);
-  assert.match(api, /return_url: origin \+ "\/payment\/success\//);
-  assert.match(api, /cancel_url: origin \+ "\/payment\/cancelled\//);
+  assert.match(api, /return_url:\s*origin\s*\+\s*["']\/payment\/success\//);
+  assert.match(api, /cancel_url:\s*origin\s*\+\s*["']\/payment\/cancelled\//);
   assert.match(api, /intent: "CAPTURE"/);
   assert.match(api, /custom_id: campaignId/);
   assert.match(api, /amount: \{\s*currency_code: "USD"/);
@@ -53,7 +53,7 @@ test("campaign payments are created only for the authenticated owner and fixed d
   const start = api.indexOf("async function createPaypalOrder");
   const end = api.indexOf("async function verifyPaypalSandbox", start);
   const section = api.slice(start, end);
-  assert.match(section, /const user = await userFrom\(request, env\)/);
+  assert.match(section, /const user\s*=\s*await userFrom\(request,\s*env\)/);
   assert.match(section, /c\.owner_user_id=\?/);
   assert.match(section, /campaign_not_found/);
   assert.match(section, /campaign\.budget_cents/);
@@ -66,7 +66,7 @@ test("capture verifies PayPal completion, USD amount and campaign ownership befo
   assert.match(api, /amountMatches\(amount\.value, payment\.amount_cents\)/);
   assert.match(api, /function applyCompletedPaypalCapture/);
   assert.match(api, /UPDATE nd_campaigns SET status='active'/);
-  assert.match(api, /UPDATE nd_campaign_payments SET provider_capture_id=.*status='captured'/);
+  assert.match(api, /UPDATE nd_campaign_payments SET provider_order_id=\?,provider_capture_id=\?[\s\S]*status='captured'/);
 });
 
 test("PayPal webhooks require signature verification and deduplicate event IDs", () => {
@@ -74,7 +74,7 @@ test("PayPal webhooks require signature verification and deduplicate event IDs",
   assert.match(api, /paypal-cert-url/);
   assert.match(api, /paypal-transmission-id/);
   assert.match(api, /verify-webhook-signature/);
-  assert.match(api, /verification\.verification_status !== "SUCCESS"/);
+  assert.match(api, /verification\.verification_status\s*!==\s*"SUCCESS"/);
   assert.match(api, /nd_paypal_webhook_events/);
   assert.match(api, /INSERT OR IGNORE INTO nd_paypal_webhook_events/);
 });
@@ -124,9 +124,9 @@ test("PayPal order creation accepts PAYER_ACTION_REQUIRED while awaiting buyer a
   const start = api.indexOf("async function createPaypalOrder");
   const end = api.indexOf("async function verifyPaypalSandbox", start);
   const section = api.slice(start, end);
-  assert.ok(section.includes('new Set(["CREATED", "PAYER_ACTION_REQUIRED"])'));
-  assert.ok(section.includes("!acceptedOrderStatuses.has(created.status)"));
-  assert.ok(section.includes('link.rel === "approve" || link.rel === "payer-action"'));
+  assert.match(section, /new Set\(\["CREATED",\s*"PAYER_ACTION_REQUIRED"\]\)/);
+  assert.match(section, /!acceptedOrderStatuses\.has\(created\.status\)/);
+  assert.match(section, /link\.rel\s*===\s*"approve"\s*\|\|\s*link\.rel\s*===\s*"payer-action"/);
   assert.ok(api.includes("paypal_order_creation_failed:"));
 });
 
