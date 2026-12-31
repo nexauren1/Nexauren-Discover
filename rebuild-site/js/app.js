@@ -297,7 +297,7 @@ async function loadPublicListing() {
  }
 }
 
-async async function completePaypalReturn() {
+async function completePaypalReturn() {
  if(location.pathname!=="/payment/success/")return;
  const status=document.querySelector("[data-paypal-capture-status]");
  if(!status)return;
