@@ -186,7 +186,7 @@ async function organicListings(db, limit = 24, filters = {}) {
   return ranked.slice(0, Math.max(1, Math.min(48, limit)));
 }
 
-async function featuredCampaigns(db, limit = 8) {
+async function featuredCampaigns(db, limit = 8, filters = {}) {
   const result = await db.prepare(
     "SELECT c.id,c.site_id,c.package_id,c.badge,c.duration_days,c.starts_at,c.ends_at," +
     "s.slug,s.website_name,s.website_url,s.category_slug,s.short_description,s.image_url,s.favicon_url," +
@@ -195,9 +195,15 @@ async function featuredCampaigns(db, limit = 8) {
     "JOIN nd_campaign_payments p ON p.campaign_id=c.id AND p.status='captured' " +
     "LEFT JOIN nd_analytics_events e ON e.campaign_id=c.id AND e.created_at>=datetime('now','-1 day') " +
     "WHERE c.status='active' AND s.status='published' AND datetime(c.starts_at)<=datetime('now') AND datetime(c.ends_at)>datetime('now') " +
+    "AND (?='' OR s.category_slug=?) " +
+    "AND (?='' OR instr(lower(s.website_name),lower(?))>0 OR instr(lower(s.short_description),lower(?))>0 OR instr(lower(s.tags_json),lower(?))>0) " +
     "GROUP BY c.id ORDER BY CASE c.package_id WHEN 'diamond' THEN 4 WHEN 'gold' THEN 3 WHEN 'blue' THEN 2 ELSE 1 END DESC, " +
     "served_impressions ASC, c.created_at ASC LIMIT ?"
-  ).bind(Math.max(1, Math.min(24, limit))).all();
+  ).bind(
+    String(filters.category || ''), String(filters.category || ''),
+    String(filters.query || ''), String(filters.query || ''), String(filters.query || ''), String(filters.query || ''),
+    Math.max(1, Math.min(24, limit))
+  ).all();
 
   return (result.results || []).map(row => ({
     id: row.id,
@@ -223,7 +229,7 @@ async function catalog(request, env, url) {
   const category = String(url.searchParams.get("category") || "").trim().slice(0, 60);
   const sort = String(url.searchParams.get("sort") || "recommended").trim();
   const [featured, organic] = await Promise.all([
-    featuredCampaigns(env.DB, 8),
+    featuredCampaigns(env.DB, 8, { query, category }),
     organicListings(env.DB, Number.isFinite(limit) ? limit : 24, { query, category, sort })
   ]);
   return json({
@@ -243,12 +249,12 @@ async function catalog(request, env, url) {
 
 async function listingDetail(env, url) {
   const slug = String(url.searchParams.get("slug") || "").trim().slice(0, 180);
-  if (!slug) return fail("slug_required", 422, "A public listing slug is required.");
-  const row = await env.DB.prepare(
-    "SELECT id,slug,website_name,website_url,category_slug,description,tagline,short_description,long_description," +
+  const id = String(url.searchParams.get("id") || "").trim().slice(0, 80);
+  if (!slug && !id) return fail("listing_reference_required", 422, "A public listing ID or slug is required.");
+  const statement = "SELECT id,slug,website_name,website_url,category_slug,description,tagline,short_description,long_description," +
     "favicon_url,image_url,language_code,pricing_model,platforms_json,gallery_json,features_json,tags_json,published_at " +
-    "FROM directory_sites WHERE slug=? AND status='published' LIMIT 1"
-  ).bind(slug).first();
+    "FROM directory_sites WHERE status='published' AND " + (id ? "id=?" : "slug=?") + " LIMIT 1";
+  const row = await env.DB.prepare(statement).bind(id || slug).first();
   if (!row) return fail("listing_not_found", 404, "This approved discovery could not be found.");
   let tags = [], platforms = [], gallery = [], features = [];
   try { tags = JSON.parse(row.tags_json || "[]"); } catch {}
@@ -539,6 +545,105 @@ async function createCampaign(request, env) {
   }, 201);
 }
 
+async function ownerCompetitors(request, env, url) {
+  const user = await userFrom(request, env);
+  const siteId = String(url.searchParams.get("site_id") || "").trim().slice(0, 80);
+  if (siteId) {
+    const owned = await env.DB.prepare(
+      "SELECT id FROM directory_sites s JOIN directory_site_owners o ON o.site_id=s.id " +
+      "WHERE s.id=? AND o.user_id=? AND s.status='published' LIMIT 1"
+    ).bind(siteId, user.id).first();
+    if (!owned) return fail("listing_not_owned", 403, "Only your own published listing can be benchmarked.");
+  }
+  const query = siteId
+    ? "SELECT c.id,c.site_id,s.website_name AS own_listing_name,c.competitor_name,c.competitor_url,c.normalized_host,c.pricing_notes,c.strengths_notes,c.opportunity_notes,c.positioning_notes,c.last_reviewed_at,c.created_at,c.updated_at " +
+      "FROM nd_competitors c JOIN directory_sites s ON s.id=c.site_id WHERE c.owner_user_id=? AND c.site_id=? ORDER BY c.updated_at DESC"
+    : "SELECT c.id,c.site_id,s.website_name AS own_listing_name,c.competitor_name,c.competitor_url,c.normalized_host,c.pricing_notes,c.strengths_notes,c.opportunity_notes,c.positioning_notes,c.last_reviewed_at,c.created_at,c.updated_at " +
+      "FROM nd_competitors c JOIN directory_sites s ON s.id=c.site_id WHERE c.owner_user_id=? ORDER BY c.updated_at DESC";
+  const result = siteId
+    ? await env.DB.prepare(query).bind(user.id, siteId).all()
+    : await env.DB.prepare(query).bind(user.id).all();
+  return json({
+    ok: true,
+    competitors: result.results || [],
+    data_note: "Competitor records contain public website references and owner-entered research notes only. Third-party traffic, sales and private analytics are not available."
+  });
+}
+
+function normalizeCompetitorUrl(value) {
+  if (typeof value !== "string" || value.length > 2048) return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== "https:" || url.username || url.password || !url.hostname) return null;
+    const hostname = url.hostname.toLowerCase().replace(/^www\./, "");
+    if (
+      hostname === "localhost" || hostname.endsWith(".localhost") ||
+      hostname.endsWith(".local") || hostname.endsWith(".internal") ||
+      hostname.includes(":") || /^(?:\d{1,3}\.){3}\d{1,3}$/.test(hostname) ||
+      !hostname.includes(".")
+    ) return null;
+    return { url: url.origin + (url.pathname === "/" ? "" : url.pathname.replace(/\/+$/, "")), host: hostname };
+  } catch { return null; }
+}
+
+async function createCompetitor(request, env) {
+  if (!sameOrigin(request)) return fail("origin_not_allowed", 403, "This competitor request is not allowed.");
+  const user = await userFrom(request, env);
+  const body = await readBody(request);
+  const siteId = String(body.site_id || "").trim().slice(0, 80);
+  const competitorName = String(body.competitor_name || "").trim().replace(/\s+/g, " ").slice(0, 100);
+  const normalized = normalizeCompetitorUrl(body.competitor_url);
+  const fields = {
+    pricing_notes: String(body.pricing_notes || "").trim().slice(0, 800),
+    strengths_notes: String(body.strengths_notes || "").trim().slice(0, 1200),
+    opportunity_notes: String(body.opportunity_notes || "").trim().slice(0, 1200),
+    positioning_notes: String(body.positioning_notes || "").trim().slice(0, 1200)
+  };
+  if (!siteId || competitorName.length < 2 || !normalized) {
+    return fail("invalid_competitor", 422, "Choose your listing, enter the competitor name and provide a public HTTPS website URL.");
+  }
+  const owned = await env.DB.prepare(
+    "SELECT s.id FROM directory_sites s JOIN directory_site_owners o ON o.site_id=s.id " +
+    "WHERE s.id=? AND o.user_id=? AND s.status='published' LIMIT 1"
+  ).bind(siteId, user.id).first();
+  if (!owned) return fail("listing_not_owned", 403, "Only a published listing owned by your verified account can have competitor records.");
+  const id = crypto.randomUUID();
+  try {
+    await env.DB.prepare(
+      "INSERT INTO nd_competitors (id,owner_user_id,site_id,competitor_name,competitor_url,normalized_host,pricing_notes,strengths_notes,opportunity_notes,positioning_notes,last_reviewed_at) " +
+      "VALUES (?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) " +
+      "ON CONFLICT(owner_user_id,site_id,normalized_host) DO UPDATE SET " +
+      "competitor_name=excluded.competitor_name,competitor_url=excluded.competitor_url,pricing_notes=excluded.pricing_notes," +
+      "strengths_notes=excluded.strengths_notes,opportunity_notes=excluded.opportunity_notes,positioning_notes=excluded.positioning_notes," +
+      "last_reviewed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP"
+    ).bind(id,user.id,siteId,competitorName,normalized.url,normalized.host,fields.pricing_notes,fields.strengths_notes,fields.opportunity_notes,fields.positioning_notes).run();
+  } catch {
+    return fail("competitor_save_failed", 500, "The competitor record could not be saved. No public data was changed.");
+  }
+  const saved = await env.DB.prepare(
+    "SELECT id,site_id,competitor_name,competitor_url,normalized_host,pricing_notes,strengths_notes,opportunity_notes,positioning_notes,last_reviewed_at,updated_at " +
+    "FROM nd_competitors WHERE owner_user_id=? AND site_id=? AND normalized_host=? LIMIT 1"
+  ).bind(user.id,siteId,normalized.host).first();
+  return json({ ok: true, competitor: saved }, 201);
+}
+
+async function deleteCompetitor(request, env, id) {
+  if (!sameOrigin(request)) return fail("origin_not_allowed", 403, "This competitor request is not allowed.");
+  const user = await userFrom(request, env);
+  const result = await env.DB.prepare(
+    "DELETE FROM nd_competitors WHERE id=? AND owner_user_id=?"
+  ).bind(id, user.id).run();
+  if (!Number(result?.meta?.changes || 0)) return fail("competitor_not_found", 404, "This competitor record was not found in your workspace.");
+  return json({ ok: true, deleted: true });
+}
+
+async function publicCategories(env) {
+  const result = await env.DB.prepare(
+    "SELECT slug,name,description,sort_order FROM directory_categories WHERE is_active=1 ORDER BY sort_order,name"
+  ).all();
+  return json({ ok: true, categories: result.results || [] }, 200, { "cache-control": "public, max-age=300, s-maxage=600" });
+}
+
 async function firebaseConfig(env) {
   const config = {
     apiKey: String(env.FIREBASE_API_KEY || ""),
@@ -567,6 +672,10 @@ export async function handleRebuildApi(request, env) {
   }
   try {
     if (path === "/api/firebase-config" && request.method === "GET") return await firebaseConfig(env);
+    if (path === "/api/categories" && request.method === "GET") {
+      if (!env.DB) return fail("database_unavailable", 503, "Discover categories are temporarily unavailable.");
+      return await publicCategories(env);
+    }
     if (path === "/api/catalog" && request.method === "GET") {
       if (!env.DB) return fail("database_unavailable", 503, "Discover data is temporarily unavailable.");
       return await catalog(request, env, url);
@@ -590,6 +699,19 @@ export async function handleRebuildApi(request, env) {
     if (path === "/api/owner/listings" && request.method === "GET") {
       if (!env.DB) return fail("database_unavailable", 503, "Owner listings are unavailable.");
       return await ownerListings(request, env);
+    }
+    if (path === "/api/owner/competitors" && request.method === "GET") {
+      if (!env.DB) return fail("database_unavailable", 503, "Competitor research is unavailable.");
+      return await ownerCompetitors(request, env, url);
+    }
+    if (path === "/api/owner/competitors" && request.method === "POST") {
+      if (!env.DB) return fail("database_unavailable", 503, "Competitor research is unavailable.");
+      return await createCompetitor(request, env);
+    }
+    const competitorDelete = path.match(/^\/api\/owner\/competitors\/([a-f0-9-]{36})$/i);
+    if (competitorDelete && request.method === "DELETE") {
+      if (!env.DB) return fail("database_unavailable", 503, "Competitor research is unavailable.");
+      return await deleteCompetitor(request, env, competitorDelete[1]);
     }
     if (path === "/api/owner/analytics" && request.method === "GET") {
       if (!env.DB) return fail("database_unavailable", 503, "Owner reports are unavailable.");
