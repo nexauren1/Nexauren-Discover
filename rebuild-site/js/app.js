@@ -335,6 +335,18 @@ async function completePaypalReturn() {
   });
   const payload=await response.json().catch(()=>({}));
   if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"The payment could not be verified."));
+  if(payload.payment?.status==="review"){
+   const reason=payload.payment.capture_reason?(" PayPal reason: "+payload.payment.capture_reason.replaceAll("_"," ").toLowerCase()+"."):"";
+   status.textContent="PayPal received the payment request, but the capture is still pending."+reason+" Do not pay again. Discover will activate the campaign only after PayPal confirms settlement.";
+   status.classList.add("is-pending");
+   return;
+  }
+  if(payload.payment?.status==="failed"){
+   status.textContent="PayPal did not complete this capture. Do not retry payment until you check Billing & Payments.";
+   status.classList.add("is-error");
+   return;
+  }
+  if(payload.payment?.status!=="captured")throw new Error("The payment is not confirmed yet. Do not pay again.");
   status.textContent="Sandbox payment verified. Campaign "+payload.payment.campaign_id+" is now active in Discover.";
   status.classList.add("is-success");
  }catch(error){
@@ -559,11 +571,41 @@ async function loadOwnerPayments() {
     payments.forEach(payment=>{
      const card=document.createElement("article");card.className="owner-payment-card";
      const title=textNode("strong","",payment.campaign_name||payment.website_name||"Campaign payment");
-     const status=textNode("span","payment-status status-"+String(payment.status||"created"),String(payment.status||"created").replaceAll("_"," "));
+     const state=String(payment.status||"created");
+     const displayStatus=state==="review"?"Pending with PayPal":state.replaceAll("_"," ");
+     const status=textNode("span","payment-status status-"+state,displayStatus);
      const amount=textNode("b","",new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(Number(payment.amount||0)));
      const meta=textNode("small","",String(payment.package_id||"").toUpperCase()+" · "+(payment.captured_at||payment.created_at||"Pending"));
      card.append(title,status,amount,meta);
      if(payment.provider_capture_id)card.append(textNode("small","payment-reference","Sandbox capture reference: "+payment.provider_capture_id));
+     if(state==="review"){
+      const reason=payment.provider_capture_reason?String(payment.provider_capture_reason).replaceAll("_"," ").toLowerCase():"PayPal has not supplied a reason.";
+      card.append(textNode("p","payment-pending-note","Capture pending. "+reason+". Do not submit another payment."));
+      const reconcile=document.createElement("button");
+      reconcile.type="button";reconcile.className="button button-secondary";
+      reconcile.textContent="Check PayPal status";
+      reconcile.addEventListener("click",async()=>{
+       reconcile.disabled=true;reconcile.textContent="Checking PayPal…";
+       try{
+        const token=await getDiscoverToken();
+        const check=await fetch("/api/payments/reconcile",{
+         method:"POST",
+         headers:{"content-type":"application/json",authorization:"Bearer "+token,accept:"application/json"},
+         body:JSON.stringify({campaign_id:payment.campaign_id})
+        });
+        const result=await check.json().catch(()=>({}));
+        if(!check.ok||!result.ok)throw new Error(ownerErrorMessage(new Error(result?.error?.message||result?.error?.code||""),"PayPal status could not be checked."));
+        await load();
+        if(result.payment?.status==="captured")renderMessage("PayPal confirmed the capture. The campaign is now active.");
+        else if(result.payment?.status==="review"){
+         const detail=result.payment.capture_reason?(" Reason: "+result.payment.capture_reason.replaceAll("_"," ").toLowerCase()+"."):"";
+         renderMessage("PayPal still reports this payment as pending. Do not pay again."+detail);
+        }else renderMessage("PayPal did not confirm the payment. Check the transaction in your PayPal Sandbox account before taking any further action.",true);
+       }catch(error){renderMessage(ownerErrorMessage(error,"PayPal status could not be checked."),true);}
+       finally{reconcile.disabled=false;reconcile.textContent="Check PayPal status";}
+      });
+      card.append(reconcile);
+     }
      list.append(card);
     });
    }
