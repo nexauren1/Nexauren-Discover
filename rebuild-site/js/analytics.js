@@ -33,7 +33,7 @@ export function recordDiscoverEvent(eventType, details = {}) {
     event_id: makeEventId(),
     event_type: eventType,
     site_id: details.site_id || null,
-    campaign_id: details.campaign_id || null,
+    campaign_id: details.campaign_id || new URLSearchParams(location.search).get("campaign") || null,
     visitor_id: getVisitorId(),
     page_path: location.pathname,
     surface: details.surface || (
@@ -85,12 +85,18 @@ export function initDiscoverAnalytics(root = document) {
     if (save) {
       const id = save.dataset.saveId;
       const willSave = save.getAttribute("aria-pressed") !== "true";
-      recordDiscoverEvent(willSave ? "save_added" : "save_removed", { site_id: id, surface: "detail" });
+      const card = save.closest("[data-result-site-id]");
+      recordDiscoverEvent(willSave ? "save_added" : "save_removed", {
+        site_id: id,
+        campaign_id: card?.dataset.campaignId || null,
+        surface: "detail"
+      });
     }
 
     const share = target.closest("[data-share]");
     if (share) recordDiscoverEvent("share_clicked", {
       site_id: share.dataset.shareSiteId || null,
+      campaign_id: share.dataset.campaignId || null,
       surface: "detail"
     });
 
