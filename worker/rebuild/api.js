@@ -451,6 +451,7 @@ async function ownerAnalytics(request, env, url) {
     "SUM(CASE WHEN e.event_type='listing_view' THEN 1 ELSE 0 END) AS views," +
     "SUM(CASE WHEN e.event_type='outbound_click' THEN 1 ELSE 0 END) AS outbound_clicks," +
     "SUM(CASE WHEN e.event_type='search_result_click' THEN 1 ELSE 0 END) AS search_result_clicks," +
+    "SUM(CASE WHEN e.event_type='campaign_click' THEN 1 ELSE 0 END) AS campaign_clicks," +
     "SUM(CASE WHEN e.event_type IN ('share_clicked','tracked_share_visit') THEN 1 ELSE 0 END) AS shares," +
     "SUM(CASE WHEN e.event_type='save_added' THEN 1 ELSE 0 END) AS saves " +
     "FROM nd_analytics_events e JOIN directory_site_owners o ON o.site_id=e.site_id " +
