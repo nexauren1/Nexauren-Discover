@@ -102,7 +102,7 @@ const [cssSource, appSource] = await Promise.all([cssResponse.text(), appRespons
 if (!cssResponse.ok || !cssSource.includes(".hero-search") || !cssSource.includes(".site-card-cover") || !cssSource.includes(".admin-dashboard") || !cssSource.includes(".admin-preview-details") || !cssSource.includes(".admin-candidate-form") || !cssSource.includes(".owner-review-card") || !cssSource.includes(".category-card")) {
   throw new Error("Directory CSS did not return the expected responsive components.");
 }
-if (!appResponse.ok || !appSource.includes("initSubmission") || !appSource.includes("initSearch") || !appSource.includes("initAdmin") || !appSource.includes("signInWithPopup") || !appSource.includes("listingPreview") || !appSource.includes("admin-candidate-form") || !appSource.includes("initOwnerReview") || appSource.includes("admin-editor-form") || appSource.includes("PATCH") || appSource.includes("signInWithRedirect") || appSource.includes("getRedirectResult")) {
+if (!appResponse.ok || !appSource.includes("initSubmission") || !appSource.includes("initSearch") || !appSource.includes("initAdmin") || !appSource.includes("signInWithPopup") || !appSource.includes("listingPreview") || !appSource.includes("admin-candidate-form") || !appSource.includes("initOwnerReview") || appSource.includes("admin-editor-form") || !appSource.includes('ownerApi("/owner/settings",{method:"PATCH"') || appSource.includes("signInWithRedirect") || appSource.includes("getRedirectResult")) {
   throw new Error("Directory frontend module is missing the form, search or admin behaviours.");
 }
 console.log("PASS directory frontend assets");
