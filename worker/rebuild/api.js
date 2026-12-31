@@ -1122,7 +1122,11 @@ async function createPaypalOrder(request, env) {
       }
     }
   });
-  if (created.status !== "CREATED" || typeof created.id !== "string") {
+  // PayPal can return PAYER_ACTION_REQUIRED when the PayPal wallet is
+  // supplied as the payment source. This is a valid order awaiting buyer
+  // approval, not a failed order.
+  const acceptedOrderStatuses = new Set(["CREATED", "PAYER_ACTION_REQUIRED"]);
+  if (!acceptedOrderStatuses.has(created.status) || typeof created.id !== "string") {
     throw Object.assign(new Error("paypal_order_creation_failed"), { status: 502, code: "paypal_order_creation_failed" });
   }
   const approval = (created.links || []).find(link => link.rel === "approve" || link.rel === "payer-action");
@@ -1445,6 +1449,9 @@ export async function handleRebuildApi(request, env) {
       paypal_request_invalid: "PayPal Sandbox rejected the checkout details. Check the Sandbox merchant account and order configuration. No payment has been taken.",
       paypal_rate_limited: "PayPal Sandbox is temporarily limiting requests. Please try again later. No payment has been taken.",
       paypal_request_failed: "PayPal Sandbox could not process the checkout request. Check the Sandbox app and merchant account. No payment has been taken.",
+      paypal_unreachable: "We could not reach PayPal Sandbox. No payment has been taken.",
+      paypal_order_creation_failed: "PayPal Sandbox did not return a valid approval order. No payment has been taken.",
+      paypal_approval_link_missing: "PayPal Sandbox did not return an approval link. No payment has been taken.",
       paypal_order_not_approved: "The payment was not approved. Your campaign has not started.",
       paypal_order_amount_mismatch: "The payment amount could not be verified. No campaign has been activated.",
       paypal_capture_pending: "The payment is still awaiting confirmation. Your campaign is not active yet.",
