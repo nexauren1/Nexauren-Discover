@@ -142,11 +142,9 @@ test("paid product detail shows its verified promotion badge and attribution", (
   assert.ok(analytics.includes('recordDiscoverEvent("campaign_click"'));
 });
 
-test("favicon raster assets exist and are declared by the homepage", () => {
-  assert.equal(favicon96.subarray(1, 4).toString("ascii"), "PNG");
-  assert.equal(favicon192.subarray(1, 4).toString("ascii"), "PNG");
-  assert.ok(index.includes('sizes="96x96" href="/favicon-96x96.png"'));
-  assert.ok(index.includes('sizes="192x192" href="/favicon-192x192.png"'));
+test("SVG favicon is declared by the staging homepage", () => {
+  assert.ok(index.includes('rel="icon" type="image/svg+xml" href="/favicon.svg"'));
+  assert.ok(index.includes('name="robots" content="noindex,nofollow"'));
 });
 
 test("Owner Studio exposes Firebase account state and sign-out", () => {
