@@ -14,13 +14,15 @@ export default {
   async fetch(request,env){
     const url=new URL(request.url);
     if(url.pathname==="/__health"||url.pathname==="/api/health"||url.pathname==="/api/status"){
-      let database="unavailable",schema="not_applied";
+      let database="unavailable",schema="not_applied",paypalSchema="not_applied";
       try{
         if(env.DB){
           await env.DB.prepare("SELECT 1 AS ok").first();
           database="connected";
           const migration=await env.DB.prepare("SELECT name FROM nd_schema_migrations WHERE name=? LIMIT 1").bind("0001_discover_v2_automation.sql").first();
           if(migration)schema="v2_ready";
+          const paypalMigration=await env.DB.prepare("SELECT name FROM nd_schema_migrations WHERE name=? LIMIT 1").bind("0003_paypal_sandbox.sql").first();
+          if(paypalMigration)paypalSchema="paypal_sandbox_ready";
         }
       }catch{database="error";}
       const firebaseConfigured=Boolean(env.FIREBASE_API_KEY&&env.FIREBASE_WEB_APP_ID);
@@ -41,6 +43,7 @@ export default {
         services:{
           database,
           schema,
+          paypalSchema,
           authentication:firebaseConfigured?"client_configured":"configuration_required",
           firebaseProjectId:env.FIREBASE_PROJECT_ID||"studio-5739835328-3b0c7",
           paypalMode:paypalConfig.mode,
