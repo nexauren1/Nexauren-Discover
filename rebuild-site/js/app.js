@@ -505,6 +505,7 @@ async function loadOwnerCampaigns() {
     const checkout=document.createElement("button");
     checkout.type="button";checkout.className="button button-primary campaign-checkout-button";
     checkout.textContent=pendingAtLoad?"Check PayPal status":"Continue to PayPal ↗";
+    // Keep provider feedback beside the campaign action that initiated the status check.
     const feedback=textNode("p","owner-data-message campaign-reconcile-feedback","");
     feedback.setAttribute("role","status");
     feedback.setAttribute("aria-live","polite");
