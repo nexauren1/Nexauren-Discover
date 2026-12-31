@@ -228,3 +228,47 @@ img{max-width:100%;display:block}
 @media(min-width:761px){.studio-nav-toggle{display:none!important}}
 @media(max-width:420px){.hero-search{gap:8px;padding-left:12px}.hero-search .button{padding:0 11px}.hero-search input{font-size:11px}.hero-visual{min-height:320px}.board-feature{min-height:175px}.board-feature h2{font-size:22px}.float-note{padding:9px 11px}.float-note strong{font-size:9px}.float-note small{font-size:8px}.signal-row{font-size:10px}.board-grid{gap:7px}.board-tile{padding:9px}.board-tile b{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+/* Campaign tiers — clear rewards, visible badge states and responsive cards. */
+.campaign-package-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:18px}
+.package-mini{display:flex;min-width:0;flex-direction:column;gap:7px;padding:14px;border:1px solid var(--border);border-radius:13px;background:linear-gradient(155deg,#172131,#111925);transition:border-color .18s ease,transform .18s ease,box-shadow .18s ease}
+.package-mini strong{font:700 12px var(--font-display);color:var(--text)}
+.package-mini b{font-size:13px;color:#DCE5FF}
+.package-mini small{min-height:34px;color:var(--muted);font-size:9px;line-height:1.5}
+.package-tag{align-self:flex-start;padding:4px 7px;border:1px solid rgba(160,180,215,.2);border-radius:999px;color:var(--subtle);font-size:8px;font-weight:800;letter-spacing:.12em}
+.package-mini.selected{border-color:#6D9EFF;box-shadow:0 0 0 1px rgba(109,158,255,.14),0 12px 32px rgba(46,105,210,.14);transform:translateY(-2px)}
+.package-mini[data-package-card="blue"].selected{border-color:#54B8FF;box-shadow:0 0 0 1px rgba(84,184,255,.15),0 14px 34px rgba(42,151,255,.16)}
+.package-mini[data-package-card="gold"].selected{border-color:#E6B94F;box-shadow:0 0 0 1px rgba(230,185,79,.15),0 14px 34px rgba(230,185,79,.13)}
+.package-mini[data-package-card="diamond"].selected{border-color:#A5E9FF;box-shadow:0 0 0 1px rgba(165,233,255,.2),0 14px 38px rgba(101,206,255,.17)}
+.tier-preview{margin-top:3px;padding:20px;border:1px solid rgba(84,184,255,.52);border-radius:16px;background:radial-gradient(ellipse at 90% 0%,rgba(58,163,255,.19),transparent 54%),linear-gradient(145deg,#14263A,#101A28);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 14px 36px rgba(0,0,0,.13)}
+.tier-preview.tier-quick{border-color:rgba(147,165,190,.34);background:linear-gradient(145deg,#1A2433,#111925)}
+.tier-preview.tier-gold{border-color:rgba(232,188,78,.72);background:radial-gradient(ellipse at 90% 0%,rgba(232,188,78,.2),transparent 55%),linear-gradient(145deg,#302817,#171A20);box-shadow:0 0 28px rgba(232,188,78,.08)}
+.tier-preview.tier-diamond{border-color:rgba(165,233,255,.82);background:radial-gradient(ellipse at 90% 0%,rgba(112,218,255,.24),transparent 58%),linear-gradient(145deg,#142B3D,#111A29);box-shadow:0 0 34px rgba(112,218,255,.13)}
+.tier-preview-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.tier-preview h3{margin:7px 0 5px;font:800 22px var(--font-display);letter-spacing:-.035em}
+.tier-preview p{max-width:520px;margin:0;color:#C1D0E2;font-size:10px;line-height:1.6}
+.tier-badge{flex:none;padding:8px 11px;border:1px solid #58B9FF;border-radius:999px;background:rgba(55,161,255,.13);color:#A9E1FF;font-size:8px;font-weight:900;letter-spacing:.1em;box-shadow:0 0 18px rgba(55,161,255,.23)}
+.tier-badge.quick{border-color:rgba(159,178,204,.4);background:rgba(159,178,204,.09);color:#D0D9E5;box-shadow:none}
+.tier-badge.gold{border-color:#DDB34E;background:rgba(221,179,78,.13);color:#FFE19A;box-shadow:0 0 22px rgba(221,179,78,.22)}
+.tier-badge.diamond{border-color:#A5E9FF;background:rgba(119,217,255,.13);color:#DDF8FF;box-shadow:0 0 24px rgba(119,217,255,.28)}
+.tier-reward-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:19px}
+.tier-reward-grid>div{padding:11px;border:1px solid rgba(190,210,235,.12);border-radius:11px;background:rgba(8,15,24,.28)}
+.tier-reward-grid strong,.tier-reward-grid small{display:block}
+.tier-reward-grid strong{font:750 14px var(--font-display);color:#F4F8FF}
+.tier-reward-grid small{margin-top:4px;color:#9BAFC4;font-size:8px}
+.tier-benefits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;margin:16px 0 0;padding:0;list-style:none}
+.tier-benefits li{position:relative;padding-left:17px;color:#D3E0EF;font-size:9px;line-height:1.5}
+.tier-benefits li:before{position:absolute;left:0;top:0;color:#76CFFF;content:"✓";font-weight:900}
+.tier-preview.tier-gold .tier-benefits li:before{color:#FFD36D}
+.tier-preview.tier-diamond .tier-benefits li:before{color:#A5E9FF}
+.campaign-trust-note{margin-top:18px;padding:13px 15px;border:1px solid rgba(165,180,205,.14);border-radius:12px;background:rgba(14,21,31,.72)}
+.campaign-trust-note strong{font-size:10px;color:#E8F0FF}
+.campaign-trust-note p{margin:4px 0 0;color:var(--muted);font-size:9px;line-height:1.6}
+.google-auth-button{width:100%;justify-content:center;gap:10px;margin:14px 0 2px}
+.google-g{display:grid;width:20px;height:20px;place-items:center;border-radius:50%;background:#fff;color:#4285F4;font:800 14px Arial,sans-serif}
+.auth-divider{display:flex;align-items:center;gap:12px;margin:15px 0;color:var(--subtle);font-size:8px;font-weight:800;letter-spacing:.13em}
+.auth-divider:before,.auth-divider:after{height:1px;flex:1;background:var(--border);content:""}
+.auth-links{margin-top:18px;font-size:10px}
+.auth-security{margin-top:13px;color:var(--subtle);font-size:9px;line-height:1.6}
+.consent-field span{display:block;color:var(--muted);font-size:10px}
+@media(max-width:1000px){.campaign-package-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.campaign-package-grid{grid-template-columns:1fr 1fr;gap:8px}.package-mini{padding:11px}.tier-preview{padding:15px}.tier-preview-top{flex-direction:column}.tier-reward-grid{grid-template-columns:1fr 1fr}.tier-benefits{grid-template-columns:1fr}.package-mini small{min-height:40px}}
