@@ -81,7 +81,7 @@ test("PayPal webhooks require signature verification and deduplicate event IDs",
 
 test("the webhook can finish an approved Sandbox order if the browser return never happens", () => {
   assert.match(api, /CHECKOUT\.ORDER\.APPROVED/);
-  assert.match(api, /await capturePaypalOrder\(env,\s*\{\.\.\.refreshed,\s*provider_order_id:orderId\},\s*\{allowNewCapture:/);
+  assert.match(api, /const result=await capturePaypalOrder\(\s*env,\s*\{\.\.\.refreshed,provider_order_id:orderId\},\s*\{allowNewCapture:/);
   assert.match(api, /PAYMENT\.CAPTURE\.COMPLETED/);
   assert.match(api, /PAYMENT\.CAPTURE\.PENDING/);
   assert.match(api, /PAYMENT\.CAPTURE\.DENIED/);
