@@ -3,6 +3,9 @@
   "name": "nexauren-discover",
   "main": "./worker/rebuild-test.js",
   "compatibility_date": "2026-12-31",
+  "triggers": {
+    "crons": ["* * * * *"]
+  },
   "ai": {
     "binding": "AI",
     "remote": true
