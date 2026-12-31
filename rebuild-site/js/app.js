@@ -550,7 +550,7 @@ async function loadOwnerCampaigns() {
        }
        if(result.payment?.status==="review"){
         isPaymentPending=true;
-        setCheckoutFeedback(paypalPendingMessage(""));
+        setCheckoutFeedback(paypalPendingMessage(result.payment.capture_reason));
         return;
        }
        if(result.payment?.status==="failed"){
