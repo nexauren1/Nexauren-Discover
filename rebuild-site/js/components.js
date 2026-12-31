@@ -13,10 +13,12 @@ export function publicHeader(active){
     ["/","Discover"],
     ["/explore/","Explore"],
     ["/collections/","Collections"],
+    ["/saved/","Saved"],
     ["/pricing/","Campaigns"]
   ];
-  const nav=links.map(item=>'<a class="nav-link '+(active===item[0]?'active':'')+'" href="'+item[0]+'">'+item[1]+'</a>').join("");
-  const drawer=links.map((item,index)=>'<a class="mobile-drawer-link '+(active===item[0]?'active':'')+'" href="'+item[0]+'"><span class="drawer-index">0'+(index+1)+'</span><span>'+item[1]+'</span><span class="drawer-arrow">↗</span></a>').join("");
+  const isActive=href=>active===href||(href==="/explore/"&&(active.startsWith("/category/")||active.startsWith("/item/")))||(href==="/collections/"&&active.startsWith("/collection/"))||(href==="/pricing/"&&(active.startsWith("/checkout/")||active.startsWith("/payment/")));
+  const nav=links.map(item=>'<a class="nav-link '+(isActive(item[0])?'active':'')+'" href="'+item[0]+'"'+(isActive(item[0])?' aria-current="page"':'')+'>'+item[1]+'</a>').join("");
+  const drawer=links.map((item,index)=>'<a class="mobile-drawer-link '+(isActive(item[0])?'active':'')+'" href="'+item[0]+'"><span class="drawer-index">0'+(index+1)+'</span><span>'+item[1]+'</span><span class="drawer-arrow">↗</span></a>').join("");
   return previewBanner()+
     '<header class="public-header">'+brand()+
       '<nav class="main-nav" aria-label="Main navigation">'+nav+'</nav>'+
