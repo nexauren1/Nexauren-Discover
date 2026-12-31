@@ -136,19 +136,19 @@ test("page map is versioned in the repository", async () => {
 });
 
 test("paid product detail shows its verified promotion badge and attribution", () => {
-  assert.match(api, /JOIN nd_campaign_payments p ON p\\.campaign_id=c\\.id AND p\\.status='captured'/);
-  assert.match(api, /promotion: promotion \\? \\{/);
-  assert.match(api, /campaign_not_active/);
-  assert.match(app, /listing\\.promotion\\?\\.sponsored/);
-  assert.match(app, /\\?campaign=/);
-  assert.match(analytics, /recordDiscoverEvent\\("campaign_click"/);
+  assert.ok(api.includes("JOIN nd_campaign_payments p ON p.campaign_id=c.id AND p.status='captured'"));
+  assert.ok(api.includes("promotion: promotion ? {"));
+  assert.ok(api.includes("campaign_not_active"));
+  assert.ok(app.includes("listing.promotion?.sponsored"));
+  assert.ok(app.includes("?campaign="));
+  assert.ok(analytics.includes('recordDiscoverEvent("campaign_click"'));
 });
 
 test("favicon raster assets exist and are declared by the homepage", () => {
   assert.equal(favicon96.subarray(1, 4).toString("ascii"), "PNG");
   assert.equal(favicon192.subarray(1, 4).toString("ascii"), "PNG");
-  assert.match(index, /sizes="96x96" href="\\/favicon-96x96\\.png"/);
-  assert.match(index, /sizes="192x192" href="\\/favicon-192x192\\.png"/);
+  assert.ok(index.includes('sizes="96x96" href="/favicon-96x96.png"'));
+  assert.ok(index.includes('sizes="192x192" href="/favicon-192x192.png"'));
 });
 
 test("Owner Studio exposes Firebase account state and sign-out", () => {
