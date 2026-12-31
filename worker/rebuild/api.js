@@ -723,6 +723,458 @@ async function firebaseConfig(env) {
   return json({ ok: true, configured: true, ...config });
 }
 
+
+const PAYPAL_SANDBOX_API = "https://api-m.sandbox.paypal.com";
+let paypalTokenCache = null;
+
+function paypalConfiguration(env) {
+  const mode = String(env.PAYPAL_ENVIRONMENT || "sandbox").toLowerCase();
+  return {
+    mode,
+    credentialsPresent: Boolean(env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET),
+    ready: mode === "sandbox" && Boolean(env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET)
+  };
+}
+
+async function paypalAccessToken(env) {
+  const config = paypalConfiguration(env);
+  if (config.mode !== "sandbox") {
+    throw Object.assign(new Error("paypal_sandbox_only"), { status: 503, code: "paypal_sandbox_only" });
+  }
+  if (!config.credentialsPresent) {
+    throw Object.assign(new Error("paypal_credentials_required"), { status: 503, code: "paypal_credentials_required" });
+  }
+  if (paypalTokenCache && paypalTokenCache.expiresAt > Date.now() + 60000) return paypalTokenCache.value;
+
+  const auth = btoa(String(env.PAYPAL_CLIENT_ID) + ":" + String(env.PAYPAL_CLIENT_SECRET));
+  let response;
+  try {
+    response = await fetch(PAYPAL_SANDBOX_API + "/v1/oauth2/token", {
+      method: "POST",
+      headers: {
+        authorization: "Basic " + auth,
+        "content-type": "application/x-www-form-urlencoded",
+        accept: "application/json"
+      },
+      body: "grant_type=client_credentials"
+    });
+  } catch {
+    throw Object.assign(new Error("paypal_unreachable"), { status: 503, code: "paypal_unreachable" });
+  }
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || typeof payload.access_token !== "string") {
+    paypalTokenCache = null;
+    throw Object.assign(new Error("paypal_sandbox_auth_failed"), { status: 503, code: "paypal_sandbox_auth_failed" });
+  }
+  paypalTokenCache = {
+    value: payload.access_token,
+    expiresAt: Date.now() + Math.max(60, Number(payload.expires_in) || 300) * 1000
+  };
+  return paypalTokenCache.value;
+}
+
+async function paypalRequest(token, path, options = {}) {
+  const headers = {
+    authorization: "Bearer " + token,
+    accept: "application/json",
+    ...(options.headers || {})
+  };
+  const request = { method: options.method || "GET", headers };
+  if (options.body !== undefined) {
+    headers["content-type"] = "application/json";
+    request.body = JSON.stringify(options.body);
+  }
+  let response;
+  try {
+    response = await fetch(PAYPAL_SANDBOX_API + path, request);
+  } catch {
+    throw Object.assign(new Error("paypal_unreachable"), { status: 503, code: "paypal_unreachable" });
+  }
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const status = response.status === 401 ? 503 : 502;
+    throw Object.assign(new Error("paypal_request_failed"), {
+      status,
+      code: response.status === 401 ? "paypal_sandbox_auth_failed" : "paypal_request_failed"
+    });
+  }
+  return payload;
+}
+
+async function ensurePaypalWebhook(env, token) {
+  const existing = await env.DB.prepare(
+    "SELECT config_value FROM nd_payment_provider_config WHERE config_key='paypal_sandbox_webhook_id' LIMIT 1"
+  ).first();
+  if (existing?.config_value) return existing.config_value;
+
+  const webhookUrl = String(env.PAYPAL_WEBHOOK_URL || "");
+  if (!webhookUrl.startsWith("https://test.nexaurenstory.com/")) {
+    throw Object.assign(new Error("paypal_webhook_url_not_configured"), { status: 503, code: "paypal_webhook_url_not_configured" });
+  }
+  const created = await paypalRequest(token, "/v1/notifications/webhooks", {
+    method: "POST",
+    headers: { "paypal-request-id": crypto.randomUUID() },
+    body: {
+      url: webhookUrl,
+      event_types: [
+        { name: "CHECKOUT.ORDER.APPROVED" },
+        { name: "PAYMENT.CAPTURE.COMPLETED" },
+        { name: "PAYMENT.CAPTURE.REFUNDED" },
+        { name: "PAYMENT.CAPTURE.REVERSED" }
+      ]
+    }
+  });
+  if (typeof created.id !== "string" || !created.id) {
+    throw Object.assign(new Error("paypal_webhook_registration_failed"), { status: 502, code: "paypal_webhook_registration_failed" });
+  }
+  await env.DB.prepare(
+    "INSERT INTO nd_payment_provider_config (config_key,config_value) VALUES ('paypal_sandbox_webhook_id',?) " +
+    "ON CONFLICT(config_key) DO NOTHING"
+  ).bind(created.id).run();
+  const saved = await env.DB.prepare(
+    "SELECT config_value FROM nd_payment_provider_config WHERE config_key='paypal_sandbox_webhook_id' LIMIT 1"
+  ).first();
+  return saved?.config_value || created.id;
+}
+
+function campaignPaymentQuery() {
+  return "SELECT p.id AS payment_id,p.campaign_id,p.provider_order_id,p.provider_capture_id,p.amount_cents,p.currency,p.status AS payment_status," +
+    "c.owner_user_id,c.site_id,c.package_id,c.duration_days,c.status AS campaign_status,c.campaign_name,s.website_name " +
+    "FROM nd_campaign_payments p JOIN nd_campaigns c ON c.id=p.campaign_id " +
+    "JOIN directory_sites s ON s.id=c.site_id ";
+}
+
+function amountMatches(value, cents) {
+  return typeof value === "string" && /^\d+\.\d{2}$/.test(value) && Math.round(Number(value) * 100) === Number(cents);
+}
+
+async function applyCompletedPaypalCapture(env, payment, orderId, capture) {
+  const amount = capture?.amount || {};
+  if (
+    !capture?.id ||
+    capture.status !== "COMPLETED" ||
+    amount.currency_code !== "USD" ||
+    !amountMatches(amount.value, payment.amount_cents)
+  ) {
+    throw Object.assign(new Error("paypal_capture_not_verified"), { status: 409, code: "paypal_capture_not_verified" });
+  }
+
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE nd_campaign_payments SET provider_capture_id=?,status='captured',verified_at=CURRENT_TIMESTAMP," +
+      "captured_at=COALESCE(captured_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP " +
+      "WHERE campaign_id=? AND provider_order_id=? AND status IN ('created','approved','captured')"
+    ).bind(capture.id, payment.campaign_id, orderId),
+    env.DB.prepare(
+      "UPDATE nd_campaigns SET status='active',starts_at=COALESCE(starts_at,CURRENT_TIMESTAMP)," +
+      "ends_at=COALESCE(ends_at,datetime('now','+' || duration_days || ' days')),updated_at=CURRENT_TIMESTAMP " +
+      "WHERE id=? AND status IN ('draft','pending_payment','active')"
+    ).bind(payment.campaign_id)
+  ]);
+  const confirmed = await env.DB.prepare(
+    "SELECT status,provider_capture_id,captured_at FROM nd_campaign_payments WHERE campaign_id=? LIMIT 1"
+  ).bind(payment.campaign_id).first();
+  if (confirmed?.status !== "captured" || confirmed.provider_capture_id !== capture.id) {
+    throw Object.assign(new Error("payment_record_not_updated"), { status: 503, code: "payment_record_not_updated" });
+  }
+  return {
+    capture_id: confirmed.provider_capture_id,
+    status: confirmed.status,
+    captured_at: confirmed.captured_at,
+    campaign_id: payment.campaign_id
+  };
+}
+
+async function capturePaypalOrder(env, payment) {
+  const token = await paypalAccessToken(env);
+  const order = await paypalRequest(token, "/v2/checkout/orders/" + encodeURIComponent(payment.provider_order_id));
+  if (!["APPROVED", "COMPLETED"].includes(String(order.status || ""))) {
+    throw Object.assign(new Error("paypal_order_not_approved"), { status: 409, code: "paypal_order_not_approved" });
+  }
+  const purchase = (order.purchase_units || []).find(unit =>
+    unit.custom_id === payment.campaign_id || unit.reference_id === payment.campaign_id
+  );
+  if (
+    !purchase ||
+    purchase.amount?.currency_code !== "USD" ||
+    !amountMatches(purchase.amount?.value, payment.amount_cents)
+  ) {
+    throw Object.assign(new Error("paypal_order_amount_mismatch"), { status: 409, code: "paypal_order_amount_mismatch" });
+  }
+
+  let capture;
+  if (order.status === "COMPLETED") {
+    capture = (purchase.payments?.captures || []).find(item => item.status === "COMPLETED");
+  } else {
+    const captured = await paypalRequest(
+      token,
+      "/v2/checkout/orders/" + encodeURIComponent(payment.provider_order_id) + "/capture",
+      {
+        method: "POST",
+        headers: { "paypal-request-id": "nexauren-capture-" + payment.provider_order_id },
+        body: {}
+      }
+    );
+    const capturedPurchase = (captured.purchase_units || []).find(unit =>
+      unit.custom_id === payment.campaign_id || unit.reference_id === payment.campaign_id
+    );
+    capture = (capturedPurchase?.payments?.captures || []).find(item => item.status === "COMPLETED");
+    if (!capture && captured.status === "COMPLETED") {
+      capture = (capturedPurchase?.payments?.captures || [])[0];
+    }
+  }
+
+  if (!capture) {
+    throw Object.assign(new Error("paypal_capture_pending"), { status: 409, code: "paypal_capture_pending" });
+  }
+  return await applyCompletedPaypalCapture(env, payment, payment.provider_order_id, capture);
+}
+
+async function createPaypalOrder(request, env) {
+  if (!sameOrigin(request)) return fail("origin_not_allowed", 403, "This payment request is not allowed.");
+  const user = await userFrom(request, env);
+  const body = await readBody(request);
+  const campaignId = String(body.campaign_id || "").trim().slice(0, 80);
+  if (!campaignId) return fail("campaign_required", 422, "Choose a saved campaign before starting checkout.");
+
+  const campaign = await env.DB.prepare(
+    "SELECT c.id,c.site_id,c.owner_user_id,c.package_id,c.campaign_name,c.budget_cents,c.currency,c.duration_days,c.status,s.website_name " +
+    "FROM nd_campaigns c JOIN directory_sites s ON s.id=c.site_id " +
+    "WHERE c.id=? AND c.owner_user_id=? AND s.status='published' LIMIT 1"
+  ).bind(campaignId, user.id).first();
+  if (!campaign) return fail("campaign_not_found", 404, "This campaign does not belong to the signed-in owner.");
+  if (!["draft", "pending_payment"].includes(campaign.status)) {
+    return fail("campaign_not_payable", 409, "This campaign is not waiting for payment.");
+  }
+
+  const existing = await env.DB.prepare(
+    "SELECT id AS payment_id,campaign_id,provider_order_id,amount_cents,currency,status AS payment_status " +
+    "FROM nd_campaign_payments WHERE campaign_id=? LIMIT 1"
+  ).bind(campaignId).first();
+  if (existing?.payment_status === "captured") {
+    return fail("payment_already_captured", 409, "This campaign has already been paid.");
+  }
+
+  const token = await paypalAccessToken(env);
+  await ensurePaypalWebhook(env, token);
+  if (existing?.provider_order_id && ["created", "approved"].includes(existing.payment_status)) {
+    const priorOrder = await paypalRequest(token, "/v2/checkout/orders/" + encodeURIComponent(existing.provider_order_id));
+    if (priorOrder.status === "CREATED") {
+      const approval = (priorOrder.links || []).find(link => link.rel === "approve" || link.rel === "payer-action");
+      if (approval?.href) return json({ ok: true, order_id: priorOrder.id, approval_url: approval.href, reused: true });
+    }
+    if (priorOrder.status === "APPROVED") {
+      const payment = await env.DB.prepare(campaignPaymentQuery() + "WHERE p.campaign_id=? LIMIT 1").bind(campaignId).first();
+      const result = await capturePaypalOrder(env, payment);
+      return json({ ok: true, payment: result, already_approved: true });
+    }
+  }
+
+  const origin = new URL(request.url).origin;
+  const created = await paypalRequest(token, "/v2/checkout/orders", {
+    method: "POST",
+    headers: { "paypal-request-id": "nexauren-order-" + campaignId + "-" + crypto.randomUUID() },
+    body: {
+      intent: "CAPTURE",
+      purchase_units: [{
+        reference_id: campaignId,
+        custom_id: campaignId,
+        invoice_id: "NEX-" + campaignId,
+        description: "Nexauren Discover " + campaign.package_id + " campaign",
+        amount: {
+          currency_code: "USD",
+          value: (Number(campaign.budget_cents) / 100).toFixed(2)
+        }
+      }],
+      application_context: {
+        brand_name: "Nexauren Discover",
+        landing_page: "NO_PREFERENCE",
+        user_action: "PAY_NOW",
+        shipping_preference: "NO_SHIPPING",
+        return_url: origin + "/payment/success/",
+        cancel_url: origin + "/payment/cancelled/?campaign=" + encodeURIComponent(campaignId)
+      }
+    }
+  });
+  if (created.status !== "CREATED" || typeof created.id !== "string") {
+    throw Object.assign(new Error("paypal_order_creation_failed"), { status: 502, code: "paypal_order_creation_failed" });
+  }
+  const approval = (created.links || []).find(link => link.rel === "approve" || link.rel === "payer-action");
+  if (!approval?.href) {
+    throw Object.assign(new Error("paypal_approval_link_missing"), { status: 502, code: "paypal_approval_link_missing" });
+  }
+
+  await env.DB.prepare(
+    "INSERT INTO nd_campaign_payments (id,campaign_id,provider,provider_order_id,amount_cents,currency,status) " +
+    "VALUES (?,?, 'paypal', ?, ?, 'USD', 'created') " +
+    "ON CONFLICT(campaign_id) DO UPDATE SET provider_order_id=excluded.provider_order_id,provider_capture_id=NULL," +
+    "amount_cents=excluded.amount_cents,currency='USD',status='created',verified_at=NULL,captured_at=NULL,updated_at=CURRENT_TIMESTAMP"
+  ).bind(crypto.randomUUID(), campaignId, created.id, campaign.budget_cents).run();
+  await env.DB.prepare(
+    "UPDATE nd_campaigns SET status='pending_payment',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='draft'"
+  ).bind(campaignId).run();
+
+  return json({
+    ok: true,
+    order_id: created.id,
+    approval_url: approval.href,
+    amount_cents: Number(campaign.budget_cents),
+    currency: "USD",
+    mode: "sandbox"
+  }, 201);
+}
+
+async function verifyPaypalSandbox(request, env) {
+  if (!sameOrigin(request)) return fail("origin_not_allowed", 403, "This verification request is not allowed.");
+  await userFrom(request, env);
+  const token = await paypalAccessToken(env);
+  const webhookId = await ensurePaypalWebhook(env, token);
+  return json({
+    ok: true,
+    mode: "sandbox",
+    credentials_verified: true,
+    webhook_configured: Boolean(webhookId),
+    checkout_ready: true
+  });
+}
+
+async function capturePaypalOrderRoute(request, env) {
+  if (!sameOrigin(request)) return fail("origin_not_allowed", 403, "This payment request is not allowed.");
+  const user = await userFrom(request, env);
+  const body = await readBody(request);
+  const orderId = String(body.order_id || "").trim().slice(0, 80);
+  if (!orderId) return fail("order_id_required", 422, "The PayPal order reference is missing.");
+
+  const payment = await env.DB.prepare(
+    campaignPaymentQuery() + "WHERE p.provider_order_id=? AND c.owner_user_id=? LIMIT 1"
+  ).bind(orderId, user.id).first();
+  if (!payment) return fail("payment_not_found", 404, "This payment does not belong to the signed-in owner.");
+  if (payment.payment_status === "captured" && payment.provider_capture_id) {
+    return json({
+      ok: true,
+      payment: {
+        campaign_id: payment.campaign_id,
+        capture_id: payment.provider_capture_id,
+        status: "captured"
+      },
+      idempotent: true
+    });
+  }
+
+  const result = await capturePaypalOrder(env, payment);
+  return json({ ok: true, payment: result });
+}
+
+async function paypalWebhook(request, env) {
+  const body = await readBody(request, 50000);
+  if (!body || typeof body.id !== "string" || typeof body.event_type !== "string") {
+    return fail("invalid_webhook", 400, "The PayPal event payload is invalid.");
+  }
+  const header = name => request.headers.get(name) || "";
+  const requiredHeaders = [
+    header("paypal-auth-algo"), header("paypal-cert-url"),
+    header("paypal-transmission-id"), header("paypal-transmission-sig"),
+    header("paypal-transmission-time")
+  ];
+  if (requiredHeaders.some(value => !value)) {
+    return fail("webhook_signature_missing", 401, "The PayPal webhook signature is incomplete.");
+  }
+  const storedWebhook = await env.DB.prepare(
+    "SELECT config_value FROM nd_payment_provider_config WHERE config_key='paypal_sandbox_webhook_id' LIMIT 1"
+  ).first();
+  if (!storedWebhook?.config_value) {
+    return fail("webhook_not_registered", 503, "The PayPal Sandbox webhook has not been registered.");
+  }
+
+  const duplicate = await env.DB.prepare(
+    "SELECT event_id FROM nd_paypal_webhook_events WHERE event_id=? LIMIT 1"
+  ).bind(body.id).first();
+  if (duplicate) return json({ ok: true, duplicate: true });
+
+  const token = await paypalAccessToken(env);
+  const verification = await paypalRequest(token, "/v1/notifications/verify-webhook-signature", {
+    method: "POST",
+    body: {
+      auth_algo: header("paypal-auth-algo"),
+      cert_url: header("paypal-cert-url"),
+      transmission_id: header("paypal-transmission-id"),
+      transmission_sig: header("paypal-transmission-sig"),
+      transmission_time: header("paypal-transmission-time"),
+      webhook_id: storedWebhook.config_value,
+      webhook_event: body
+    }
+  });
+  if (verification.verification_status !== "SUCCESS") {
+    return fail("webhook_signature_invalid", 401, "The PayPal webhook signature could not be verified.");
+  }
+
+  const resource = body.resource || {};
+  const orderId = resource.supplementary_data?.related_ids?.order_id || resource.id;
+  let outcome = "ignored";
+  if (body.event_type === "CHECKOUT.ORDER.APPROVED" && typeof orderId === "string") {
+    await env.DB.prepare(
+      "UPDATE nd_campaign_payments SET status='approved',updated_at=CURRENT_TIMESTAMP " +
+      "WHERE provider_order_id=? AND status='created'"
+    ).bind(orderId).run();
+    outcome = "approved";
+  } else if (body.event_type === "PAYMENT.CAPTURE.COMPLETED") {
+    const payment = await env.DB.prepare(
+      campaignPaymentQuery() + "WHERE p.provider_order_id=? LIMIT 1"
+    ).bind(orderId).first();
+    if (payment) {
+      const order = await paypalRequest(token, "/v2/checkout/orders/" + encodeURIComponent(orderId));
+      const purchase = (order.purchase_units || []).find(unit =>
+        unit.custom_id === payment.campaign_id || unit.reference_id === payment.campaign_id
+      );
+      const capture = (purchase?.payments?.captures || []).find(item => item.id === resource.id || item.status === "COMPLETED");
+      if (order.status !== "COMPLETED" || !purchase || !capture) {
+        return fail("webhook_capture_not_verified", 409, "The PayPal capture could not be reconciled with the campaign.");
+      }
+      await applyCompletedPaypalCapture(env, payment, orderId, capture);
+      outcome = "captured";
+    }
+  } else if (body.event_type === "PAYMENT.CAPTURE.REFUNDED" || body.event_type === "PAYMENT.CAPTURE.REVERSED") {
+    const payment = await env.DB.prepare(
+      campaignPaymentQuery() + "WHERE p.provider_capture_id=? LIMIT 1"
+    ).bind(resource.id || "").first();
+    if (payment) {
+      const status = body.event_type === "PAYMENT.CAPTURE.REFUNDED" ? "refunded" : "review";
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE nd_campaign_payments SET status=?,updated_at=CURRENT_TIMESTAMP WHERE campaign_id=? AND provider_capture_id=?"
+        ).bind(status, payment.campaign_id, resource.id),
+        env.DB.prepare(
+          "UPDATE nd_campaigns SET status='paused',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='active'"
+        ).bind(payment.campaign_id)
+      ]);
+      outcome = status;
+    }
+  }
+
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO nd_paypal_webhook_events (event_id,event_type,outcome) VALUES (?,?,?)"
+  ).bind(body.id, body.event_type, outcome).run();
+  return json({ ok: true, received: true, outcome });
+}
+
+async function ownerPayments(request, env) {
+  const user = await userFrom(request, env);
+  const result = await env.DB.prepare(
+    "SELECT p.id,p.campaign_id,p.provider_order_id,p.provider_capture_id,p.amount_cents,p.currency,p.status," +
+    "p.verified_at,p.captured_at,p.created_at,c.campaign_name,c.package_id,s.website_name " +
+    "FROM nd_campaign_payments p JOIN nd_campaigns c ON c.id=p.campaign_id " +
+    "JOIN directory_sites s ON s.id=c.site_id WHERE c.owner_user_id=? ORDER BY p.created_at DESC LIMIT 100"
+  ).bind(user.id).all();
+  return json({
+    ok: true,
+    mode: "sandbox",
+    payments: (result.results || []).map(row => ({
+      ...row,
+      amount: (Number(row.amount_cents) / 100).toFixed(2)
+    }))
+  });
+}
+
 export async function handleRebuildApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -791,12 +1243,29 @@ export async function handleRebuildApi(request, env) {
       if (!env.DB) return fail("database_unavailable", 503, "Campaign records are unavailable.");
       return await ownerCampaigns(request, env);
     }
+    if (path === "/api/owner/payments" && request.method === "GET") {
+      if (!env.DB) return fail("database_unavailable", 503, "Payment records are unavailable.");
+      return await ownerPayments(request, env);
+    }
     if (path === "/api/campaigns" && request.method === "POST") {
       if (!env.DB) return fail("database_unavailable", 503, "Campaign creation is unavailable.");
       return await createCampaign(request, env);
     }
+    if (path === "/api/payments/verify-sandbox" && request.method === "POST") {
+      if (!env.DB) return fail("database_unavailable", 503, "Payment verification is unavailable.");
+      return await verifyPaypalSandbox(request, env);
+    }
     if (path === "/api/payments/create-order" && request.method === "POST") {
-      return fail("paypal_sandbox_flow_not_enabled", 503, "Payment checkout remains disabled until Sandbox credentials and webhook verification are confirmed.");
+      if (!env.DB) return fail("database_unavailable", 503, "Payment checkout is unavailable.");
+      return await createPaypalOrder(request, env);
+    }
+    if (path === "/api/payments/capture-order" && request.method === "POST") {
+      if (!env.DB) return fail("database_unavailable", 503, "Payment capture is unavailable.");
+      return await capturePaypalOrderRoute(request, env);
+    }
+    if (path === "/api/payments/webhook" && request.method === "POST") {
+      if (!env.DB) return fail("database_unavailable", 503, "Payment webhook is unavailable.");
+      return await paypalWebhook(request, env);
     }
     if (path.startsWith("/api/")) return fail("route_not_found", 404, "This API route does not exist.");
     return fail("route_not_found", 404, "This API route does not exist.");
