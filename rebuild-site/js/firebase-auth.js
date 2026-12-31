@@ -98,3 +98,11 @@ export async function signOutDiscover() {
   await authSdk.signOut(auth);
   return true;
 }
+
+export async function getDiscoverToken() {
+  const { auth } = await firebaseClient();
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in to your Firebase account first.");
+  if (!user.emailVerified) throw new Error("Verify your email address before continuing.");
+  return user.getIdToken(true);
+}
