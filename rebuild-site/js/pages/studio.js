@@ -69,6 +69,7 @@ function analyticsPage(){
    '<div class="report-metric"><span>Search result clicks</span><strong data-metric="search_result_clicks">—</strong><small>Clicks from Discover search</small></div>'+
    '<div class="report-metric"><span>Share actions / visits</span><strong data-metric="shares">—</strong><small>Share button and tracked link activity</small></div>'+
    '<div class="report-metric"><span>Saved by visitors</span><strong data-metric="saves">—</strong><small>Save actions recorded on Discover</small></div>'+
+   '<div class="report-metric"><span>Outbound click rate</span><strong data-metric="ctr">—</strong><small>Outbound clicks / visible impressions</small></div>'+
   '</div>'+
   '<div class="report-chart-wrap"><div class="report-chart-heading"><div><div class="kicker">ACTIVITY OVER TIME</div><h3>Daily performance</h3></div><span data-report-last-refresh>Not refreshed yet</span></div><div class="report-chart" data-report-chart><div class="chart-placeholder">No measured events yet.</div></div><div class="report-chart-labels" data-report-chart-labels></div></div>'+
   '<div class="report-sources"><div class="kicker">CONNECTED DATA SOURCES</div><div class="source-status-list" data-report-sources><p>Checking source connections…</p></div></div>'+
