@@ -2726,7 +2726,7 @@ All initial campaign budgets are in USD. The maximum campaign budget is **US$50.
 |---|---:|---:|---|
 | Quick Highlight | US$1.00–4.99 | 3 days | Basic highlight and Sponsored label |
 | Blue Spotlight | US$5.00–9.99 | 7 days | Blue luminous badge and 2 blog articles |
-| Gold Spotlight | US$10.00–19.99 | 14 days | Gold premium badge, priority category/collection exposure and Launch Kit |
+| Gold Spotlight | US$10.00–19.99 | 14 days | Gold premium badge, 2 blog articles, priority category/collection exposure and Launch Kit |
 | Diamond Spotlight | US$20.00–50.00 | 30 days | Diamond badge, 10 blog articles, full Launch Kit and premium editorial consideration |
 
 Durations are initial configurable defaults, not guarantees of traffic or impressions. Before live sales, the owner must approve exact delivery capacity, package terms and editorial capacity. The server rejects budgets below US$1.00, above US$50.00, invalid precision or unsupported currencies.
@@ -2751,6 +2751,7 @@ The user chooses a total budget inside the permitted package range. The campaign
 ### Gold Spotlight — US$10.00–19.99
 - Initial fourteen-day promotional window.
 - Gold badge with premium gold treatment.
+- Two original blog articles, retaining the Blue editorial benefit.
 - Premium category or relevant collection exposure.
 - Priority within paid Featured inventory.
 - Discover Launch Kit.
