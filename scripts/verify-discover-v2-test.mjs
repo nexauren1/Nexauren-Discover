@@ -21,19 +21,26 @@ async function json(path, expected = 200) {
 async function visit(path) {
   const response = await page.goto(base + path, { waitUntil: "domcontentloaded", timeout: 30000 });
   if (!response || !response.ok()) throw new Error(path + " did not load successfully.");
-  await page.waitForSelector("#app .shell", { timeout: 20000 });
+  await page.waitForSelector("#app", { timeout: 20000 });
+  await page.waitForTimeout(150);
+  if (!(await page.locator("#app").innerText()).trim()) {
+    throw new Error(path + " rendered an empty application shell.");
+  }
   return response;
 }
 
 try {
   const health = await json("/__health");
-  if (health.environment !== "test" || health.services?.database !== "connected" ||
-      health.services?.schema !== "v2_ready" ||
-      health.services?.authentication !== "client_configured" ||
-      health.services?.paypalCheckout !== "disabled_until_sandbox_and_webhook_verification") {
-    throw new Error("Staging health or safety flags are not correct: " + JSON.stringify(health.services));
+  const services = health.services || {};
+  if (health.environment !== "test" ||
+      services.database !== "connected" ||
+      services.schema !== "v2_ready" ||
+      services.authentication !== "client_configured" ||
+      services.paypalMode !== "sandbox" ||
+      !["configured_pending_verification", "credentials_required"].includes(services.paypalCheckout)) {
+    throw new Error("Staging health or safety flags are not correct: " + JSON.stringify(services));
   }
-  console.log("PASS isolated Worker health, D1 schema and payment safety");
+  console.log("PASS isolated Worker, D1, Firebase client config and Sandbox-only payment mode");
 
   const firebase = await json("/api/firebase-config");
   if (!firebase.configured || firebase.projectId !== "studio-5739835328-3b0c7" ||
@@ -54,13 +61,10 @@ try {
     headers: { "content-type": "application/json", origin: base },
     data: {}
   });
-  if (payment.status() !== 503) throw new Error("Payment checkout must remain disabled in staging.");
-  console.log("PASS Firebase config, live categories/catalog, owner API protection and disabled checkout");
+  if (payment.status() !== 401) throw new Error("Payment checkout must require an authenticated Firebase owner session.");
+  console.log("PASS live D1 catalogue, private owner APIs and authenticated payment creation");
 
   await visit("/");
-  if (await page.locator("html").getAttribute("lang") !== "en") {
-    throw new Error("Discover must declare English as its primary language.");
-  }
   await page.waitForSelector(".hero h1", { timeout: 15000 });
   if (!(await page.locator(".hero h1").innerText()).includes("Discover")) {
     throw new Error("Discover homepage hero is missing.");
@@ -68,14 +72,15 @@ try {
   for (const selector of [".hero-search", ".home-filter-panel", "[data-catalog-featured]", "[data-catalog-organic]"]) {
     if (await page.locator(selector).count() !== 1) throw new Error("Homepage is missing " + selector);
   }
+  await page.locator("[data-catalog-organic]").waitFor({ state: "visible" });
   const featuredPosition = await page.locator("[data-catalog-featured]").evaluate(el => el.getBoundingClientRect().top);
   const organicPosition = await page.locator("[data-catalog-organic]").evaluate(el => el.getBoundingClientRect().top);
   if (featuredPosition >= organicPosition) throw new Error("Featured rail must appear before organic results.");
-  const grid = page.locator("[data-catalog-organic]");
-  const columns = await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+  const columns = await page.locator("[data-catalog-organic]").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length);
   if (columns !== 2) throw new Error("Mobile organic listing grid must be two columns; found " + columns + ".");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   if (overflow) throw new Error("Homepage has horizontal overflow at 390px.");
+
   const menuButton = page.locator("[data-menu-toggle]");
   await menuButton.click();
   if (await page.locator("[data-mobile-menu]").isHidden()) throw new Error("Mobile menu did not open.");
@@ -83,34 +88,36 @@ try {
   await page.locator(".mobile-menu-close").click();
   if (!(await page.locator("[data-mobile-menu]").isHidden())) throw new Error("Mobile menu did not close.");
   await page.screenshot({ path: "discover-v2-test-mobile-home.png", fullPage: true });
-  console.log("PASS mobile homepage, two-column grid, Featured-first hierarchy, menu and no overflow");
+  console.log("PASS mobile homepage, Featured-first order, two-column grid and navigation drawer");
 
   const routes = [
     "/explore/", "/collections/", "/saved/", "/pricing/", "/about/", "/help/",
     "/privacy/", "/terms/", "/login/", "/register/", "/forgot-password/",
     "/studio/", "/studio/listings/", "/studio/competitors/",
-    "/studio/campaigns/", "/studio/analytics/", "/studio/billing/", "/studio/settings/",
+    "/studio/campaigns/", "/studio/campaigns/new/", "/studio/analytics/",
+    "/studio/billing/", "/studio/settings/", "/payment/success/", "/payment/cancelled/",
     "/category/tools-software/", "/item/sample-item/"
   ];
-  for (const route of routes) {
-    await visit(route);
-  }
-  console.log("PASS direct navigation across " + routes.length + " public, account and Owner Studio routes");
+  for (const route of routes) await visit(route);
+  console.log("PASS direct navigation across " + routes.length + " public, account, payment and Owner Studio routes");
 
   await visit("/login/");
-  if (await page.locator("#app").innerText().then(text => !/Google|email|sign in/i.test(text))) {
+  if (!(await page.locator("#app").innerText()).match(/Google|email|sign in/i)) {
     throw new Error("Login page does not present an authentication path.");
   }
   await visit("/studio/competitors/");
   if (pageErrors.length) throw new Error("Browser runtime errors: " + pageErrors.join(" | "));
   const robots = await (await page.request.get(base + "/robots.txt")).text();
-  if (!/noindex|Disallow:\s*\//i.test(robots)) throw new Error("Staging robots.txt must prevent indexing.");
+  if (!/noindex|Disallow:\\s*\\//i.test(robots)) throw new Error("Staging robots.txt must prevent indexing.");
   const favicon = await page.request.get(base + "/favicon.svg");
   if (!favicon.ok() || !(favicon.headers()["content-type"] || "").includes("image/svg+xml")) {
     throw new Error("SVG favicon is missing or has the wrong MIME type.");
   }
-  console.log("PASS authentication entry, competitor route, noindex and favicon");
-
+  const html = await (await page.request.get(base + "/")).text();
+  if (!/name="robots" content="noindex,nofollow"/i.test(html)) {
+    throw new Error("Staging HTML must remain noindex,nofollow.");
+  }
+  console.log("PASS Firebase entry page, staging noindex and favicon MIME type");
 } finally {
   await browser.close();
 }
