@@ -490,28 +490,53 @@ async function loadOwnerCampaigns() {
     card.append(textNode("p","owner-campaign-dates",(campaign.starts_at||"Start pending")+" → "+(campaign.ends_at||"End pending")));
    }
    if(campaign.status==="draft"||campaign.status==="pending_payment"){
-    card.append(textNode("p","owner-campaign-note","Draft saved. No payment has been captured."));
+    const pendingAtLoad=campaign.payment_status==="review";
+    let isPaymentPending=pendingAtLoad;
+    card.append(textNode("p","owner-campaign-note",pendingAtLoad
+      ?"PayPal has a capture pending. Do not pay again. Check its status before taking any other action."
+      :"Draft saved. No payment has been captured."));
     const checkout=document.createElement("button");
     checkout.type="button";checkout.className="button button-primary campaign-checkout-button";
-    checkout.textContent="Continue to PayPal ↗";
+    checkout.textContent=pendingAtLoad?"Check PayPal status":"Continue to PayPal ↗";
     checkout.addEventListener("click",async()=>{
      checkout.disabled=true;
-     if(message)message.textContent="Starting secure Sandbox checkout…";
+     if(message)message.textContent=isPaymentPending?"Checking the existing PayPal order…":"Starting secure Sandbox checkout…";
      try{
       const sessionToken=await getDiscoverToken();
+      if(isPaymentPending){
+       const response=await fetch("/api/payments/reconcile",{
+        method:"POST",
+        headers:{"content-type":"application/json",authorization:"Bearer "+sessionToken,accept:"application/json"},
+        body:JSON.stringify({campaign_id:campaign.id})
+       });
+       const result=await response.json().catch(()=>({}));
+       if(!response.ok||!result.ok)throw new Error(ownerErrorMessage(new Error(result?.error?.message||result?.error?.code||""),"PayPal status could not be checked."));
+       if(result.payment?.status==="captured"){
+        if(message)message.textContent="PayPal confirmed the capture. Your campaign is now active.";
+        void loadOwnerCampaigns();void loadOwnerPayments();return;
+       }
+       if(result.payment?.status==="review"){
+        if(message)message.textContent="PayPal still reports this payment as pending. Do not pay again. Discover will activate the campaign only after settlement is confirmed.";
+        checkout.disabled=false;return;
+       }
+       throw new Error("PayPal has not confirmed this payment. Check Billing & Payments before proceeding.");
+      }
       const response=await fetch("/api/payments/create-order",{
        method:"POST",
        headers:{"content-type":"application/json",authorization:"Bearer "+sessionToken,accept:"application/json"},
        body:JSON.stringify({campaign_id:campaign.id})
       });
       const payment=await response.json().catch(()=>({}));
-      if(!response.ok||!payment.ok)throw new Error(ownerErrorMessage(new Error(payment?.error?.message || payment?.error?.code || ""), "PayPal checkout could not start."));
+      if(!response.ok||!payment.ok)throw new Error(ownerErrorMessage(new Error(payment?.error?.message||payment?.error?.code||""),"PayPal checkout could not start."));
       if(payment.approval_url){location.assign(payment.approval_url);return;}
       if(payment.payment?.status==="captured"){
        if(message)message.textContent="Payment already verified. Your campaign is active.";
-       void loadOwnerCampaigns();
-       void loadOwnerPayments();
-       return;
+       void loadOwnerCampaigns();void loadOwnerPayments();return;
+      }
+      if(payment.payment?.status==="review"){
+       isPaymentPending=true;checkout.textContent="Check PayPal status";
+       if(message)message.textContent="An earlier PayPal capture is still pending. Do not pay again. Use Check PayPal status to reconcile it.";
+       void loadOwnerPayments();checkout.disabled=false;return;
       }
       throw new Error("PayPal did not return an approval link.");
      }catch(error){
