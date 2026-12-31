@@ -107,13 +107,58 @@ function pricing(){
 
 function infoPage(path){
  const pages={
-  "/about/":["ABOUT NEXAUREN DISCOVER","Discover something better","Nexauren Discover helps people find useful tools, products, independent businesses, services and ideas. The goal is useful, fair and trustworthy discovery.","Approved public listings are kept separate from paid placement. Sponsored campaigns are labelled and organic ranking is based on measured interest and quality."],
-  "/help/":["HELP CENTER","How can we help?","Find guidance for discovering products, managing listings, planning campaigns and understanding performance reports.","Owner Studio provides listing management, campaign planning, competitor research and verified performance reports. Features that are not connected are clearly marked."],
-  "/privacy/":["LEGAL","Privacy Policy","This staging page is a draft and is not a final legal policy. Before production, Nexauren must publish reviewed information about data collection, purposes, cookies, analytics, retention, third-party services and user rights.","Do not submit sensitive personal data through this staging preview. No public account or payment workflow is enabled here."],
-  "/terms/":["LEGAL","Terms of Service","This staging page is a draft and is not a final contract. Before production, Nexauren must publish reviewed terms covering listings, campaigns, payments, refunds, editorial rewards, moderation, intellectual property and disputes.","Paid campaigns must not be sold until the commercial terms and refund rules are reviewed and published."]
+  "/about/":{
+   eyebrow:"ABOUT NEXAUREN DISCOVER",title:"A clearer way to find what matters",
+   intro:"Nexauren Discover is an independent directory for useful products, tools, apps, services and ideas worth exploring.",
+   sections:[
+    ["Useful over noisy","Discover is designed to help people find practical products and thoughtful projects without having to filter through endless noise."],
+    ["Open to independent makers","Small teams, solo creators and established businesses can submit a product for editorial review."],
+    ["Clear about promotion","Sponsored placements are separated from organic listings and labelled. A campaign does not buy organic ranking or guaranteed results."]
+   ],
+   note:"Discover is being refined in a staging environment. Public listings, review status and measured activity are shown only when supported by live records."
+  },
+  "/help/":{
+   eyebrow:"HELP CENTER",title:"Find your way around Discover",
+   intro:"Use this guide to understand the main areas of the directory and the tools available to product owners.",
+   sections:[
+    ["Find a product","Open Explore to search by name, topic or category. Use the filters to narrow results, then open a listing to see its details."],
+    ["Save a discovery","Select the heart on a listing to keep it in your saved library on this device. Saved items are not synced between devices."],
+    ["Submit or manage a product","Open Owner Studio to submit a product for review, check its status or manage an approved listing linked to your account."],
+    ["Plan a campaign","Campaigns are optional. Review the total budget, duration and included editorial deliverables before continuing to the Sandbox checkout."]
+   ],
+   note:"Owner Studio features require a verified account. Reports show measured Discover activity only. External Google, social or sales metrics are not invented or estimated."
+  },
+  "/privacy/":{
+   eyebrow:"LEGAL · REVIEW REQUIRED",title:"Privacy Policy",
+   intro:"This staging version is a draft, not a final privacy policy. It must be reviewed and completed before the production service relies on it.",
+   sections:[
+    ["Information to document","The final policy must identify the account, listing, contact, analytics and payment information that the service collects."],
+    ["How information is used","The final policy must explain the purposes for each data type, including account access, listing review, security, support and campaign processing."],
+    ["Services and retention","The final policy must name relevant providers, explain any data transfers and describe how long information is retained."],
+    ["Your choices and rights","The final policy must explain applicable access, correction, deletion, objection and contact procedures."]
+   ],
+   note:"Do not submit sensitive personal information in this staging preview. This draft must not be presented as legal advice or as a completed policy."
+  },
+  "/terms/":{
+   eyebrow:"LEGAL · REVIEW REQUIRED",title:"Terms of Service",
+   intro:"This staging version is a draft, not a final contract. The terms must be reviewed and approved before production use.",
+   sections:[
+    ["Listings and ownership","The final terms must define who may submit a product, what content is allowed and how ownership or authorization is confirmed."],
+    ["Editorial review","The final terms must explain moderation, approval, rejection, edits, removals and the limits of publication commitments."],
+    ["Campaigns and payment","The final terms must define package deliverables, Sandbox versus live payment, cancellation, refunds, taxes and any service limits."],
+    ["Content and disputes","The final terms must cover intellectual property, third-party links, acceptable use, liability and dispute handling."]
+   ],
+   note:"No payment or campaign should be treated as live while this staging environment is being reviewed. Legal and commercial terms require human review before launch."
+  }
  };
  const page=pages[path];if(!page)return notFound();
- return pageIntro(page[0],page[1],page[2])+'<main class="container"><article class="studio-card legal-copy" style="max-width:900px;margin-bottom:80px"><p>'+esc(page[3])+'</p></article></main>';
+ const sections=page.sections.map((item,index)=>
+  '<section class="info-section"><span class="info-index">0'+(index+1)+'</span><div><h2>'+esc(item[0])+'</h2><p>'+esc(item[1])+'</p></div></section>'
+ ).join("");
+ const note=page.note?'<aside class="info-note"><span class="info-note-icon">i</span><p>'+esc(page.note)+'</p></aside>':"";
+ return '<div class="info-page-intro container"><div class="eyebrow">'+esc(page.eyebrow)+'</div><h1>'+esc(page.title)+'</h1><p>'+esc(page.intro)+'</p></div>'+
+  '<main class="container info-page-content"><div class="info-section-grid">'+sections+'</div>'+note+
+  '<div class="info-page-back"><a class="button button-secondary" href="/">← Back to Discover</a><a class="text-link" href="/help/">Visit Help Center ↗</a></div></main>';
 }
 
 function checkoutPage(id){
