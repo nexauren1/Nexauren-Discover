@@ -221,7 +221,9 @@ test("owner sees a clear payment-waiting state without provider internals", () =
   const ownerEnd = api.indexOf("async function createCampaign", ownerStart);
   const ownerResponse = api.slice(ownerStart, ownerEnd);
   assert.doesNotMatch(ownerResponse, /provider_capture_status|provider_capture_reason/);
-  assert.match(app, /PayPal is still reviewing this capture/);
+  assert.match(app, /PayPal Sandbox has placed this capture under manual review/);
+  assert.match(app, /Business \(seller\) Sandbox account/);
+  assert.match(app, /turn Payment Review off for normal checkout tests/);
   assert.match(app, /Do not pay again/);
   assert.match(app, /AWAITING PAYMENT/);
 });
