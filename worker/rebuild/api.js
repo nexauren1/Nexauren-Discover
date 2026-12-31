@@ -439,6 +439,7 @@ async function ownerAnalytics(request, env, url) {
     "SUM(CASE WHEN e.event_type='listing_view' THEN 1 ELSE 0 END) AS views," +
     "SUM(CASE WHEN e.event_type='outbound_click' THEN 1 ELSE 0 END) AS outbound_clicks," +
     "SUM(CASE WHEN e.event_type='search_result_click' THEN 1 ELSE 0 END) AS search_result_clicks," +
+    "SUM(CASE WHEN e.event_type='campaign_click' THEN 1 ELSE 0 END) AS campaign_clicks," +
     "SUM(CASE WHEN e.event_type IN ('share_clicked','tracked_share_visit') THEN 1 ELSE 0 END) AS shares," +
     "SUM(CASE WHEN e.event_type='save_added' THEN 1 ELSE 0 END) AS saves " +
     "FROM nd_analytics_events e JOIN directory_site_owners o ON o.site_id=e.site_id " +
@@ -446,7 +447,7 @@ async function ownerAnalytics(request, env, url) {
   ).bind(user.id, "-" + days + " days").all();
 
   const totals = await env.DB.prepare(
-    "SELECT SUM(CASE WHEN e.event_type='listing_impression' THEN 1 ELSE 0 END) AS impressions," +
+    "SELECT SUM(CASE WHEN e.event_type IN ('listing_impression','campaign_impression') THEN 1 ELSE 0 END) AS impressions," +
     "SUM(CASE WHEN e.event_type='listing_view' THEN 1 ELSE 0 END) AS views," +
     "SUM(CASE WHEN e.event_type='outbound_click' THEN 1 ELSE 0 END) AS outbound_clicks," +
     "SUM(CASE WHEN e.event_type='search_result_click' THEN 1 ELSE 0 END) AS search_result_clicks," +
@@ -468,8 +469,8 @@ async function ownerAnalytics(request, env, url) {
     "WHERE o.user_id=? AND e.created_at>=datetime('now',?) GROUP BY channel"
   ).bind(user.id, "-" + days + " days").all();
   const channelBreakdown = {
-    organic: { impressions: 0, views: 0, outbound_clicks: 0, search_result_clicks: 0, shares: 0, saves: 0 },
-    sponsored: { impressions: 0, views: 0, outbound_clicks: 0, search_result_clicks: 0, shares: 0, saves: 0 }
+    organic: { impressions: 0, views: 0, outbound_clicks: 0, search_result_clicks: 0, campaign_clicks: 0, shares: 0, saves: 0 },
+    sponsored: { impressions: 0, views: 0, outbound_clicks: 0, search_result_clicks: 0, campaign_clicks: 0, shares: 0, saves: 0 }
   };
   for (const row of channelRows.results || []) {
     const channel = row.channel === "sponsored" ? "sponsored" : "organic";
