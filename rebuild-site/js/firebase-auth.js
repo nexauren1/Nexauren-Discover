@@ -28,6 +28,12 @@ async function firebaseClient() {
       }, appName);
     const auth = authSdk.getAuth(app);
     await authSdk.setPersistence(auth, authSdk.browserLocalPersistence);
+    await new Promise(resolve => {
+      const unsubscribe = authSdk.onAuthStateChanged(auth, () => {
+        unsubscribe();
+        resolve();
+      });
+    });
     return { auth, authSdk };
   })().catch(error => {
     clientPromise = null;
