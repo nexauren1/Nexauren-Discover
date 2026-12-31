@@ -898,7 +898,9 @@ const legacyRedirects={
  "/studio/payments/":"/studio/billing/"
 };
 if(legacyRedirects[path]){
- location.replace(legacyRedirects[path]+(legacyRedirects[path].includes("?")?"&":"?")+new URLSearchParams(location.search).toString().replace(/^$/,""));
+ const query=new URLSearchParams(location.search).toString();
+ const separator=legacyRedirects[path].includes("?")?"&":"?";
+ location.replace(legacyRedirects[path]+(query?separator+query:""));
 }else{
  render();
  initDiscoverAnalytics(document);
