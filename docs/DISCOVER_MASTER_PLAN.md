@@ -1,12 +1,12 @@
 # NEXAUREN DISCOVER
 ## Master Product Plan — Complete Product, UX, Design and Engineering Specification
 
-**Document version:** 1.0  
+**Document version:** 2.0  
 **Status:** Master specification / planning baseline  
 **Product:** Nexauren Discover  
 **Canonical domain:** discover.nexaurenstory.com  
 **Repository:** nexauren1/Nexauren-Discover  
-**Working branch:** discover-rebuild  
+**Working branch:** master-plan/discover-platform-v2-20261231  
 **Design direction:** Premium Editorial + Modern SaaS  
 **Frontend:** HTML5 + CSS3 + Vanilla JavaScript ES Modules  
 **Backend:** Cloudflare Workers  
@@ -2672,3 +2672,412 @@ Do not build future features before validating core discovery, publishing, campa
 **Final vision:** Nexauren Discover should become a trusted destination where useful products get discovered, ambitious creators gain visibility and people find things genuinely worth exploring.
 
 **DISCOVER SOMETHING BETTER.**
+
+---
+
+# 29. Product strategy update — Discover as an automated discovery engine
+
+**Version:** 2.0  
+**Date:** 2026-12-31  
+**Status:** Controlling product baseline for the next implementation cycle.  
+**Supersedes:** Previous provisional campaign pricing and any submission-first positioning in this document.
+
+Where this section is more specific than earlier sections, this section controls.
+
+## 29.1 Product identity
+
+Nexauren Discover is not primarily a website-submission directory. It is an automated discovery, verification, performance and promotion platform.
+
+The platform must:
+- Discover and monitor eligible public products, tools, applications, businesses, services and creator projects.
+- Verify that public pages are accessible, relevant and safe before featuring them.
+- Rank organic discoveries using measured performance and quality.
+- Offer clearly disclosed paid promotion with maximum priority inside dedicated Featured surfaces.
+- Give owners performance reports based on attributable facts.
+- Help visitors find useful and trustworthy products instead of maximizing empty page views.
+
+A submission or suggestion form may remain as one discovery source. It must not define the product or be the only way listings enter the platform.
+
+### Discovery sources
+1. Owner-claimed or owner-submitted listings, subject to verification and moderation.
+2. Editorially researched discoveries selected by Nexauren.
+3. Public sources and permitted crawling, respecting robots.txt, site terms, rate limits and applicable law.
+4. Verified partner feeds or integrations.
+5. User suggestions, treated as unverified leads until reviewed.
+
+Never bypass authentication, paywalls, anti-bot systems or access restrictions. Public accessibility alone does not imply an owner's consent to claim or manage a listing.
+
+### Trust states
+- candidate — discovered, not yet checked.
+- checking — automated checks in progress.
+- needs_review — requires human review.
+- approved — verified and eligible for public discovery.
+- rejected — failed quality, safety, ownership or relevance checks.
+- suspended — previously approved but temporarily hidden due to a new issue.
+- claimed — a verified owner can manage the listing; this is an ownership relationship, not a moderation decision.
+
+No page becomes an approved public listing solely because an external crawler found it.
+
+## 29.2 Campaign pricing and rewards
+
+All initial campaign budgets are in USD. The maximum campaign budget is **US$50.00**. The Worker is authoritative for prices, eligibility, benefits, dates, taxes/fees when configured and supported currencies.
+
+| Package | Budget range | Initial duration proposal | Core benefits |
+|---|---:|---:|---|
+| Quick Highlight | US$1.00–4.99 | 3 days | Basic highlight and Sponsored label |
+| Blue Spotlight | US$5.00–9.99 | 7 days | Blue luminous badge and 2 blog articles |
+| Gold Spotlight | US$10.00–19.99 | 14 days | Gold premium badge, priority category/collection exposure and Launch Kit |
+| Diamond Spotlight | US$20.00–50.00 | 30 days | Diamond badge, 10 blog articles, full Launch Kit and premium editorial consideration |
+
+Durations are initial configurable defaults, not guarantees of traffic or impressions. Before live sales, the owner must approve exact delivery capacity, package terms and editorial capacity. The server rejects budgets below US$1.00, above US$50.00, invalid precision or unsupported currencies.
+
+The user chooses a total budget inside the permitted package range. The campaign summary must display package, badge, dates, placements, article entitlement, fees/taxes if configured, cancellation/refund terms, editorial conditions and the fact that views, clicks, sales, search ranking and publication dates are not guaranteed.
+
+### Quick Highlight — US$1.00–4.99
+- Initial three-day promotional window.
+- Sponsored label on every paid placement.
+- Basic highlighted presentation.
+- Basic report with valid impressions, listing views and outbound clicks when available.
+- No blog article entitlement.
+
+### Blue Spotlight — US$5.00–9.99
+- Initial seven-day promotional window.
+- Blue Spotlight badge.
+- Premium blue border and restrained luminous blue effect around the listing card.
+- Two original blog articles or editorial features, published progressively after factual and editorial review.
+- Expanded performance report.
+- Sponsored placement in relevant discovery surfaces.
+
+### Gold Spotlight — US$10.00–19.99
+- Initial fourteen-day promotional window.
+- Gold badge with premium gold treatment.
+- Premium category or relevant collection exposure.
+- Priority within paid Featured inventory.
+- Discover Launch Kit.
+- Advanced report with time-series comparisons and campaign attribution.
+- Editorial presentation consideration, without guaranteed external search placement.
+
+### Diamond Spotlight — US$20.00–50.00
+- Initial thirty-day promotional window.
+- Diamond badge with distinctive crystal/ice-blue border and luminous treatment.
+- Highest paid-package priority in eligible Featured surfaces.
+- Ten original short-form blog articles, planned and published gradually rather than as duplicate low-quality posts.
+- Full Discover Launch Kit.
+- Premium editorial consideration and relevant category/collection exposure.
+- Complete campaign report and exportable summary.
+- Dedicated campaign presentation page or equivalent reusable promotional page, subject to delivery capacity.
+
+### Editorial entitlement safeguards
+The two-article and ten-article rewards are editorial deliverables, not a promise to publish false claims or low-quality promotional copy.
+- Content must be original, useful to readers, relevant to the product and fact-checked.
+- Owners must provide accurate product information and evidence for material claims.
+- Nexauren retains editorial review, revision and rejection rights.
+- Benefits are fulfilled on a disclosed schedule after campaign eligibility is confirmed.
+- No keyword stuffing, spun text, copied pages, undisclosed advertorials or fabricated reviews.
+- Sponsored/editorial relationships must be disclosed clearly.
+- Search indexing, ranking, traffic and sales are never guaranteed.
+- Publication pauses when required information is incomplete or misleading.
+
+A content-delivery ledger must record each entitled item, brief, review status, approved version, publication URL, publication date and fulfillment state.
+
+## 29.3 Discover Launch Kit
+
+Gold and Diamond campaigns include a Launch Kit. The Diamond version is the full package.
+
+Components:
+- Campaign-specific public landing or presentation page.
+- Shareable product/campaign card with the correct package badge.
+- Unique tracked campaign URL.
+- QR code resolving to the tracked URL.
+- Downloadable social sharing image.
+- Concise, factual product description and call to action.
+- Performance report showing trackable activity from the campaign link.
+
+Tracked URLs must not expose private identifiers or personal data. Redirects must validate campaign state and destination domain. The QR code must not become an open redirect.
+
+## 29.4 Featured inventory and organic ranking
+
+The platform uses two distinct ranking systems and must not blend them into a misleading single score.
+
+### A. Paid Featured inventory
+
+Active, approved and fully paid campaigns receive the **highest placement priority** in eligible Featured surfaces. Every paid placement must display a visible Sponsored label.
+
+Package priority:
+1. Diamond
+2. Gold
+3. Blue
+4. Quick Highlight
+
+Within the same package, order is determined by category/visitor relevance, valid engagement quality and fair exposure rotation. Where active campaigns exceed available slots, the platform rotates eligible campaigns and records actual served impressions. Payment cannot bypass quality, safety, listing approval or campaign eligibility checks.
+
+Paid campaigns appear in clearly designated Featured modules above ordinary organic results where the surface supports it. Sponsored inventory must be visually distinct from organic results and must never be described as organic recommendation.
+
+### B. Organic discovery ranking
+
+Non-sponsored listings are ordered by measured relevance, quality and real performance. Initial configurable weights are a hypothesis for testing, not a claim that the model is already validated:
+
+| Signal | Initial weight |
+|---|---:|
+| Valid listing views/visits | 25% |
+| Growth in valid interest | 20% |
+| Internal search discovery and result engagement | 15% |
+| Valid shares and referral activity | 15% |
+| Meaningful visitor interactions, such as saves | 15% |
+| Listing quality, freshness and verification | 10% |
+
+The ranking model must:
+- use documented time windows and recency decay;
+- distinguish new listings from listings with mature data;
+- normalize by category and available exposure where appropriate;
+- use confidence thresholds and avoid overreacting to tiny samples;
+- rotate exposure to prevent permanent incumbency;
+- penalize invalid traffic, spam, duplicate events and manipulation;
+- retain an explainable score breakdown for internal review;
+- never use payment spend as an organic-ranking signal.
+
+Paid impressions and clicks must not inflate the organic score. Owners see organic and sponsored performance separately.
+
+## 29.5 Performance signals and source boundaries
+
+Discover can directly measure activity occurring on Nexauren Discover. It cannot truthfully know all external traffic, social shares, search impressions or sales without the relevant integration.
+
+Source rules:
+- Discover impressions, detail views, internal searches, saves, outbound clicks and tracked share-link visits come from Discover instrumentation.
+- Google Search impressions, clicks, CTR and average position require an authorized Google Search Console integration.
+- Google Analytics metrics require owner authorization to the relevant property and successful retrieval.
+- Social platform reach/engagement requires supported platform APIs or verified integrations.
+- External sales/conversions require verified conversion events or a source integration.
+- Disconnected or insufficient data is labelled Not connected, No data yet or Insufficient data. It must not be represented as zero or fabricated.
+
+Every report shows period, last refresh, source, definition and limitations.
+
+## 29.6 Analytics event catalogue
+
+First-party event types:
+- listing_impression
+- listing_view
+- outbound_click
+- search_performed
+- search_result_click
+- category_view
+- collection_view
+- save_added
+- save_removed
+- share_clicked
+- tracked_share_visit
+- campaign_impression
+- campaign_click
+- campaign_started
+- campaign_paused
+- campaign_resumed
+- campaign_completed
+- article_entitlement_created
+- article_submitted
+- article_approved
+- article_published
+
+Minimize event fields: event ID, type, listing ID, campaign ID when applicable, timestamp, route/surface, coarse source/referrer category, country or broad region only where permitted, device class, consent state where applicable and short-lived pseudonymous session identifier. Avoid raw IP addresses, passwords, tokens, full user-agent strings or unnecessary personal data in analytics records.
+
+Define and consistently apply deduplication, bot/internal traffic filtering, rate limits, event validation, retention and deletion rules. Do not treat one request as one person. Unique visitors use a documented privacy-preserving method and are labelled as estimates when appropriate.
+
+### Metric definitions
+- Impression: eligible card rendered in a visible placement under a documented visibility threshold.
+- Listing view: qualifying detail-page view after bot and duplicate filtering.
+- Outbound click: visitor intentionally selects the external destination.
+- Share: share action was recorded; this does not prove the recipient opened the link.
+- Tracked share visit: tracked URL opened by a valid visitor after filtering.
+- CTR: valid clicks divided by valid impressions, multiplied by 100, only when the denominator is non-zero.
+- Growth: period-over-period change using comparable windows and disclosed denominators.
+- Organic activity: activity from non-paid surfaces.
+- Sponsored activity: activity delivered through paid campaigns.
+- Unique visitors: distinct privacy-preserving visitor identifiers within the disclosed period, with methodology and limitations shown.
+
+## 29.7 Owner reporting experience
+
+Owner Studio reports must be based on actual recorded data:
+- valid impressions;
+- listing detail views;
+- outbound clicks;
+- internal search interactions;
+- saves;
+- share actions and tracked share visits;
+- traffic source breakdown;
+- organic versus sponsored performance;
+- category and placement breakdown;
+- daily, weekly and monthly trends;
+- campaign start/end and actual delivery period;
+- comparisons against earlier comparable periods where sufficient data exists;
+- article entitlement fulfillment and publication URLs;
+- data-source connection state and last refresh.
+
+Never display placeholder numbers as measured results. When data is absent, use an explicit unavailable state. Separate counts from derived rates and provide metric definitions. Do not call a metric Google ranking unless Search Console confirms it.
+
+## 29.8 Firebase authentication contract
+
+Reuse the existing Firebase project and Firebase Authentication. Do not create a second identity system.
+
+Supported methods:
+- Continue with Google.
+- Email and password.
+- Email verification where required.
+- Password reset through Firebase.
+- Persistent authenticated session and sign-out.
+
+The browser uses Firebase Web SDK configuration only. Public Firebase client configuration is not a secret, but service-account credentials, private keys and server tokens must never appear in frontend assets or source control.
+
+The Worker verifies Firebase ID tokens server-side before protected operations:
+- validate signature and key rotation;
+- validate issuer and audience against the configured Firebase project;
+- validate subject and expiration;
+- resolve D1 user record from verified Firebase UID;
+- enforce ownership for listings, campaigns, reports and billing records;
+- require trusted server-managed admin claims/roles;
+- never accept owner IDs or admin roles from an untrusted request body.
+
+If Firebase config or authorized domains are missing, fail visibly and safely. Do not show a successful login state without a real Firebase session. Test and production authorized domains must be configured independently.
+
+## 29.9 Campaign and payment safety
+
+The Worker is authoritative for package range, selected tier, US$50 maximum, currency allowlist, duration, benefits, article entitlement, listing ownership/approval, campaign capacity, amount and any configured tax/fee.
+
+The frontend sends the requested package and budget; it never chooses the payable amount. The backend recalculates and persists a campaign snapshot before order creation.
+
+PayPal Sandbox requirements:
+- test-only credentials;
+- server-side order creation;
+- validation of amount, currency, order ID and campaign ownership;
+- server-side capture/verification;
+- PayPal-supported webhook verification;
+- webhook and capture idempotency;
+- persistence of payment events and audit transitions;
+- no campaign activation solely because the browser returned to a success URL;
+- tests for cancellation, pending, duplicate webhook, declined and capture failure states.
+
+Live payment enablement is a separate approval gate. Do not deploy live credentials or launch real charges as part of staging implementation.
+
+## 29.10 SEO and favicon
+
+The canonical public homepage must declare stable favicon links. Required deliverables:
+- /favicon.ico
+- /favicon.svg
+- /favicon-96x96.png
+- /favicon-192x192.png or another suitable square high-resolution app icon
+- optional Apple touch icon.
+
+Favicon rules:
+- square design recognizable at small sizes;
+- stable same-origin URLs;
+- successful HTTP response and correct MIME type;
+- not blocked by robots.txt;
+- declared from the homepage;
+- no authentication requirement;
+- no redirect chain;
+- consistent branding across root and relevant public routes.
+
+The staging host remains noindex and must not be submitted for production indexing. The production canonical host must expose its favicon to Googlebot and other crawlers. Search engines control crawling, refresh and display; the platform cannot guarantee when a favicon appears in search results.
+
+Implement unique metadata, canonical links, Open Graph tags, sitemap, robots rules, factual structured data and crawlable public listing pages. Private Owner Studio, drafts, account pages, checkout and payment pages remain non-indexable.
+
+## 29.11 Quality, safety and editorial operations
+
+- Human review is required for ambiguous ownership, suspicious domains, sensitive categories, risky redirects and editorial claims.
+- No guaranteed traffic, sales, Google ranking or search-engine indexing.
+- All paid surfaces display clear Sponsored disclosures.
+- No fake reviews, fabricated testimonials, false badges or manufactured statistics.
+- No ranking manipulation, bot purchases or engagement farms.
+- No automatic publication of unverified owner claims where material.
+- Provide abuse reporting, suspension and correction workflows.
+- Keep an auditable history of campaign status, payment status, moderation actions and article fulfillment.
+
+## 29.12 Revised implementation order and gates
+
+### Gate 0 — Plan and repository safety
+- [ ] Preserve existing discover-rebuild test baseline.
+- [ ] Create a dedicated Plan Master branch.
+- [ ] Record full product decisions in this document.
+- [ ] Create a separate implementation branch from the Plan Master branch.
+- [ ] Keep main and production untouched.
+
+### Gate 1 — Identity and secure application foundation
+- [ ] Inspect current Firebase configuration and existing auth module.
+- [ ] Integrate Google sign-in.
+- [ ] Integrate email/password sign-in, registration and password reset.
+- [ ] Verify Firebase ID tokens in the Worker.
+- [ ] Add D1-backed account mapping and ownership checks.
+- [ ] Test unauthorized and expired-token responses.
+
+### Gate 2 — Trust and discovery data
+- [ ] Define candidate, approval and claim states.
+- [ ] Connect public discovery UI to real D1-backed data.
+- [ ] Add safe candidate verification and manual review.
+- [ ] Remove fictional sample products from any area presented as real.
+- [ ] Keep editorial and sponsored labels explicit.
+
+### Gate 3 — First-party analytics
+- [ ] Add the analytics schema through an additive staging migration.
+- [ ] Instrument approved public events.
+- [ ] Apply bot, duplicate, internal and invalid-traffic filters.
+- [ ] Build aggregation queries and source labels.
+- [ ] Connect Owner Studio reports to actual D1 metrics.
+- [ ] Mark external metrics unavailable until authorized integration supplies them.
+
+### Gate 4 — Ranking engine
+- [ ] Implement paid Featured inventory separately.
+- [ ] Implement configurable organic ranking.
+- [ ] Add time decay, confidence thresholds and fair exposure rotation.
+- [ ] Exclude paid activity from organic score.
+- [ ] Add ranking diagnostics and abuse controls.
+- [ ] Verify placement labels and ranking explanations.
+
+### Gate 5 — Packages, rewards and editorial ledger
+- [ ] Add the four campaign tiers and strict US$50 maximum.
+- [ ] Render Blue, Gold and Diamond badges.
+- [ ] Persist campaign package snapshots and benefits.
+- [ ] Track article entitlements and publication fulfillment.
+- [ ] Generate Gold/Diamond Launch Kits and tracked QR links.
+- [ ] Validate campaign flow without real charges.
+
+### Gate 6 — PayPal Sandbox
+- [ ] Confirm test-only credentials are configured in the test Worker.
+- [ ] Implement server-side order creation.
+- [ ] Implement capture verification and webhooks.
+- [ ] Add idempotency and payment reconciliation.
+- [ ] Pass negative-path payment tests.
+- [ ] Keep Live payments disabled.
+
+### Gate 7 — SEO, favicon and launch readiness
+- [ ] Create and publish all required favicon formats.
+- [ ] Verify public homepage metadata and crawler access.
+- [ ] Verify sitemap and robots directives.
+- [ ] Add canonical and social metadata to public detail pages.
+- [ ] Keep test host noindex.
+- [ ] Validate production SEO configuration without changing production.
+
+### Gate 8 — Quality and release
+- [ ] Desktop, tablet and mobile testing.
+- [ ] Accessibility and keyboard testing.
+- [ ] Security review and abuse tests.
+- [ ] Verify analytics against actual database events.
+- [ ] Verify package entitlements and delivery records.
+- [ ] Verify PayPal Sandbox success and failure paths.
+- [ ] Confirm test-only deployment and rollback.
+- [ ] Request explicit owner review before any production change.
+
+## 29.13 Definition of done
+
+Nexauren Discover is not complete merely because pages render. It is ready for product-owner review when:
+- Google and email/password Firebase authentication work end to end.
+- Protected APIs verify tokens and ownership.
+- Public discoveries come from approved records rather than fictional hard-coded samples.
+- Organic ranking uses validated activity.
+- Paid Featured placements have maximum priority in designated surfaces and are visibly sponsored.
+- Campaign packages enforce the US$50 ceiling and disclose deliverables.
+- Article rewards have a trackable editorial fulfillment workflow.
+- Analytics reports are backed by actual events and disclose unavailable sources.
+- PayPal Sandbox order, capture and webhook flows pass success and failure tests.
+- Favicon files and HTML declarations are live on the intended public host.
+- No critical security or data-integrity defects remain.
+- Production remains unchanged until separately approved.
+
+**Product promise:** Discover what is genuinely worth finding. Give good products a fair organic chance. Give paid campaigns clear priority, visible disclosure and measurable delivery. Report only what the data can prove.
