@@ -523,3 +523,22 @@ body.mobile-menu-open{overflow:hidden}
 .channel-metrics small{display:block;margin-top:4px;color:var(--subtle);font-size:7px;line-height:1.35}
 .channel-card>small{display:block;margin-top:10px;color:var(--muted);font-size:8px}
 .mobile-menu{color:#D8E6FF;font-size:18px}
+
+/* PayPal Sandbox billing and checkout states. */
+.paypal-readiness{margin-bottom:22px;border:1px solid rgba(94,166,255,.24);background:linear-gradient(145deg,rgba(42,93,158,.13),rgba(13,18,30,.92));}
+.paypal-readiness h2{margin:8px 0 10px;font-size:clamp(1.3rem,3vw,1.8rem);}
+.payment-mode-note{display:inline-flex;align-items:center;padding:8px 11px;border:1px solid rgba(88,180,255,.28);border-radius:999px;color:#92caff;font-size:.72rem;font-weight:800;letter-spacing:.09em;}
+.owner-payment-list{display:grid;gap:12px;margin-top:16px;}
+.owner-payment-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 12px;align-items:center;padding:15px;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.025);}
+.owner-payment-card>strong{min-width:0;overflow-wrap:anywhere;}
+.owner-payment-card>b{grid-column:2;grid-row:1;font-size:1.1rem;}
+.owner-payment-card>small{grid-column:1/-1;color:var(--muted);}
+.payment-status{justify-self:start;padding:5px 8px;border-radius:999px;background:rgba(255,255,255,.06);color:var(--muted);font-size:.72rem;font-weight:700;text-transform:capitalize;}
+.payment-status.status-captured{color:#8ee6b1;background:rgba(54,181,115,.12);}
+.payment-status.status-refunded,.payment-status.status-review,.payment-status.status-failed{color:#ffb0b7;background:rgba(220,76,93,.12);}
+.payment-reference{overflow-wrap:anywhere;}
+.campaign-checkout-button{margin-top:13px;}
+.owner-data-message.is-error,.inline-message.is-error{color:#ffb0b7;}
+[data-paypal-capture-status].is-success{border-color:rgba(90,210,144,.36);color:#a0edbf;}
+[data-paypal-capture-status].is-error{border-color:rgba(255,110,130,.38);color:#ffbac2;}
+@media(max-width:560px){.owner-payment-card{grid-template-columns:minmax(0,1fr) auto}.paypal-readiness .detail-actions{align-items:flex-start;flex-direction:column}.payment-mode-note{white-space:nowrap}}
