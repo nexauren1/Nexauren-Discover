@@ -24,7 +24,8 @@ function home(){
         '<input name="q" type="search" placeholder="Search products, tools and businesses…" aria-label="Search Discover">'+
         '<button class="button button-primary">Explore <span>↗</span></button>'+
       '</form>'+
-      '<div class="home-filter-row"><span>Explore by interest</span>'+categoryLinks+'</div>'+
+      '<form class="home-filter-panel" action="/explore/" method="get" aria-label="Quick catalogue filters"><label><span>Category</span><select name="category" data-category-select><option value="">All categories</option>'+categories.map(item=>'<option value="'+esc(item.slug)+'">'+esc(item.name)+'</option>').join("")+'</select></label><label><span>Sort</span><select name="sort"><option value="recommended">Recommended</option><option value="trending">Rising interest</option><option value="newest">Newest</option></select></label><button class="button button-secondary">Apply filters ↗</button></form>'+
+      '<div class="home-filter-row"><span>Popular categories</span>'+categoryLinks+'</div>'+
       '<div class="hero-proof"><span class="proof-icon">✓</span> Useful over viral · Verified listings · Clear sponsored labels</div>'+
     '</div><div class="hero-visual"><div class="hero-glow"></div><div class="hero-board">'+
       '<div class="board-top"><span class="board-window-dots"><i></i><i></i><i></i></span><span>THE DISCOVERY EDIT</span><span>01 / 04</span></div>'+
@@ -35,7 +36,7 @@ function home(){
     catalogSection("Featured discoveries","Paid campaigns appear first in this clearly labelled priority space.","featured")+
     catalogSection("Explore the catalogue","Approved products ranked by measured interest, quality and relevance.","organic")+
     '<section class="section container"><div class="section-head"><div><div class="eyebrow">BROWSE THE CATALOGUE</div><h2>Explore by category</h2><p>Choose a subject and find products that fit.</p></div><a class="text-link" href="/explore/">All discoveries ↗</a></div>'+
-      '<div class="category-grid">'+categories.slice(0,8).map(categoryCard).join("")+'</div></section>'+
+      '<div class="category-grid" data-category-grid>'+categories.slice(0,8).map(categoryCard).join("")+'</div></section>'+
     '<section class="section container"><div class="section-head"><div><div class="eyebrow">CURATED STARTING POINTS</div><h2>Explore a collection</h2><p>Useful themes that make the catalogue easier to navigate.</p></div><a class="text-link" href="/collections/">All collections ↗</a></div>'+
       '<div class="collection-grid">'+collections.slice(0,3).map((item,index)=>'<a class="editorial-card" href="/collection/'+esc(item.slug)+'/"><div class="editorial-art"><span>COLLECTION · 0'+(index+1)+'</span><strong>'+esc(item.title)+'</strong></div><div class="editorial-card-body"><h3>'+esc(item.title)+'</h3><p>'+esc(item.desc)+'</p></div></a>').join("")+'</div></section>'+
     '<section class="container promo-band"><div><div class="eyebrow">FOR MAKERS, FOUNDERS & TEAMS</div><h2>Built something worth discovering?</h2><p>Claim your listing, understand your performance and promote it with transparent campaign options.</p></div><a class="button button-primary" href="/studio/">Open Owner Studio ↗</a></section>'+
@@ -47,7 +48,7 @@ function explore(){
   return pageIntro("THE DISCOVERY CATALOGUE","Explore useful discoveries","Search approved products, tools, apps and businesses. Featured campaigns are shown separately from organic results.")+
   '<main class="container"><form class="filter-panel explore-filter-panel" action="/explore/" method="get" role="search">'+
     '<label class="search-input-wrap"><span class="sr-only">Search the catalogue</span><input class="search-input" name="q" type="search" value="'+esc(query)+'" placeholder="Search by product, category or idea"></label>'+
-    '<label class="filter-select-wrap"><span class="sr-only">Category</span><select name="category"><option value="">All categories</option>'+categories.map(item=>'<option value="'+esc(item.slug)+'" '+(category===item.slug?'selected':'')+'>'+esc(item.name)+'</option>').join("")+'</select></label>'+
+    '<label class="filter-select-wrap"><span class="sr-only">Category</span><select name="category" data-category-select><option value="">All categories</option>'+categories.map(item=>'<option value="'+esc(item.slug)+'" '+(category===item.slug?'selected':'')+'>'+esc(item.name)+'</option>').join("")+'</select></label>'+
     '<label class="filter-select-wrap"><span class="sr-only">Sort results</span><select name="sort"><option value="recommended" '+(sort==="recommended"?'selected':'')+'>Recommended</option><option value="trending" '+(sort==="trending"?'selected':'')+'>Rising interest</option><option value="newest" '+(sort==="newest"?'selected':'')+'>Newest</option></select></label>'+
     '<button class="button button-primary">Apply filters</button><a class="button button-secondary" href="/explore/">Reset</a>'+
   '</form>'+
