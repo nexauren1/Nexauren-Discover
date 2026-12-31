@@ -542,3 +542,8 @@ body.mobile-menu-open{overflow:hidden}
 [data-paypal-capture-status].is-success{border-color:rgba(90,210,144,.36);color:#a0edbf;}
 [data-paypal-capture-status].is-error{border-color:rgba(255,110,130,.38);color:#ffbac2;}
 @media(max-width:560px){.owner-payment-card{grid-template-columns:minmax(0,1fr) auto}.paypal-readiness .detail-actions{align-items:flex-start;flex-direction:column}.payment-mode-note{white-space:nowrap}}
+
+/* Enforce the requested two-column organic catalogue on narrow screens. */
+@media(max-width:760px){
+ .discovery-grid.live-catalog-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
+}
