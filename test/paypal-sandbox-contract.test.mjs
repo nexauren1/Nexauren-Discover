@@ -91,6 +91,7 @@ test("Sandbox webhook and payment records have a dedicated additive migration", 
   assert.match(migration, /0003_paypal_sandbox\.sql/);
   assert.match(worker, /paypalWebhookConfigured/);
   assert.match(worker, /paypalMode/);
+  assert.match(worker, /paypalSchema/);
 });
 
 test("Owner Studio verifies Sandbox credentials and lists server-confirmed payments", () => {
