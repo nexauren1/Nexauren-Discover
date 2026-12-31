@@ -37,9 +37,9 @@ export function renderAccount(path){
 
   return '<main class="container"><section class="auth-wrap">'+
     '<div class="eyebrow">NEXAUREN DISCOVER</div><h1>'+esc(title)+'</h1><p>'+esc(intro)+'</p>'+
-    '<div class="auth-note" data-auth-status role="status">Checking Firebase sign-in configuration…</div>'+
+    '<div class="auth-note" data-auth-status role="status">Preparing secure sign-in…</div>'+
     googleButton+form+
     '<p class="auth-links">'+links+'</p>'+
-    '<p class="auth-security">Firebase securely manages sign-in. Nexauren Discover never stores your password.</p>'+
+    '<p class="auth-security">Your sign-in details are handled by our secure identity provider. Nexauren Discover never sees your password.</p>'+
     '</section></main>';
 }
