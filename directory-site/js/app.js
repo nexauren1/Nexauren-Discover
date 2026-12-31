@@ -7,7 +7,6 @@ const CATEGORIES=[
 ];
 const PRICING={unknown:"Not specified",free:"Free",freemium:"Freemium",paid:"Paid","open-source":"Open source"};
 const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
-const splitList=value=>String(value||"").split(",").map(item=>item.trim()).filter(Boolean);
 function splitList(value){
   return String(value||"").split(",").map(item=>item.trim()).filter(Boolean).slice(0,5);
 }
