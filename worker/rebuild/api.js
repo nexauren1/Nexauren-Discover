@@ -604,9 +604,9 @@ async function ownerCompetitors(request, env, url) {
     if (!owned) return fail("listing_not_owned", 403, "Only your own published listing can be benchmarked.");
   }
   const query = siteId
-    ? "SELECT c.id,c.site_id,s.website_name AS own_listing_name,c.competitor_name,c.competitor_url,c.normalized_host,c.pricing_notes,c.strengths_notes,c.opportunity_notes,c.positioning_notes,c.last_reviewed_at,c.created_at,c.updated_at " +
+    ? "SELECT c.id,c.site_id,s.website_name AS own_listing_name,s.website_url AS own_listing_url,s.category_slug AS own_listing_category,s.short_description AS own_listing_summary,s.pricing_model AS own_listing_pricing_model,c.competitor_name,c.competitor_url,c.normalized_host,c.pricing_notes,c.strengths_notes,c.opportunity_notes,c.positioning_notes,c.last_reviewed_at,c.created_at,c.updated_at " +
       "FROM nd_competitors c JOIN directory_sites s ON s.id=c.site_id WHERE c.owner_user_id=? AND c.site_id=? ORDER BY c.updated_at DESC"
-    : "SELECT c.id,c.site_id,s.website_name AS own_listing_name,c.competitor_name,c.competitor_url,c.normalized_host,c.pricing_notes,c.strengths_notes,c.opportunity_notes,c.positioning_notes,c.last_reviewed_at,c.created_at,c.updated_at " +
+    : "SELECT c.id,c.site_id,s.website_name AS own_listing_name,s.website_url AS own_listing_url,s.category_slug AS own_listing_category,s.short_description AS own_listing_summary,s.pricing_model AS own_listing_pricing_model,c.competitor_name,c.competitor_url,c.normalized_host,c.pricing_notes,c.strengths_notes,c.opportunity_notes,c.positioning_notes,c.last_reviewed_at,c.created_at,c.updated_at " +
       "FROM nd_competitors c JOIN directory_sites s ON s.id=c.site_id WHERE c.owner_user_id=? ORDER BY c.updated_at DESC";
   const result = siteId
     ? await env.DB.prepare(query).bind(user.id, siteId).all()
