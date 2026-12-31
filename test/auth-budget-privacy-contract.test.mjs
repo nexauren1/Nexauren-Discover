@@ -73,9 +73,9 @@ test("budget amount bands and reward durations remain aligned with the server pa
 test("staging Google redirect uses the same-origin Firebase auth helper proxy", () => {
   assert.equal(stagingConfig.vars.FIREBASE_AUTH_DOMAIN, "test.nexaurenstory.com");
   assert.match(worker, /proxyFirebaseAuth/);
-  assert.match(worker, /startsWith\("\/__/auth\/"\)/);
-  assert.match(worker, /projectId\+"\.firebaseapp\.com"/);
-  assert.match(worker, /X-Frame-Options","SAMEORIGIN/);
+  assert.ok(worker.includes('incoming.pathname.startsWith("/__/auth/")'));
+  assert.ok(worker.includes('new URL(incoming.pathname+incoming.search,"https://"+projectId+".firebaseapp.com")'));
+  assert.ok(worker.includes('headers.set("X-Frame-Options","SAMEORIGIN")'));
   assert.match(firebase, /getRedirectResult\(auth\)/);
   assert.match(firebase, /signInWithRedirect\(auth,\s*provider\)/);
 });
