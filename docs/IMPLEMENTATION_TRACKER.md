@@ -37,13 +37,16 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 ## Gate 1 — Firebase identity
 
 - [x] Reuse existing Firebase project ID and existing Worker token-verification helper.
-- [x] Configure Firebase public client API key and Web App ID in the isolated staging Worker runtime; health reports client_configured. End-to-end account sign-in still needs an owner session test.
-- [x] Implement Google sign-in client flow (end-to-end test blocked by missing staging Firebase client config).
-- [x] Implement email/password registration and login client flows (end-to-end test blocked by missing staging Firebase client config).
-- [x] Implement password reset client flow; sign-out helper added but Studio logout UI still pending.
+- [x] Configure the Firebase public client configuration in the isolated staging Worker; it is served only to the client SDK and is not treated as a password or private provider secret.
+- [x] Implement Google sign-in with mobile redirect, desktop popup, popup-blocked fallback and `getRedirectResult` return handling.
+- [x] Await initial Firebase auth restoration before resolving the signed-in session.
+- [x] Invoke the Owner Studio session resolver after every page render and replace indefinite loading with connected/sign-in-required states.
+- [x] Implement email/password registration, login, verification and password reset flows.
+- [ ] Complete a real Google sign-in with the owner's verified account and verify the configured Firebase authorized-domain/redirect behavior.
 - [x] Add Firebase token verification to new protected API routes using the existing requireDiscoverUser helper.
-- [ ] Enforce owner and admin authorization.
-- [ ] Test missing, expired, malformed and unauthorized tokens.
+- [ ] Enforce additional admin-role authorization for every admin action.
+- [x] Contract-test the sign-in UI, redirect restoration, session-state resolution and safe public errors.
+- [ ] Complete owner-session and negative token tests with a real verified Firebase account.
 
 ## Gate 2 — Real discovery records
 
@@ -110,9 +113,11 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 
 ## Gate 8 — QA and release
 
-- [x] GitHub Actions syntax and contract checks passed (run 52945206356: Worker modules, browser modules and 34 contract tests; 0 failures).
-- [x] Deploy Discover v2 to the dedicated staging Worker and test D1; Cloudflare release `discover-rebuild-v2-2026-12-31` verified active on test.nexaurenstory.com.
-- [x] Mobile visual and functional checks on the deployed staging domain at 390×844; 23 public/account/payment/Owner Studio routes load, mobile menu opens/closes, two-column grid passes and document/body widths are both 390px with no horizontal overflow.
+- [x] GitHub Actions syntax and contract checks passed (run 52952906964: Worker modules, browser modules and 42 contract tests; 0 failures).
+- [x] Deploy Discover v2 to the dedicated staging Worker and test D1 (run 52952907079); production remains untouched.
+- [x] Mobile visual and functional checks on staging at 390×844; 23 routes load, mobile menu opens/closes, two-column grid passes, budget presets and amount entry work, and the document/body widths are both 390px with no horizontal overflow.
+- [x] Confirm login status exits the initial loading state and Owner Studio session banner resolves to a clear connected/sign-in-required state without a permanent spinner.
+- [x] Public health endpoint returns only `{ok:true}`; internal Worker, database, Firebase and PayPal diagnostics are no longer public.
 - [ ] Separate desktop/tablet breakpoint review.
 - [ ] Keyboard and accessibility checks.
 - [ ] Security and abuse tests.
@@ -155,7 +160,7 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 - [x] Remove the legacy `0 3 * * *` cron schedule from the test Worker; GET schedules now returns an empty array.
 - [x] Confirm private competitor and payment creation APIs reject unauthenticated requests.
 - [x] Complete the Playwright mobile and route suite and preserve screenshot artifact `discover-v2-test-mobile-verification` (run 52946359689, artifact 18322611154).
-- [ ] Complete a signed-in Firebase owner session test and the authenticated PayPal Sandbox verification/webhook-registration action.
+- [ ] Complete a real signed-in Firebase owner session with the owner's Google account; Playwright confirms the loading state resolves but does not substitute for a real Google account authorization.
 - [ ] Complete an actual Sandbox buyer approval and capture, including the success and negative paths.
 - [ ] Complete remaining listing create/edit persistence, moderation, campaign detail, Launch Kit generation and editorial fulfilment.
 - [x] Production remains unchanged. No production domain, Worker or database was targeted.
@@ -174,3 +179,32 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 | 2026-12-31 | Live homepage, Explore, Collections, Pricing, Login, Owner Studio, Competitors, Campaigns and Billing routes | Responding |
 | 2026-12-31 | PayPal credentials fields exist as secret_text; PayPal webhook not registered yet | Needs owner verification |
 | 2026-12-31 | Playwright mobile and route suite | Running |
+
+
+## Gate 10 — Account recovery, privacy and budget organization (2026-12-31)
+
+- [x] Add Google sign-in redirect support for mobile/in-app browsers, with desktop popup and popup-blocked redirect fallback.
+- [x] Consume Firebase redirect result during SDK initialization and await initial auth-state restoration.
+- [x] Call `loadStudioSession()` after render so Owner Studio no longer leaves the account/session banner permanently stuck in a checking state.
+- [x] Replace raw provider/config/Worker errors in public sign-in and payment messages with customer-facing guidance.
+- [x] Reduce public `/__health`, `/api/health` and `/api/status` responses to `{ok:true}`; remove public release header.
+- [x] Remove PayPal secret-variable names, Cloudflare internals and provider setup diagnostics from visitor-facing messages.
+- [x] Preserve Firebase Web SDK configuration endpoint required by the browser. The Web API key is public client configuration, not a password or secret; provider secrets remain server-side.
+- [x] Rebuild campaign planner as three steps: campaign setup, total budget, final review.
+- [x] Add exact budget entry, synchronized slider, quick amount presets, automatic package selection and visible one-time payment total.
+- [x] Show duration, articles, Launch Kit, selected package and informational daily average; clearly state no daily/monthly subscription.
+- [x] Require final review confirmation before creating a campaign.
+- [x] Playwright verified US$15 => Gold/14 days; US$35 => Diamond/10 articles; US$7.50 => Blue.
+- [x] Add mobile and budget review screenshots to artifact 18324414304.
+- [ ] Complete a real Google sign-in with the owner account on the intended browser/device and confirm Firebase authorized-domain/redirect behavior.
+- [ ] Complete a real authenticated owner + PayPal payment readiness action and Sandbox buyer capture.
+
+### Evidence — account, privacy and budget
+
+| Date | Evidence | Status |
+|---|---|---|
+| 2026-12-31 | Contract workflow 52952906964: 42 tests, 0 failures | Passed |
+| 2026-12-31 | Deploy/Playwright workflow 52952907079: login state and Owner Studio state no longer remain indefinitely loading | Passed |
+| 2026-12-31 | Budget browser tests: $15 Gold/14 days, $35 Diamond/10 articles, $7.50 Blue | Passed |
+| 2026-12-31 | Public health response reduced to `{"ok":true}`; internal service configuration not exposed | Passed |
+| 2026-12-31 | UI screenshots artifact 18324414304 | Retained |

@@ -3198,3 +3198,52 @@ The latest staging contract and deployment workflows completed successfully:
 Cloudflare's live schedule endpoint showed a legacy `0 3 * * *` cron on the test Worker. It was removed from `nexauren-discover`; a subsequent GET returned an empty schedule list. The production Worker was not touched.
 
 The remaining payment gate is operational rather than code scaffolding: a signed-in Firebase owner must run **Verify Sandbox credentials** in Billing & Payments. This validates the configured Sandbox client ID/secret and registers the test webhook. Then a Sandbox buyer must approve an order and confirm a completed capture. The secret fields are present but their values have not been exposed or proven valid by presence checks alone.
+
+
+---
+
+# 32. Account reliability, privacy and campaign budget organization
+
+**Priority:** Critical account access, critical disclosure/privacy cleanup, and critical budget/wayfinding clarity.
+
+## 32.1 Google account flow and session restoration
+
+The account flow now supports desktop popup sign-in and a mobile/in-app-browser redirect path, with a redirect fallback when the popup is blocked. Firebase's redirect result is read during initialization, and the client waits for its initial auth-state restoration before private pages query the server session.
+
+Owner Studio now invokes its session resolver after render. Its header moves from a brief connecting state to either **Account connected** or **Sign-in required**, rather than leaving the user with a permanent “checking account” message. Provider errors are mapped to short customer-facing explanations; raw SDK or Worker messages are not placed into public UI.
+
+The latest staging browser suite confirms that the login status and Owner Studio session banner leave the loading state. It does not authenticate as the owner or complete Google consent on the owner's behalf. A real verified Google sign-in remains a required owner-side validation, including confirmation that the Firebase authorized domain and redirect return work on the actual browser/device.
+
+## 32.2 Public information and error disclosure
+
+Public health routes now return only a minimal success signal. They no longer disclose environment, database/schema status, Firebase project details, PayPal credential presence, webhook state or release identifiers. The public release response header was removed. Payment and authentication errors are mapped to non-technical messages; secret variable names and Cloudflare implementation details are not shown to visitors.
+
+The browser still receives Firebase Web SDK client configuration through the configuration endpoint because that configuration is required by Firebase's browser SDK. The Web API key is public project/client configuration, not a password or server secret. PayPal client secrets and all server-only credentials remain in Cloudflare secret bindings and are never sent to public pages.
+
+## 32.3 Three-step campaign budget journey
+
+The campaign builder now follows a single, predictable sequence:
+
+1. **Campaign setup:** name, owned product, goal and audience region.
+2. **Total campaign budget:** exact amount input, synchronized slider, quick choices, automatic tier selection, one-time total and benefit summary.
+3. **Final review:** package badge, promotion duration, article/Launch Kit entitlements, clear disclosure and required confirmation before checkout.
+
+The builder distinguishes the full one-time campaign price from the informational average-per-day calculation. It explicitly states that there is no daily or monthly subscription. Quick choices are US$3, US$7, US$15 and US$35, and the amount is constrained to US$1–50 in half-dollar steps.
+
+Automated browser checks confirm:
+- US$15 selects Gold Spotlight for 14 days.
+- US$35 selects Diamond Spotlight with 10 editorial articles.
+- US$7.50 selects Blue Spotlight.
+- The budget total, package, duration, article count and final review stay synchronized.
+
+## 32.4 Latest staging evidence and remaining validation
+
+- Contract suite: workflow run `52952906964`, 42 tests passed, 0 failed.
+- Staging deployment and live browser verification: workflow run `52952907079`, completed successfully.
+- 23 routes responded; mobile menu, two-column grid and no-overflow behavior passed at 390px.
+- Login and Owner Studio account-state UI checks passed without a permanent loading state.
+- Campaign budget tests passed for the package thresholds and one-time total.
+- UI verification artifact `18324414304` contains both the mobile homepage and budget review captures.
+- Production Worker, production database and production domain remain untouched.
+
+Remaining account gate: a real verified owner must complete Google sign-in on the intended browser/device. Remaining payment gate: a signed-in owner must validate the payment provider connection and complete a Sandbox buyer order/capture before the payment flow can be called end-to-end validated.

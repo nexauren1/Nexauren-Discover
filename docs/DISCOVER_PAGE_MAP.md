@@ -40,24 +40,24 @@
 
 | Route | Page | Role | Current implementation state |
 |---|---|---|---|
-| /login/ | Sign in | Google or email/password sign-in | Firebase client configuration is present in staging; signed-in end-to-end QA pending |
-| /register/ | Create account | Email/password registration and verification email | Firebase client configuration is present in staging; verified account QA pending |
+| /login/ | Sign in | Google or email/password sign-in, mobile redirect return and clear verification errors | Popup/redirect handling and initial auth restoration implemented; live browser confirms status resolves; real owner sign-in still pending |
+| /register/ | Create account | Email/password registration and verification email | Firebase client configuration is present; safe user-facing messages; verified account QA pending |
 | /forgot-password/ | Password reset | Firebase reset email request | Firebase client configuration is present in staging; email reset QA pending |
 
 ## Owner Studio pages
 
 | Route | Page | Role | Current implementation state |
 |---|---|---|---|
-| /studio/ | Overview | Owner workspace summary and onboarding | Present; requires Firebase session for owner data |
+| /studio/ | Overview | Owner workspace summary and onboarding | Present; session state resolver runs after render and clearly resolves to connected/sign-in-required; real owner session QA pending |
 | /studio/listings/ | My Listings | Owned products plus listings eligible for verified-email claim | UI and API prepared; requires Firebase session |
 | /studio/listings/new/ | Create Listing | Five-step listing preparation flow | UI preview; save/moderation API still pending |
 | /studio/listings/:slug/edit/ | Edit Listing | Owner edits for an existing listing | Route present; full authenticated form/API still pending |
 | /studio/competitors/ | Competitor Research | Private competitor records linked to an owned listing | UI and protected GET/POST/DELETE API implemented; requires claimed listing |
 | /studio/campaigns/ | Campaigns | Campaign drafts, package and article reward status | UI/API deployed; PayPal Sandbox checkout integrated, owner auth and campaign-fulfilment QA pending |
-| /studio/campaigns/new/ | Create Campaign | Budget slider, package rewards, listing selector and secure campaign draft | UI/API deployed; secure Sandbox order flow integrated; requires claimed listing and owner session |
+| /studio/campaigns/new/ | Create Campaign | Three-step setup, total one-time budget, exact input/slider/presets, package rewards and final confirmation | Deployed; browser tests verified amount/tier/duration thresholds and mobile layout; requires claimed listing and owner session |
 | /studio/campaigns/:id/ | Campaign detail | Individual campaign state and delivery details | Route placeholder; full detail view pending |
 | /studio/analytics/ | Performance Report | First-party Discover metrics and connected-source states | Report UI/API prepared; reconciliation against deployed event data pending |
-| /studio/billing/ | Billing & Payments | PayPal Sandbox readiness verification and server-confirmed payment history | Deployed; OAuth/webhook registration requires authenticated owner action; test capture QA pending |
+| /studio/billing/ | Billing & Payments | Secure payment connection check and server-confirmed payment history | Deployed; user-facing copy excludes secret names/provider setup details; OAuth/webhook and test capture QA pending |
 | /studio/settings/ | Settings | Account, profile and security settings | Page placeholder; settings actions pending |
 
 ## Legacy routes consolidated
@@ -155,3 +155,14 @@ The latest isolated staging deployment passed its Playwright suite. Verified res
 The stale cron schedule was removed from the test Worker. Production remains unchanged.
 
 PayPal Sandbox order/capture/webhook code is deployed. The first authenticated owner verification and Sandbox buyer capture are still required before the payment integration can be called end-to-end tested.
+
+
+## Account, privacy and budget verification — 2026-12-31
+
+Google sign-in supports popup and redirect flows; redirect results and initial Firebase auth state are restored before private session checks. Owner Studio invokes the session resolver after render, and the live browser test confirms the banner resolves to a sign-in-required/connected state rather than remaining in a loading state. A real Google sign-in with the owner's account remains pending.
+
+Public health now returns only `{"ok":true}`. Public errors no longer disclose secret variable names, Worker settings or provider internals. The Firebase Web SDK client configuration remains accessible to the browser because it is public client configuration, not a private credential.
+
+Campaign planning is organized into three sequential steps: setup, total one-time budget, final review. Exact amount, slider and quick presets remain synchronized. Automated tests confirm US$15 => Gold/14 days, US$35 => Diamond/10 articles, and US$7.50 => Blue. The final review requires confirmation before payment.
+
+Latest staging workflows: 42 contract tests passed (52952906964), and live staging/Playwright verification passed (52952907079). Screenshot artifact 18324414304 contains mobile and budget review captures. Production remains untouched.
