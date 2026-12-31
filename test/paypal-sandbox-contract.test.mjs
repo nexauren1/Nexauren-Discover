@@ -242,3 +242,26 @@ test("campaign payment reconciliation shows live feedback beside the button that
   assert.match(section, /result\.payment\?\.status==="failed"/);
   assert.match(section, /checkout\.removeAttribute\("aria-busy"\)/);
 });
+
+
+test("PayPal pending captures are reconciled automatically every minute in the isolated test Worker", () => {
+  assert.deepEqual(wrangler.triggers?.crons, ["* * * * *"]);
+  assert.deepEqual(stagingWrangler.triggers?.crons, ["* * * * *"]);
+  assert.match(worker, /async scheduled\(_controller,env,ctx\)/);
+  assert.match(worker, /reconcilePendingPaypalCaptures\(env\)/);
+  assert.match(api, /export async function reconcilePendingPaypalCaptures/);
+});
+
+test("automatic reconciliation only polls existing pending captures and activates after PayPal confirms completion", () => {
+  const start = api.indexOf("export async function reconcilePendingPaypalCaptures");
+  const end = api.indexOf("async function paypalWebhook", start);
+  const section = api.slice(start, end);
+  assert.match(section, /p\.status='review'/);
+  assert.match(section, /p\.provider_capture_status='PENDING'/);
+  assert.match(section, /p\.provider_capture_id IS NOT NULL/);
+  assert.match(section, /p\.provider_order_id IS NOT NULL/);
+  assert.match(section, /allowNewCapture:false/);
+  assert.match(section, /current\.status === "captured"/);
+  assert.doesNotMatch(section, /\/capture["']/);
+  assert.match(app, /Discover checks automatically and will activate the campaign/);
+});
