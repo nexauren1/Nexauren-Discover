@@ -68,7 +68,7 @@ PayPal defines capture status `PENDING` as funds that have not yet been credited
 When this occurs:
 
 - Discover must keep the promotion inactive.
-- Owner Studio must tell the owner not to pay again.
+- Owner Studio must tell the owner: **Do not pay again.**
 - The scheduled reconciliation checks the same capture; it does not retry the charge.
 - Discover activates the promotion only after PayPal reports `COMPLETED`.
 - If PayPal reports a denied or failed capture, the payment remains inactive and is recorded as failed.
