@@ -123,7 +123,7 @@ Competitor research is an Owner Studio workspace, not a public page. Records are
 - Session and owner: GET /api/session, GET /api/owner/listings, POST /api/owner/claims, GET /api/owner/analytics, GET /api/owner/campaigns.
 - Competitor research: GET /api/owner/competitors, POST /api/owner/competitors, DELETE /api/owner/competitors/:id.
 - Campaign planning: POST /api/campaigns.
-- Payment: POST /api/payments/create-order remains deliberately disabled pending verified PayPal Sandbox implementation.
+- Payment: POST /api/payments/verify-sandbox, POST /api/payments/create-order, POST /api/payments/capture-order and POST /api/payments/webhook support the PayPal Sandbox flow; GET /api/owner/payments returns server-confirmed payment history.
 
 ## Remaining page-level release gates
 
@@ -133,8 +133,9 @@ Competitor research is an Owner Studio workspace, not a public page. Records are
 - Complete campaign detail and editorial article fulfillment views.
 - Verify PayPal Sandbox credentials and register the webhook from Billing; complete a Sandbox buyer order/capture and negative-path tests.
 - Complete report reconciliation against D1 event records.
-- Generate favicon PNG sizes and verify icon URLs on the test host.
-- Finish the Playwright mobile and route suite, screenshot artifact and accessibility checks.
+- [x] Generate favicon PNG sizes and verify the SVG favicon response and MIME type on the test host.
+- [x] Complete the Playwright 390px mobile and 23-route suite; screenshot artifact 18322611154 retained.
+- Complete separate desktop/tablet and accessibility checks.
 - Keep the test host noindex and do not deploy to production as part of this branch.
 
 
@@ -145,3 +146,12 @@ Discover v2 is deployed to the dedicated test Worker and test D1. Live checks co
 PayPal Sandbox is implemented server-side and is configured with test-only API base URL, test webhook destination and secret bindings. Billing includes the Verify Sandbox credentials action and verified payment history. The PayPal OAuth check, webhook registration and buyer capture remain pending an authenticated owner session. Do not treat presence of secret bindings as proof that credentials are valid.
 
 Production has not been deployed or modified.
+
+
+## Final staging verification — 2026-12-31
+
+The latest isolated staging deployment passed its Playwright suite. Verified results: 23 routes respond, no browser runtime errors during route navigation, the mobile menu opens/closes, the Featured rail precedes the organic results, the organic mobile grid has exactly two columns, document width is 390px at a 390px viewport, no horizontal overflow, favicon SVG returns the correct MIME type, and staging is noindex. The screenshot artifact is stored in GitHub Actions as `discover-v2-test-mobile-verification` (ID `18322611154`).
+
+The stale cron schedule was removed from the test Worker. Production remains unchanged.
+
+PayPal Sandbox order/capture/webhook code is deployed. The first authenticated owner verification and Sandbox buyer capture are still required before the payment integration can be called end-to-end tested.
