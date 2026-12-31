@@ -9,8 +9,6 @@ const app = await readFile(new URL("../rebuild-site/js/app.js", import.meta.url)
 const studio = await readFile(new URL("../rebuild-site/js/pages/studio.js", import.meta.url), "utf8");
 const index = await readFile(new URL("../rebuild-site/index.html", import.meta.url), "utf8");
 const analytics = await readFile(new URL("../rebuild-site/js/analytics.js", import.meta.url), "utf8");
-const favicon96 = await readFile(new URL("../rebuild-site/favicon-96x96.png", import.meta.url));
-const favicon192 = await readFile(new URL("../rebuild-site/favicon-192x192.png", import.meta.url));
 
 test("campaign database enforces the requested $1 to $50 package bands", () => {
   assert.match(migration, /budget_cents INTEGER NOT NULL CHECK\(budget_cents BETWEEN 100 AND 5000\)/);
@@ -62,8 +60,8 @@ test("campaign planner uses US$1–50 and renders package rewards", () => {
 });
 
 test("homepage exposes stable root favicon URLs and staging stays noindex", () => {
-  assert.match(index, /rel="icon" href="\/favicon\.ico"/);
   assert.match(index, /rel="icon" type="image\/svg\+xml" href="\/favicon\.svg"/);
+  assert.doesNotMatch(index, /favicon-(?:96|192)x192\.png|favicon\.ico/);
   assert.match(index, /name="robots" content="noindex,nofollow"/);
 });
 
