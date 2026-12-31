@@ -191,3 +191,38 @@ test("PayPal reconciliation never starts a second capture while any campaign ord
   const webhook = api.slice(webhookStart, webhookEnd);
   assert.match(webhook, /allowNewCapture:orderState\?\.status!=="review"&&payment\.payment_status!=="review"/);
 });
+
+
+test("capture reconciliation honors allowNewCapture and never posts a second capture while another order is pending", () => {
+  const start = api.indexOf("async function capturePaypalOrder");
+  const end = api.indexOf("async function createPaypalOrder", start);
+  const section = api.slice(start, end);
+  assert.match(section, /async function capturePaypalOrder\(env, payment, \{allowNewCapture=true\}=\{\}\)/);
+  assert.ok(section.indexOf("if (!allowNewCapture)") < section.indexOf('"/v2/checkout/orders/" + encodeURIComponent(payment.provider_order_id) + "/capture"'));
+  assert.match(section, /another_campaign_order_is_pending/);
+});
+
+test("pending capture reconciliation polls PayPal's capture resource and recognizes released holds", () => {
+  const start = api.indexOf("async function capturePaypalOrder");
+  const end = api.indexOf("async function createPaypalOrder", start);
+  const section = api.slice(start, end);
+  assert.match(section, /\/v2\/payments\/captures\//);
+  assert.ok(section.indexOf("/v2/payments/captures/") < section.indexOf("/capture"));
+  assert.match(section, /refreshedCapture\.status === "COMPLETED"/);
+  assert.match(section, /recordPendingPaypalCapture\(env, payment, payment\.provider_order_id, refreshedCapture\)/);
+});
+
+test("campaign payment review state is exposed to the owner without implying checkout rejection", () => {
+  assert.match(api, /p\.provider_capture_status,p\.provider_capture_reason/);
+  assert.match(app, /PayPal placed this capture under manual review/);
+  assert.match(app, /Do not pay again/);
+  assert.match(app, /paypalPendingMessage\(campaign\.provider_capture_reason\)/);
+});
+
+test("an old approval webhook cannot capture a second order after the campaign is already paid", () => {
+  const start = api.indexOf("async function paypalWebhook");
+  const end = api.indexOf("async function ownerPayments", start);
+  const section = api.slice(start, end);
+  assert.match(section, /payment\.payment_status==="captured"&&payment\.provider_capture_id/);
+  assert.match(section, /already_captured_campaign/);
+});

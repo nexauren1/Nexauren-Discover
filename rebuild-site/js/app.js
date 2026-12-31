@@ -30,6 +30,13 @@ function ownerErrorMessage(error,fallback) {
  if(/\b(?:API key|Cloudflare Worker|secret binding|SQLITE_ERROR|stack trace)\b/i.test(message))return fallback;
  return message;
 }
+function paypalPendingMessage(reason) {
+ const code=String(reason||"").toUpperCase();
+ if(code==="PENDING_REVIEW")return "PayPal placed this capture under manual review. The funds have not yet been confirmed to Nexauren. Do not pay again. Check the status again later.";
+ if(code==="ECHECK")return "PayPal is waiting for the eCheck to clear. Do not pay again. Discover will activate the campaign only after PayPal confirms the capture.";
+ if(code==="ANOTHER_CAMPAIGN_ORDER_IS_PENDING")return "Another PayPal order for this campaign is still unresolved. Do not start another payment.";
+ return "PayPal is still processing this capture. The campaign will stay inactive until PayPal confirms settlement. Do not pay again.";
+}
 function renderCatalogCard(item,isSponsored=false) {
  const siteId=item.site_id||item.id||"";
  const campaignId=isSponsored?(item.campaign_id||item.id||""):"";
@@ -336,8 +343,8 @@ async function completePaypalReturn() {
   const payload=await response.json().catch(()=>({}));
   if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"The payment could not be verified."));
   if(payload.payment?.status==="review"){
-   const reason=payload.payment.capture_reason?(" PayPal reason: "+payload.payment.capture_reason.replaceAll("_"," ").toLowerCase()+"."):"";
-   status.textContent="PayPal received the payment request, but the capture is still pending."+reason+" Do not pay again. Discover will activate the campaign only after PayPal confirms settlement.";
+   
+   status.textContent=paypalPendingMessage(payload.payment.capture_reason);
    status.classList.add("is-pending");
    return;
   }
@@ -493,7 +500,7 @@ async function loadOwnerCampaigns() {
     const pendingAtLoad=campaign.payment_status==="review";
     let isPaymentPending=pendingAtLoad;
     card.append(textNode("p","owner-campaign-note",pendingAtLoad
-      ?"PayPal has a capture pending. Do not pay again. Check its status before taking any other action."
+      ?paypalPendingMessage(campaign.provider_capture_reason)
       :"Draft saved. No payment has been captured."));
     const checkout=document.createElement("button");
     checkout.type="button";checkout.className="button button-primary campaign-checkout-button";
@@ -516,7 +523,7 @@ async function loadOwnerCampaigns() {
         void loadOwnerCampaigns();void loadOwnerPayments();return;
        }
        if(result.payment?.status==="review"){
-        if(message)message.textContent="PayPal still reports this payment as pending. Do not pay again. Discover will activate the campaign only after settlement is confirmed.";
+        if(message)message.textContent=paypalPendingMessage(result.payment.capture_reason);
         checkout.disabled=false;return;
        }
        throw new Error("PayPal has not confirmed this payment. Check Billing & Payments before proceeding.");
@@ -604,8 +611,8 @@ async function loadOwnerPayments() {
      card.append(title,status,amount,meta);
      if(payment.provider_capture_id)card.append(textNode("small","payment-reference","Sandbox capture reference: "+payment.provider_capture_id));
      if(state==="review"){
-      const reason=payment.provider_capture_reason?String(payment.provider_capture_reason).replaceAll("_"," ").toLowerCase():"PayPal has not supplied a reason.";
-      card.append(textNode("p","payment-pending-note","Capture pending. "+reason+". Do not submit another payment."));
+      
+      card.append(textNode("p","payment-pending-note",paypalPendingMessage(payment.provider_capture_reason)));
       const reconcile=document.createElement("button");
       reconcile.type="button";reconcile.className="button button-secondary";
       reconcile.textContent="Check PayPal status";
@@ -623,8 +630,8 @@ async function loadOwnerPayments() {
         await load();
         if(result.payment?.status==="captured")renderMessage("PayPal confirmed the capture. The campaign is now active.");
         else if(result.payment?.status==="review"){
-         const detail=result.payment.capture_reason?(" Reason: "+result.payment.capture_reason.replaceAll("_"," ").toLowerCase()+"."):"";
-         renderMessage("PayPal still reports this payment as pending. Do not pay again."+detail);
+         
+         renderMessage(paypalPendingMessage(result.payment.capture_reason));
         }else renderMessage("PayPal did not confirm the payment. Check the transaction in your PayPal Sandbox account before taking any further action.",true);
        }catch(error){renderMessage(ownerErrorMessage(error,"PayPal status could not be checked."),true);}
        finally{reconcile.disabled=false;reconcile.textContent="Check PayPal status";}
