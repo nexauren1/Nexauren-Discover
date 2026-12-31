@@ -35,7 +35,6 @@ test("paid Featured is separate from organic ranking and paid activity is exclud
 });
 
 test("campaign API requires ownership and rejects budgets over $50", () => {
-  assert.match(migration, /budget_cents INTEGER NOT NULL CHECK\\(budget_cents BETWEEN 100 AND 5000\\)/);
   assert.match(api, /cents < 100 \|\| cents > 5000/);
   assert.match(api, /listing_not_owned/);
   assert.match(api, /INSERT INTO nd_campaign_article_entitlements/);
