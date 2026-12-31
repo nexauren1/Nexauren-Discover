@@ -547,3 +547,6 @@ body.mobile-menu-open{overflow:hidden}
 @media(max-width:760px){
  .discovery-grid.live-catalog-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
 }
+
+/* Keep the tilted editorial hero board within narrow mobile viewports. */
+@media(max-width:420px){.hero-board{transform:none}}
