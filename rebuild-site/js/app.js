@@ -4,7 +4,7 @@ import {renderAccount} from "./pages/account.js";
 import {publicHeader,footer,toast} from "./components.js";
 import {listings} from "./data.js";
 import {savedIds,saveIds} from "./utils.js";
-import {checkFirebaseAvailability,signInWithGoogle,signInWithEmail,registerWithEmail,sendPasswordReset} from "./firebase-auth.js";
+import {checkFirebaseAvailability,signInWithGoogle,signInWithEmail,registerWithEmail,sendPasswordReset,getDiscoverToken} from "./firebase-auth.js";
 
 const app=document.getElementById("app");
 const path=(location.pathname.endsWith("/")?location.pathname:location.pathname+"/").replace(/\/{2,}/g,"/");
@@ -115,9 +115,109 @@ function bindGlobal(){
   const form=btn.closest("[data-listing-wizard]"),steps=[...form.querySelectorAll("[data-wizard-step]")],current=steps.findIndex(s=>!s.hidden);if(current<=0)return;steps[current].hidden=true;steps[current-1].hidden=false;const bars=form.querySelectorAll(".wizard-progress span");bars.forEach((b,i)=>b.classList.toggle("active",i<=current-1));form.querySelector("[data-wizard-count]").textContent="STEP "+current+" / "+steps.length;form.querySelector("[data-wizard-next]").textContent="Continue ↗";
  }));
  const budget=document.querySelector("#campaignBudget");
- function updateBudget(){if(!budget)return;const amount=Number(budget.value),currency=document.querySelector("#campaignCurrency")?.value||"USD",duration=Number(document.querySelector("#campaignDuration")?.value||7),symbol=currency==="EUR"?"€":currency==="GBP"?"£":"$";document.querySelector("[data-budget-value]").textContent=symbol+amount.toLocaleString("en-US");document.querySelector("[data-budget-daily]").textContent=symbol+(amount/duration).toFixed(2);document.querySelector("[data-duration-summary]").textContent=duration+" days";}
- if(budget){budget.addEventListener("input",updateBudget);document.querySelector("#campaignDuration")?.addEventListener("change",updateBudget);document.querySelector("#campaignCurrency")?.addEventListener("change",updateBudget);updateBudget();}
+ const campaignTiers=[
+  {id:"quick",name:"Quick Highlight",badge:"QUICK HIGHLIGHT",duration:3,articles:0,kit:"Not included",description:"A focused introductory highlight for a few days.",benefits:["Basic highlighted product card","Sponsored label on paid placements","Basic verified performance report"]},
+  {id:"blue",name:"Blue Spotlight",badge:"BLUE GLOW",duration:7,articles:2,kit:"Not included",description:"A luminous blue identity plus two original blog articles.",benefits:["Blue luminous border and premium badge","Priority in paid Featured placements","2 original editorial blog articles","Expanded verified performance report"]},
+  {id:"gold",name:"Gold Spotlight",badge:"GOLD PRESTIGE",duration:14,articles:2,kit:"Included",description:"A richer premium placement with the Blue editorial rewards and a Launch Kit.",benefits:["Gold premium badge and luminous border","Priority over Blue in paid Featured inventory","2 original editorial blog articles","Discover Launch Kit with tracked link and QR code","Advanced performance report"]},
+  {id:"diamond",name:"Diamond Spotlight",badge:"DIAMOND ELITE",duration:30,articles:10,kit:"Full kit",description:"The highest paid package, with a diamond identity and a full editorial reward.",benefits:["Diamond crystal-blue badge and luminous border","Highest priority in eligible paid Featured inventory","10 original editorial blog articles","Full Launch Kit, tracked link, QR code and social card","Complete verified performance report"]}
+ ];
+ function activeTier(amount){return amount<5?campaignTiers[0]:amount<10?campaignTiers[1]:amount<20?campaignTiers[2]:campaignTiers[3];}
+ function updateBudget(){
+  if(!budget)return;
+  const amount=Number(budget.value),tier=activeTier(amount);
+  const money="$"+amount.toFixed(2);
+  const value=document.querySelector("[data-budget-value]");
+  const daily=document.querySelector("[data-budget-daily]");
+  const duration=document.querySelector("[data-duration-summary]");
+  const tierSummary=document.querySelector("[data-tier-summary]");
+  if(value)value.textContent=money;
+  if(daily)daily.textContent="$"+(amount/tier.duration).toFixed(2);
+  if(duration)duration.textContent=tier.duration+" days";
+  if(tierSummary)tierSummary.textContent=tier.name;
+  const preview=document.querySelector("[data-tier-preview]");
+  if(preview){
+   preview.className="tier-preview tier-"+tier.id;
+   preview.dataset.tier=tier.id;
+   const name=preview.querySelector("[data-tier-name]");
+   const badge=preview.querySelector("[data-tier-badge]");
+   const description=preview.querySelector("[data-tier-description]");
+   const days=preview.querySelector("[data-tier-duration]");
+   const articles=preview.querySelector("[data-tier-articles]");
+   const kit=preview.querySelector("[data-tier-kit]");
+   const benefits=preview.querySelector("[data-tier-benefits]");
+   if(name)name.textContent=tier.name;
+   if(badge){badge.textContent=tier.badge;badge.className="tier-badge "+tier.id;}
+   if(description)description.textContent=tier.description;
+   if(days)days.textContent=tier.duration+" days";
+   if(articles)articles.textContent=tier.articles===0?"No articles":tier.articles+" articles";
+   if(kit)kit.textContent=tier.kit;
+   if(benefits)benefits.innerHTML=tier.benefits.map(item=>"<li>"+item+"</li>").join("");
+  }
+  document.querySelectorAll("[data-package-card]").forEach(card=>{
+   const selected=card.dataset.packageCard===tier.id;
+   card.classList.toggle("selected",selected);
+   if(selected)card.setAttribute("aria-current","true");else card.removeAttribute("aria-current");
+  });
+ }
+ if(budget){budget.addEventListener("input",updateBudget);updateBudget();}
  const campaignForm=document.querySelector("[data-campaign-form]");
- if(campaignForm)campaignForm.addEventListener("submit",event=>{event.preventDefault();if(!campaignForm.reportValidity())return;const msg=campaignForm.querySelector("[data-campaign-message]");msg.classList.add("show");msg.textContent="Your budget and campaign summary are ready for review. To continue to payment, Nexauren must first connect your verified owner session and activate the server-side PayPal Sandbox order workflow. No campaign was created and no payment was taken.";});
+ async function loadOwnedListings(){
+  const select=document.querySelector("#campaignListing");
+  if(!select)return;
+  try{
+   const token=await getDiscoverToken();
+   const response=await fetch("/api/owner/listings",{headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"});
+   const payload=await response.json().catch(()=>({}));
+   if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Could not verify your listings.");
+   select.innerHTML="";
+   if(!payload.listings?.length){
+    const option=document.createElement("option");option.value="";option.textContent="No verified owner listings available";select.append(option);select.disabled=true;return;
+   }
+   const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Choose a published product";select.append(placeholder);
+   payload.listings.forEach(item=>{const option=document.createElement("option");option.value=item.id;option.textContent=item.website_name;select.append(option);});
+  }catch(error){
+   select.innerHTML='<option value="">Sign in and verify listing ownership first</option>';
+   select.disabled=true;
+  }
+ }
+ if(campaignForm){
+  void loadOwnedListings();
+  campaignForm.addEventListener("submit",async event=>{
+   event.preventDefault();
+   if(!campaignForm.reportValidity())return;
+   const message=campaignForm.querySelector("[data-campaign-message]");
+   const submit=campaignForm.querySelector('button[type="submit"]');
+   const amount=Number(budget?.value||0);
+   const tier=activeTier(amount);
+   const siteId=document.querySelector("#campaignListing")?.value||"";
+   if(!siteId){message.classList.add("show");message.textContent="No verified product is connected to this account yet. Sign in and claim or verify ownership of a published listing first.";return;}
+   if(submit)submit.disabled=true;
+   try{
+    const token=await getDiscoverToken();
+    const response=await fetch("/api/campaigns",{
+     method:"POST",
+     headers:{"content-type":"application/json",authorization:"Bearer "+token,accept:"application/json"},
+     body:JSON.stringify({
+      site_id:siteId,
+      campaign_name:document.querySelector("#campaignName")?.value.trim()||"",
+      budget:amount,
+      objective:document.querySelector("#campaignObjective")?.value||"discovery",
+      region:document.querySelector("#campaignRegion")?.value||"global",
+      placement:"featured"
+     })
+    });
+    const payload=await response.json().catch(()=>({}));
+    if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Campaign draft could not be saved.");
+    message.classList.add("show");
+    message.textContent=tier.name+" draft saved for "+payload.campaign.listing_name+". "+payload.campaign.articles_entitled+" article entitlement(s) recorded. No payment has been created or taken.";
+    campaignForm.reset();
+    if(budget){budget.value="5";updateBudget();}
+    await loadOwnedListings();
+   }catch(error){
+    message.classList.add("show");
+    message.textContent=error?.message||"Campaign draft could not be saved.";
+   }finally{if(submit)submit.disabled=false;}
+  });
+ }
 }
 render();
