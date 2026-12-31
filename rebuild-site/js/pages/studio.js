@@ -127,9 +127,9 @@ function competitorsPage(){
  notice("Data integrity","Discover cannot see a competitor's private traffic, revenue or customer analytics. This workspace stores public website references and research notes you enter, with the date last reviewed.");
 }
 function billingPage(){
- return heading("FINANCIAL / BILLING","Billing & payments","Review verified campaign payment records, receipts and future billing details.")+
- notice("PayPal Sandbox checkout remains disabled","Campaign drafts can be saved, but a charge is never created until order creation, capture verification and webhook checks are implemented and tested.")+
- '<section class="studio-card owner-data-panel"><div class="kicker">PAYMENT SAFETY</div><h2>No verified transactions yet</h2><p>Only server-confirmed payment captures will appear here. A return URL or browser success message is not proof of payment.</p></section>';
+ return heading("FINANCIAL / BILLING","Billing & payments","Verify the PayPal Sandbox connection and review server-confirmed campaign payments.")+
+ '<section class="studio-card paypal-readiness"><div class="kicker">SANDBOX CONNECTION</div><h2>PayPal Sandbox readiness</h2><p>Discover uses the PayPal test environment only. Credentials stay in Cloudflare Worker secrets and are never displayed in this workspace.</p><div class="detail-actions"><button class="button button-primary" type="button" data-paypal-verify>Verify Sandbox credentials</button><span class="payment-mode-note">TEST MODE · NO LIVE CHARGES</span></div><div class="owner-data-message" data-payment-list-message role="status" aria-live="polite">Sign in with a verified account to check the Sandbox connection.</div></section>'+
+ '<section class="studio-card owner-data-panel" data-owner-payments><div class="kicker">VERIFIED TRANSACTIONS</div><h2>Payment history</h2><p>Only captures confirmed by PayPal and reconciled by the Discover Worker appear here.</p><div class="owner-payment-list" data-payment-list><div class="panel-loading">Loading payment records…</div></div></section>';
 }
 function settingsPage(){
  return heading("ACCOUNT / SETTINGS","Studio settings","Manage your owner profile, business details, notifications and security.")+notice("Sign in to manage settings","Account settings are private and require a verified owner session. The staging authentication flow is not enabled.")+'<a class="button button-primary" href="/login/">Sign in</a>';
