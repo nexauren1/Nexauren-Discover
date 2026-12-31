@@ -818,7 +818,10 @@ async function ensurePaypalWebhook(env, token) {
       url: webhookUrl,
       event_types: [
         { name: "CHECKOUT.ORDER.APPROVED" },
+        { name: "CHECKOUT.PAYMENT-APPROVAL.REVERSED" },
+        { name: "PAYMENT.CAPTURE.PENDING" },
         { name: "PAYMENT.CAPTURE.COMPLETED" },
+        { name: "PAYMENT.CAPTURE.DENIED" },
         { name: "PAYMENT.CAPTURE.REFUNDED" },
         { name: "PAYMENT.CAPTURE.REVERSED" }
       ]
@@ -986,13 +989,18 @@ async function createPaypalOrder(request, env) {
           value: (Number(campaign.budget_cents) / 100).toFixed(2)
         }
       }],
-      application_context: {
-        brand_name: "Nexauren Discover",
-        landing_page: "NO_PREFERENCE",
-        user_action: "PAY_NOW",
-        shipping_preference: "NO_SHIPPING",
-        return_url: origin + "/payment/success/",
-        cancel_url: origin + "/payment/cancelled/?campaign=" + encodeURIComponent(campaignId)
+      payment_source: {
+        paypal: {
+          experience_context: {
+            brand_name: "Nexauren Discover",
+            locale: "en-US",
+            landing_page: "NO_PREFERENCE",
+            user_action: "PAY_NOW",
+            shipping_preference: "NO_SHIPPING",
+            return_url: origin + "/payment/success/",
+            cancel_url: origin + "/payment/cancelled/?campaign=" + encodeURIComponent(campaignId)
+          }
+        }
       }
     }
   });
@@ -1109,29 +1117,61 @@ async function paypalWebhook(request, env) {
   }
 
   const resource = body.resource || {};
-  const orderId = resource.supplementary_data?.related_ids?.order_id || resource.id;
+  const orderId = body.event_type === "CHECKOUT.ORDER.APPROVED" ||
+    body.event_type === "CHECKOUT.PAYMENT-APPROVAL.REVERSED"
+    ? resource.id
+    : resource.supplementary_data?.related_ids?.order_id;
   let outcome = "ignored";
+
   if (body.event_type === "CHECKOUT.ORDER.APPROVED" && typeof orderId === "string") {
-    await env.DB.prepare(
-      "UPDATE nd_campaign_payments SET status='approved',updated_at=CURRENT_TIMESTAMP " +
-      "WHERE provider_order_id=? AND status='created'"
-    ).bind(orderId).run();
-    outcome = "approved";
-  } else if (body.event_type === "PAYMENT.CAPTURE.COMPLETED") {
     const payment = await env.DB.prepare(
       campaignPaymentQuery() + "WHERE p.provider_order_id=? LIMIT 1"
     ).bind(orderId).first();
+    if (payment) {
+      await env.DB.prepare(
+        "UPDATE nd_campaign_payments SET status='approved',updated_at=CURRENT_TIMESTAMP " +
+        "WHERE provider_order_id=? AND status='created'"
+      ).bind(orderId).run();
+      const refreshed = await env.DB.prepare(
+        campaignPaymentQuery() + "WHERE p.provider_order_id=? LIMIT 1"
+      ).bind(orderId).first();
+      await capturePaypalOrder(env, refreshed || payment);
+      outcome = "captured";
+    }
+  } else if (body.event_type === "PAYMENT.CAPTURE.COMPLETED") {
+    const payment = typeof orderId === "string"
+      ? await env.DB.prepare(campaignPaymentQuery() + "WHERE p.provider_order_id=? LIMIT 1").bind(orderId).first()
+      : null;
     if (payment) {
       const order = await paypalRequest(token, "/v2/checkout/orders/" + encodeURIComponent(orderId));
       const purchase = (order.purchase_units || []).find(unit =>
         unit.custom_id === payment.campaign_id || unit.reference_id === payment.campaign_id
       );
-      const capture = (purchase?.payments?.captures || []).find(item => item.id === resource.id || item.status === "COMPLETED");
+      const capture = (purchase?.payments?.captures || []).find(item =>
+        item.id === resource.id && item.status === "COMPLETED"
+      );
       if (order.status !== "COMPLETED" || !purchase || !capture) {
         return fail("webhook_capture_not_verified", 409, "The PayPal capture could not be reconciled with the campaign.");
       }
       await applyCompletedPaypalCapture(env, payment, orderId, capture);
       outcome = "captured";
+    }
+  } else if (body.event_type === "PAYMENT.CAPTURE.PENDING" && typeof orderId === "string") {
+    await env.DB.prepare(
+      "UPDATE nd_campaign_payments SET status='review',updated_at=CURRENT_TIMESTAMP " +
+      "WHERE provider_order_id=? AND status IN ('created','approved')"
+    ).bind(orderId).run();
+    outcome = "pending_review";
+  } else if (
+    body.event_type === "PAYMENT.CAPTURE.DENIED" ||
+    body.event_type === "CHECKOUT.PAYMENT-APPROVAL.REVERSED"
+  ) {
+    if (typeof orderId === "string") {
+      await env.DB.prepare(
+        "UPDATE nd_campaign_payments SET status='failed',updated_at=CURRENT_TIMESTAMP " +
+        "WHERE provider_order_id=? AND status IN ('created','approved','review')"
+      ).bind(orderId).run();
+      outcome = "failed";
     }
   } else if (body.event_type === "PAYMENT.CAPTURE.REFUNDED" || body.event_type === "PAYMENT.CAPTURE.REVERSED") {
     const payment = await env.DB.prepare(
