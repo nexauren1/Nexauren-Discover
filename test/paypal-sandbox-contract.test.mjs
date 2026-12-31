@@ -215,7 +215,7 @@ test("pending capture reconciliation polls PayPal's capture resource and recogni
 
 test("campaign payment review state is exposed to the owner without implying checkout rejection", () => {
   assert.match(api, /p\.provider_capture_status,p\.provider_capture_reason/);
-  assert.match(app, /PayPal placed this capture under manual review/);
+  assert.match(app, /PayPal is still reviewing this capture/);
   assert.match(app, /Do not pay again/);
   assert.match(app, /paypalPendingMessage\(campaign\.provider_capture_reason\)/);
 });
