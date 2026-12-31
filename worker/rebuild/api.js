@@ -1304,6 +1304,31 @@ export async function reconcilePendingPaypalCaptures(env, {limit = 10} = {}) {
   return summary;
 }
 
+async function findPaypalEventPayment(env, orderId, captureId) {
+  if (typeof orderId === "string" && orderId) {
+    const byOrder = await env.DB.prepare(
+      campaignPaymentQuery() +
+      "JOIN nd_campaign_payment_orders po ON po.campaign_id=p.campaign_id AND po.provider_order_id=? LIMIT 1"
+    ).bind(orderId).first();
+    if (byOrder) return {...byOrder,event_order_id:orderId};
+
+    const direct = await env.DB.prepare(
+      campaignPaymentQuery() + "WHERE p.provider_order_id=? LIMIT 1"
+    ).bind(orderId).first();
+    if (direct) return {...direct,event_order_id:orderId};
+  }
+
+  if (typeof captureId === "string" && captureId) {
+    const byCapture = await env.DB.prepare(
+      campaignPaymentQuery() + "WHERE p.provider_capture_id=? LIMIT 1"
+    ).bind(captureId).first();
+    if (byCapture) {
+      return {...byCapture,event_order_id:byCapture.provider_order_id || null};
+    }
+  }
+  return null;
+}
+
 async function paypalWebhook(request, env) {
   const body = await readBody(request,50000);
   if (!body || typeof body.id !== "string" || typeof body.event_type !== "string") return fail("invalid_webhook",400,"The PayPal event payload is invalid.");
@@ -1312,9 +1337,6 @@ async function paypalWebhook(request, env) {
   if (requiredHeaders.some(value=>!value)) return fail("webhook_signature_missing",401,"The PayPal webhook signature is incomplete.");
   const storedWebhook = await env.DB.prepare("SELECT config_value FROM nd_payment_provider_config WHERE config_key='paypal_sandbox_webhook_id' LIMIT 1").first();
   if (!storedWebhook?.config_value) return fail("webhook_not_registered",503,"The PayPal Sandbox webhook has not been registered.");
-  const duplicate = await env.DB.prepare("SELECT event_id FROM nd_paypal_webhook_events WHERE event_id=? LIMIT 1").bind(body.id).first();
-  if (duplicate) return json({ok:true,duplicate:true});
-
   const token = await paypalAccessToken(env);
   const verification = await paypalRequest(token,"/v1/notifications/verify-webhook-signature",{
     method:"POST",
@@ -1325,6 +1347,10 @@ async function paypalWebhook(request, env) {
     }
   });
   if (verification.verification_status!=="SUCCESS") return fail("webhook_signature_invalid",401,"The PayPal webhook signature could not be verified.");
+
+  // Never acknowledge a duplicate until its PayPal signature has been verified.
+  const duplicate = await env.DB.prepare("SELECT event_id FROM nd_paypal_webhook_events WHERE event_id=? LIMIT 1").bind(body.id).first();
+  if (duplicate) return json({ok:true,duplicate:true});
 
   const resource=body.resource||{};
   const orderId=body.event_type==="CHECKOUT.ORDER.APPROVED"||body.event_type==="CHECKOUT.PAYMENT-APPROVAL.REVERSED"
@@ -1361,33 +1387,58 @@ async function paypalWebhook(request, env) {
       }
       }
     }
-  }else if(body.event_type==="PAYMENT.CAPTURE.COMPLETED"&&typeof orderId==="string"){
-    const payment=await env.DB.prepare(
-      campaignPaymentQuery()+"JOIN nd_campaign_payment_orders po ON po.campaign_id=p.campaign_id WHERE po.provider_order_id=? LIMIT 1"
-    ).bind(orderId).first();
+  }else if(body.event_type==="PAYMENT.CAPTURE.COMPLETED"){
+    // PayPal normally supplies related_ids.order_id. Fall back to the stored
+    // capture reference when that optional order reference is absent.
+    const payment=await findPaypalEventPayment(env,orderId,resource.id);
     if(payment){
-      const order=await paypalRequest(token,"/v2/checkout/orders/"+encodeURIComponent(orderId));
+      const verifiedOrderId=payment.event_order_id||payment.provider_order_id;
+      if(!verifiedOrderId)return fail("webhook_order_reference_missing",409,"The PayPal capture could not be linked to its checkout order.");
+      const order=await paypalRequest(token,"/v2/checkout/orders/"+encodeURIComponent(verifiedOrderId));
       const purchase=(order.purchase_units||[]).find(unit=>unit.custom_id===payment.campaign_id||unit.reference_id===payment.campaign_id);
       const capture=(purchase?.payments?.captures||[]).find(item=>item.id===resource.id&&item.status==="COMPLETED");
       if(order.status!=="COMPLETED"||!purchase||!capture)return fail("webhook_capture_not_verified",409,"The PayPal capture could not be reconciled with the campaign.");
-      await applyCompletedPaypalCapture(env,{...payment,provider_order_id:orderId},orderId,capture);
+      await applyCompletedPaypalCapture(env,{...payment,provider_order_id:verifiedOrderId},verifiedOrderId,capture);
       outcome="captured";
+    }else{
+      outcome="unmatched_capture_completed";
     }
-  }else if(body.event_type==="PAYMENT.CAPTURE.PENDING"&&typeof orderId==="string"){
-    const order=await env.DB.prepare("SELECT campaign_id FROM nd_campaign_payment_orders WHERE provider_order_id=? LIMIT 1").bind(orderId).first();
-    if(order){
+  }else if(body.event_type==="PAYMENT.CAPTURE.PENDING"){
+    const payment=await findPaypalEventPayment(env,orderId,resource.id);
+    if(payment){
+      if(resource.amount)await validatePaypalCapture(payment,resource);
+      const matchedOrderId=payment.event_order_id||payment.provider_order_id;
       const reason=String(resource.status_details?.reason||"").slice(0,80)||null;
       await env.DB.batch([
         env.DB.prepare(
-          "UPDATE nd_campaign_payments SET provider_order_id=?,provider_capture_id=COALESCE(?,provider_capture_id)," +
+          "UPDATE nd_campaign_payments SET provider_order_id=COALESCE(?,provider_order_id),provider_capture_id=COALESCE(?,provider_capture_id)," +
           "provider_capture_status='PENDING',provider_capture_reason=?,status='review',updated_at=CURRENT_TIMESTAMP " +
           "WHERE campaign_id=? AND status IN ('created','approved','review')"
-        ).bind(orderId,typeof resource.id==="string"?resource.id:null,reason,order.campaign_id),
-        env.DB.prepare("UPDATE nd_campaign_payment_orders SET status='review',updated_at=CURRENT_TIMESTAMP WHERE provider_order_id=?").bind(orderId)
+        ).bind(matchedOrderId,typeof resource.id==="string"?resource.id:null,reason,payment.campaign_id),
+        env.DB.prepare("UPDATE nd_campaign_payment_orders SET status='review',updated_at=CURRENT_TIMESTAMP WHERE provider_order_id=?").bind(matchedOrderId||"")
       ]);
       outcome="pending_review";
+    }else{
+      outcome="unmatched_capture_pending";
     }
-  }else if(body.event_type==="PAYMENT.CAPTURE.DENIED"||body.event_type==="CHECKOUT.PAYMENT-APPROVAL.REVERSED"){
+  }else if(body.event_type==="PAYMENT.CAPTURE.DENIED"){
+    const payment=await findPaypalEventPayment(env,orderId,resource.id);
+    if(payment){
+      if(resource.amount)await validatePaypalCapture(payment,resource);
+      const matchedOrderId=payment.event_order_id||payment.provider_order_id;
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE nd_campaign_payments SET provider_order_id=COALESCE(?,provider_order_id),provider_capture_id=COALESCE(?,provider_capture_id)," +
+          "provider_capture_status=?,provider_capture_reason=?,status='failed',updated_at=CURRENT_TIMESTAMP " +
+          "WHERE campaign_id=? AND status IN ('created','approved','review')"
+        ).bind(matchedOrderId,typeof resource.id==="string"?resource.id:null,String(resource.status||"DENIED").slice(0,24),String(resource.status_details?.reason||"").slice(0,80)||null,payment.campaign_id),
+        env.DB.prepare("UPDATE nd_campaign_payment_orders SET status='failed',updated_at=CURRENT_TIMESTAMP WHERE provider_order_id=?").bind(matchedOrderId||"")
+      ]);
+      outcome="failed";
+    }else{
+      outcome="unmatched_capture_denied";
+    }
+  }else if(body.event_type==="CHECKOUT.PAYMENT-APPROVAL.REVERSED"){
     if(typeof orderId==="string"){
       const order=await env.DB.prepare("SELECT campaign_id FROM nd_campaign_payment_orders WHERE provider_order_id=? LIMIT 1").bind(orderId).first();
       if(order){
