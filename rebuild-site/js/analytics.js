@@ -57,20 +57,18 @@ export function recordDiscoverEvent(eventType, details = {}) {
 }
 
 export function initDiscoverAnalytics(root = document) {
-  if (window.__ndAnalyticsInitialized) return;
-  window.__ndAnalyticsInitialized = true;
+  if (!window.__ndAnalyticsInitialized) {
+    window.__ndAnalyticsInitialized = true;
+    root.querySelectorAll("form[role='search'], form.filter-panel").forEach(form => {
+      form.addEventListener("submit", () => {
+        recordDiscoverEvent("search_performed", {
+          surface: "search",
+          source: "discover"
+        });
+      }, { passive: true });
+    });
 
-  root.querySelectorAll("form[role='search'], form.filter-panel").forEach(form => {
-    form.addEventListener("submit", () => {
-      const value = form.querySelector("input[type='search'], input[name='q']")?.value || "";
-      recordDiscoverEvent("search_performed", {
-        surface: "search",
-        source: "discover"
-      });
-    }, { passive: true });
-  });
-
-  root.addEventListener("click", event => {
+    root.addEventListener("click", event => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
 
@@ -109,14 +107,10 @@ export function initDiscoverAnalytics(root = document) {
     }
   }, { passive: true });
 
-  root.querySelectorAll("[data-catalog-organic] [data-site-id]").forEach(card => {
-    const siteId = card.dataset.siteId;
-    if (siteId) recordDiscoverEvent("listing_impression", { site_id: siteId, surface: "explore" });
-  });
-
+  }
   const cards = [...root.querySelectorAll("[data-site-id]")];
   if ("IntersectionObserver" in window) {
-    const seen = new WeakSet();
+    const seen = window.__ndImpressionSeen || (window.__ndImpressionSeen = new WeakSet());
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
         if (!entry.isIntersecting || entry.intersectionRatio < 0.5 || seen.has(entry.target)) continue;
@@ -136,5 +130,16 @@ export function initDiscoverAnalytics(root = document) {
       }
     }, { threshold: [0.5] });
     cards.forEach(card => observer.observe(card));
+  } else {
+    cards.forEach(card => {
+      if (window.__ndImpressionSeen?.has(card)) return;
+      const seen = window.__ndImpressionSeen || (window.__ndImpressionSeen = new WeakSet());
+      seen.add(card);
+      const siteId = card.dataset.siteId;
+      if (siteId) recordDiscoverEvent(card.dataset.campaignId ? "campaign_impression" : "listing_impression", {
+        site_id: siteId, campaign_id: card.dataset.campaignId || null,
+        surface: card.dataset.campaignId ? "featured" : "explore"
+      });
+    });
   }
 }
