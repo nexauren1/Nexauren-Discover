@@ -102,7 +102,9 @@ function qualityScore(site) {
   return checks.filter(Boolean).length / checks.length;
 }
 
-async function organicListings(db, limit = 24) {
+async function organicListings(db, limit = 24, filters = {}) {
+  const query = String(filters.query || "").trim().slice(0, 80);
+  const category = String(filters.category || "").trim().slice(0, 60);
   const result = await db.prepare(
     "SELECT s.id,s.slug,s.website_name,s.website_url,s.category_slug,s.description,s.tagline,s.short_description,s.long_description,s.favicon_url,s.image_url,s.published_at," +
     "SUM(CASE WHEN e.event_type='listing_view' THEN 1 ELSE 0 END) AS views_30," +
@@ -114,8 +116,9 @@ async function organicListings(db, limit = 24) {
     "SUM(CASE WHEN e.event_type='save_added' THEN 1 ELSE 0 END) AS saves_30," +
     "SUM(CASE WHEN e.event_type='outbound_click' THEN 1 ELSE 0 END) AS outbound_clicks_30 " +
     "FROM directory_sites s LEFT JOIN nd_analytics_events e ON e.site_id=s.id AND e.created_at>=datetime('now','-30 days') " +
-    "WHERE s.status='published' GROUP BY s.id ORDER BY s.published_at DESC LIMIT 100"
-  ).all();
+    "WHERE s.status='published' AND (?='' OR s.category_slug=?) AND (?='' OR instr(lower(s.website_name),lower(?))>0 OR instr(lower(s.description),lower(?))>0 OR instr(lower(s.tags_json),lower(?))>0) " +
+    "GROUP BY s.id ORDER BY s.published_at DESC LIMIT 100"
+  ).bind(category, category, query, query, query, query).all();
 
   const rows = result.results || [];
   const maxViews = Math.max(0, ...rows.map(row => Number(row.views_30) || 0));
@@ -213,14 +216,17 @@ async function featuredCampaigns(db, limit = 8) {
 
 async function catalog(request, env, url) {
   const limit = Number.parseInt(url.searchParams.get("limit") || "24", 10);
+  const query = String(url.searchParams.get("q") || "").trim().slice(0, 80);
+  const category = String(url.searchParams.get("category") || "").trim().slice(0, 60);
   const [featured, organic] = await Promise.all([
     featuredCampaigns(env.DB, 8),
-    organicListings(env.DB, Number.isFinite(limit) ? limit : 24)
+    organicListings(env.DB, Number.isFinite(limit) ? limit : 24, { query, category })
   ]);
   return json({
     ok: true,
     featured,
     organic,
+    filters: { query, category },
     ranking: {
       mode: "measured_organic_signals",
       window_days: 30,
