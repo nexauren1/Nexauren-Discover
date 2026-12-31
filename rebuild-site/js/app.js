@@ -565,11 +565,13 @@ async function loadOwnerPayments() {
 async function loadOwnerListingsPage() {
  const root=document.querySelector("[data-owner-listings]");
  const claimRoot=document.querySelector("[data-claimable-listings]");
- if(!root&&!claimRoot)return;
+ const submissionsRoot=document.querySelector("[data-owner-submissions]");
+ if(!root&&!claimRoot&&!submissionsRoot)return;
  const ownedList=root?.querySelector("[data-owned-list]");
  const ownedMessage=root?.querySelector("[data-owned-list-message]");
  const claimList=claimRoot?.querySelector("[data-claimable-list]");
  const claimMessage=claimRoot?.querySelector("[data-claim-list-message]");
+ const submissionList=submissionsRoot?.querySelector("[data-owner-submission-list]");
  const setMessage=(node,value,isError=false)=>{
   if(!node)return;node.textContent=value;node.style.color=isError?"#FFB4BD":"";
  };
@@ -580,6 +582,7 @@ async function loadOwnerListingsPage() {
   if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Your listing data could not be loaded.");
   const owned=Array.isArray(payload.listings)?payload.listings:[];
   const claimable=Array.isArray(payload.claimable_listings)?payload.claimable_listings:[];
+  const submissions=Array.isArray(payload.submissions)?payload.submissions:[];
   if(ownedList){
    ownedList.replaceChildren();
    if(!owned.length){
@@ -594,8 +597,27 @@ async function loadOwnerListingsPage() {
     card.append(textNode("p","",item.website_url));
     const actions=document.createElement("div");actions.className="owner-listing-actions";
     const view=textNode("a","button button-secondary","View public page ↗");view.href="/item/"+encodeURIComponent(item.slug)+"/";
-    const edit=textNode("a","button button-secondary","Edit details");edit.href="/studio/listings/"+encodeURIComponent(item.slug)+"/edit/";
-    actions.append(view,edit);card.append(actions);ownedList.append(card);
+    actions.append(view);card.append(actions);ownedList.append(card);
+   });
+  }
+  if(submissionList){
+   submissionList.replaceChildren();
+   if(!submissions.length){
+    const empty=textNode("div","catalog-empty","");
+    empty.append(textNode("h3","","No submissions waiting for review"));
+    empty.append(textNode("p","","When you submit a product, its review status will appear here."));
+    submissionList.append(empty);
+   }else submissions.forEach(item=>{
+    const card=document.createElement("article");card.className="owner-submission-card";
+    const heading=document.createElement("div");heading.className="owner-submission-heading";
+    heading.append(textNode("h3","",item.website_name||"Untitled listing"));
+    const state=String(item.status||"pending");
+    heading.append(textNode("span","owner-submission-status status-"+state,state==="rejected"?"Changes requested":"Under review"));
+    card.append(heading);
+    card.append(textNode("p","",item.website_url||""));
+    if(state==="rejected"&&item.review_note)card.append(textNode("p","owner-submission-note",item.review_note));
+    else card.append(textNode("p","owner-submission-note","Your submission is private. It will appear in Discover only after editorial approval."));
+    submissionList.append(card);
    });
   }
   if(claimList){
@@ -642,6 +664,7 @@ async function loadOwnerListingsPage() {
   setMessage(claimMessage,"Your verified owner session is required before claiming any product.",true);
   if(ownedList)ownedList.replaceChildren();
   if(claimList)claimList.replaceChildren();
+  if(submissionList)submissionList.replaceChildren();
  }
 }
 
@@ -825,11 +848,15 @@ async function loadStudioSession() {
   if(banner)banner.textContent="Account connected";
   if(signIn)signIn.hidden=true;
   if(signOut)signOut.hidden=false;
+  const overviewState=document.querySelector("[data-overview-session]");
+  if(overviewState)overviewState.textContent="Your account is connected. Submit a listing or claim an eligible published product to begin managing your presence.";
  }catch{
   if(state)state.textContent="Sign-in required";
   if(banner)banner.textContent="Sign in to access your workspace";
   if(signIn)signIn.hidden=false;
   if(signOut)signOut.hidden=true;
+  const overviewState=document.querySelector("[data-overview-session]");
+  if(overviewState)overviewState.textContent="Sign in with your verified account to submit products and open your private workspace.";
  }
  if(signOut&&!signOut.dataset.bound){
   signOut.dataset.bound="true";
@@ -915,7 +942,8 @@ function bindGlobal(){
     "auth/too-many-requests":"Too many attempts. Please try again later.",
     "auth/popup-blocked":"Your browser blocked the Google sign-in window. Try again and allow the sign-in prompt.",
     "auth/popup-closed-by-user":"Google sign-in was not completed. Choose your account and finish signing in.",
-    "auth/unauthorized-domain":"Google sign-in is temporarily unavailable on this address. Use email sign-in or contact support.",
+    "auth/unauthorized-domain":"Google sign-in is not authorized for this address yet. Contact the Discover team.",
+    "auth/redirect-uri-mismatch":"Google sign-in needs an authorization update before it can continue. No account changes were made.",
     "auth/operation-not-allowed":"This sign-in method is temporarily unavailable. Please use email sign-in.",
     "auth/network-request-failed":"Connection interrupted. Check your internet connection and try again.",
     "auth/initialization-timeout":"Secure sign-in is taking too long. Check your connection and try again.",
@@ -936,7 +964,7 @@ function bindGlobal(){
     location.replace("/studio/");
     return;
    }
-   if(authStatus)authStatus.textContent="Sign-in is ready. Choose Google or use your email and password.";
+   if(authStatus)authStatus.textContent="Sign-in options loaded. Choose the method linked to your account.";
   }).catch(error=>{
    if(authStatus)authStatus.textContent=explainAuthError(error);
   });
@@ -995,16 +1023,54 @@ function bindGlobal(){
  }
  const searchInput=document.querySelector(".hero-search input");
  if(searchInput){document.addEventListener("keydown",e=>{if(e.key==="/"&&document.activeElement.tagName!=="INPUT"&&document.activeElement.tagName!=="TEXTAREA"){e.preventDefault();searchInput.focus();}});}
- document.querySelectorAll("[data-wizard-next]").forEach(btn=>btn.addEventListener("click",()=>{
-  const form=btn.closest("[data-listing-wizard]"),steps=[...form.querySelectorAll("[data-wizard-step]")],current=steps.findIndex(s=>!s.hidden);
-  const inputs=[...steps[current].querySelectorAll("input[required],select[required],textarea[required]")];
-  for(const input of inputs){if(!input.reportValidity())return;}
-  if(current<steps.length-1){steps[current].hidden=true;steps[current+1].hidden=false;const bars=form.querySelectorAll(".wizard-progress span");bars.forEach((b,i)=>b.classList.toggle("active",i<=current+1));form.querySelector("[data-wizard-back]").disabled=false;form.querySelector("[data-wizard-count]").textContent="STEP "+(current+2)+" / "+steps.length;btn.textContent=current+1===steps.length-1?"Finish review":"Continue ↗";}
-  else{const box=form.querySelector("[data-wizard-message]");box.classList.add("show");box.textContent="Review complete. Sign in to save this listing as a private draft. No listing has been created or submitted in this preview.";btn.disabled=true;}
- }));
- document.querySelectorAll("[data-wizard-back]").forEach(btn=>btn.addEventListener("click",()=>{
-  const form=btn.closest("[data-listing-wizard]"),steps=[...form.querySelectorAll("[data-wizard-step]")],current=steps.findIndex(s=>!s.hidden);if(current<=0)return;steps[current].hidden=true;steps[current-1].hidden=false;const bars=form.querySelectorAll(".wizard-progress span");bars.forEach((b,i)=>b.classList.toggle("active",i<=current-1));form.querySelector("[data-wizard-count]").textContent="STEP "+current+" / "+steps.length;form.querySelector("[data-wizard-next]").textContent="Continue ↗";
- }));
+ const listingForm=document.querySelector("[data-listing-form]");
+ if(listingForm){
+  listingForm.addEventListener("submit",async event=>{
+   event.preventDefault();
+   if(!listingForm.reportValidity())return;
+   const submit=listingForm.querySelector('button[type="submit"]');
+   const message=listingForm.querySelector("[data-listing-message]");
+   const setListingMessage=(value,isError=false)=>{
+    if(!message)return;
+    message.classList.add("show");
+    message.classList.toggle("is-error",isError);
+    message.textContent=value;
+   };
+   const splitList=value=>String(value||"").split(/[,\n]/).map(item=>item.trim()).filter(Boolean);
+   if(submit){submit.disabled=true;submit.textContent="Submitting…";}
+   try{
+    const token=await getDiscoverToken();
+    const response=await fetch("/api/owner/listings",{
+     method:"POST",
+     headers:{"content-type":"application/json",authorization:"Bearer "+token,accept:"application/json"},
+     body:JSON.stringify({
+      website_name:document.querySelector("#listingName")?.value.trim()||"",
+      product_type:document.querySelector("#listingType")?.value||"",
+      category_slug:document.querySelector("#listingCategory")?.value||"",
+      website_url:document.querySelector("#listingWebsite")?.value.trim()||"",
+      short_description:document.querySelector("#listingShort")?.value.trim()||"",
+      long_description:document.querySelector("#listingDescription")?.value.trim()||"",
+      logo_url:document.querySelector("#listingLogoUrl")?.value.trim()||"",
+      cover_url:document.querySelector("#listingCoverUrl")?.value.trim()||"",
+      features:splitList(document.querySelector("#listingFeatures")?.value||""),
+      tags:splitList(document.querySelector("#listingTags")?.value||""),
+      consent:Boolean(document.querySelector("#listingConsent")?.checked)
+     })
+    });
+    const payload=await response.json().catch(()=>({}));
+    if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Your listing could not be submitted. Please try again.");
+    setListingMessage("Submitted for editorial review. Your listing is private until it is approved. No payment has been made.");
+    listingForm.reset();
+    const link=document.createElement("a");link.href="/studio/listings/";link.className="button button-secondary";link.textContent="View submission status";
+    message?.append(document.createTextNode(" "),link);
+   }catch(error){
+    setListingMessage(error?.message||"Your listing could not be submitted. Please try again.",true);
+   }finally{
+    if(submit){submit.disabled=false;submit.textContent="Submit for editorial review ↗";}
+   }
+  });
+ }
+
  const budget=document.querySelector("#campaignBudget");
  const budgetInput=document.querySelector("#campaignBudgetInput");
  const budgetPresets=[...document.querySelectorAll("[data-budget-preset]")];
@@ -1165,7 +1231,8 @@ const legacyRedirects={
  "/search/":"/explore/",
  "/categories/":"/explore/?view=categories",
  "/trending/":"/explore/?sort=trending",
- "/studio/payments/":"/studio/billing/"
+ "/studio/payments/":"/studio/billing/",
+ "/studio/settings/":"/studio/"
 };
 if(legacyRedirects[path]){
  const query=new URLSearchParams(location.search).toString();
@@ -1180,6 +1247,7 @@ if(legacyRedirects[path]){
  void loadPublicListing();
  void completePaypalReturn();
  void loadSavedListings();
+ void loadOwnerListingsPage();
  void loadOwnerAnalytics();
  void loadOwnerCampaigns();
  void loadOwnerCompetitors();

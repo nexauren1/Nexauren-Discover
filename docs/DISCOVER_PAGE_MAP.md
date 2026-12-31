@@ -50,7 +50,7 @@
 |---|---|---|---|
 | /studio/ | Overview | Owner workspace summary and onboarding | Present; requires Firebase session for owner data |
 | /studio/listings/ | My Listings | Owned products plus listings eligible for verified-email claim | UI and API prepared; requires Firebase session |
-| /studio/listings/new/ | Create Listing | Five-step listing preparation flow | UI preview; save/moderation API still pending |
+| /studio/listings/new/ | Submit Listing | One clear form that creates a private moderation record | Live authenticated POST to directory_submissions; editorial approval is still required |
 | /studio/listings/:slug/edit/ | Edit Listing | Owner edits for an existing listing | Route present; full authenticated form/API still pending |
 | /studio/competitors/ | Competitor Research | Private competitor records linked to an owned listing | UI and protected GET/POST/DELETE API implemented; requires claimed listing |
 | /studio/campaigns/ | Campaigns | Campaign drafts, package and article reward status | UI and API prepared; no live checkout |
@@ -58,7 +58,7 @@
 | /studio/campaigns/:id/ | Campaign detail | Individual campaign state and delivery details | Route placeholder; full detail view pending |
 | /studio/analytics/ | Performance Report | First-party Discover metrics and connected-source states | Report UI/API prepared; reconciliation against deployed event data pending |
 | /studio/billing/ | Billing & Payments | Unified payment history, receipts and payment status | Unified page; PayPal Sandbox flow remains disabled |
-| /studio/settings/ | Settings | Account, profile and security settings | Page placeholder; settings actions pending |
+| /studio/settings/ | Redirect to Overview | Settings are not exposed until profile/security actions are implemented | Legacy route redirects to Overview; not in navigation |
 
 ## Legacy routes consolidated
 
@@ -120,7 +120,7 @@ Competitor research is an Owner Studio workspace, not a public page. Records are
 
 - Public: GET /api/categories, GET /api/catalog, GET /api/listing, GET /api/featured.
 - First-party measurement: POST /api/analytics/events.
-- Session and owner: GET /api/session, GET /api/owner/listings, POST /api/owner/claims, GET /api/owner/analytics, GET /api/owner/campaigns.
+- Session and owner: GET /api/session, GET/POST /api/owner/listings, POST /api/owner/claims, GET /api/owner/analytics, GET /api/owner/campaigns.
 - Competitor research: GET /api/owner/competitors, POST /api/owner/competitors, DELETE /api/owner/competitors/:id.
 - Campaign planning: POST /api/campaigns.
 - Payment: POST /api/payments/create-order remains deliberately disabled pending verified PayPal Sandbox implementation.
@@ -137,3 +137,14 @@ Competitor research is an Owner Studio workspace, not a public page. Records are
 - Generate favicon PNG sizes and verify icon URLs on the test host.
 - Desktop/mobile visual QA and accessibility checks.
 - Keep the test host noindex and do not deploy to production as part of this branch.
+
+
+## Owner flow corrections — 2026-12-31
+
+- Create Listing is an authenticated form that creates a private moderation record.
+- My Listings displays pending/rejected owner submissions separately from published products.
+- The workspace overview reflects the verified account session instead of a static preview disclaimer.
+- Settings is removed from the navigation and its old route redirects to Overview.
+- Image fields accept public HTTPS links only; direct uploads and approved-listing editing are not presented as available.
+- Editorial review and approval controls remain a release gate. Pending submissions do not become public automatically.
+- Google OAuth still requires the test callback to be authorized by the external Google OAuth client.

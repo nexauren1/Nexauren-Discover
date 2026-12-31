@@ -43,7 +43,8 @@ test("public health endpoints do not disclose environment, credentials, webhook 
 
 test("sign-in UI uses customer-safe messages rather than raw Firebase or worker errors", () => {
   assert.match(app, /We could not complete sign-in/);
-  assert.match(app, /Sign-in is ready/);
+  assert.match(app, /Sign-in options loaded/);
+  assert.doesNotMatch(app, /Sign-in is ready/);
   assert.doesNotMatch(app, /error\?\.message\|\|\"Firebase client configuration/);
   assert.doesNotMatch(account, /Checking Firebase sign-in configuration/);
   assert.doesNotMatch(account, /Firebase is connected/);
@@ -78,4 +79,25 @@ test("staging Google redirect uses the same-origin Firebase auth helper proxy", 
   assert.ok(worker.includes('headers.set("X-Frame-Options","SAMEORIGIN")'));
   assert.match(firebase, /getRedirectResult\(auth\)/);
   assert.match(firebase, /signInWithRedirect\(auth,\s*provider\)/);
+});
+
+
+test("owner listing submission is authenticated, verified and saved as a private moderation record", () => {
+  assert.match(api, /async function createOwnerListingSubmission/);
+  assert.ok(api.includes('path === "/api/owner/listings" && request.method === "POST"'));
+  assert.match(api, /INSERT INTO directory_submissions/);
+  assert.match(api, /source_type,owner_approval_status,owner_approved_at/);
+  assert.match(api, /status: "pending"/);
+  assert.match(api, /sameOrigin\(request\)/);
+});
+
+test("Owner Studio explains actual steps and no longer exposes the fake listing wizard or dead settings link", () => {
+  assert.match(studio, /data-listing-form/);
+  assert.match(studio, /Submit for editorial review/);
+  assert.match(studio, /data-owner-submissions/);
+  assert.match(studio, /data-overview-session/);
+  assert.doesNotMatch(studio, /Preview workspace/);
+  assert.doesNotMatch(studio, /data-wizard-next/);
+  assert.doesNotMatch(studio, /\/studio\/settings\//);
+  assert.match(app, /fetch\("\/api\/owner\/listings"/);
 });

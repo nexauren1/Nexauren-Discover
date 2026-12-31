@@ -134,3 +134,17 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 | 2026-12-31 | Competitor workspace | Private nd_competitors table, migration, owner-protected API and side-by-side comparison in Owner Studio | Code implemented; Firebase/owner claim needed for runtime use |
 | 2026-12-31 | Listing ownership | Email-matched claim endpoint and My Listings claim panel | Code implemented; end-to-end Firebase test pending |
 | 2026-12-31 | Automated checks | GitHub Actions run 52939374127 / retry completed successfully for syntax and contract tests | Passed; staging runtime QA pending |
+
+
+## Owner workflow correction — 2026-12-31
+
+- [x] Replace the five-step non-persistent Create Listing preview with an authenticated POST to the test D1 moderation table.
+- [x] Bind the submission contact email to the verified Firebase account; ignore client-supplied owner identity.
+- [x] Validate HTTPS URLs, category membership, content lengths, consent, duplicate URLs and per-email rate limits.
+- [x] Show owner-submitted items and pending/rejected editorial status in My Listings.
+- [x] Remove unavailable Settings from navigation and redirect its legacy route to Overview.
+- [x] Replace the static Preview workspace claim with a session-dependent account message.
+- [ ] Authorize the exact Google OAuth callback for the test auth domain and verify Google OAuth in the owner's browser.
+- [ ] Confirm Firebase Email/Password provider is enabled and test registration, verification, login and password reset end-to-end.
+- [ ] Implement internal editorial review and approval/rejection controls before considering the listing lifecycle complete.
+- [ ] Implement authenticated editing of already-approved listings.

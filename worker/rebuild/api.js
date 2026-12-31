@@ -360,9 +360,29 @@ async function recordEvent(request, env) {
   return json({ ok: true, recorded, duplicate: !recorded }, recorded ? 201 : 200);
 }
 
+function normalizeOwnerHttpsUrl(value, optional = false) {
+  const raw = String(value || "").trim();
+  if (!raw && optional) return null;
+  if (!raw || raw.length > 1800) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return null;
+    parsed.hash = "";
+    parsed.search = "";
+    parsed.pathname = parsed.pathname.replace(/\/+$/g, "") || "/";
+    return parsed.href;
+  } catch { return null; }
+}
+
+function ownerTextList(value, maximumItems, maximumLength) {
+  const source = Array.isArray(value) ? value : String(value || "").split(/[,\n]/);
+  return [...new Set(source.map(item => String(item || "").trim().replace(/\s+/g, " "))
+    .filter(Boolean).map(item => item.slice(0, maximumLength)))].slice(0, maximumItems);
+}
+
 async function ownerListings(request, env) {
   const user = await userFrom(request, env);
-  const [owned, claimable] = await Promise.all([
+  const [owned, claimable, submissions] = await Promise.all([
     env.DB.prepare(
       "SELECT s.id,s.slug,s.website_name,s.website_url,s.category_slug FROM directory_site_owners o " +
       "JOIN directory_sites s ON s.id=o.site_id WHERE o.user_id=? AND s.status='published' ORDER BY s.website_name"
@@ -373,14 +393,96 @@ async function ownerListings(request, env) {
       "LEFT JOIN directory_site_owners o ON o.site_id=s.id " +
       "WHERE s.status='published' AND d.status='published' AND d.owner_approval_status='approved' " +
       "AND lower(d.contact_email)=lower(?) AND o.site_id IS NULL ORDER BY s.website_name"
+    ).bind(user.email).all(),
+    env.DB.prepare(
+      "SELECT id,website_name,website_url,category_slug,status,submitted_at,review_note " +
+      "FROM directory_submissions WHERE lower(contact_email)=lower(?) AND source_type='owner_studio' " +
+      "AND status IN ('pending','rejected') ORDER BY submitted_at DESC LIMIT 50"
     ).bind(user.email).all()
   ]);
   return json({
     ok: true,
     listings: owned.results || [],
     claimable_listings: claimable.results || [],
+    submissions: submissions.results || [],
     claim_rule: "A listing can be self-claimed only when its approved submission contact email exactly matches your verified Firebase email."
   });
+}
+
+async function createOwnerListingSubmission(request, env) {
+  if (!sameOrigin(request)) return fail("origin_not_allowed", 403, "This listing request is not allowed.");
+  const user = await userFrom(request, env);
+  const body = await readBody(request, 16000);
+  const websiteName = String(body.website_name || "").trim().replace(/\s+/g, " ").slice(0, 80);
+  const websiteUrl = normalizeOwnerHttpsUrl(body.website_url);
+  const category = String(body.category_slug || "").trim().slice(0, 80);
+  const productType = String(body.product_type || "").trim().toLowerCase();
+  const allowedTypes = new Set(["tool","software","application","platform","business","service","resource","other"]);
+  const shortDescription = String(body.short_description || "").trim().replace(/\s+/g, " ").slice(0, 180);
+  const longDescription = String(body.long_description || "").trim().slice(0, 4000);
+  const consent = body.consent === true;
+  const logoUrl = normalizeOwnerHttpsUrl(body.logo_url, true);
+  const coverUrl = normalizeOwnerHttpsUrl(body.cover_url, true);
+  const features = ownerTextList(body.features, 8, 120);
+  const tags = ownerTextList(body.tags, 8, 36);
+
+  if (websiteName.length < 2) return fail("listing_name_invalid", 422, "Enter a product name between 2 and 80 characters.");
+  if (!websiteUrl) return fail("listing_url_invalid", 422, "Enter a valid HTTPS website address.");
+  if (!allowedTypes.has(productType)) return fail("listing_type_invalid", 422, "Choose a valid product type.");
+  if (!/^[a-z0-9-]{2,80}$/.test(category)) return fail("listing_category_invalid", 422, "Choose a valid category.");
+  if (shortDescription.length < 40) return fail("listing_summary_too_short", 422, "Write a short description of at least 40 characters.");
+  if (longDescription.length < 80) return fail("listing_description_too_short", 422, "Write a full description of at least 80 characters.");
+  if (!consent) return fail("listing_consent_required", 422, "Confirm that you own or are authorized to submit this product.");
+  if (body.logo_url && !logoUrl) return fail("listing_logo_invalid", 422, "The logo address must use HTTPS.");
+  if (body.cover_url && !coverUrl) return fail("listing_cover_invalid", 422, "The cover image address must use HTTPS.");
+  if (!user.email || user.email_verified !== 1) return fail("verified_email_required", 403, "Verify your account email before submitting a listing.");
+
+  const categoryRow = await env.DB.prepare(
+    "SELECT slug FROM directory_categories WHERE slug=? LIMIT 1"
+  ).bind(category).first();
+  if (!categoryRow) return fail("listing_category_invalid", 422, "Choose one of the available product categories.");
+
+  const urlKey = websiteUrl;
+  const [duplicateSubmission, duplicateListing, recent] = await Promise.all([
+    env.DB.prepare("SELECT id FROM directory_submissions WHERE url_key=? LIMIT 1").bind(urlKey).first(),
+    env.DB.prepare("SELECT id FROM directory_sites WHERE url_key=? LIMIT 1").bind(urlKey).first(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM directory_submissions " +
+      "WHERE lower(contact_email)=lower(?) AND submitted_at>=datetime('now','-1 day')"
+    ).bind(user.email).first()
+  ]);
+  if (duplicateSubmission || duplicateListing) return fail("listing_already_submitted", 409, "This website already exists in Discover or is awaiting review.");
+  if (Number(recent?.total || 0) >= 3) return fail("listing_submission_limit", 429, "You have reached the listing submission limit for today.");
+
+  const id = crypto.randomUUID();
+  const metadata = JSON.stringify({ source: "owner_studio", product_type: productType, owner_user_id: user.id });
+  const statement = env.DB.prepare(
+    "INSERT INTO directory_submissions (" +
+    "id,website_url,url_key,website_name,category_slug,description,contact_email,status,consent_at," +
+    "metadata_json,metadata_fetched_at,tagline,short_description,long_description,tags_json,pricing_model," +
+    "platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url," +
+    "source_type,owner_approval_status,owner_approved_at,detected_language,features_json" +
+    ") VALUES (?,?,?,?,?,?,?,'pending',CURRENT_TIMESTAMP,?,CURRENT_TIMESTAMP,?,?,?,?,?,?,?,?,?,?,?,?," +
+    "'owner_studio','approved',CURRENT_TIMESTAMP,'unknown',?)"
+  ).bind(
+    id, websiteUrl, urlKey, websiteName, category, shortDescription, user.email,
+    metadata, shortDescription.slice(0, 100), shortDescription, longDescription,
+    JSON.stringify(tags), "unknown", JSON.stringify(["Web"]), logoUrl, coverUrl, "[]",
+    null, null, null, JSON.stringify(features)
+  );
+  try {
+    await statement.run();
+  } catch (error) {
+    if (String(error?.message || "").toLowerCase().includes("unique")) {
+      return fail("listing_already_submitted", 409, "This website already exists in Discover or is awaiting review.");
+    }
+    throw error;
+  }
+  return json({
+    ok: true,
+    submission: { id, website_name: websiteName, website_url: websiteUrl, category_slug: category, status: "pending" },
+    message: "Your listing has been submitted for editorial review. It will not appear publicly until approved."
+  }, 201);
 }
 
 async function claimOwnerListing(request, env) {
@@ -1257,6 +1359,10 @@ export async function handleRebuildApi(request, env) {
     if (path === "/api/owner/listings" && request.method === "GET") {
       if (!env.DB) return fail("database_unavailable", 503, "Owner listings are unavailable.");
       return await ownerListings(request, env);
+    }
+    if (path === "/api/owner/listings" && request.method === "POST") {
+      if (!env.DB) return fail("database_unavailable", 503, "Listing submission is unavailable.");
+      return await createOwnerListingSubmission(request, env);
     }
     if (path === "/api/owner/claims" && request.method === "POST") {
       if (!env.DB) return fail("database_unavailable", 503, "Ownership claims are unavailable.");

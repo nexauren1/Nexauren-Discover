@@ -197,3 +197,19 @@ test("analytics separates catalogue surfaces and does not miscount outbound link
   assert.ok(analytics.includes('location.pathname.startsWith("/category/") ? "category"'));
   assert.ok(analytics.includes('location.pathname.startsWith("/collection/") ? "collection"'));
 });
+
+
+test("Owner listing submission route persists a pending directory submission", () => {
+  assert.match(api, /async function createOwnerListingSubmission/);
+  assert.match(api, /INSERT INTO directory_submissions/);
+  assert.match(api, /source_type,owner_approval_status,owner_approved_at/);
+  assert.match(api, /listing_submission_limit/);
+  assert.match(api, /listing_already_submitted/);
+  assert.ok(api.includes('path === "/api/owner/listings" && request.method === "POST"'));
+});
+test("My Listings includes pending review submissions and hides unavailable edit actions", () => {
+  assert.match(api, /submissions: submissions\.results/);
+  assert.match(studio, /data-owner-submissions/);
+  assert.match(app, /data-owner-submission-list/);
+  assert.doesNotMatch(app, /Edit details/);
+});

@@ -6,12 +6,10 @@ const navGroups=[
   ["/studio/listings/","◇","My Listings"],
   ["/studio/competitors/","⌁","Competitors"],
   ["/studio/campaigns/","↗","Campaigns"],
-  ["/studio/analytics/","◷","Analytics"]
+  ["/studio/analytics/","◷","Performance"]
  ]],
  ["ACCOUNT",[
-  ["/studio/billing/","◈","Billing & Payments"],
-  ["/studio/settings/","⚙","Settings"],
-  ["/help/","?","Help Center"]
+  ["/studio/billing/","◈","Billing & Payments"]
  ]]
 ];
 function shell(path,content,title){
@@ -21,26 +19,65 @@ function shell(path,content,title){
 function heading(kicker,title,desc,action){return '<div class="studio-heading"><div><div class="eyebrow">'+esc(kicker)+'</div><h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p></div>'+(action||'')+'</div>'}
 function notice(title,text){return '<div class="workspace-callout"><span class="callout-ico">i</span><div><strong>'+esc(title)+'</strong><p>'+esc(text)+'</p></div></div>'}
 function overview(){
- return heading("YOUR WORKSPACE","A clearer view starts here.","Set up your presence on Discover. Connect an account to manage real listings, campaigns and performance.")+notice("Preview workspace","This test environment does not contain a signed-in owner account. No sample analytics or invented business performance is shown.")+'<div class="studio-grid"><article class="studio-card"><div class="kicker">01 · YOUR PRESENCE</div><h2>Manage your listings</h2><p>Introduce products and keep their public information accurate and useful.</p><a class="card-action" href="/studio/listings/">Open my listings ↗</a></article><article class="studio-card"><div class="kicker">02 · MARKET POSITION</div><h2>Compare competitors</h2><p>Keep a structured record of public competitor positioning, offers and opportunities.</p><a class="card-action" href="/studio/competitors/">Open competitor research ↗</a></article><article class="studio-card"><div class="kicker">03 · GROWTH</div><h2>Plan a campaign</h2><p>Choose a package, see its rewards and prepare a campaign draft up to US$50.</p><a class="card-action" href="/studio/campaigns/">Manage campaigns ↗</a></article></div><section class="studio-card" style="margin-top:16px"><div class="kicker">GETTING STARTED</div><h2>Your setup checklist</h2><div class="setup-list"><div class="setup-step"><span>1</span><div><strong>Sign in or create an owner account</strong><small>Account verification is required before creating records.</small></div></div><div class="setup-step"><span>2</span><div><strong>Set up your business profile</strong><small>Add an accurate name, website and contact details.</small></div></div><div class="setup-step"><span>3</span><div><strong>Submit a listing for review</strong><small>Approved listings can become eligible for promotion.</small></div></div><div class="setup-step"><span>4</span><div><strong>Review campaign and payment terms</strong><small>Checkout only opens after server-side validation.</small></div></div></div><div style="margin-top:18px"><a class="button button-primary" href="/register/">Create owner account</a></div></section>';
+ return heading("OWNER WORKSPACE","Your Discover workspace","Manage your products, review submissions and plan promotion from one place.")+
+ '<div class="workspace-callout" data-overview-session role="status"><span class="callout-ico">✓</span><div><strong>Checking your account</strong><p>Confirming access to your private workspace…</p></div></div>'+
+ '<div class="studio-grid">'+
+  '<article class="studio-card"><div class="kicker">01 · START HERE</div><h2>Submit a product</h2><p>Add your website and explain what it offers. Every new listing goes through editorial review.</p><a class="card-action" href="/studio/listings/new/">Submit a listing ↗</a></article>'+
+  '<article class="studio-card"><div class="kicker">02 · YOUR PRODUCTS</div><h2>My Listings</h2><p>See products linked to your account, check review status or claim an eligible published listing.</p><a class="card-action" href="/studio/listings/">Open my listings ↗</a></article>'+
+  '<article class="studio-card"><div class="kicker">03 · GROWTH</div><h2>Campaigns</h2><p>Plan a sponsored campaign after at least one published product is linked to your account.</p><a class="card-action" href="/studio/campaigns/">Manage campaigns ↗</a></article>'+
+ '</div>'+
+ '<section class="studio-card" style="margin-top:16px"><div class="kicker">HOW DISCOVER WORKS</div><h2>Four clear steps</h2><div class="setup-list">'+
+  '<div class="setup-step"><span>1</span><div><strong>Submit your product</strong><small>Provide its public website, description and category.</small></div></div>'+
+  '<div class="setup-step"><span>2</span><div><strong>Editorial review</strong><small>Your listing stays private while the Discover team checks it.</small></div></div>'+
+  '<div class="setup-step"><span>3</span><div><strong>Connect the approved listing</strong><small>Approved submissions can be linked to your verified account.</small></div></div>'+
+  '<div class="setup-step"><span>4</span><div><strong>Use your owner tools</strong><small>Compare competitors, review measured activity and plan campaigns.</small></div></div>'+
+ '</div><div style="margin-top:18px"><a class="button button-primary" href="/studio/listings/new/">Submit your first listing</a></div></section>';
 }
 function listingsPage(){
- return heading("WORKSPACE / LISTINGS","My Listings","Manage approved products and claim existing listings using the verified contact email on the original submission.",'<a class="button button-primary" href="/studio/listings/new/">＋ New listing</a>')+
+ return heading("YOUR PRODUCTS","My Listings","One place for published products, submissions waiting for review and existing listings you can claim.",'<a class="button button-primary" href="/studio/listings/new/">＋ Submit listing</a>')+
  '<section class="studio-card owner-listings-panel" data-owner-listings>'+
-  '<div class="kicker">YOUR VERIFIED LISTINGS</div><h2>Products connected to your account</h2>'+
-  '<div class="owner-data-message" data-owned-list-message role="status">Checking your account and listing ownership…</div>'+
+  '<div class="kicker">PUBLISHED PRODUCTS</div><h2>Connected to your account</h2>'+
+  '<div class="owner-data-message" data-owned-list-message role="status">Loading your products…</div>'+
   '<div class="owner-listings-grid" data-owned-list></div>'+
  '</section>'+
+ '<section class="studio-card" data-owner-submissions>'+
+  '<div class="kicker">EDITORIAL REVIEW</div><h2>Submitted for review</h2>'+
+  '<p>New products stay private until the editorial team approves them.</p>'+
+  '<div class="owner-submission-list" data-owner-submission-list><div class="panel-loading">Loading submissions…</div></div>'+
+ '</section>'+
  '<section class="studio-card claim-listings-panel" data-claimable-listings>'+
-  '<div class="kicker">OWNERSHIP VERIFICATION</div><h2>Claim an existing product</h2>'+
-  '<p>When the approved listing’s contact email matches your verified Firebase email, you can securely connect it to your Owner Studio.</p>'+
-  '<div class="owner-data-message" data-claim-list-message role="status">Checking eligible listings…</div>'+
+  '<div class="kicker">EXISTING DISCOVER PRODUCTS</div><h2>Claim a published product</h2>'+
+  '<p>Products submitted with your verified email can be connected to your account after approval.</p>'+
+  '<div class="owner-data-message" data-claim-list-message role="status">Checking eligible products…</div>'+
   '<div class="claimable-listings-grid" data-claimable-list></div>'+
  '</section>';
 }
-function editListing(){return heading("WORKSPACE / LISTINGS","Edit listing","Editing a listing requires a signed-in owner and a server-verified ownership check.")+notice("No editable record loaded","The staging preview has no authenticated owner session or listing record. No changes can be saved.")+'<a class="button button-primary" href="/login/">Sign in to continue</a>'}
 function newListing(){
- return heading("WORKSPACE / LISTINGS","Create a listing","Prepare a clear and accurate listing. Your progress stays in this form until owner authentication and server-side draft saving are enabled.")+'<div class="wizard-progress"><span class="active"></span><span></span><span></span><span></span><span></span></div><form class="studio-card" data-listing-wizard><div class="wizard-step" data-wizard-step="0"><div class="kicker">STEP 1 OF 5 · BASIC INFORMATION</div><h2>Introduce your product</h2><div class="form-grid"><div class="field"><label for="listingName">Listing name</label><input id="listingName" required maxlength="80" placeholder="e.g. Your product name"></div><div class="field"><label for="listingType">Listing type</label><select id="listingType" required><option value="">Choose a type</option><option>Product</option><option>Tool</option><option>Application</option><option>Business</option><option>Service</option><option>Learning resource</option></select></div><div class="field full"><label for="listingCategory">Category</label><select id="listingCategory" data-category-select required><option value="">Choose a category</option><option>Technology</option><option>AI & Automation</option><option>Business</option><option>Design</option><option>Productivity</option><option>Finance</option><option>Education</option><option>Marketing</option><option>Creative Tools</option><option>Development</option></select></div><div class="field full"><label for="listingShort">Short description</label><input id="listingShort" required maxlength="180" placeholder="Explain the value in one clear sentence"><small>Maximum 180 characters.</small></div><div class="field full"><label for="listingDescription">Full description</label><textarea id="listingDescription" required maxlength="3000" placeholder="What does it do, who is it for and why is it useful?"></textarea></div></div></div><div class="wizard-step" data-wizard-step="1" hidden><div class="kicker">STEP 2 OF 5 · MEDIA</div><h2>Prepare your images</h2><p style="color:var(--muted);font-size:11px">Media upload will be connected to the authorized R2 storage pipeline. This staging version does not upload or retain image files.</p><div class="field"><label for="listingLogoUrl">Logo URL (optional)</label><input id="listingLogoUrl" type="url" placeholder="https://…"></div><div class="field"><label for="listingCoverUrl">Cover image URL (optional)</label><input id="listingCoverUrl" type="url" placeholder="https://…"></div></div><div class="wizard-step" data-wizard-step="2" hidden><div class="kicker">STEP 3 OF 5 · DETAILS</div><h2>Help people understand the fit</h2><div class="form-grid"><div class="field full"><label for="listingWebsite">Website URL</label><input id="listingWebsite" type="url" required placeholder="https://example.com"></div><div class="field full"><label for="listingFeatures">Key features</label><textarea id="listingFeatures" placeholder="One feature per line"></textarea></div><div class="field full"><label for="listingTags">Tags</label><input id="listingTags" placeholder="e.g. planning, invoicing, productivity"></div></div></div><div class="wizard-step" data-wizard-step="3" hidden><div class="kicker">STEP 4 OF 5 · PREVIEW</div><h2>Review your information</h2><p style="color:var(--muted);font-size:11px">The public listing preview will be generated from the fields above when the publishing service is enabled. Check that descriptions are accurate and images are authorized.</p><div class="workspace-callout"><span class="callout-ico">✓</span><div><strong>Accuracy matters</strong><p>Do not claim certifications, user numbers, ratings or results that you cannot verify.</p></div></div></div><div class="wizard-step" data-wizard-step="4" hidden><div class="kicker">STEP 5 OF 5 · SUBMISSION</div><h2>Ready to submit?</h2><p style="color:var(--muted);font-size:11px">Publishing requires an owner account and a server-side moderation record. This staging preview will not claim that your listing was saved or submitted.</p><label class="field"><span><input type="checkbox" required> I confirm that the information is accurate and that I am authorized to submit this listing.</span></label></div><div class="form-actions"><button class="button button-secondary" type="button" data-wizard-back disabled>Back</button><span class="kicker" data-wizard-count>STEP 1 / 5</span><button class="button button-primary" type="button" data-wizard-next>Continue ↗</button></div><div class="inline-message" data-wizard-message></div></form>';
+ return heading("YOUR PRODUCTS / NEW LISTING","Submit a listing","Share accurate information about your product. Your submission is private until the editorial team reviews it.")+
+ '<form class="studio-card listing-submit-form" data-listing-form>'+
+  '<div class="kicker">01 · PRODUCT INFORMATION</div><h2>What are you submitting?</h2>'+
+  '<div class="form-grid">'+
+   '<div class="field"><label for="listingName">Product name</label><input id="listingName" name="website_name" required minlength="2" maxlength="80" placeholder="Your product name"></div>'+
+   '<div class="field"><label for="listingType">Product type</label><select id="listingType" name="product_type" required><option value="">Choose a type</option><option value="tool">Tool</option><option value="software">Software</option><option value="application">Application</option><option value="platform">Platform</option><option value="business">Business</option><option value="service">Service</option><option value="resource">Resource</option><option value="other">Other</option></select></div>'+
+   '<div class="field full"><label for="listingCategory">Category</label><select id="listingCategory" name="category_slug" required><option value="">Choose a category</option><option value="tools-software">Tools &amp; Software</option><option value="ai-technology">AI &amp; Technology</option><option value="websites-platforms">Websites &amp; Platforms</option><option value="apps-games">Apps &amp; Games</option><option value="business-services">Business &amp; Services</option><option value="education-resources">Education &amp; Learning</option><option value="design-creativity">Design &amp; Creativity</option><option value="other">Other Projects</option></select></div>'+
+   '<div class="field full"><label for="listingWebsite">Official website</label><input id="listingWebsite" name="website_url" type="url" required pattern="https://.*" placeholder="https://example.com"><small>Use the public HTTPS address for your product.</small></div>'+
+   '<div class="field full"><label for="listingShort">Short description</label><input id="listingShort" name="short_description" required minlength="40" maxlength="180" placeholder="Explain what makes this product useful in one sentence"><small>40–180 characters.</small></div>'+
+   '<div class="field full"><label for="listingDescription">Full description</label><textarea id="listingDescription" name="long_description" required minlength="80" maxlength="4000" rows="5" placeholder="What does it do? Who is it for? What can people use it to accomplish?"></textarea><small>At least 80 characters. Keep it factual and specific.</small></div>'+
+  '</div>'+
+  '<div class="kicker" style="margin-top:24px">02 · VISUALS AND DETAILS</div><h2>Help people recognize it</h2>'+
+  '<div class="form-grid">'+
+   '<div class="field"><label for="listingLogoUrl">Logo image URL <span>(optional)</span></label><input id="listingLogoUrl" type="url" pattern="https://.*" placeholder="https://example.com/logo.png"></div>'+
+   '<div class="field"><label for="listingCoverUrl">Cover image URL <span>(optional)</span></label><input id="listingCoverUrl" type="url" pattern="https://.*" placeholder="https://example.com/cover.jpg"></div>'+
+   '<div class="field full"><label for="listingFeatures">Key features <span>(optional)</span></label><textarea id="listingFeatures" rows="3" placeholder="One feature per line"></textarea></div>'+
+   '<div class="field full"><label for="listingTags">Tags <span>(optional)</span></label><input id="listingTags" placeholder="e.g. productivity, automation, design"></div>'+
+  '</div>'+
+  '<div class="workspace-callout" style="margin-top:18px"><span class="callout-ico">i</span><div><strong>Before you submit</strong><p>Only submit a product you own or are authorized to represent. Image fields accept public HTTPS links; direct file uploads are not available yet. Submission does not publish the listing or start a paid campaign.</p></div></div>'+
+  '<label class="field consent-field" style="margin-top:18px"><span><input id="listingConsent" type="checkbox" required> I confirm that these details are accurate and that I am authorized to submit this product.</span></label>'+
+  '<div class="form-actions"><a class="button button-secondary" href="/studio/listings/">Cancel</a><button class="button button-primary" type="submit">Submit for editorial review ↗</button></div>'+
+  '<div class="inline-message" data-listing-message role="status" aria-live="polite"></div>'+
+ '</form>';
 }
+
 function campaignsPage(){
  return heading("WORKSPACE / CAMPAIGNS","Campaigns","Manage real campaign drafts, verified payment states and editorial rewards.",'<a class="button button-primary" href="/studio/campaigns/new/">＋ Create campaign</a>')+
  '<section class="studio-card owner-data-panel" data-owner-campaigns><div class="panel-loading"><span class="loading-dot"></span> Loading your campaigns…</div><div class="owner-data-message" data-campaign-list-message role="status"></div><div class="owner-campaign-list" data-campaign-list></div></section>';
@@ -162,14 +199,14 @@ export function renderStudio(path){
  if(path==="/studio/"||path==="/studio") {content=overview();title="Overview"}
  else if(path==="/studio/listings/"){content=listingsPage();title="My Listings"}
  else if(path==="/studio/listings/new/"){content=newListing();title="Create Listing"}
- else if(path.startsWith("/studio/listings/")&&path.endsWith("/edit/")){content=editListing();title="Edit Listing"}
+ else if(path.startsWith("/studio/listings/")&&path.endsWith("/edit/")){content=notice("Editing is not available yet","This version lets you submit and track listings. Contact the Discover team to request a change to an approved listing.")+'<a class="button button-primary" href="/studio/listings/">Back to My Listings</a>';title="My Listings"}
  else if(path==="/studio/campaigns/"){content=campaignsPage();title="Campaigns"}
  else if(path==="/studio/campaigns/new/"){content=newCampaign();title="Create Campaign"}
  else if(path==="/studio/competitors/"){content=competitorsPage();title="Competitors"}
  else if(path.startsWith("/studio/campaigns/")){content=notice("Campaign not found","No campaign record is available for this staging workspace.")+emptyState("↗","No campaign details","Create a campaign after connecting an owner account.",'<a class="button button-primary" href="/studio/campaigns/new/">Create campaign</a>');title="Campaign detail"}
  else if(path==="/studio/analytics/"){content=analyticsPage();title="Analytics"}
  else if(path==="/studio/billing/"){content=billingPage();title="Billing"}
- else if(path==="/studio/settings/"){content=settingsPage();title="Settings"}
+
  else {content=notice("Page not found","This Owner Studio route does not exist. Use the navigation to open a supported workspace page.")+emptyState("⌕","Studio page not found","Return to the Owner Studio overview and choose a valid page.",'<a class="button button-primary" href="/studio/">Back to overview</a>');title="Not found"}
  return shell(path,content,title);
 }
