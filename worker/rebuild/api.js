@@ -1263,6 +1263,41 @@ async function reconcilePaypalPayment(request, env) {
   return json({ok:true,payment:pending||{campaign_id:campaignId,status:"review",capture_status:"PENDING",capture_reason:"awaiting_provider_settlement"}});
 }
 
+
+/**
+ * Scheduled fallback for captures PayPal has already accepted but not settled.
+ * This only polls existing captures. It never creates or retries a capture.
+ */
+export async function reconcilePendingPaypalCaptures(env, {limit = 10} = {}) {
+  if (!env.DB) return {checked:0,activated:0,pending:0,failed:0,errors:0};
+  const safeLimit = Math.min(25, Math.max(1, Number(limit) || 10));
+  const result = await env.DB.prepare(
+    campaignPaymentQuery() +
+    "WHERE p.status='review' AND p.provider_capture_status='PENDING' " +
+    "AND p.provider_capture_id IS NOT NULL AND p.provider_order_id IS NOT NULL " +
+    "ORDER BY p.updated_at ASC LIMIT ?"
+  ).bind(safeLimit).all();
+
+  const summary = {checked:0,activated:0,pending:0,failed:0,errors:0};
+  for (const payment of result.results || []) {
+    summary.checked += 1;
+    try {
+      const current = await capturePaypalOrder(
+        env,
+        {...payment,payment_status:"review"},
+        {allowNewCapture:false}
+      );
+      if (current.status === "captured") summary.activated += 1;
+      else if (current.status === "failed") summary.failed += 1;
+      else summary.pending += 1;
+    } catch (error) {
+      summary.errors += 1;
+      console.error("paypal_auto_reconcile_item_failed", String(error?.code || "reconcile_failed"));
+    }
+  }
+  return summary;
+}
+
 async function paypalWebhook(request, env) {
   const body = await readBody(request,50000);
   if (!body || typeof body.id !== "string" || typeof body.event_type !== "string") return fail("invalid_webhook",400,"The PayPal event payload is invalid.");
