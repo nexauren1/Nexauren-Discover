@@ -185,12 +185,8 @@ async function loadPublicListing() {
   const payload=await response.json().catch(()=>({}));
   if(!response.ok||!payload.ok||!payload.listing)return;
   const app=document.getElementById("app");
-  const wrapper=document.createElement("div");wrapper.className="shell";
-  const header=document.querySelector(".public-header");if(header)wrapper.append(header.cloneNode(true));
-  wrapper.append(renderRealListing(payload.listing));
-  const siteFooter=document.querySelector(".site-footer");if(siteFooter)wrapper.append(siteFooter.cloneNode(true));
-  const toastRegion=document.querySelector(".toast-region");if(toastRegion)wrapper.append(toastRegion.cloneNode(true));
-  app.replaceChildren(wrapper);
+  const oldMain=app.querySelector("main");
+  if(oldMain)oldMain.replaceWith(renderRealListing(payload.listing));
   recordDiscoverEvent("listing_view",{site_id:payload.listing.id,surface:"detail"});
   initDiscoverAnalytics(app);
  }catch{}
