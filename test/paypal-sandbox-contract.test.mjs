@@ -11,6 +11,7 @@ const stagingWrangler = JSON.parse(await readFile(new URL("../wrangler.discover-
 const app = await readFile(new URL("../rebuild-site/js/app.js", import.meta.url), "utf8");
 const studio = await readFile(new URL("../rebuild-site/js/pages/studio.js", import.meta.url), "utf8");
 const publicPages = await readFile(new URL("../rebuild-site/js/pages/public.js", import.meta.url), "utf8");
+const runbook = await readFile(new URL("../docs/PAYPAL_SANDBOX_OPERATIONS.md", import.meta.url), "utf8");
 
 test("Discover v2 deploy target is isolated to the test Worker and test D1", () => {
   assert.equal(wrangler.name, "nexauren-discover");
@@ -295,4 +296,18 @@ test("PayPal capture notifications correlate by order ID and fall back to stored
   assert.match(webhook, /unmatched_capture_completed/);
   assert.match(webhook, /unmatched_capture_pending/);
   assert.match(webhook, /unmatched_capture_denied/);
+});
+
+
+test("PayPal Sandbox operations runbook matches the deployed test configuration and capture lifecycle", () => {
+  assert.match(runbook, /test\.nexaurenstory\.com/);
+  assert.match(runbook, /discover-test-db/);
+  assert.match(runbook, /PAYPAL_ENVIRONMENT=sandbox/);
+  assert.match(runbook, /PAYPAL_WEBHOOK_URL=https:\/\/test\.nexaurenstory\.com\/api\/payments\/webhook/);
+  assert.match(runbook, /paypal_sandbox_webhook_id/);
+  assert.match(runbook, /PAYPAL_WEBHOOK_ID.*not used/);
+  assert.match(runbook, /PENDING_REVIEW/);
+  assert.match(runbook, /Do not pay again/);
+  assert.match(runbook, /does not create another capture/);
+  assert.match(runbook, /US\$20\.00–50\.00/);
 });
