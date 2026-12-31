@@ -80,7 +80,7 @@ try {
   const gridMetrics = await page.locator("[data-catalog-organic]").evaluate(el => {
     const style = getComputedStyle(el);
     return { className: el.className, display: style.display, template: style.gridTemplateColumns,
-      columns: style.gridTemplateColumns.split(/\\s+/).filter(Boolean).length,
+      columns: style.gridTemplateColumns.split(/\s+/).filter(Boolean).length,
       width: Math.round(el.getBoundingClientRect().width),
       mobileQuery: matchMedia("(max-width:760px)").matches };
   });
