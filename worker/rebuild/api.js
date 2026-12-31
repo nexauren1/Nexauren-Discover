@@ -283,6 +283,15 @@ async function recordEvent(request, env) {
   return json({ ok: true, recorded, duplicate: !recorded }, recorded ? 201 : 200);
 }
 
+async function ownerListings(request, env) {
+  const user = await userFrom(request, env);
+  const result = await env.DB.prepare(
+    "SELECT s.id,s.slug,s.website_name,s.website_url,s.category_slug FROM directory_site_owners o " +
+    "JOIN directory_sites s ON s.id=o.site_id WHERE o.user_id=? AND s.status='published' ORDER BY s.website_name"
+  ).bind(user.id).all();
+  return json({ ok: true, listings: result.results || [] });
+}
+
 async function ownerAnalytics(request, env, url) {
   const user = await userFrom(request, env);
   const requestedDays = Number.parseInt(url.searchParams.get("days") || "30", 10);
@@ -347,7 +356,7 @@ async function ownerAnalytics(request, env, url) {
 async function ownerCampaigns(request, env) {
   const user = await userFrom(request, env);
   const result = await env.DB.prepare(
-    "SELECT c.id,c.site_id,s.website_name,c.package_id,c.budget_cents,c.currency,c.duration_days,c.badge,c.articles_entitled,c.status,c.starts_at,c.ends_at,c.created_at," +
+    "SELECT c.id,c.site_id,s.website_name,c.campaign_name,c.objective,c.audience_region,c.placement,c.package_id,c.budget_cents,c.currency,c.duration_days,c.badge,c.articles_entitled,c.status,c.starts_at,c.ends_at,c.created_at," +
     "(SELECT COUNT(*) FROM nd_campaign_article_entitlements a WHERE a.campaign_id=c.id) AS article_slots," +
     "(SELECT COUNT(*) FROM nd_campaign_article_entitlements a WHERE a.campaign_id=c.id AND a.status='published') AS articles_published " +
     "FROM nd_campaigns c JOIN directory_sites s ON s.id=c.site_id WHERE c.owner_user_id=? ORDER BY c.created_at DESC LIMIT 100"
@@ -360,8 +369,15 @@ async function createCampaign(request, env) {
   const user = await userFrom(request, env);
   const body = await readBody(request);
   const siteId = String(body.site_id || "").slice(0, 80);
+  const campaignName = String(body.campaign_name || "").trim().replace(/\s+/g, " ").slice(0, 80);
+  const objective = String(body.objective || "discovery");
+  const region = String(body.region || "global");
+  const placement = String(body.placement || "featured");
   const rawBudget = Number(body.budget);
-  if (!siteId || !Number.isFinite(rawBudget)) return fail("invalid_campaign", 422, "Choose one of your published listings and enter a budget.");
+  if (!siteId || campaignName.length < 3 || !Number.isFinite(rawBudget)) return fail("invalid_campaign", 422, "Choose a listing, name the campaign and enter a budget.");
+  if (!["visibility","traffic","discovery"].includes(objective)) return fail("invalid_objective", 422, "Choose a supported campaign objective.");
+  if (!["global","africa","europe","north_america","asia_pacific","latin_america"].includes(region)) return fail("invalid_region", 422, "Choose a supported audience region.");
+  if (!["featured","category"].includes(placement)) return fail("invalid_placement", 422, "Choose a supported campaign placement.");
   const cents = Math.round(rawBudget * 100);
   if (Math.abs(rawBudget * 100 - cents) > 0.0001 || cents < 100 || cents > 5000) {
     return fail("budget_out_of_range", 422, "Campaign budgets must be between US$1.00 and US$50.00.");
@@ -386,14 +402,17 @@ async function createCampaign(request, env) {
     paid_featured_priority: true,
     organic_ranking_boost: false,
     launch_kit: pack.id === "gold" || pack.id === "diamond",
+    placement,
+    objective,
+    audience_region: region,
     traffic_or_sales_guaranteed: false
   };
 
   const statements = [
     env.DB.prepare(
-      "INSERT INTO nd_campaigns (id,site_id,owner_user_id,package_id,budget_cents,currency,duration_days,badge,articles_entitled,benefits_json,status) " +
-      "VALUES (?,?,?,?,?,'USD',?,?,?,?,'draft')"
-    ).bind(campaignId, site.id, user.id, pack.id, cents, pack.duration, pack.badge, pack.articles, JSON.stringify(benefits))
+      "INSERT INTO nd_campaigns (id,site_id,owner_user_id,package_id,campaign_name,objective,audience_region,placement,budget_cents,currency,duration_days,badge,articles_entitled,benefits_json,status) " +
+      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+    ).bind(campaignId, site.id, user.id, pack.id, campaignName, objective, region, placement, cents, "USD", pack.duration, pack.badge, pack.articles, JSON.stringify(benefits), "draft")
   ];
 
   for (let slot = 1; slot <= pack.articles; slot++) {
@@ -411,6 +430,10 @@ async function createCampaign(request, env) {
       listing_name: site.website_name,
       package: pack.id,
       name: pack.name,
+      campaign_name: campaignName,
+      objective,
+      audience_region: region,
+      placement,
       budget_cents: cents,
       currency: "USD",
       duration_days: pack.duration,
@@ -466,6 +489,10 @@ export async function handleRebuildApi(request, env) {
     if (path === "/api/session" && request.method === "GET") {
       const user = await userFrom(request, env);
       return json({ ok: true, user });
+    }
+    if (path === "/api/owner/listings" && request.method === "GET") {
+      if (!env.DB) return fail("database_unavailable", 503, "Owner listings are unavailable.");
+      return await ownerListings(request, env);
     }
     if (path === "/api/owner/analytics" && request.method === "GET") {
       if (!env.DB) return fail("database_unavailable", 503, "Owner reports are unavailable.");
