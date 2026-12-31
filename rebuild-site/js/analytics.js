@@ -1,0 +1,140 @@
+const BOT_HINTS = /bot|crawler|spider|headless|lighthouse|pagespeed/i;
+let visitorId = null;
+
+function getVisitorId() {
+  if (visitorId) return visitorId;
+  try {
+    visitorId = sessionStorage.getItem("nd_session_analytics");
+    if (!visitorId) {
+      visitorId = crypto.randomUUID();
+      sessionStorage.setItem("nd_session_analytics", visitorId);
+    }
+  } catch {
+    visitorId = crypto.randomUUID();
+  }
+  return visitorId;
+}
+
+function makeEventId() {
+  return crypto.randomUUID().replaceAll("-", "");
+}
+
+export function recordDiscoverEvent(eventType, details = {}) {
+  if (BOT_HINTS.test(navigator.userAgent || "")) return;
+  const allowed = new Set([
+    "listing_impression","listing_view","outbound_click","search_performed",
+    "search_result_click","category_view","collection_view","save_added",
+    "save_removed","share_clicked","tracked_share_visit",
+    "campaign_impression","campaign_click"
+  ]);
+  if (!allowed.has(eventType)) return;
+
+  const payload = {
+    event_id: makeEventId(),
+    event_type: eventType,
+    site_id: details.site_id || null,
+    campaign_id: details.campaign_id || null,
+    visitor_id: getVisitorId(),
+    page_path: location.pathname,
+    surface: details.surface || (
+      location.pathname.startsWith("/explore") ? "explore" :
+      location.pathname.startsWith("/category/") ? "category" :
+      location.pathname.startsWith("/collection/") ? "collection" : "other"
+    ),
+    source: details.source || (
+      new URLSearchParams(location.search).get("src") === "share" ? "share" :
+      document.referrer ? "referral" : "direct"
+    )
+  };
+
+  fetch("/api/analytics/events", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+    keepalive: true,
+    credentials: "same-origin"
+  }).catch(() => {});
+}
+
+export function initDiscoverAnalytics(root = document) {
+  if (window.__ndAnalyticsInitialized) return;
+  window.__ndAnalyticsInitialized = true;
+
+  root.querySelectorAll("form[role='search'], form.filter-panel").forEach(form => {
+    form.addEventListener("submit", () => {
+      const value = form.querySelector("input[type='search'], input[name='q']")?.value || "";
+      recordDiscoverEvent("search_performed", {
+        surface: "search",
+        source: "discover"
+      });
+    }, { passive: true });
+  });
+
+  root.addEventListener("click", event => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+
+    const save = target.closest("[data-save-id]");
+    if (save) {
+      const id = save.dataset.saveId;
+      const willSave = save.getAttribute("aria-pressed") !== "true";
+      recordDiscoverEvent(willSave ? "save_added" : "save_removed", { site_id: id, surface: "detail" });
+    }
+
+    const share = target.closest("[data-share]");
+    if (share) recordDiscoverEvent("share_clicked", { surface: "collection" });
+
+    const outbound = target.closest("[data-outbound-site-id]");
+    if (outbound) {
+      recordDiscoverEvent("outbound_click", {
+        site_id: outbound.dataset.outboundSiteId,
+        campaign_id: outbound.dataset.campaignId || null,
+        surface: "detail"
+      });
+      if (outbound.dataset.campaignId) {
+        recordDiscoverEvent("campaign_click", {
+          site_id: outbound.dataset.outboundSiteId,
+          campaign_id: outbound.dataset.campaignId,
+          surface: "featured"
+        });
+      }
+    }
+
+    const result = target.closest("[data-result-site-id]");
+    if (result && (location.pathname.startsWith("/explore/") || location.pathname.startsWith("/search/"))) {
+      recordDiscoverEvent("search_result_click", {
+        site_id: result.dataset.resultSiteId,
+        surface: "search"
+      });
+    }
+  }, { passive: true });
+
+  root.querySelectorAll("[data-catalog-organic] [data-site-id]").forEach(card => {
+    const siteId = card.dataset.siteId;
+    if (siteId) recordDiscoverEvent("listing_impression", { site_id: siteId, surface: "explore" });
+  });
+
+  const cards = [...root.querySelectorAll("[data-site-id]")];
+  if ("IntersectionObserver" in window) {
+    const seen = new WeakSet();
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting || entry.intersectionRatio < 0.5 || seen.has(entry.target)) continue;
+        seen.add(entry.target);
+        const card = entry.target;
+        const siteId = card.dataset.siteId;
+        if (!siteId) continue;
+        const campaignId = card.dataset.campaignId || null;
+        if (campaignId) {
+          recordDiscoverEvent("campaign_impression", {
+            site_id: siteId, campaign_id: campaignId, surface: "featured"
+          });
+        } else {
+          recordDiscoverEvent("listing_impression", { site_id: siteId, surface: "explore" });
+        }
+        observer.unobserve(card);
+      }
+    }, { threshold: [0.5] });
+    cards.forEach(card => observer.observe(card));
+  }
+}
