@@ -87,8 +87,34 @@ try {
   if (gridMetrics.columns !== 2 || gridMetrics.display !== "grid") {
     throw new Error("Mobile organic listing grid must be two columns: " + JSON.stringify(gridMetrics));
   }
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
-  if (overflow) throw new Error("Homepage has horizontal overflow at 390px.");
+  const overflowMetrics = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const offenders = [...document.querySelectorAll("body *")].map(el => {
+      const rect = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return {
+        tag: el.tagName.toLowerCase(),
+        id: el.id || "",
+        className: typeof el.className === "string" ? el.className.slice(0, 140) : "",
+        left: Math.round(rect.left * 10) / 10,
+        right: Math.round(rect.right * 10) / 10,
+        width: Math.round(rect.width * 10) / 10,
+        position: style.position,
+        overflowX: style.overflowX,
+        text: (el.innerText || "").trim().slice(0, 70)
+      };
+    }).filter(item => item.width > 0.5 && (item.left < -0.5 || item.right > width + 0.5))
+      .sort((a, b) => Math.max(b.right - width, -b.left) - Math.max(a.right - width, -a.left))
+      .slice(0, 25);
+    return {
+      viewport: width,
+      documentClientWidth: document.documentElement.clientWidth,
+      documentScrollWidth: document.documentElement.scrollWidth,
+      bodyClientWidth: document.body.clientWidth,
+      bodyScrollWidth: document.body.scrollWidth,
+      offenders
+    };
+  });
 
   const menuButton = page.locator("[data-menu-toggle]");
   await menuButton.click();
@@ -97,6 +123,10 @@ try {
   await page.locator(".mobile-menu-close").click();
   if (!(await page.locator("[data-mobile-menu]").isHidden())) throw new Error("Mobile menu did not close.");
   await page.screenshot({ path: "discover-v2-test-mobile-home.png", fullPage: true });
+  console.log("MOBILE_OVERFLOW_DIAGNOSTIC " + JSON.stringify(overflowMetrics));
+  if (overflowMetrics.documentScrollWidth > overflowMetrics.documentClientWidth) {
+    throw new Error("Homepage has horizontal overflow at 390px: " + JSON.stringify(overflowMetrics));
+  }
   console.log("PASS mobile homepage, Featured-first order, two-column grid and navigation drawer");
 
   const routes = [
