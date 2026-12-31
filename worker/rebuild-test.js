@@ -24,6 +24,15 @@ export default {
         }
       }catch{database="error";}
       const firebaseConfigured=Boolean(env.FIREBASE_API_KEY&&env.FIREBASE_WEB_APP_ID);
+      const paypalConfig={
+        mode:String(env.PAYPAL_ENVIRONMENT||"sandbox").toLowerCase(),
+        credentialsPresent:Boolean(env.PAYPAL_CLIENT_ID&&env.PAYPAL_CLIENT_SECRET)
+      };
+      let paypalWebhookConfigured=false;
+      try{
+        const webhook=await env.DB?.prepare("SELECT config_value FROM nd_payment_provider_config WHERE config_key='paypal_sandbox_webhook_id' LIMIT 1").first();
+        paypalWebhookConfigured=Boolean(webhook?.config_value);
+      }catch{}
       return json({
         ok:true,
         product:"Nexauren Discover",
@@ -34,8 +43,10 @@ export default {
           schema,
           authentication:firebaseConfigured?"client_configured":"configuration_required",
           firebaseProjectId:env.FIREBASE_PROJECT_ID||"studio-5739835328-3b0c7",
-          paypalCredentialsPresent:Boolean(env.PAYPAL_CLIENT_ID&&env.PAYPAL_CLIENT_SECRET),
-          paypalCheckout:"disabled_until_sandbox_and_webhook_verification",
+          paypalMode:paypalConfig.mode,
+          paypalCredentialsPresent:paypalConfig.credentialsPresent,
+          paypalWebhookConfigured,
+          paypalCheckout:paypalConfig.mode==="sandbox"&&paypalConfig.credentialsPresent?"configured_pending_verification":"credentials_required",
           analytics:schema==="v2_ready"?"first_party_events_enabled":"migration_required",
           emailDelivery:Boolean(env.RESEND_API_KEY)
         }
