@@ -227,3 +227,17 @@ test("an old approval webhook cannot capture a second order after the campaign i
   assert.match(section, /payment\.payment_status==="captured"&&payment\.provider_capture_id/);
   assert.match(section, /already_captured_campaign/);
 });
+
+
+test("campaign payment reconciliation shows live feedback beside the button that was pressed", () => {
+  const start = app.indexOf("async function loadOwnerCampaigns");
+  const end = app.indexOf("async function loadOwnerPayments", start);
+  const section = app.slice(start, end);
+  assert.match(section, /campaign-reconcile-feedback/);
+  assert.match(section, /setAttribute\("aria-live","polite"\)/);
+  assert.match(section, /checkout\.textContent=isPaymentPending\?"Checking PayPal…"/);
+  assert.match(section, /No new payment will be created/);
+  assert.match(section, /setCheckoutFeedback\(paypalPendingMessage\(result\.payment\.capture_reason\)\)/);
+  assert.match(section, /result\.payment\?\.status==="failed"/);
+  assert.match(section, /checkout\.removeAttribute\("aria-busy"\)/);
+});
