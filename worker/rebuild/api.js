@@ -392,7 +392,7 @@ async function createCampaign(request, env) {
   const statements = [
     env.DB.prepare(
       "INSERT INTO nd_campaigns (id,site_id,owner_user_id,package_id,budget_cents,currency,duration_days,badge,articles_entitled,benefits_json,status) " +
-      "VALUES (?,?,?, ?,?,'USD',?,?,?,?,?,'draft')"
+      "VALUES (?,?,?,?,?,'USD',?,?,?,?,'draft')"
     ).bind(campaignId, site.id, user.id, pack.id, cents, pack.duration, pack.badge, pack.articles, JSON.stringify(benefits))
   ];
 
