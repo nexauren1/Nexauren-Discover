@@ -1,7 +1,7 @@
 
 # Nexauren Discover — Implementation Tracker
 
-**Plan authority:** DISCOVER_MASTER_PLAN.md, sections 29.12–29.13  
+**Plan authority:** DISCOVER_MASTER_PLAN.md, sections 29–30; route inventory: DISCOVER_PAGE_MAP.md  
 **Plan branch:** master-plan/discover-platform-v2-20261231  
 **Implementation branch:** implement/discover-platform-v2-20261231  
 **Environment:** staging only; production remains untouched.
@@ -18,9 +18,12 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 - [x] Test Worker audited: health endpoint works, but all other /api routes return 501.
 - [x] New rebuild auth forms audited: they explicitly report authentication disabled.
 - [x] Existing first-party analytics code and older D1 analytics migration inspected.
+- [x] Full public, account and Owner Studio page inventory documented in DISCOVER_PAGE_MAP.md.
+- [x] Duplicate routes consolidated: Search, Categories and Trending now route through Explore; Payment History now routes through Billing & Payments.
 - [x] Existing favicon links audited: rebuild initially referenced only /favicon.svg.
 - [x] Staging D1 schema inspected before changes.
 - [x] Additive v2 staging migration applied and verified: six nd_* tables are present.
+- [x] Additive competitor research migration applied and verified: nd_competitors is present.
 - [x] Firebase Worker settings inspected: public client API key and Web App ID are not configured; authentication code must fail closed until configured.
 
 ## Gate 0 — Plan and branch safety
@@ -46,7 +49,8 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 
 - [x] Inspect staging D1 schema before changes.
 - [x] Create and apply additive staging migration for candidate, campaign, payment, article entitlement and analytics tables.
-- [ ] Connect listing and category data to D1.
+- [x] Connect public listing, category, collection and search/filter endpoints to published D1 records.
+- [x] Remove fictional product cards from the public catalogue and use explicit empty/verified states.
 - [ ] Add candidate verification and moderation queue.
 - [ ] Replace fictional live-facing content with empty/verified states.
 - [ ] Keep submissions as a suggestion path, not product identity.
@@ -55,18 +59,18 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 
 - [ ] Inspect existing analytics tables and event constraints in staging D1.
 - [x] Add first-party v2 event table and indexes in the additive migration.
-- [ ] Instrument real impressions, views, search, outbound clicks, saves and shares.
-- [ ] Filter bots, duplicates, internal traffic and invalid events.
+- [x] Instrument first-party impressions, views, search, outbound clicks, saves and shares.
+- [x] Apply bot filtering, event de-duplication, same-origin validation, session validation and event rate limits.
 - [ ] Aggregate daily metrics.
-- [ ] Connect Owner Studio reports to real aggregates.
-- [ ] Label external metrics unavailable until integrations are authorized.
+- [x] Connect Owner Studio reports to first-party D1 aggregates and daily time-series output.
+- [x] Label Google Search Console, Google Analytics, social platforms and external conversions as not connected until authorized integrations exist.
 
 ## Gate 4 — Ranking
 
 - [x] Implement separate paid Featured inventory query with Sponsored flag and package order (requires staging deployment and QA).
-- [x] Implement initial configurable organic ranking formula from measured D1 events and listing quality (requires real traffic/QA).
+- [x] Implement initial configurable organic ranking formula from measured D1 events and listing quality (runtime calibration requires real traffic/QA).
 - [x] Keep paid campaign events out of the organic ranking score.
-- [ ] Add confidence thresholds, exposure rotation and anti-abuse rules.
+- [x] Add confidence labels based on measured event volume, paid Featured exposure rotation and first-party event abuse controls.
 - [ ] Test ordering deterministically with controlled data.
 
 ## Gate 5 — Promotion rewards
@@ -77,7 +81,9 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 - [x] Define server-side Diamond Spotlight package: US$20.00–50.00, 30 days, diamond badge, 10 articles, full Launch Kit.
 - [x] Enforce maximum total budget of US$50.00 in API validation and D1 constraints.
 - [x] Add campaign article entitlement slots; editorial fulfillment UI and publication workflow remain pending.
-- [ ] Generate tracked campaign URL and QR code.
+- [x] Add responsive package badge styling and featured-card tier treatments to the UI.
+- [x] Add separate Featured horizontal rail before organic listings on the homepage and Explore page.
+- [ ] Generate tracked campaign URL and QR code and fulfil Launch Kit assets.
 - [ ] Never guarantee traffic, sales or external search rankings.
 
 ## Gate 6 — PayPal Sandbox
@@ -90,22 +96,23 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 
 ## Gate 7 — SEO and favicon
 
-- [ ] Add favicon.ico, favicon.svg, favicon-96x96.png and high-resolution square icon.
+- [ ] Add favicon-96x96.png and favicon-192x192.png; favicon.ico and favicon.svg are already present in source.
 - [x] Declare /favicon.ico and /favicon.svg in the rebuild homepage HTML.
-- [ ] Verify HTTP status, MIME type and crawler access.
+- [ ] Verify favicon HTTP status, MIME type and crawler access on deployed staging.
 - [ ] Keep staging noindex.
 - [ ] Verify public-host canonical metadata and sitemap without production changes.
 
 ## Gate 8 — QA and release
 
-- [ ] Desktop/tablet/mobile functional checks.
+- [x] GitHub Actions syntax and contract checks passed (run 52939374127: Worker modules, browser modules and 15 contract tests).
+- [ ] Desktop/tablet/mobile visual and functional checks on the deployed staging domain.
 - [ ] Keyboard and accessibility checks.
 - [ ] Security and abuse tests.
 - [ ] Reconcile reports against source events.
 - [ ] Reconcile package entitlements against fulfilled deliverables.
 - [ ] PayPal Sandbox success and negative-path tests.
-- [ ] Staging-only deployment and rollback verification.
-- [ ] Owner review before any production release.
+- [ ] Staging-only deployment and rollback verification (not yet performed).
+- [ ] Owner review before any production release. Production is not deployed or modified by this implementation.
 
 ## Evidence log
 
@@ -118,3 +125,8 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 | 2026-12-31 | Firebase client + API foundation | Google/email auth client; protected token routes; staging config still missing | Partial |
 | 2026-12-31 | Campaign and ranking foundation | Server package rules, draft creation, reward slots, organic score and paid Featured query | Code implemented; QA pending |
 | 2026-12-31 | Favicon foundation | Root favicon.ico uploaded and SVG/ICO declared in HTML | Code implemented; HTTP QA pending |
+| 2026-12-31 | Page architecture v2.1 | Page map and page order added to the Plan Master and implementation branch | Complete |
+| 2026-12-31 | Mobile discovery UI | Featured horizontal rail, responsive premium seals, mobile menu overlay and 2-column organic grid | Code implemented; live-browser QA pending |
+| 2026-12-31 | Competitor workspace | Private nd_competitors table, migration, owner-protected API and Owner Studio page | Code implemented; Firebase/owner claim needed for runtime use |
+| 2026-12-31 | Listing ownership | Email-matched claim endpoint and My Listings claim panel | Code implemented; end-to-end Firebase test pending |
+| 2026-12-31 | Automated checks | GitHub Actions run 52939374127 / retry completed successfully for syntax and contract tests | Passed; staging runtime QA pending |
