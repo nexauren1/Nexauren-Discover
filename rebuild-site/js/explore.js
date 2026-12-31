@@ -28,7 +28,7 @@ if (grid) {
   function cardMarkup(item) {
     const tags = item.tags.map((tag) => "<span>" + escapeHTML(tag) + "</span>").join("");
     return '<article class="listing-card explore-card">' +
-      '<a class="listing-visual ' + escapeHTML(item.visual) + '" href="/item/' + encodeURIComponent(item.id) + '/" aria-label="Open ' + escapeHTML(item.name) + '">' +
+      '<a class="listing-visual ' + escapeHTML(item.visual) + '" href="/explore/?q=' + encodeURIComponent(item.name) + '" aria-label="Find ' + escapeHTML(item.name) + '">' +
         '<span class="visual-chip">' + escapeHTML(item.category.toUpperCase()) + '</span>' +
         '<span class="visual-symbol">' + escapeHTML(item.mark) + '</span>' +
       '</a>' +
