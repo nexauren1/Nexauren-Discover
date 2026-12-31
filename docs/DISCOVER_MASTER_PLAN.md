@@ -3082,3 +3082,64 @@ Nexauren Discover is not complete merely because pages render. It is ready for p
 - Production remains unchanged until separately approved.
 
 **Product promise:** Discover what is genuinely worth finding. Give good products a fair organic chance. Give paid campaigns clear priority, visible disclosure and measurable delivery. Report only what the data can prove.
+
+
+---
+
+# 30. Page architecture, navigation and discovery presentation
+
+**Version:** 2.1  
+**Date:** 2026-12-31  
+**Detailed route inventory:** `docs/DISCOVER_PAGE_MAP.md`
+
+## 30.1 Navigation model
+
+Primary public navigation is deliberately reduced to four destinations:
+1. Discover — homepage and entry point.
+2. Explore — the unified catalogue, search and filters.
+3. Collections — editorially curated starting points.
+4. Campaigns — public promotion package comparison.
+
+Owner Studio is the single owner entry point. About, Help, Privacy and Terms remain footer destinations. Account authentication is separate and does not create duplicate public navigation items.
+
+The mobile menu is a compact, right-aligned overlay with a backdrop, clear close control, keyboard Escape handling and a focused list of links. It must not cover the site with a second competing navigation bar.
+
+## 30.2 Duplicate-page consolidation
+
+- Search is a function inside Explore; /search/ redirects to /explore/.
+- Categories are browsed through homepage category cards and Explore filters; /categories/ redirects into Explore.
+- Trending is a ranking mode within Explore; /trending/ redirects to /explore/?sort=trending.
+- Payment History is part of Billing & Payments; /studio/payments/ redirects to /studio/billing/.
+- Following, Notifications, public creator profiles and onboarding preferences remain hidden/unrouted until real data and workflows exist.
+- Unknown Studio paths must render Not Found rather than silently displaying Settings.
+
+## 30.3 Homepage presentation order
+
+The public home page has a fixed content order:
+1. Search hero.
+2. Quick category chips and filters directly below the search.
+3. Featured discoveries — a horizontally scrollable sponsored rail, first in the catalogue hierarchy.
+4. Organic discoveries — normal approved listings below Featured.
+5. Category browsing.
+6. Editorial collections.
+7. Owner Studio call to action.
+
+Featured rail uses only active, approved campaigns whose payment status is server-verified as captured. Package priority is Diamond > Gold > Blue > Quick, with fair exposure rotation inside a package. Every paid card is visibly labelled SPONSORED and shows the appropriate badge. Paid engagement is not an organic score input.
+
+## 30.4 Product card and responsive requirements
+
+- Mobile organic listing cards render in a strict two-column grid (the first four cards are a 2×2 arrangement).
+- Featured cards remain a single horizontal scrolling rail on mobile.
+- Cards must use real approved listing images where available, otherwise a branded fallback.
+- Blue, Gold and Diamond seals have tier-specific border and glow treatment.
+- Diamond is visually strongest, Gold second, Blue third. Sponsored labelling must remain clear.
+- At wider viewport sizes, organic columns expand responsively without reducing mobile readability.
+
+## 30.5 Competitor research workspace
+
+Competitor research is located at /studio/competitors/. Records are private to an authenticated owner and tied to a listing they own. The workspace stores public HTTPS competitor references and owner-entered notes about public pricing, visible strengths, positioning and opportunities. The platform does not fabricate competitor analytics or infer private traffic, revenue, conversion rates or customer counts.
+
+## 30.6 Page-level readiness gates
+
+The complete public/account/Studio route inventory and status are recorded in `docs/DISCOVER_PAGE_MAP.md`. A page being present in source code does not mean its upstream capability is complete. Staging Firebase configuration, verified ownership, listing create/edit and moderation, campaign fulfilment, PayPal Sandbox, data reconciliation and favicon verification remain separate release gates.
+
