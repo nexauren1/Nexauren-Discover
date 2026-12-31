@@ -56,7 +56,7 @@ export function listingCard(item){
 }
 
 export function categoryCard(category){
-  return '<a class="category-card" href="/category/'+esc(category.slug)+'/"><span class="category-icon">'+esc(category.icon||"◇")+'</span><span><strong>'+esc(category.name)+'</strong><br><small>'+esc(category.desc||category.description||"Explore this category.")+'</small></span><span class="arrow">↗</span></a>';
+  return '<a class="category-card" data-category-slug="'+esc(category.slug)+'" href="/category/'+esc(category.slug)+'/"><span class="category-icon">'+esc(category.icon||"◇")+'</span><span><strong>'+esc(category.name)+'</strong><br><small>'+esc(category.desc||category.description||"Explore this category.")+'</small></span><span class="arrow">↗</span></a>';
 }
 
 export function emptyState(icon,title,description,action){
