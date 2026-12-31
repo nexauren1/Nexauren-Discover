@@ -490,22 +490,26 @@ async function loadOwnerListingsPage() {
   }
   if(ownedMessage)setMessage(ownedMessage,owned.length+" verified listing(s) linked to your account.");
   if(claimMessage)setMessage(claimMessage,claimable.length+" published listing(s) are eligible for email-match claiming.");
-  claimList?.addEventListener("click",async event=>{
-   const button=event.target.closest("[data-claim-site-id]");
-   if(!button)return;
-   button.disabled=true;button.textContent="Verifying…";
-   try{
-    const claimResponse=await fetch("/api/owner/claims",{
-     method:"POST",
-     headers:{"content-type":"application/json",authorization:"Bearer "+token,accept:"application/json"},
-     body:JSON.stringify({site_id:button.dataset.claimSiteId})
-    });
-    const claimPayload=await claimResponse.json().catch(()=>({}));
-    if(!claimResponse.ok||!claimPayload.ok)throw new Error(claimPayload?.error?.message||"The listing could not be claimed.");
-    setMessage(claimMessage,"Ownership verified. "+(claimPayload.listing?.name||"The listing")+" is now connected to Owner Studio.");
-    await loadOwnerListingsPage();
-   }catch(error){setMessage(claimMessage,error?.message||"The listing could not be claimed.",true);button.disabled=false;button.textContent="Claim listing";}
-  });
+  if(claimList&&!claimList.dataset.claimHandlerBound){
+   claimList.dataset.claimHandlerBound="true";
+   claimList.addEventListener("click",async event=>{
+    const button=event.target.closest("[data-claim-site-id]");
+    if(!button)return;
+    button.disabled=true;button.textContent="Verifying…";
+    try{
+     const currentToken=await getDiscoverToken();
+     const claimResponse=await fetch("/api/owner/claims",{
+      method:"POST",
+      headers:{"content-type":"application/json",authorization:"Bearer "+currentToken,accept:"application/json"},
+      body:JSON.stringify({site_id:button.dataset.claimSiteId})
+     });
+     const claimPayload=await claimResponse.json().catch(()=>({}));
+     if(!claimResponse.ok||!claimPayload.ok)throw new Error(claimPayload?.error?.message||"The listing could not be claimed.");
+     setMessage(claimMessage,"Ownership verified. "+(claimPayload.listing?.name||"The listing")+" is now connected to Owner Studio.");
+     await loadOwnerListingsPage();
+    }catch(error){setMessage(claimMessage,error?.message||"The listing could not be claimed.",true);button.disabled=false;button.textContent="Claim listing";}
+   });
+  }
  }catch(error){
   setMessage(ownedMessage,error?.message||"Sign in with a verified Firebase account to manage listings.",true);
   setMessage(claimMessage,"Your verified owner session is required before claiming any product.",true);
