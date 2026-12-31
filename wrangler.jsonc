@@ -1,8 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "nexauren-discover",
-  "main": "./worker/index.js",
-  "compatibility_date": "2026-12-07",
+  "main": "./worker/rebuild-test.js",
+  "compatibility_date": "2026-12-31",
   "browser": {
     "binding": "BROWSER",
     "remote": true
@@ -12,7 +12,7 @@
     "remote": true
   },
   "assets": {
-    "directory": "./directory-site",
+    "directory": "./rebuild-site",
     "binding": "ASSETS",
     "run_worker_first": true,
     "not_found_handling": "single-page-application"
@@ -28,7 +28,9 @@
     "DIRECTORY_ROBOTS": "noindex,nofollow",
     "DIRECTORY_CANONICAL_ORIGIN": "https://test.nexaurenstory.com",
     "DIRECTORY_FROM_EMAIL": "Nexauren Discover <discover@mail.nexaurenstory.com>",
-    "DIRECTORY_REPLY_TO_EMAIL": "nexaurenstore@gmail.com"
+    "DIRECTORY_REPLY_TO_EMAIL": "nexaurenstore@gmail.com",
+    "PAYPAL_ENVIRONMENT": "sandbox",
+    "PAYPAL_WEBHOOK_URL": "https://test.nexaurenstory.com/api/payments/webhook"
   },
   "routes": [
     {
@@ -52,7 +54,9 @@
       "IMAGEKIT_PRIVATE_KEY",
       "IMAGEKIT_PUBLIC_KEY",
       "IMAGEKIT_URL_ENDPOINT",
-      "RESEND_API_KEY"
+      "RESEND_API_KEY",
+      "PAYPAL_CLIENT_ID",
+      "PAYPAL_CLIENT_SECRET"
     ]
   },
   "triggers": {
