@@ -59,6 +59,15 @@ export function recordDiscoverEvent(eventType, details = {}) {
 export function initDiscoverAnalytics(root = document) {
   if (!window.__ndAnalyticsInitialized) {
     window.__ndAnalyticsInitialized = true;
+    if (location.pathname.startsWith("/category/")) {
+      recordDiscoverEvent("category_view", { surface: "category", source: "discover" });
+    }
+    if (location.pathname.startsWith("/collection/")) {
+      recordDiscoverEvent("collection_view", { surface: "collection", source: "discover" });
+    }
+    if (new URLSearchParams(location.search).has("q")) {
+      recordDiscoverEvent("search_performed", { surface: "search", source: "discover" });
+    }
     root.querySelectorAll("form[role='search'], form.filter-panel").forEach(form => {
       form.addEventListener("submit", () => {
         recordDiscoverEvent("search_performed", {
