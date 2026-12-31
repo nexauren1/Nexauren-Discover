@@ -215,7 +215,7 @@ test("pending capture reconciliation polls PayPal's capture resource and recogni
 
 test("campaign payment review state is exposed to the owner without implying checkout rejection", () => {
   assert.match(api, /p\.provider_capture_status,p\.provider_capture_reason/);
-  assert.match(app, /PayPal placed this capture under manual review/);
+  assert.match(app, /PayPal is still reviewing this capture/);
   assert.match(app, /Do not pay again/);
   assert.match(app, /paypalPendingMessage\(campaign\.provider_capture_reason\)/);
 });
@@ -234,10 +234,34 @@ test("campaign payment reconciliation shows live feedback beside the button that
   const end = app.indexOf("async function loadOwnerPayments", start);
   const section = app.slice(start, end);
   assert.match(section, /campaign-reconcile-feedback/);
+  assert.match(section, /checkout\.setAttribute\("aria-describedby",feedback\.id\)/);
   assert.match(section, /setAttribute\("aria-live","polite"\)/);
   assert.match(section, /checkout\.textContent=isPaymentPending\?"Checking PayPal…"/);
   assert.match(section, /No new payment will be created/);
   assert.match(section, /setCheckoutFeedback\(paypalPendingMessage\(result\.payment\.capture_reason\)\)/);
   assert.match(section, /result\.payment\?\.status==="failed"/);
   assert.match(section, /checkout\.removeAttribute\("aria-busy"\)/);
+});
+
+
+test("PayPal pending captures are reconciled automatically every minute in the isolated test Worker", () => {
+  assert.deepEqual(wrangler.triggers?.crons, ["* * * * *"]);
+  assert.deepEqual(stagingWrangler.triggers?.crons, ["* * * * *"]);
+  assert.match(worker, /async scheduled\(_controller,env,ctx\)/);
+  assert.match(worker, /reconcilePendingPaypalCaptures\(env\)/);
+  assert.match(api, /export async function reconcilePendingPaypalCaptures/);
+});
+
+test("automatic reconciliation only polls existing pending captures and activates after PayPal confirms completion", () => {
+  const start = api.indexOf("export async function reconcilePendingPaypalCaptures");
+  const end = api.indexOf("async function paypalWebhook", start);
+  const section = api.slice(start, end);
+  assert.match(section, /p\.status='review'/);
+  assert.match(section, /p\.provider_capture_status='PENDING'/);
+  assert.match(section, /p\.provider_capture_id IS NOT NULL/);
+  assert.match(section, /p\.provider_order_id IS NOT NULL/);
+  assert.match(section, /allowNewCapture:false/);
+  assert.match(section, /current\.status === "captured"/);
+  assert.doesNotMatch(section, /\/capture["']/);
+  assert.match(app, /Discover checks automatically and will activate the campaign/);
 });

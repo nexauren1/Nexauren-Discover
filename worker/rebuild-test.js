@@ -1,4 +1,4 @@
-import { handleRebuildApi } from "./rebuild/api.js";
+import { handleRebuildApi, reconcilePendingPaypalCaptures } from "./rebuild/api.js";
 
 const security = {
   "X-Content-Type-Options":"nosniff",
@@ -42,6 +42,13 @@ async function proxyFirebaseAuth(request,env){
 }
 
 export default {
+  async scheduled(_controller,env,ctx){
+    ctx.waitUntil(
+      reconcilePendingPaypalCaptures(env).catch(error=>{
+        console.error("paypal_auto_reconcile_failed",String(error?.code||"unknown"));
+      })
+    );
+  },
   async fetch(request,env){
     const url=new URL(request.url);
     if(url.pathname.startsWith("/__/auth/")||url.pathname.startsWith("/__/firebase/")){

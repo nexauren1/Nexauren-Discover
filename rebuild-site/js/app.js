@@ -32,7 +32,7 @@ function ownerErrorMessage(error,fallback) {
 }
 function paypalPendingMessage(reason) {
  const code=String(reason||"").toUpperCase();
- if(code==="PENDING_REVIEW")return "PayPal placed this capture under manual review. The funds have not yet been confirmed to Nexauren. Do not pay again. Check the status again later.";
+ if(code==="PENDING_REVIEW")return "PayPal is still reviewing this capture. Discover checks automatically and will activate the campaign as soon as PayPal confirms the funds. Do not pay again.";
  if(code==="ECHECK")return "PayPal is waiting for the eCheck to clear. Do not pay again. Discover will activate the campaign only after PayPal confirms the capture.";
  if(code==="ANOTHER_CAMPAIGN_ORDER_IS_PENDING")return "Another PayPal order for this campaign is still unresolved. Do not start another payment.";
  return "PayPal is still processing this capture. The campaign will stay inactive until PayPal confirms settlement. Do not pay again.";
@@ -507,6 +507,8 @@ async function loadOwnerCampaigns() {
     checkout.textContent=pendingAtLoad?"Check PayPal status":"Continue to PayPal ↗";
     // Keep provider feedback beside the campaign action that initiated the status check.
     const feedback=textNode("p","owner-data-message campaign-reconcile-feedback","");
+    feedback.id="campaign-payment-feedback-"+String(campaign.id).replace(/[^a-zA-Z0-9_-]/g,"");
+    checkout.setAttribute("aria-describedby",feedback.id);
     feedback.setAttribute("role","status");
     feedback.setAttribute("aria-live","polite");
     feedback.hidden=true;
