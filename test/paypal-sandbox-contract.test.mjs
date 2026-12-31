@@ -44,9 +44,9 @@ test("PayPal order creation uses the current PayPal payment-source experience co
   assert.match(api, /payment_source:\s*\{\s*paypal:\s*\{\s*experience_context:/);
   assert.match(api, /return_url:\s*origin\s*\+\s*["']\/payment\/success\//);
   assert.match(api, /cancel_url:\s*origin\s*\+\s*["']\/payment\/cancelled\//);
-  assert.match(api, /intent: "CAPTURE"/);
-  assert.match(api, /custom_id: campaignId/);
-  assert.match(api, /amount: \{\s*currency_code: "USD"/);
+  assert.match(api, /intent:\s*"CAPTURE"/);
+  assert.match(api, /custom_id:\s*campaignId/);
+  assert.match(api, /amount:\s*\{\s*currency_code:\s*"USD"/);
 });
 
 test("campaign payments are created only for the authenticated owner and fixed database budget", () => {
