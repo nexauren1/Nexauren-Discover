@@ -9,9 +9,44 @@ const security = {
 };
 function json(data,status=200){return Response.json(data,{status,headers:security})}
 
+async function proxyFirebaseAuth(request,env){
+  const projectId=String(env.FIREBASE_PROJECT_ID||"");
+  if(!/^[a-z0-9-]+$/i.test(projectId)){
+    return json({error:"Sign-in is temporarily unavailable."},503);
+  }
+  const incoming=new URL(request.url);
+  const allowedPath=incoming.pathname.startsWith("/__/auth/")||
+    incoming.pathname.startsWith("/__/firebase/");
+  if(!allowedPath)return new Response("Not found",{status:404,headers:security});
+  if(!["GET","HEAD","POST","OPTIONS"].includes(request.method)){
+    return new Response("Method not allowed",{status:405,headers:{...security,"Allow":"GET, HEAD, POST, OPTIONS"}});
+  }
+
+  const upstreamUrl=new URL(incoming.pathname+incoming.search,"https://"+projectId+".firebaseapp.com");
+  let upstreamResponse;
+  try{
+    upstreamResponse=await fetch(new Request(upstreamUrl.toString(),request));
+  }catch{
+    return json({error:"Sign-in is temporarily unavailable."},503);
+  }
+  const headers=new Headers(upstreamResponse.headers);
+  headers.set("X-Content-Type-Options","nosniff");
+  headers.set("Referrer-Policy","strict-origin-when-cross-origin");
+  // Firebase's same-domain helper iframe must be allowed to frame itself.
+  headers.set("X-Frame-Options","SAMEORIGIN");
+  return new Response(upstreamResponse.body,{
+    status:upstreamResponse.status,
+    statusText:upstreamResponse.statusText,
+    headers
+  });
+}
+
 export default {
   async fetch(request,env){
     const url=new URL(request.url);
+    if(url.pathname.startsWith("/__/auth/")||url.pathname.startsWith("/__/firebase/")){
+      return await proxyFirebaseAuth(request,env);
+    }
     if(url.pathname==="/__health"||url.pathname==="/api/health"||url.pathname==="/api/status"){
       return json({ok:true});
     }

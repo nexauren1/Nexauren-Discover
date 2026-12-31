@@ -28,6 +28,7 @@ test("Discover v2 deploy target is isolated to the test Worker and test D1", () 
   assert.deepEqual(stagingWrangler.routes.map(route => route.pattern), ["test.nexaurenstory.com"]);
   assert.equal(stagingWrangler.d1_databases[0].database_id, "6a17feac-47fb-40f5-a4e2-d8c171a16954");
   assert.equal(stagingWrangler.vars.PAYPAL_ENVIRONMENT, "sandbox");
+  assert.equal(stagingWrangler.vars.FIREBASE_AUTH_DOMAIN, "test.nexaurenstory.com");
   assert.equal(stagingWrangler.vars.PAYPAL_WEBHOOK_URL, "https://test.nexaurenstory.com/api/payments/webhook");
 });
 

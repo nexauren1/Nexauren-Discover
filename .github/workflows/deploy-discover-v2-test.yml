@@ -47,6 +47,9 @@ jobs:
           if (config.vars?.DIRECTORY_CANONICAL_ORIGIN !== "https://test.nexaurenstory.com") {
             throw new Error("Staging canonical origin mismatch.");
           }
+          if (config.vars?.FIREBASE_AUTH_DOMAIN !== "test.nexaurenstory.com") {
+            throw new Error("Firebase redirect helper must use the test app origin.");
+          }
           if (config.vars?.PAYPAL_ENVIRONMENT !== "sandbox" ||
               config.vars?.PAYPAL_WEBHOOK_URL !== "https://test.nexaurenstory.com/api/payments/webhook") {
             throw new Error("PayPal must be hard-pinned to the test webhook and Sandbox environment.");

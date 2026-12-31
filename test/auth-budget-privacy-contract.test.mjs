@@ -8,6 +8,7 @@ const account = await readFile(new URL("../rebuild-site/js/pages/account.js", im
 const studio = await readFile(new URL("../rebuild-site/js/pages/studio.js", import.meta.url), "utf8");
 const worker = await readFile(new URL("../worker/rebuild-test.js", import.meta.url), "utf8");
 const api = await readFile(new URL("../worker/rebuild/api.js", import.meta.url), "utf8");
+const stagingConfig = JSON.parse(await readFile(new URL("../wrangler.discover-v2-test.jsonc", import.meta.url), "utf8"));
 
 test("Google redirect results are consumed during Firebase initialization", () => {
   assert.match(firebase, /getRedirectResult\(auth\)/);
@@ -67,4 +68,14 @@ test("budget amount bands and reward durations remain aligned with the server pa
   assert.match(studio, /Blue Spotlight<\/strong><b>US\$5–9\.99/);
   assert.match(studio, /Gold Spotlight<\/strong><b>US\$10–19\.99/);
   assert.match(studio, /Diamond Spotlight<\/strong><b>US\$20–50/);
+});
+
+test("staging Google redirect uses the same-origin Firebase auth helper proxy", () => {
+  assert.equal(stagingConfig.vars.FIREBASE_AUTH_DOMAIN, "test.nexaurenstory.com");
+  assert.match(worker, /proxyFirebaseAuth/);
+  assert.match(worker, /startsWith\("\/__/auth\/"\)/);
+  assert.match(worker, /projectId\+"\.firebaseapp\.com"/);
+  assert.match(worker, /X-Frame-Options","SAMEORIGIN/);
+  assert.match(firebase, /getRedirectResult\(auth\)/);
+  assert.match(firebase, /signInWithRedirect\(auth,\s*provider\)/);
 });

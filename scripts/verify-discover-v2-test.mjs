@@ -33,6 +33,11 @@ try {
   const health = await json("/__health");
   if (!health.ok) throw new Error("The staging service health check did not respond.");
   console.log("PASS staging service health endpoint returns no internal configuration details");
+  const authHelper = await page.request.get(base + "/__/auth/iframe.js");
+  if (!authHelper.ok() || !(authHelper.headers()["content-type"] || "").includes("javascript")) {
+    throw new Error("The same-origin Firebase auth helper proxy did not return JavaScript.");
+  }
+  console.log("PASS same-origin Firebase auth helper proxy");
 
   const firebase = await json("/api/firebase-config");
   if (!firebase.configured || firebase.projectId !== "studio-5739835328-3b0c7" ||
