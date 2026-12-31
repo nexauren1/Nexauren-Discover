@@ -344,11 +344,56 @@ async function recordEvent(request, env) {
 
 async function ownerListings(request, env) {
   const user = await userFrom(request, env);
-  const result = await env.DB.prepare(
-    "SELECT s.id,s.slug,s.website_name,s.website_url,s.category_slug FROM directory_site_owners o " +
-    "JOIN directory_sites s ON s.id=o.site_id WHERE o.user_id=? AND s.status='published' ORDER BY s.website_name"
-  ).bind(user.id).all();
-  return json({ ok: true, listings: result.results || [] });
+  const [owned, claimable] = await Promise.all([
+    env.DB.prepare(
+      "SELECT s.id,s.slug,s.website_name,s.website_url,s.category_slug FROM directory_site_owners o " +
+      "JOIN directory_sites s ON s.id=o.site_id WHERE o.user_id=? AND s.status='published' ORDER BY s.website_name"
+    ).bind(user.id).all(),
+    env.DB.prepare(
+      "SELECT s.id,s.slug,s.website_name,s.website_url,s.category_slug FROM directory_sites s " +
+      "JOIN directory_submissions d ON d.id=s.source_submission_id " +
+      "LEFT JOIN directory_site_owners o ON o.site_id=s.id " +
+      "WHERE s.status='published' AND d.status='published' AND d.owner_approval_status='approved' " +
+      "AND lower(d.contact_email)=lower(?) AND o.site_id IS NULL ORDER BY s.website_name"
+    ).bind(user.email).all()
+  ]);
+  return json({
+    ok: true,
+    listings: owned.results || [],
+    claimable_listings: claimable.results || [],
+    claim_rule: "A listing can be self-claimed only when its approved submission contact email exactly matches your verified Firebase email."
+  });
+}
+
+async function claimOwnerListing(request, env) {
+  if (!sameOrigin(request)) return fail("origin_not_allowed", 403, "This ownership request is not allowed.");
+  const user = await userFrom(request, env);
+  const body = await readBody(request);
+  const siteId = String(body.site_id || "").trim().slice(0, 80);
+  if (!siteId) return fail("listing_required", 422, "Choose a listing to claim.");
+  const candidate = await env.DB.prepare(
+    "SELECT s.id,s.slug,s.website_name,d.contact_email FROM directory_sites s " +
+    "JOIN directory_submissions d ON d.id=s.source_submission_id " +
+    "WHERE s.id=? AND s.status='published' AND d.status='published' AND d.owner_approval_status='approved' LIMIT 1"
+  ).bind(siteId).first();
+  if (!candidate || String(candidate.contact_email || "").trim().toLowerCase() !== String(user.email || "").trim().toLowerCase()) {
+    return fail("ownership_verification_required", 403, "This listing cannot be self-claimed by the signed-in verified email. Contact the Discover team for manual ownership review.");
+  }
+  const existing = await env.DB.prepare(
+    "SELECT user_id FROM directory_site_owners WHERE site_id=? LIMIT 1"
+  ).bind(siteId).first();
+  if (existing && existing.user_id !== user.id) {
+    return fail("listing_already_claimed", 409, "This listing is already linked to another owner account.");
+  }
+  await env.DB.prepare(
+    "INSERT INTO directory_site_owners (site_id,user_id,claim_email) VALUES (?,?,?) " +
+    "ON CONFLICT(site_id) DO NOTHING"
+  ).bind(siteId,user.id,user.email).run();
+  const verified = await env.DB.prepare(
+    "SELECT site_id,user_id FROM directory_site_owners WHERE site_id=? AND user_id=? LIMIT 1"
+  ).bind(siteId,user.id).first();
+  if (!verified) return fail("ownership_claim_conflict", 409, "Ownership could not be linked. Contact Discover support.");
+  return json({ ok: true, claimed: true, listing: { id:candidate.id, slug:candidate.slug, name:candidate.website_name } }, 201);
 }
 
 async function ownerAnalytics(request, env, url) {
@@ -699,6 +744,10 @@ export async function handleRebuildApi(request, env) {
     if (path === "/api/owner/listings" && request.method === "GET") {
       if (!env.DB) return fail("database_unavailable", 503, "Owner listings are unavailable.");
       return await ownerListings(request, env);
+    }
+    if (path === "/api/owner/claims" && request.method === "POST") {
+      if (!env.DB) return fail("database_unavailable", 503, "Ownership claims are unavailable.");
+      return await claimOwnerListing(request, env);
     }
     if (path === "/api/owner/competitors" && request.method === "GET") {
       if (!env.DB) return fail("database_unavailable", 503, "Competitor research is unavailable.");
