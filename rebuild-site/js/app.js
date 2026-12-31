@@ -22,7 +22,7 @@ function textNode(tag,className,value) {
  return element;
 }
 function ownerErrorMessage(error,fallback) {
- const message=String(ownerErrorMessage(error,"")).trim();
+ const message=String(error?.message||"").trim();
  if(!message)return fallback;
  if(/^(?:[a-z0-9_-]+\/){1,2}[a-z0-9_-]+$/i.test(message))return fallback;
  if(/^(?:firebase|session|identity|provider|internal|database|sql|worker|cloudflare)[/:_-]/i.test(message))return fallback;
