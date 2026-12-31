@@ -192,6 +192,146 @@ async function loadPublicListing() {
  }catch{}
 }
 
+
+async function loadOwnerAnalytics() {
+ const panel=document.querySelector("[data-owner-analytics]");
+ if(!panel)return;
+ const message=panel.querySelector("[data-report-message]");
+ const daysSelect=panel.querySelector("[data-report-days]");
+ const load=async()=>{
+  if(message)message.textContent="Loading verified Discover activity…";
+  try{
+   const token=await getDiscoverToken();
+   const days=Number(daysSelect?.value||30);
+   const response=await fetch("/api/owner/analytics?days="+days,{
+    headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"
+   });
+   const payload=await response.json().catch(()=>({}));
+   if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"The report could not be loaded.");
+   const summary=payload.summary||{};
+   const number=value=>Number(value||0).toLocaleString("en-US");
+   panel.querySelectorAll("[data-metric]").forEach(node=>{
+    const key=node.dataset.metric;
+    if(key==="ctr"){
+     const impressions=Number(summary.impressions||0),clicks=Number(summary.outbound_clicks||0);
+     node.textContent=impressions>0?((clicks/impressions)*100).toFixed(2)+"%":"—";
+    }else node.textContent=number(summary[key]);
+   });
+   const period=panel.querySelector("[data-report-period]");
+   if(period)period.textContent="Last "+payload.period_days+" days";
+   const refreshed=panel.querySelector("[data-report-last-refresh]");
+   if(refreshed){
+    const d=payload.generated_at?new Date(payload.generated_at):new Date();
+    refreshed.textContent="Updated "+new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeStyle:"short"}).format(d);
+   }
+   const sourceWrap=panel.querySelector("[data-report-sources]");
+   if(sourceWrap){
+    sourceWrap.replaceChildren();
+    const entries=[
+     ["Discover analytics","connected"],
+     ["Google Search Console",payload.integrations?.google_search_console||"not_connected"],
+     ["Google Analytics",payload.integrations?.google_analytics||"not_connected"],
+     ["Social platforms",payload.integrations?.social_platforms||"not_connected"],
+     ["External conversions",payload.integrations?.external_conversions||"not_connected"]
+    ];
+    entries.forEach(([label,status])=>{
+     const row=document.createElement("div");row.className="source-status-row";
+     const name=textNode("span","",label);
+     const state=textNode("strong","source-state "+(status==="connected"?"is-connected":"is-unavailable"),status==="connected"?"Connected":status==="not_connected"?"Not connected":status.replaceAll("_"," "));
+     row.append(name,state);sourceWrap.append(row);
+    });
+   }
+   const chart=panel.querySelector("[data-report-chart]");
+   const labels=panel.querySelector("[data-report-chart-labels]");
+   if(chart&&labels){
+    chart.replaceChildren();labels.replaceChildren();
+    const byDate=new Map();
+    (payload.time_series||[]).forEach(row=>{
+     const key=String(row.metric_date||"");
+     if(!key)return;
+     const val=byDate.get(key)||{views:0,impressions:0,clicks:0};
+     val.views+=Number(row.views||0);val.impressions+=Number(row.impressions||0);val.clicks+=Number(row.outbound_clicks||0);
+     byDate.set(key,val);
+    });
+    const series=[...byDate.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+    if(!series.length){
+     chart.append(textNode("div","chart-placeholder","No measured events in this period yet."));
+    }else{
+     const max=Math.max(1,...series.map(([,v])=>v.views+v.clicks));
+     series.forEach(([date,value])=>{
+      const day=document.createElement("div");day.className="report-bar-group";
+      const bar=document.createElement("div");bar.className="report-bar";
+      const height=Math.max(3,Math.round(((value.views+value.clicks)/max)*100));
+      bar.style.height=height+"%";
+      bar.title=date+" · "+value.views+" views · "+value.clicks+" outbound clicks";
+      day.append(bar);chart.append(day);
+      const label=textNode("span","",date.slice(5));labels.append(label);
+     });
+    }
+   }
+   if(message){
+    message.textContent=payload.data_state==="measured"
+     ?"This report contains measured Discover activity for "+(payload.sites?.length||0)+" verified listing(s). External metrics are shown separately."
+     :payload.data_state==="no_owned_listings"
+      ?"No published listing is linked to this verified account yet. Claim or verify ownership before expecting owner metrics."
+      :"No measured activity has been recorded for this period yet. The report will update as valid visitors interact with your published listings.";
+   }
+  }catch(error){
+   if(message)message.textContent=(error?.message||"Sign in with a verified Firebase account to view private reports.")+" Open Sign in to continue.";
+  }
+ };
+ await load();
+ if(daysSelect&&!daysSelect.dataset.bound){
+  daysSelect.dataset.bound="true";
+  daysSelect.addEventListener("change",()=>void load());
+ }
+}
+
+async function loadOwnerCampaigns() {
+ const panel=document.querySelector("[data-owner-campaigns]");
+ if(!panel)return;
+ const message=panel.querySelector("[data-campaign-list-message]");
+ const list=panel.querySelector("[data-campaign-list]");
+ if(!list)return;
+ try{
+  const token=await getDiscoverToken();
+  const response=await fetch("/api/owner/campaigns",{headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"});
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Campaign history could not be loaded.");
+  list.replaceChildren();
+  const campaigns=payload.campaigns||[];
+  if(!campaigns.length){
+   list.append(textNode("div","catalog-empty","No campaign drafts or active promotions yet."));
+   if(message)message.textContent="Campaign history is based on saved D1 records. Create a draft to see its package, article rewards and status here.";
+   return;
+  }
+  campaigns.forEach(campaign=>{
+   const card=document.createElement("article");card.className="owner-campaign-card";
+   const top=document.createElement("div");top.className="owner-campaign-top";
+   const detail=document.createElement("div");
+   detail.append(textNode("div","kicker",String(campaign.package_id||"").toUpperCase()+" SPOTLIGHT"));
+   detail.append(textNode("h3","",campaign.campaign_name||campaign.website_name||"Campaign"));
+   detail.append(textNode("p","",campaign.website_name||"Linked listing"));
+   const status=textNode("span","campaign-status status-"+String(campaign.status||"draft"),String(campaign.status||"draft").replaceAll("_"," "));
+   top.append(detail,status);
+   const amount=(Number(campaign.budget_cents||0)/100).toLocaleString("en-US",{style:"currency",currency:"USD"});
+   const meta=document.createElement("div");meta.className="owner-campaign-meta";
+   meta.append(textNode("span","",amount),textNode("span","",Number(campaign.duration_days||0)+" days"),textNode("span","",Number(campaign.articles_published||0)+" / "+Number(campaign.article_slots||0)+" articles published"));
+   card.append(top,meta);
+   if(campaign.starts_at||campaign.ends_at){
+    card.append(textNode("p","owner-campaign-dates",(campaign.starts_at||"Start pending")+" → "+(campaign.ends_at||"End pending")));
+   }
+   if(campaign.status==="draft"||campaign.status==="pending_payment"){
+    card.append(textNode("p","owner-campaign-note","Draft saved. No payment has been created or captured."));
+   }
+   list.append(card);
+  });
+  if(message)message.textContent=campaigns.length+" saved campaign record(s) returned from Discover.";
+ }catch(error){
+  if(message)message.textContent=(error?.message||"Sign in with a verified account to view campaigns.")+" Open Sign in to continue.";
+ }
+}
+
 function render(){
  let html;
  if(path.startsWith("/studio/")) html=renderStudio(path);
@@ -408,3 +548,5 @@ render();
 initDiscoverAnalytics(document);
 void loadPublicCatalog();
 void loadPublicListing();
+void loadOwnerAnalytics();
+void loadOwnerCampaigns();
