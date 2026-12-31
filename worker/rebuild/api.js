@@ -122,7 +122,11 @@ async function organicListings(db, limit = 24, filters = {}) {
   ).bind(category, category, query, query, query, query).all();
 
   const rows = result.results || [];
-  const maxViews = Math.max(0, ...rows.map(row => Number(row.views_30) || 0));
+  const maxViewSignal = Math.max(0, ...rows.map(row => {
+    const views = Number(row.views_30) || 0;
+    const impressions = Number(row.impressions_30) || 0;
+    return impressions > 0 ? views / impressions : views;
+  }));
   const maxGrowth = Math.max(0, ...rows.map(row => {
     const recent = Number(row.views_7) || 0;
     const previousWeekly = (Number(row.views_previous_23) || 0) * 7 / 23;
@@ -140,11 +144,7 @@ async function organicListings(db, limit = 24, filters = {}) {
     const impressions = Number(site.impressions_30) || 0;
     const viewRate = impressions > 0 ? views / impressions : views;
     const score =
-      normalize(viewRate, maxViews ? Math.max(...rows.map(row => {
-        const v = Number(row.views_30) || 0;
-        const imp = Number(row.impressions_30) || 0;
-        return imp > 0 ? v / imp : v;
-      })) : 0) * 25 +
+      normalize(viewRate, maxViewSignal) * 25 +
       normalize(growthSignal, maxGrowth) * 20 +
       normalize(site.search_clicks_30, maxSearch) * 15 +
       normalize(site.shares_30, maxShares) * 15 +
@@ -366,7 +366,7 @@ async function ownerAnalytics(request, env, url) {
 
   const series = await env.DB.prepare(
     "SELECT e.site_id,date(e.created_at) AS metric_date," +
-    "SUM(CASE WHEN e.event_type='listing_impression' THEN 1 ELSE 0 END) AS impressions," +
+    "SUM(CASE WHEN e.event_type IN ('listing_impression','campaign_impression') THEN 1 ELSE 0 END) AS impressions," +
     "SUM(CASE WHEN e.event_type='listing_view' THEN 1 ELSE 0 END) AS views," +
     "SUM(CASE WHEN e.event_type='outbound_click' THEN 1 ELSE 0 END) AS outbound_clicks," +
     "SUM(CASE WHEN e.event_type='search_result_click' THEN 1 ELSE 0 END) AS search_result_clicks," +
