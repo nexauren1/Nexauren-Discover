@@ -23,7 +23,9 @@
     "FIREBASE_PROJECT_ID": "studio-5739835328-3b0c7",
     "FIREBASE_WEB_APP_ID": "1:905571797091:web:ae41bfedcea8bd0363d056",
     "DIRECTORY_ROBOTS": "noindex,nofollow",
-    "DIRECTORY_CANONICAL_ORIGIN": "https://test.nexaurenstory.com"
+    "DIRECTORY_CANONICAL_ORIGIN": "https://test.nexaurenstory.com",
+    "PAYPAL_ENVIRONMENT": "sandbox",
+    "PAYPAL_WEBHOOK_URL": "https://test.nexaurenstory.com/api/payments/webhook"
   },
   "routes": [
     {
@@ -52,5 +54,6 @@
     ]
   },
   "workers_dev": false,
-  "preview_urls": false
+  "preview_urls": false,
+  "account_id": "279834cb85fbe2e07f816487594d0537"
 }
