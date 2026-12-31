@@ -122,10 +122,10 @@ function checkoutPage(id){
 }
 
 function paymentResult(cancelled){
- const title=cancelled?"Payment not completed":"Payment verification pending";
- const description=cancelled?"The checkout was cancelled. Check the payment record before trying again.":"You returned from the payment provider. This page does not prove payment capture.";
- const note=cancelled?"No campaign will be activated from this return page.":"Discover must verify the PayPal capture and webhook before marking a payment as approved.";
- return pageIntro("PAYMENT STATUS",title,description)+'<main class="container"><section class="auth-wrap"><div class="auth-note">'+esc(note)+'</div><div class="detail-actions"><a class="button button-primary" href="/studio/billing/">View billing & payments</a><a class="button button-secondary" href="/studio/">Return to Studio</a></div></section></main>';
+ const title=cancelled?"Payment not completed":"Verifying Sandbox payment";
+ const description=cancelled?"The PayPal checkout was cancelled. No campaign has been activated.":"Discover is checking the PayPal order and capture directly with PayPal Sandbox.";
+ const status=cancelled?"No campaign will be activated from this return page.":"Waiting for server-side capture verification…";
+ return pageIntro("PAYMENT STATUS",title,description)+'<main class="container"><section class="auth-wrap"><div class="eyebrow">PAYPAL SANDBOX</div><div class="auth-note" '+(cancelled?'':'data-paypal-capture-status role="status" aria-live="polite"')+'>'+esc(status)+'</div><div class="detail-actions"><a class="button button-primary" href="/studio/billing/">View billing & payments</a><a class="button button-secondary" href="/studio/campaigns/">Return to campaigns</a></div></section></main>';
 }
 
 function adminPage(){
