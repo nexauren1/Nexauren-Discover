@@ -1272,6 +1272,18 @@ export async function handleRebuildApi(request, env) {
   } catch (error) {
     const status = Number(error?.status) || 500;
     const code = String(error?.code || error?.message || "request_failed");
+    const safeMessages = {
+      paypal_credentials_required: "Add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET as Cloudflare Worker secrets for the test Worker.",
+      paypal_sandbox_only: "Discover checkout is restricted to PayPal Sandbox.",
+      paypal_sandbox_auth_failed: "PayPal Sandbox rejected these credentials. Check that both values belong to the Sandbox app.",
+      paypal_webhook_url_not_configured: "The Sandbox webhook URL is missing from the test Worker configuration.",
+      paypal_webhook_registration_failed: "PayPal could not register the Discover Sandbox webhook. Check the Sandbox app permissions.",
+      paypal_order_not_approved: "Approve the PayPal Sandbox order before returning to Discover.",
+      paypal_order_amount_mismatch: "The PayPal order amount did not match the saved campaign budget.",
+      paypal_capture_pending: "PayPal has not confirmed a completed capture yet.",
+      paypal_capture_not_verified: "PayPal did not return a completed capture for this campaign."
+    };
+    if (safeMessages[code]) return fail(code, status, safeMessages[code]);
     if (status >= 500) {
       // Keep technical details and SQL errors out of public responses.
       return fail("service_error", status, "Discover could not complete this request safely. Please try again later.");
