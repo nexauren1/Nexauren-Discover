@@ -606,10 +606,10 @@ async function ownerAnalytics(request, env, url) {
 async function ownerCampaigns(request, env) {
   const user = await userFrom(request, env);
   const result = await env.DB.prepare(
-    "SELECT c.id,c.site_id,s.slug,s.website_name,c.campaign_name,c.objective,c.audience_region,c.placement,c.package_id,c.budget_cents,c.currency,c.duration_days,c.badge,c.articles_entitled,c.status,c.starts_at,c.ends_at,c.created_at," +
+    "SELECT c.id,c.site_id,s.slug,s.website_name,c.campaign_name,c.objective,c.audience_region,c.placement,c.package_id,c.budget_cents,c.currency,c.duration_days,c.badge,c.articles_entitled,c.status,c.starts_at,c.ends_at,c.created_at,p.status AS payment_status," +
     "(SELECT COUNT(*) FROM nd_campaign_article_entitlements a WHERE a.campaign_id=c.id) AS article_slots," +
     "(SELECT COUNT(*) FROM nd_campaign_article_entitlements a WHERE a.campaign_id=c.id AND a.status='published') AS articles_published " +
-    "FROM nd_campaigns c JOIN directory_sites s ON s.id=c.site_id WHERE c.owner_user_id=? ORDER BY c.created_at DESC LIMIT 100"
+    "FROM nd_campaigns c JOIN directory_sites s ON s.id=c.site_id LEFT JOIN nd_campaign_payments p ON p.campaign_id=c.id WHERE c.owner_user_id=? ORDER BY c.created_at DESC LIMIT 100"
   ).bind(user.id).all();
   const origin = new URL(request.url).origin;
   const campaigns = (result.results || []).map(campaign => {
@@ -1464,7 +1464,7 @@ export async function handleRebuildApi(request, env) {
       paypal_webhook_registration_failed: "We could not prepare secure checkout. No payment has been taken.",
       paypal_permissions_missing: "PayPal Sandbox rejected the request because this REST app may not have the required checkout or webhook permissions. No payment has been taken.",
       paypal_resource_not_found: "PayPal Sandbox could not find a checkout resource linked to this request. No payment has been taken.",
-      paypal_request_invalid: "PayPal Sandbox rejected the checkout details. Check the Sandbox merchant account and order configuration. No payment has been taken.",
+      paypal_request_invalid: "PayPal could not confirm this checkout attempt. A capture may still be pending. Check Billing & Payments before trying again. Do not submit another payment until its status is reconciled.",
       paypal_rate_limited: "PayPal Sandbox is temporarily limiting requests. Please try again later. No payment has been taken.",
       paypal_request_failed: "PayPal Sandbox could not process the checkout request. Check the Sandbox app and merchant account. No payment has been taken.",
       paypal_unreachable: "We could not reach PayPal Sandbox. No payment has been taken.",
