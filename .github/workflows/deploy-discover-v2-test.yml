@@ -1,0 +1,89 @@
+name: Deploy Discover v2 to isolated test Worker
+
+on:
+  push:
+    branches:
+      - implement/discover-platform-v2-20261231
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexauren-discover-v2-test
+  cancel-in-progress: false
+
+jobs:
+  deploy-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout approved implementation branch
+        uses: actions/checkout@v4
+        with:
+          ref: implement/discover-platform-v2-20261231
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Enforce test-only deployment target
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const config = JSON.parse(fs.readFileSync("wrangler.discover-v2-test.jsonc", "utf8"));
+          if (config.name !== "nexauren-discover") throw new Error("Wrong Worker name.");
+          if (config.main !== "./worker/rebuild-test.js") throw new Error("Wrong Worker entry point.");
+          if (config.assets?.directory !== "./rebuild-site") throw new Error("Wrong assets directory.");
+          if (config.routes?.length !== 1 || config.routes[0].pattern !== "test.nexaurenstory.com") {
+            throw new Error("Refusing any route other than test.nexaurenstory.com.");
+          }
+          if (config.d1_databases?.length !== 1 ||
+              config.d1_databases[0].database_name !== "discover-test-db" ||
+              config.d1_databases[0].database_id !== "6a17feac-47fb-40f5-a4e2-d8c171a16954") {
+            throw new Error("Refusing any database other than the dedicated Discover test D1.");
+          }
+          if (config.vars?.DIRECTORY_CANONICAL_ORIGIN !== "https://test.nexaurenstory.com") {
+            throw new Error("Staging canonical origin mismatch.");
+          }
+          console.log("PASS: dedicated test Worker, test hostname and test D1 only.");
+          NODE
+
+      - name: Run Worker and browser module checks
+        run: |
+          node --check worker/rebuild-test.js
+          node --check worker/rebuild/api.js
+          node --check worker/discover/auth.js
+          node --input-type=module --check < rebuild-site/js/app.js
+          node --input-type=module --check < rebuild-site/js/firebase-auth.js
+          node --input-type=module --check < rebuild-site/js/pages/account.js
+          node --input-type=module --check < rebuild-site/js/pages/studio.js
+          node --input-type=module --check < rebuild-site/js/pages/public.js
+          node --test test/discover-v2-contract.test.mjs
+
+      - name: Install Wrangler
+        run: npm install --global wrangler@4
+
+      - name: Deploy only Discover v2 to the test Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: wrangler deploy --config wrangler.discover-v2-test.jsonc
+
+      - name: Verify live staging APIs and mobile experience
+        env:
+          DISCOVER_V2_TEST_URL: https://test.nexaurenstory.com
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+          node scripts/verify-discover-v2-test.mjs
+
+      - name: Preserve mobile verification screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: discover-v2-test-mobile-verification
+          path: discover-v2-test-mobile-home.png
+          if-no-files-found: ignore
+          retention-days: 7
