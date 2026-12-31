@@ -57,7 +57,7 @@ function newCampaign(){
   '<div class="tier-reward-grid"><div><strong data-tier-duration>7 days</strong><small>Featured window</small></div><div><strong data-tier-articles>2 articles</strong><small>Editorial rewards</small></div><div><strong data-tier-kit>Not included</strong><small>Discover Launch Kit</small></div></div>'+
   '<ul class="tier-benefits" data-tier-benefits><li>Blue luminous product border</li><li>Priority in paid Featured placements</li><li>Expanded verified performance report</li></ul>'+
  '</section>';
- return heading("WORKSPACE / CAMPAIGNS","Create a campaign","Choose a published product, set a budget and see exactly which rewards it unlocks. Campaign checkout stays disabled until the verified Sandbox payment flow is ready.")+
+ return heading("WORKSPACE / CAMPAIGNS","Create a campaign","Choose a published product, set a budget and review the rewards. Checkout uses PayPal Sandbox only.")+
  '<form class="studio-card campaign-builder" data-campaign-form>'+
   '<div class="kicker">CAMPAIGN PLANNER · UP TO US$50</div>'+
   packageCards+
@@ -74,7 +74,7 @@ function newCampaign(){
    '<div class="field full">'+preview+'</div>'+
   '</div>'+
   '<div class="campaign-trust-note"><strong>Clear terms, no invented results.</strong><p>Paid campaigns receive priority in clearly labelled Sponsored areas. Payment does not buy organic ranking, Google ranking, guaranteed traffic, clicks or sales. Blog articles are original editorial work and require factual review.</p></div>'+
-  '<div class="form-actions"><a class="button button-secondary" href="/studio/campaigns/">Cancel</a><button class="button button-primary" type="submit">Save campaign draft ↗</button></div>'+
+  '<div class="form-actions"><a class="button button-secondary" href="/studio/campaigns/">Cancel</a><button class="button button-primary" type="submit">Create & continue to PayPal Sandbox ↗</button></div>'+
   '<div class="inline-message" data-campaign-message role="status" aria-live="polite"></div>'+
  '</form>';
 }
