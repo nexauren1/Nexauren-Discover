@@ -5,7 +5,7 @@ const navGroups=[
   ["/studio/","▦","Overview"],
   ["/studio/listings/","◇","My Listings"],
   ["/studio/competitors/","⌁","Competitors"],
-  ["/studio/campaigns/","↗","Campaigns"],
+  ["/studio/campaigns/","↗","Promote"],
   ["/studio/analytics/","◷","Performance"]
  ]],
  ["ACCOUNT",[
@@ -79,87 +79,33 @@ function newListing(){
 }
 
 function campaignsPage(){
- return heading("WORKSPACE / CAMPAIGNS","Campaigns","Manage real campaign drafts, verified payment states and editorial rewards.",'<a class="button button-primary" href="/studio/campaigns/new/">＋ Create campaign</a>')+
+ return heading("GROWTH / PROMOTION","Promote a product","Choose a product, set one total budget and see the promotions linked to your account.",'<a class="button button-primary" href="/studio/campaigns/new/">＋ New promotion</a>')+
  '<section class="studio-card owner-data-panel" data-owner-campaigns><div class="panel-loading"><span class="loading-dot"></span> Loading your campaigns…</div><div class="owner-data-message" data-campaign-list-message role="status"></div><div class="owner-campaign-list" data-campaign-list></div></section>';
 }
 function newCampaign(){
- const packageCards='<div class="campaign-package-grid">'+
-  '<article class="package-mini" data-package-card="quick"><span class="package-tag">ENTRY</span><strong>Quick Highlight</strong><b>US$1–4.99</b><small>3 days · Basic highlighted card · No articles</small></article>'+
-  '<article class="package-mini" data-package-card="blue"><span class="package-tag">BLUE GLOW</span><strong>Blue Spotlight</strong><b>US$5–9.99</b><small>7 days · Blue badge · 2 original articles</small></article>'+
-  '<article class="package-mini" data-package-card="gold"><span class="package-tag">GOLD PRESTIGE</span><strong>Gold Spotlight</strong><b>US$10–19.99</b><small>14 days · Gold badge · 2 articles · Launch Kit</small></article>'+
-  '<article class="package-mini" data-package-card="diamond"><span class="package-tag">DIAMOND ELITE</span><strong>Diamond Spotlight</strong><b>US$20–50</b><small>30 days · Diamond badge · 10 articles · Full Launch Kit</small></article>'+
- '</div>';
- const preview='<section class="tier-preview tier-blue" data-tier-preview data-tier="blue" aria-live="polite">'+
-  '<div class="tier-preview-top"><div><div class="kicker">PACKAGE INCLUDED IN YOUR BUDGET</div><h3 data-tier-name>Blue Spotlight</h3><p data-tier-description>A luminous blue identity plus two original blog articles.</p></div><span class="tier-badge blue" data-tier-badge>BLUE GLOW</span></div>'+
-  '<div class="tier-reward-grid"><div><strong data-tier-duration>7 days</strong><small>Promotion period</small></div><div><strong data-tier-articles>2 articles</strong><small>Editorial rewards</small></div><div><strong data-tier-kit>Not included</strong><small>Launch Kit</small></div></div>'+
-  '<ul class="tier-benefits" data-tier-benefits><li>Blue luminous product border</li><li>Priority in paid Featured placements</li><li>Expanded verified performance report</li></ul>'+
- '</section>';
- return heading("WORKSPACE / CAMPAIGNS","Create a campaign","Follow the steps below. Your full budget is a one-time payment, not a daily or monthly subscription.")+
- '<form class="studio-card campaign-builder" data-campaign-form>'+
-  '<section class="campaign-step">'+
-   '<div class="campaign-step-heading"><span class="campaign-step-number">01</span><div><div class="kicker">CAMPAIGN SETUP</div><h2>Choose what to promote</h2><p>Start with the product and the goal. You can review everything before payment.</p></div></div>'+
-   '<div class="campaign-fields">'+
-    '<div class="field full"><label for="campaignName">Campaign name</label><input id="campaignName" required minlength="3" maxlength="80" placeholder="e.g. Product launch"></div>'+
-    '<div class="field full"><label for="campaignListing">Product to promote</label><select id="campaignListing" required><option value="">Select a product from your account</option></select><small>Only published products verified as belonging to your account can be promoted.</small></div>'+
-    '<div class="field"><label for="campaignObjective">Main objective</label><select id="campaignObjective"><option value="discovery">Help people discover my product</option><option value="visibility">Increase product visibility</option><option value="traffic">Send visitors to my website</option></select></div>'+
-    '<div class="field"><label for="campaignRegion">Audience region</label><select id="campaignRegion"><option value="global">Global</option><option value="africa">Africa</option><option value="europe">Europe</option><option value="north_america">North America</option><option value="asia_pacific">Asia-Pacific</option><option value="latin_america">Latin America</option></select></div>'+
-   '</div>'+
-  '</section>'+
-  '<section class="campaign-step">'+
-   '<div class="campaign-step-heading"><span class="campaign-step-number">02</span><div><div class="kicker">TOTAL CAMPAIGN BUDGET</div><h2>Set the amount you want to spend</h2><p>Your budget automatically selects the matching package and promotion period.</p></div></div>'+
-   '<div class="campaign-budget-panel">'+
-    '<div class="budget-selection-row">'+
-     '<label class="budget-input-control" for="campaignBudgetInput"><span>Enter total budget</span><span class="budget-number-wrap"><span>US$</span><input id="campaignBudgetInput" type="number" min="1" max="50" step="0.5" value="5.00" inputmode="decimal" aria-label="Exact campaign budget in US dollars"></span></label>'+
-     '<div class="budget-total-display"><span>ONE-TIME TOTAL</span><strong data-budget-value>US$5.00</strong><small>No recurring charge</small></div>'+
-    '</div>'+
-    '<label class="budget-slider-label" for="campaignBudget">Or drag to adjust your budget</label>'+
-    '<input class="range" type="range" min="1" max="50" step="0.5" value="5" id="campaignBudget" aria-label="Campaign budget from 1 to 50 US dollars">'+
-    '<div class="budget-meta"><span>US$1 minimum</span><span>US$50 maximum</span></div>'+
-    '<div class="budget-presets" aria-label="Quick budget choices"><span>Quick choices</span><button type="button" data-budget-preset="3">US$3</button><button type="button" data-budget-preset="7">US$7</button><button type="button" data-budget-preset="15">US$15</button><button type="button" data-budget-preset="35">US$35</button></div>'+
-    '<div class="budget-summary-grid">'+
-     '<div><span>Selected package</span><strong data-tier-summary>Blue Spotlight</strong></div>'+
-     '<div><span>Promotion period</span><strong data-duration-summary>7 days</strong></div>'+
-     '<div><span>Editorial articles</span><strong data-articles-summary>2</strong></div>'+
-     '<div><span>Launch Kit</span><strong data-kit-summary>Not included</strong></div>'+
-     '<div><span>Average per day</span><strong data-budget-average>US$0.71</strong><small>For comparison only. Not charged separately.</small></div>'+
-    '</div>'+
-    '<div class="campaign-budget-note"><strong>The amount above is the full campaign price.</strong><span>It is paid once at checkout. There is no daily billing or automatic renewal.</span></div>'+
-   '</div>'+
-   '<div class="package-bands-heading"><strong>Package levels</strong><span>The highlighted package is selected by your budget.</span></div>'+
+ const packageCards=
+  '<div class="campaign-package-grid compact-package-grid">'+
+   '<article class="package-mini quick" data-package-card="quick"><span class="package-tag">QUICK HIGHLIGHT</span><strong>Quick Highlight</strong><b>US$1–4.99</b><small>3 days · Basic featured card</small><button class="button button-secondary button-small" type="button" data-budget-preset="3">Select</button></article>'+
+   '<article class="package-mini blue" data-package-card="blue"><span class="package-tag">BLUE SPOTLIGHT</span><strong>Blue Spotlight</strong><b>US$5–9.99</b><small>7 days · Blue badge · 2 articles</small><button class="button button-secondary button-small" type="button" data-budget-preset="7.5">Select</button></article>'+
+   '<article class="package-mini gold" data-package-card="gold"><span class="package-tag">GOLD SPOTLIGHT</span><strong>Gold Spotlight</strong><b>US$10–19.99</b><small>14 days · Gold badge · 2 articles</small><button class="button button-secondary button-small" type="button" data-budget-preset="15">Select</button></article>'+
+   '<article class="package-mini diamond" data-package-card="diamond"><span class="package-tag">DIAMOND SPOTLIGHT</span><strong>Diamond Spotlight</strong><b>US$20–50</b><small>30 days · Diamond badge · 10 articles</small><button class="button button-secondary button-small" type="button" data-budget-preset="30">Select</button></article>'+
+  '</div>';
+ return heading("GROWTH / PROMOTION","Promote a product","Choose one of your published products and a one-time budget. The promotion starts only after payment is confirmed.")+
+  '<form class="studio-card campaign-builder compact-campaign-builder" data-campaign-form>'+
+   '<div class="field full"><label for="campaignListing">Product</label><select id="campaignListing" required><option value="">Choose a published product</option></select><small>Only products connected to your verified account can be promoted.</small></div>'+
+   '<input id="campaignName" type="hidden" value="Product promotion"><input id="campaignObjective" type="hidden" value="discovery"><input id="campaignRegion" type="hidden" value="global">'+
+   '<div class="campaign-step-heading compact-step-heading"><div><div class="kicker">CHOOSE A PROMOTION</div><h2>Clear prices. Clear rewards.</h2><p>Pick a package, then adjust the exact amount within its range.</p></div></div>'+
    packageCards+
-  '</section>'+
-  '<section class="campaign-step">'+
-   '<div class="campaign-step-heading"><span class="campaign-step-number">03</span><div><div class="kicker">FINAL REVIEW</div><h2>Check your benefits before paying</h2><p>Review the package, duration and included deliverables.</p></div></div>'+
-   preview+
-   '<label class="campaign-confirm"><input id="campaignConfirm" type="checkbox" required><span>I have reviewed the one-time total and the benefits included in this package.</span></label>'+
-   '<div class="campaign-trust-note"><strong>Transparent promotion.</strong><p>Paid campaigns are labelled Sponsored. Payment does not buy organic ranking, Google ranking, guaranteed traffic, clicks or sales. Editorial articles are original work and are subject to factual review.</p></div>'+
-  '</section>'+
-  '<div class="form-actions"><a class="button button-secondary" href="/studio/campaigns/">Cancel</a><button class="button button-primary" type="submit">Confirm budget & continue to payment ↗</button></div>'+
-  '<div class="inline-message" data-campaign-message role="status" aria-live="polite"></div>'+
- '</form>';
-}
-function analyticsPage(){
- return heading("WORKSPACE / ANALYTICS","Performance report","See what real visitors do on Nexauren Discover. External search and social metrics stay separate until connected.")+
- '<section class="studio-card owner-report" data-owner-analytics>'+
-  '<div class="report-toolbar"><div><div class="kicker">MEASURED ACTIVITY · FIRST-PARTY DATA</div><p class="report-period" data-report-period>Last 30 days</p></div><label class="report-period-select">Period <select data-report-days><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label></div>'+
-  '<div class="report-metrics">'+
-   '<div class="report-metric"><span>Valid impressions</span><strong data-metric="impressions">—</strong><small>Cards rendered in visible placements</small></div>'+
-   '<div class="report-metric"><span>Listing views</span><strong data-metric="views">—</strong><small>Approved listing detail visits</small></div>'+
-   '<div class="report-metric"><span>Outbound clicks</span><strong data-metric="outbound_clicks">—</strong><small>Visits sent to your website</small></div>'+
-   '<div class="report-metric"><span>Search result clicks</span><strong data-metric="search_result_clicks">—</strong><small>Clicks from Discover search</small></div>'+
-   '<div class="report-metric"><span>Share actions / visits</span><strong data-metric="shares">—</strong><small>Share button and tracked link activity</small></div>'+
-   '<div class="report-metric"><span>Saved by visitors</span><strong data-metric="saves">—</strong><small>Save actions recorded on Discover</small></div>'+
-   '<div class="report-metric"><span>Outbound click rate</span><strong data-metric="ctr">—</strong><small>Outbound clicks / visible impressions</small></div>'+
-  '</div>'+
-  '<div class="report-chart-wrap"><div class="report-chart-heading"><div><div class="kicker">ACTIVITY OVER TIME</div><h3>Daily performance</h3></div><span data-report-last-refresh>Not refreshed yet</span></div><div class="report-chart" data-report-chart><div class="chart-placeholder">No measured events yet.</div></div><div class="report-chart-labels" data-report-chart-labels></div></div>'+
-  '<div class="report-channel-wrap"><div class="kicker">ORGANIC VS SPONSORED</div><div class="report-channel-grid">'+
-   '<div class="channel-card organic-channel"><strong>Organic</strong><div class="channel-metrics"><div><span data-channel="organic" data-channel-metric="impressions">—</span><small>Impressions</small></div><div><span data-channel="organic" data-channel-metric="views">—</span><small>Views</small></div><div><span data-channel="organic" data-channel-metric="outbound_clicks">—</span><small>Outbound clicks</small></div></div><small>Unpaid discovery activity</small></div>'+
-   '<div class="channel-card sponsored-channel"><strong>Sponsored</strong><div class="channel-metrics"><div><span data-channel="sponsored" data-channel-metric="impressions">—</span><small>Impressions</small></div><div><span data-channel="sponsored" data-channel-metric="views">—</span><small>Views</small></div><div><span data-channel="sponsored" data-channel-metric="campaign_clicks">—</span><small>Campaign clicks</small></div></div><small>Activity from paid campaigns</small></div>'+
-  '</div></div>'+
-  '<div class="report-sources"><div class="kicker">CONNECTED DATA SOURCES</div><div class="source-status-list" data-report-sources><p>Checking source connections…</p></div></div>'+
-  '<div class="report-disclaimer" data-report-message role="status">Reports only include verified activity collected by Discover. No traffic, sales or external search performance is estimated.</div>'+
-  '<div class="report-footnote">CTR is calculated only when valid impressions and clicks are available. Google Search Console, Google Analytics and social data require separate owner authorization.</div>'+
- '</section>';
+   '<div class="campaign-budget-panel compact-budget-panel">'+
+    '<label class="budget-input-control" for="campaignBudgetInput"><span>Your total budget</span><span class="budget-number-wrap"><span>US$</span><input id="campaignBudgetInput" type="number" min="1" max="50" step="0.5" value="7.50" inputmode="decimal" aria-label="Total promotion budget in US dollars"></span></label>'+
+    '<input id="campaignBudget" type="range" min="1" max="50" step="0.5" value="7.5" aria-label="Adjust total promotion budget">'+
+    '<div class="budget-summary-row"><span>Package <strong data-tier-summary>Blue Spotlight</strong></span><span>Duration <strong data-duration-summary>7 days</strong></span><span>Articles <strong data-articles-summary>2</strong></span><span>Launch Kit <strong data-kit-summary>Not included</strong></span></div>'+
+    '<div class="budget-total-display"><span>ONE-TIME PAYMENT</span><strong data-budget-value>US$7.50</strong></div>'+
+   '</div>'+
+   '<p class="campaign-trust-note compact-trust-note">Sponsored placements are labelled. Payment does not change organic ranking or guarantee traffic or sales. Your promotion activates only after PayPal confirms the payment.</p>'+
+   '<div class="form-actions"><a class="button button-secondary" href="/studio/campaigns/">Cancel</a><button class="button button-primary" type="submit">Continue to secure checkout ↗</button></div>'+
+   '<div class="inline-message" data-campaign-message role="status" aria-live="polite"></div>'+
+  '</form>';
 }
 function competitorsPage(){
  return heading("WORKSPACE / MARKET RESEARCH","Competitor research","Compare your product's public positioning with competitors. Save pricing observations, strengths and market opportunities — never estimated private traffic or sales.")+
@@ -187,9 +133,8 @@ function competitorsPage(){
  notice("Data integrity","Discover cannot see a competitor's private traffic, revenue or customer analytics. This workspace stores public website references and research notes you enter, with the date last reviewed.");
 }
 function billingPage(){
- return heading("FINANCIAL / BILLING","Billing & payments","Check your payment connection and review confirmed campaign payments.")+
- '<section class="studio-card paypal-readiness"><div class="kicker">PAYMENT CONNECTION</div><h2>Secure payment setup</h2><p>Check that your payment provider is ready. Never enter private payment credentials into a message or public form.</p><div class="detail-actions"><button class="button button-primary" type="button" data-paypal-verify>Check payment connection</button><span class="payment-mode-note">SECURE CHECKOUT</span></div><div class="owner-data-message" data-payment-list-message role="status" aria-live="polite">Sign in with a verified account to check the Sandbox connection.</div></section>'+
- '<section class="studio-card owner-data-panel" data-owner-payments><div class="kicker">VERIFIED TRANSACTIONS</div><h2>Payment history</h2><p>Only captures confirmed by PayPal and reconciled by the Discover Worker appear here.</p><div class="owner-payment-list" data-payment-list><div class="panel-loading">Loading payment records…</div></div></section>';
+ return heading("ACCOUNT / PAYMENTS","Payment history","See what you paid, the amount and the current payment status.")+
+ '<section class="studio-card owner-data-panel" data-owner-payments><div class="kicker">YOUR PAYMENTS</div><h2>Transactions</h2><div class="owner-payment-list" data-payment-list aria-live="polite"><div class="panel-loading">Loading payment history…</div></div></section>';
 }
 function settingsPage(){
  return heading("ACCOUNT / SETTINGS","Studio settings","Manage your owner profile, business details, notifications and security.")+notice("Connect your account","Sign in with your verified account to manage your workspace preferences.")+'<a class="button button-primary" href="/login/">Sign in</a>';
@@ -203,9 +148,9 @@ export function renderStudio(path){
  else if(path==="/studio/campaigns/"){content=campaignsPage();title="Campaigns"}
  else if(path==="/studio/campaigns/new/"){content=newCampaign();title="Create Campaign"}
  else if(path==="/studio/competitors/"){content=competitorsPage();title="Competitors"}
- else if(path.startsWith("/studio/campaigns/")){content=notice("Campaign not found","No campaign record is available for this staging workspace.")+emptyState("↗","No campaign details","Create a campaign after connecting an owner account.",'<a class="button button-primary" href="/studio/campaigns/new/">Create campaign</a>');title="Campaign detail"}
+ else if(path.startsWith("/studio/campaigns/")){content=campaignsPage();title="Promote"}
  else if(path==="/studio/analytics/"){content=analyticsPage();title="Analytics"}
- else if(path==="/studio/billing/"){content=billingPage();title="Billing"}
+ else if(path==="/studio/billing/"){content=billingPage();title="Payments"}
 
  else {content=notice("Page not found","This Owner Studio route does not exist. Use the navigation to open a supported workspace page.")+emptyState("⌕","Studio page not found","Return to the Owner Studio overview and choose a valid page.",'<a class="button button-primary" href="/studio/">Back to overview</a>');title="Not found"}
  return shell(path,content,title);

@@ -190,16 +190,28 @@ async function organicListings(db, limit = 24, filters = {}) {
 }
 
 async function featuredCampaigns(db, limit = 8, filters = {}) {
+  const allowTestVisualSimulation = filters.allowTestVisualSimulation === true;
+  const paymentGate = allowTestVisualSimulation
+    ? "(p.status='captured' OR (p.status<>'captured' AND json_extract(c.benefits_json,'$.test_visual_simulation')=1))"
+    : "p.status='captured'";
+  const selectedCampaignGate = allowTestVisualSimulation
+    ? "(p2.status='captured' OR (p2.status<>'captured' AND json_extract(c2.benefits_json,'$.test_visual_simulation')=1))"
+    : "p2.status='captured'";
   const result = await db.prepare(
     "SELECT c.id,c.site_id,c.package_id,c.badge,c.duration_days,c.starts_at,c.ends_at," +
+    "MAX(CASE WHEN p.status<>'captured' AND json_extract(c.benefits_json,'$.test_visual_simulation')=1 THEN 1 ELSE 0 END) AS test_visual_simulation," +
     "s.slug,s.website_name,s.website_url,s.category_slug,s.short_description,s.image_url,s.favicon_url," +
     "SUM(CASE WHEN e.event_type='campaign_impression' THEN 1 ELSE 0 END) AS served_impressions " +
     "FROM nd_campaigns c JOIN directory_sites s ON s.id=c.site_id " +
-    "JOIN nd_campaign_payments p ON p.campaign_id=c.id AND p.status='captured' " +
+    "JOIN nd_campaign_payments p ON p.campaign_id=c.id AND " + paymentGate + " " +
     "LEFT JOIN nd_analytics_events e ON e.campaign_id=c.id AND e.created_at>=datetime('now','-1 day') " +
     "WHERE c.status='active' AND s.status='published' AND datetime(c.starts_at)<=datetime('now') AND datetime(c.ends_at)>datetime('now') " +
     "AND (?='' OR s.category_slug=?) " +
     "AND (?='' OR instr(lower(s.website_name),lower(?))>0 OR instr(lower(s.short_description),lower(?))>0 OR instr(lower(s.tags_json),lower(?))>0) " +
+    "AND c.id=(SELECT c2.id FROM nd_campaigns c2 JOIN nd_campaign_payments p2 ON p2.campaign_id=c2.id " +
+    "WHERE c2.site_id=c.site_id AND c2.status='active' AND datetime(c2.starts_at)<=datetime('now') AND datetime(c2.ends_at)>datetime('now') " +
+    "AND " + selectedCampaignGate + " " +
+    "ORDER BY CASE c2.package_id WHEN 'diamond' THEN 4 WHEN 'gold' THEN 3 WHEN 'blue' THEN 2 ELSE 1 END DESC,c2.created_at DESC LIMIT 1) " +
     "GROUP BY c.id ORDER BY CASE c.package_id WHEN 'diamond' THEN 4 WHEN 'gold' THEN 3 WHEN 'blue' THEN 2 ELSE 1 END DESC, " +
     "served_impressions ASC, c.created_at ASC LIMIT ?"
   ).bind(
@@ -220,6 +232,7 @@ async function featuredCampaigns(db, limit = 8, filters = {}) {
     package: row.package_id,
     badge: row.badge,
     sponsored: true,
+    test_visual_simulation: Number(row.test_visual_simulation) === 1,
     duration_days: Number(row.duration_days),
     starts_at: row.starts_at,
     ends_at: row.ends_at
@@ -232,7 +245,7 @@ async function catalog(request, env, url) {
   const category = String(url.searchParams.get("category") || "").trim().slice(0, 60);
   const sort = String(url.searchParams.get("sort") || "recommended").trim();
   const [featured, organic] = await Promise.all([
-    featuredCampaigns(env.DB, 8, { query, category }),
+    featuredCampaigns(env.DB, 8, { query, category, allowTestVisualSimulation: String(env.DIRECTORY_CANONICAL_ORIGIN || "") === "https://test.nexaurenstory.com" }),
     organicListings(env.DB, Number.isFinite(limit) ? limit : 24, { query, category, sort })
   ]);
   return json({
@@ -269,9 +282,14 @@ async function listingDetail(env, url) {
     const parsed = new URL(row.website_url);
     if (parsed.protocol === "https:") destination = parsed.href;
   } catch {}
+  const allowTestVisualSimulation = String(env.DIRECTORY_CANONICAL_ORIGIN || "") === "https://test.nexaurenstory.com";
+  const detailPaymentGate = allowTestVisualSimulation
+    ? "(p.status='captured' OR (p.status<>'captured' AND json_extract(c.benefits_json,'$.test_visual_simulation')=1))"
+    : "p.status='captured'";
   const promotion = await env.DB.prepare(
-    "SELECT c.id,c.package_id,c.badge,c.duration_days,c.ends_at FROM nd_campaigns c " +
-    "JOIN nd_campaign_payments p ON p.campaign_id=c.id AND p.status='captured' " +
+    "SELECT c.id,c.package_id,c.badge,c.duration_days,c.ends_at,"+
+    "CASE WHEN p.status<>'captured' AND json_extract(c.benefits_json,'$.test_visual_simulation')=1 THEN 1 ELSE 0 END AS test_visual_simulation FROM nd_campaigns c " +
+    "JOIN nd_campaign_payments p ON p.campaign_id=c.id AND " + detailPaymentGate + " " +
     "WHERE c.site_id=? AND c.status='active' AND datetime(c.starts_at)<=datetime('now') AND datetime(c.ends_at)>datetime('now') " +
     "ORDER BY CASE c.package_id WHEN 'diamond' THEN 4 WHEN 'gold' THEN 3 WHEN 'blue' THEN 2 ELSE 1 END DESC LIMIT 1"
   ).bind(row.id).first();
@@ -292,7 +310,8 @@ async function listingDetail(env, url) {
         badge: promotion.badge,
         duration_days: Number(promotion.duration_days),
         ends_at: promotion.ends_at,
-        sponsored: true
+        sponsored: true,
+        test_visual_simulation: Number(promotion.test_visual_simulation) === 1
       } : null
     }
   }, 200, { "cache-control": "public, max-age=60, s-maxage=120" });
@@ -611,23 +630,10 @@ async function ownerCampaigns(request, env) {
     "(SELECT COUNT(*) FROM nd_campaign_article_entitlements a WHERE a.campaign_id=c.id AND a.status='published') AS articles_published " +
     "FROM nd_campaigns c JOIN directory_sites s ON s.id=c.site_id LEFT JOIN nd_campaign_payments p ON p.campaign_id=c.id WHERE c.owner_user_id=? ORDER BY c.created_at DESC LIMIT 100"
   ).bind(user.id).all();
-  const origin = new URL(request.url).origin;
-  const campaigns = (result.results || []).map(campaign => {
-    const now = Date.now();
-    const starts = campaign.starts_at ? Date.parse(campaign.starts_at) : NaN;
-    const ends = campaign.ends_at ? Date.parse(campaign.ends_at) : NaN;
-    const active = campaign.status === "active" && Number.isFinite(starts) && Number.isFinite(ends) && starts <= now && ends > now;
-    const launchKitEligible = campaign.package_id === "gold" || campaign.package_id === "diamond";
-    return {
-      ...campaign,
-      tracked_url: active && launchKitEligible
-        ? new URL(
-            "/item/" + encodeURIComponent(campaign.slug) + "/?src=share&campaign=" + encodeURIComponent(campaign.id),
-            origin
-          ).href
-        : null
-    };
-  });
+  const campaigns = (result.results || []).map(campaign => ({
+    ...campaign,
+    test_visual_simulation: Number(campaign.test_visual_simulation) === 1
+  }));
   return json({ ok: true, campaigns });
 }
 
@@ -1415,17 +1421,25 @@ async function paypalWebhook(request, env) {
 async function ownerPayments(request, env) {
   const user = await userFrom(request, env);
   const result = await env.DB.prepare(
-    "SELECT p.id,p.campaign_id,p.provider_order_id,p.provider_capture_id,p.provider_capture_status,p.provider_capture_reason," +
-    "p.amount_cents,p.currency,p.status,p.verified_at,p.captured_at,p.created_at,c.campaign_name,c.package_id,s.website_name " +
+    "SELECT p.id,p.campaign_id,p.amount_cents,p.currency,p.status,p.verified_at,p.captured_at,p.created_at," +
+    "c.campaign_name,c.package_id,s.website_name " +
     "FROM nd_campaign_payments p JOIN nd_campaigns c ON c.id=p.campaign_id " +
     "JOIN directory_sites s ON s.id=c.site_id WHERE c.owner_user_id=? ORDER BY p.created_at DESC LIMIT 100"
   ).bind(user.id).all();
   return json({
     ok: true,
-    mode: "sandbox",
     payments: (result.results || []).map(row => ({
-      ...row,
-      amount: (Number(row.amount_cents) / 100).toFixed(2)
+      id: row.id,
+      campaign_id: row.campaign_id,
+      amount: (Number(row.amount_cents) / 100).toFixed(2),
+      currency: row.currency || "USD",
+      status: row.status,
+      verified_at: row.verified_at,
+      captured_at: row.captured_at,
+      created_at: row.created_at,
+      campaign_name: row.campaign_name,
+      package_id: row.package_id,
+      website_name: row.website_name
     }))
   });
 }
@@ -1459,7 +1473,7 @@ export async function handleRebuildApi(request, env) {
     }
     if (path === "/api/featured" && request.method === "GET") {
       if (!env.DB) return fail("database_unavailable", 503, "Featured discoveries are temporarily unavailable.");
-      return json({ ok: true, items: await featuredCampaigns(env.DB, 12) });
+      return json({ ok: true, items: await featuredCampaigns(env.DB, 12, { allowTestVisualSimulation: String(env.DIRECTORY_CANONICAL_ORIGIN || "") === "https://test.nexaurenstory.com" }) });
     }
     if (path === "/api/analytics/events" && request.method === "POST") {
       if (!env.DB) return fail("database_unavailable", 503, "Analytics collection is unavailable.");

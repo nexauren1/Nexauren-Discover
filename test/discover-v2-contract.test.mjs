@@ -7,6 +7,8 @@ const api = await readFile(new URL("../worker/rebuild/api.js", import.meta.url),
 const auth = await readFile(new URL("../rebuild-site/js/firebase-auth.js", import.meta.url), "utf8");
 const app = await readFile(new URL("../rebuild-site/js/app.js", import.meta.url), "utf8");
 const studio = await readFile(new URL("../rebuild-site/js/pages/studio.js", import.meta.url), "utf8");
+const components = await readFile(new URL("../rebuild-site/js/components.js", import.meta.url), "utf8");
+const styles = await readFile(new URL("../rebuild-site/css/site.css", import.meta.url), "utf8");
 const index = await readFile(new URL("../rebuild-site/index.html", import.meta.url), "utf8");
 const analytics = await readFile(new URL("../rebuild-site/js/analytics.js", import.meta.url), "utf8");
 const favicon96 = await readFile(new URL("../rebuild-site/favicon-96x96.png", import.meta.url));
@@ -212,4 +214,37 @@ test("My Listings includes pending review submissions and hides unavailable edit
   assert.match(studio, /data-owner-submissions/);
   assert.match(app, /data-owner-submission-list/);
   assert.doesNotMatch(app, /Edit details/);
+});
+test("public discovery navigation is separate from creator promotion tools", () => {
+  assert.equal(components.includes('["/pricing/","Campaigns"]'), false);
+  assert.ok(components.includes("For creators"));
+  assert.ok(studio.includes('"Promote"'));
+});
+test("owner billing shows payment history only, never PayPal setup diagnostics", () => {
+  assert.equal(studio.includes("data-paypal-verify"), false);
+  assert.equal(studio.includes("Secure payment setup"), false);
+  assert.equal(app.includes("Checking PayPal credentials"), false);
+  assert.ok(studio.includes("Payment history"));
+});
+test("owner campaign cards do not expose tracked campaign-page links", () => {
+  assert.equal(app.includes("tracked_url"), false);
+  assert.equal(api.includes("tracked_url"), false);
+});
+test("test visual previews are staging-only and never settle real payments", () => {
+  assert.ok(api.includes("allowTestVisualSimulation"));
+  assert.ok(api.includes("https://test.nexaurenstory.com"));
+  assert.ok(api.includes("p.status='captured'"));
+  assert.ok(api.includes("json_extract(c.benefits_json,'$.test_visual_simulation')"));
+  assert.ok(app.includes("SPONSORED · TEST PREVIEW"));
+  assert.ok(app.includes("isSponsored&&!item.test_visual_simulation"));
+});
+test("featured catalogue selects only the highest campaign per product", () => {
+  assert.ok(api.includes("c.id=(SELECT c2.id"));
+  assert.ok(api.includes("c2.site_id=c.site_id"));
+  assert.ok(api.includes("WHEN 'diamond' THEN 4 WHEN 'gold' THEN 3 WHEN 'blue' THEN 2"));
+});
+test("product cards have a resilient visual fallback when a preview image fails", () => {
+  assert.ok(app.includes("live-card-placeholder"));
+  assert.ok(app.includes('referrerPolicy="no-referrer"'));
+  assert.ok(styles.includes(".live-card-placeholder"));
 });
