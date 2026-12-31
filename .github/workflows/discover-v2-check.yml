@@ -1,0 +1,44 @@
+name: Discover v2 staging contract checks
+
+on:
+  push:
+    branches:
+      - implement/discover-platform-v2-20261231
+  pull_request:
+    branches:
+      - implement/discover-platform-v2-20261231
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout implementation branch
+        uses: actions/checkout@v4
+        with:
+          ref: implement/discover-platform-v2-20261231
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check Worker modules
+        run: |
+          node --check worker/rebuild-test.js
+          node --check worker/rebuild/api.js
+          node --check worker/discover/auth.js
+
+      - name: Check browser modules
+        run: |
+          node --input-type=module --check < rebuild-site/js/app.js
+          node --input-type=module --check < rebuild-site/js/firebase-auth.js
+          node --input-type=module --check < rebuild-site/js/pages/account.js
+          node --input-type=module --check < rebuild-site/js/pages/studio.js
+          node --input-type=module --check < rebuild-site/js/pages/public.js
+
+      - name: Test campaign and product contracts
+        run: node --test test/discover-v2-contract.test.mjs
