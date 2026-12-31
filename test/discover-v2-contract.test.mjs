@@ -63,3 +63,33 @@ test("homepage exposes stable root favicon URLs and staging stays noindex", () =
   assert.match(index, /rel="icon" type="image\/svg\+xml" href="\/favicon\.svg"/);
   assert.match(index, /name="robots" content="noindex,nofollow"/);
 });
+
+test("organic ranking excludes campaign-linked activity and paid slots require captured payment", () => {
+  assert.match(api, /e\.campaign_id IS NULL AND e\.created_at/);
+  assert.match(api, /JOIN nd_campaign_payments p ON p\.campaign_id=c\.id AND p\.status='captured'/);
+  assert.match(api, /CASE c\.package_id WHEN 'diamond' THEN 4 WHEN 'gold' THEN 3 WHEN 'blue' THEN 2/);
+});
+
+test("real catalogue search and public detail are served from published D1 records", () => {
+  assert.match(api, /async function listingDetail/);
+  assert.match(api, /FROM directory_sites WHERE slug=\? AND status='published'/);
+  assert.match(api, /organicListings\(env\.DB,[^\n]*\{ query, category \}\)/);
+  assert.match(app, /fetch\(url/);
+  assert.match(app, /fetch\("\/api\/listing\?slug=/);
+});
+
+test("Owner Studio reads authenticated analytics and campaign records", () => {
+  assert.match(api, /async function ownerAnalytics/);
+  assert.match(api, /async function ownerCampaigns/);
+  assert.match(app, /\/api\/owner\/analytics\?days=/);
+  assert.match(app, /\/api\/owner\/campaigns/);
+  assert.match(studio, /data-owner-analytics/);
+  assert.match(studio, /data-owner-campaigns/);
+});
+
+test("analytics events are session-scoped, origin-checked and rate limited", () => {
+  assert.match(api, /const eventOrigin = request\.headers\.get\("origin"\)/);
+  assert.match(api, /visitor_session_required/);
+  assert.match(api, /event_rate_limited/);
+  assert.match(api, /COUNT\(\*\) AS total FROM nd_analytics_events WHERE visitor_hash/);
+});
