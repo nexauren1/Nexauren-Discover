@@ -32,7 +32,7 @@ function listingsPage(){
  '</section>'+
  '<section class="studio-card claim-listings-panel" data-claimable-listings>'+
   '<div class="kicker">OWNERSHIP VERIFICATION</div><h2>Claim an existing product</h2>'+
-  '<p>When the approved listing's contact email matches your verified Firebase email, you can securely connect it to your Owner Studio.</p>'+
+  '<p>When the approved listing’s contact email matches your verified Firebase email, you can securely connect it to your Owner Studio.</p>'+
   '<div class="owner-data-message" data-claim-list-message role="status">Checking eligible listings…</div>'+
   '<div class="claimable-listings-grid" data-claimable-list></div>'+
  '</section>';
