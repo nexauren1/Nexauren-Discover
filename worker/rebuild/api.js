@@ -625,7 +625,7 @@ async function ownerAnalytics(request, env, url) {
 async function ownerCampaigns(request, env) {
   const user = await userFrom(request, env);
   const result = await env.DB.prepare(
-    "SELECT c.id,c.site_id,s.slug,s.website_name,c.campaign_name,c.objective,c.audience_region,c.placement,c.package_id,c.budget_cents,c.currency,c.duration_days,c.badge,c.articles_entitled,c.status,c.starts_at,c.ends_at,c.created_at,p.status AS payment_status,p.provider_capture_status,p.provider_capture_reason," +
+    "SELECT c.id,c.site_id,s.slug,s.website_name,c.campaign_name,c.objective,c.audience_region,c.placement,c.package_id,c.budget_cents,c.currency,c.duration_days,c.badge,c.articles_entitled,c.status,c.starts_at,c.ends_at,c.created_at,p.status AS payment_status,json_extract(c.benefits_json,'$.test_visual_simulation') AS test_visual_simulation," +
     "(SELECT COUNT(*) FROM nd_campaign_article_entitlements a WHERE a.campaign_id=c.id) AS article_slots," +
     "(SELECT COUNT(*) FROM nd_campaign_article_entitlements a WHERE a.campaign_id=c.id AND a.status='published') AS articles_published " +
     "FROM nd_campaigns c JOIN directory_sites s ON s.id=c.site_id LEFT JOIN nd_campaign_payments p ON p.campaign_id=c.id WHERE c.owner_user_id=? ORDER BY c.created_at DESC LIMIT 100"
