@@ -1,9 +1,18 @@
 import {esc} from "../utils.js";
 import {brand,emptyState} from "../components.js";
 const navGroups=[
- ["WORKSPACE",[["/studio/","▦","Overview"],["/studio/listings/","◇","My Listings"],["/studio/campaigns/","↗","Campaigns"],["/studio/analytics/","⌁","Analytics"]]],
- ["FINANCIAL",[["/studio/billing/","◈","Billing"],["/studio/payments/","▤","Payment History"]]],
- ["ACCOUNT",[["/studio/settings/","⚙","Settings"],["/help/","?","Help Center"]]]
+ ["WORKSPACE",[
+  ["/studio/","▦","Overview"],
+  ["/studio/listings/","◇","My Listings"],
+  ["/studio/competitors/","⌁","Competitors"],
+  ["/studio/campaigns/","↗","Campaigns"],
+  ["/studio/analytics/","◷","Analytics"]
+ ]],
+ ["ACCOUNT",[
+  ["/studio/billing/","◈","Billing & Payments"],
+  ["/studio/settings/","⚙","Settings"],
+  ["/help/","?","Help Center"]
+ ]]
 ];
 function shell(path,content,title){
  const side=navGroups.map(g=>'<div class="sidebar-label '+(g[0]==="WORKSPACE"?"":"spaced")+'">'+g[0]+'</div><nav class="studio-nav">'+g[1].map(n=>'<a href="'+n[0]+'" class="'+(path===n[0]?'active':'')+'"><span class="nav-ico">'+n[1]+'</span>'+n[2]+'</a>').join("")+'</nav>').join("");
@@ -12,7 +21,7 @@ function shell(path,content,title){
 function heading(kicker,title,desc,action){return '<div class="studio-heading"><div><div class="eyebrow">'+esc(kicker)+'</div><h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p></div>'+(action||'')+'</div>'}
 function notice(title,text){return '<div class="workspace-callout"><span class="callout-ico">i</span><div><strong>'+esc(title)+'</strong><p>'+esc(text)+'</p></div></div>'}
 function overview(){
- return heading("YOUR WORKSPACE","A clearer view starts here.","Set up your presence on Discover. Connect an account to manage real listings, campaigns and performance.")+notice("Preview workspace","This test environment does not contain a signed-in owner account. No sample analytics or invented business performance is shown.")+'<div class="studio-grid"><article class="studio-card"><div class="kicker">01 · YOUR PRESENCE</div><h2>Create your first listing</h2><p>Introduce your product, tool, app or business with clear information and useful imagery.</p><a class="card-action" href="/studio/listings/new/">Create a listing ↗</a></article><article class="studio-card"><div class="kicker">02 · GROWTH</div><h2>Plan a campaign</h2><p>Choose an eligible listing, objective, audience, placement and your own budget.</p><a class="card-action" href="/studio/campaigns/new/">Plan a campaign ↗</a></article><article class="studio-card"><div class="kicker">03 · INSIGHTS</div><h2>Understand performance</h2><p>View verified impressions, listing views, outbound clicks and saves after publishing.</p><a class="card-action" href="/studio/analytics/">View analytics ↗</a></article></div><section class="studio-card" style="margin-top:16px"><div class="kicker">GETTING STARTED</div><h2>Your setup checklist</h2><div class="setup-list"><div class="setup-step"><span>1</span><div><strong>Sign in or create an owner account</strong><small>Account verification is required before creating records.</small></div></div><div class="setup-step"><span>2</span><div><strong>Set up your business profile</strong><small>Add an accurate name, website and contact details.</small></div></div><div class="setup-step"><span>3</span><div><strong>Submit a listing for review</strong><small>Approved listings can become eligible for promotion.</small></div></div><div class="setup-step"><span>4</span><div><strong>Review campaign and payment terms</strong><small>Checkout only opens after server-side validation.</small></div></div></div><div style="margin-top:18px"><a class="button button-primary" href="/register/">Create owner account</a></div></section>';
+ return heading("YOUR WORKSPACE","A clearer view starts here.","Set up your presence on Discover. Connect an account to manage real listings, campaigns and performance.")+notice("Preview workspace","This test environment does not contain a signed-in owner account. No sample analytics or invented business performance is shown.")+'<div class="studio-grid"><article class="studio-card"><div class="kicker">01 · YOUR PRESENCE</div><h2>Manage your listings</h2><p>Introduce products and keep their public information accurate and useful.</p><a class="card-action" href="/studio/listings/">Open my listings ↗</a></article><article class="studio-card"><div class="kicker">02 · MARKET POSITION</div><h2>Compare competitors</h2><p>Keep a structured record of public competitor positioning, offers and opportunities.</p><a class="card-action" href="/studio/competitors/">Open competitor research ↗</a></article><article class="studio-card"><div class="kicker">03 · GROWTH</div><h2>Plan a campaign</h2><p>Choose a package, see its rewards and prepare a campaign draft up to US$50.</p><a class="card-action" href="/studio/campaigns/">Manage campaigns ↗</a></article></div><section class="studio-card" style="margin-top:16px"><div class="kicker">GETTING STARTED</div><h2>Your setup checklist</h2><div class="setup-list"><div class="setup-step"><span>1</span><div><strong>Sign in or create an owner account</strong><small>Account verification is required before creating records.</small></div></div><div class="setup-step"><span>2</span><div><strong>Set up your business profile</strong><small>Add an accurate name, website and contact details.</small></div></div><div class="setup-step"><span>3</span><div><strong>Submit a listing for review</strong><small>Approved listings can become eligible for promotion.</small></div></div><div class="setup-step"><span>4</span><div><strong>Review campaign and payment terms</strong><small>Checkout only opens after server-side validation.</small></div></div></div><div style="margin-top:18px"><a class="button button-primary" href="/register/">Create owner account</a></div></section>';
 }
 function listingsPage(){
  return heading("WORKSPACE / LISTINGS","My Listings","Create and manage the public presence of your products, tools, apps and businesses.",'<a class="button button-primary" href="/studio/listings/new/">＋ New listing</a>')+notice("No connected owner account","Your listings will appear here after you sign in. The staging preview does not create fictional listing records or publish anything on your behalf.")+emptyState("◇","No listings yet","Start with a clear name, a useful description and the correct category.",'<a class="button button-primary" href="/studio/listings/new/">Create your first listing</a>');
@@ -78,11 +87,35 @@ function analyticsPage(){
   '<div class="report-footnote">CTR is calculated only when valid impressions and clicks are available. Google Search Console, Google Analytics and social data require separate owner authorization.</div>'+
  '</section>';
 }
-function billingPage(){
- return heading("FINANCIAL / BILLING","Billing","Review campaign charges, receipts and your billing profile.")+notice("Billing is not connected","PayPal Sandbox credentials may be present in the Worker, but checkout is not enabled until the authenticated campaign and verification workflow is complete.")+emptyState("◈","No billing activity","Verified charges and eligible receipts will appear here. Card details are not stored by Discover.",'<a class="button button-secondary" href="/studio/campaigns/new/">Plan a campaign</a>');
+function competitorsPage(){
+ return heading("WORKSPACE / MARKET RESEARCH","Competitor research","Compare your product's public positioning with competitors. Save pricing observations, strengths and market opportunities — never estimated private traffic or sales.")+
+ '<section class="studio-card competitor-workspace">'+
+  '<div class="competitor-form-head"><div><div class="kicker">PRIVATE OWNER RESEARCH</div><h2>Add a competitor</h2><p>Competitor details are private to your account and linked to one of your approved listings.</p></div><span class="competitor-mark">↔</span></div>'+
+  '<form class="competitor-form" data-competitor-form>'+
+   '<div class="form-grid">'+
+    '<div class="field full"><label for="competitorOwnListing">Your product</label><select id="competitorOwnListing" required><option value="">Load your verified listings…</option></select><small>Only published listings owned by your account can be benchmarked.</small></div>'+
+    '<div class="field"><label for="competitorName">Competitor name</label><input id="competitorName" required minlength="2" maxlength="100" placeholder="Company or product name"></div>'+
+    '<div class="field"><label for="competitorUrl">Public website</label><input id="competitorUrl" type="url" required placeholder="https://example.com"></div>'+
+    '<div class="field full"><label for="competitorPricing">Pricing observation</label><textarea id="competitorPricing" maxlength="800" rows="2" placeholder="Publicly listed plan or price. Include the page and date checked."></textarea></div>'+
+    '<div class="field"><label for="competitorStrengths">Visible strengths</label><textarea id="competitorStrengths" maxlength="1200" rows="3" placeholder="What is clearly visible on their public website?"></textarea></div>'+
+    '<div class="field"><label for="competitorOpportunity">Opportunity for your product</label><textarea id="competitorOpportunity" maxlength="1200" rows="3" placeholder="What gap could your product address?"></textarea></div>'+
+    '<div class="field full"><label for="competitorPositioning">Positioning notes</label><textarea id="competitorPositioning" maxlength="1200" rows="2" placeholder="Audience, positioning, features or public messaging."></textarea></div>'+
+   '</div>'+
+   '<div class="form-actions"><span class="kicker">HTTPS WEBSITES ONLY</span><button class="button button-primary" type="submit">Save competitor ↗</button></div>'+
+   '<div class="inline-message" data-competitor-message role="status" aria-live="polite"></div>'+
+  '</form>'+
+ '</section>'+
+ '<section class="studio-card competitor-list-panel" data-owner-competitors>'+
+  '<div class="competitor-list-heading"><div><div class="kicker">YOUR COMPARISON SET</div><h2>Saved competitors</h2></div><label>Filter by your listing <select data-competitor-filter><option value="">All listings</option></select></label></div>'+
+  '<div class="owner-data-message" data-competitor-list-message role="status">Loading competitor records…</div>'+
+  '<div class="competitor-list" data-competitor-list></div>'+
+ '</section>'+
+ notice("Data integrity","Discover cannot see a competitor's private traffic, revenue or customer analytics. This workspace stores public website references and research notes you enter, with the date last reviewed.");
 }
-function paymentsPage(){
- return heading("FINANCIAL / PAYMENT HISTORY","Payment history","Track transaction references, amounts, provider status and receipts.")+notice("No transactions","A browser redirect alone is never treated as proof of payment. Payment records appear only after server-side capture verification and webhook confirmation.")+emptyState("▤","No payment records yet","There are no verified campaign payments in this staging workspace.",'<a class="button button-secondary" href="/studio/">Back to overview</a>');
+function billingPage(){
+ return heading("FINANCIAL / BILLING","Billing & payments","Review verified campaign payment records, receipts and future billing details.")+
+ notice("PayPal Sandbox checkout remains disabled","Campaign drafts can be saved, but a charge is never created until order creation, capture verification and webhook checks are implemented and tested.")+
+ '<section class="studio-card owner-data-panel"><div class="kicker">PAYMENT SAFETY</div><h2>No verified transactions yet</h2><p>Only server-confirmed payment captures will appear here. A return URL or browser success message is not proof of payment.</p></section>';
 }
 function settingsPage(){
  return heading("ACCOUNT / SETTINGS","Studio settings","Manage your owner profile, business details, notifications and security.")+notice("Sign in to manage settings","Account settings are private and require a verified owner session. The staging authentication flow is not enabled.")+'<a class="button button-primary" href="/login/">Sign in</a>';
@@ -95,10 +128,11 @@ export function renderStudio(path){
  else if(path.startsWith("/studio/listings/")&&path.endsWith("/edit/")){content=editListing();title="Edit Listing"}
  else if(path==="/studio/campaigns/"){content=campaignsPage();title="Campaigns"}
  else if(path==="/studio/campaigns/new/"){content=newCampaign();title="Create Campaign"}
+ else if(path==="/studio/competitors/"){content=competitorsPage();title="Competitors"}
  else if(path.startsWith("/studio/campaigns/")){content=notice("Campaign not found","No campaign record is available for this staging workspace.")+emptyState("↗","No campaign details","Create a campaign after connecting an owner account.",'<a class="button button-primary" href="/studio/campaigns/new/">Create campaign</a>');title="Campaign detail"}
  else if(path==="/studio/analytics/"){content=analyticsPage();title="Analytics"}
  else if(path==="/studio/billing/"){content=billingPage();title="Billing"}
- else if(path==="/studio/payments/"){content=paymentsPage();title="Payment History"}
+
  else {content=settingsPage();title="Settings"}
  return shell(path,content,title);
 }
