@@ -143,7 +143,7 @@ export function renderStudio(path){
  else if(path.startsWith("/studio/campaigns/")){content=notice("Campaign not found","No campaign record is available for this staging workspace.")+emptyState("↗","No campaign details","Create a campaign after connecting an owner account.",'<a class="button button-primary" href="/studio/campaigns/new/">Create campaign</a>');title="Campaign detail"}
  else if(path==="/studio/analytics/"){content=analyticsPage();title="Analytics"}
  else if(path==="/studio/billing/"){content=billingPage();title="Billing"}
-
- else {content=settingsPage();title="Settings"}
+ else if(path==="/studio/settings/"){content=settingsPage();title="Settings"}
+ else {content=notice("Page not found","This Owner Studio route does not exist. Use the navigation to open a supported workspace page.")+emptyState("⌕","Studio page not found","Return to the Owner Studio overview and choose a valid page.",'<a class="button button-primary" href="/studio/">Back to overview</a>');title="Not found"}
  return shell(path,content,title);
 }
