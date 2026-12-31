@@ -32,7 +32,7 @@ function ownerErrorMessage(error,fallback) {
 }
 function paypalPendingMessage(reason) {
  const code=String(reason||"").toUpperCase();
- if(code==="PENDING_REVIEW")return "PayPal is still reviewing this capture. Discover checks automatically and will activate the campaign as soon as PayPal confirms the funds. Do not pay again.";
+ if(code==="PENDING_REVIEW")return "PayPal Sandbox has placed this capture under manual review. Check the Business (seller) Sandbox account used by this REST app and turn Payment Review off for normal checkout tests. Discover checks this capture automatically. Do not pay again; the campaign activates only after PayPal reports COMPLETED.";
  if(code==="ECHECK")return "PayPal is waiting for the eCheck to clear. Do not pay again. Discover will activate the campaign only after PayPal confirms the capture.";
  if(code==="ANOTHER_CAMPAIGN_ORDER_IS_PENDING")return "Another PayPal order for this campaign is still unresolved. Do not start another payment.";
  return "PayPal is still processing this capture. The campaign will stay inactive until PayPal confirms settlement. Do not pay again.";
