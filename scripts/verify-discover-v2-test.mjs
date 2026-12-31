@@ -21,7 +21,7 @@ async function json(path, expected = 200) {
 async function visit(path) {
   const response = await page.goto(base + path, { waitUntil: "domcontentloaded", timeout: 30000 });
   if (!response || !response.ok()) throw new Error(path + " did not load successfully.");
-  await page.waitForSelector("#app .shell", { timeout: 20000 });
+  await page.waitForFunction(() => { const root = document.querySelector("#app"); return !!root && root.children.length > 0 && !root.querySelector(".boot-screen"); }, null, { timeout: 20000 });
   return response;
 }
 
