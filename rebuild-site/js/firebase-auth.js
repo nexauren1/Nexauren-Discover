@@ -71,6 +71,7 @@ export async function signInWithGoogle() {
 export async function signInWithEmail(email, password) {
   const { auth, authSdk } = await firebaseClient();
   const result = await authSdk.signInWithEmailAndPassword(auth, email, password);
+  await result.user.reload();
   if (!result.user.emailVerified) {
     await authSdk.sendEmailVerification(result.user);
     return { verification_required: true };
