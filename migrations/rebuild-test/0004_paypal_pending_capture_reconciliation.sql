@@ -13,13 +13,12 @@ CREATE TABLE IF NOT EXISTS nd_campaign_payment_orders (
 );
 
 CREATE INDEX IF NOT EXISTS idx_nd_campaign_payment_orders_campaign
-  ON nd_campaign_payment_orders(campaign_id, status, created_at);
+  ON nd_campaign_payment_orders(campaign_id,status,created_at);
 
 INSERT OR IGNORE INTO nd_campaign_payment_orders
   (provider_order_id,campaign_id,amount_cents,currency,status,created_at,updated_at)
 SELECT provider_order_id,campaign_id,amount_cents,currency,status,created_at,updated_at
-FROM nd_campaign_payments
-WHERE provider_order_id IS NOT NULL;
+FROM nd_campaign_payments WHERE provider_order_id IS NOT NULL;
 
 INSERT OR IGNORE INTO nd_schema_migrations(name)
 VALUES ('0004_paypal_pending_capture_reconciliation.sql');
