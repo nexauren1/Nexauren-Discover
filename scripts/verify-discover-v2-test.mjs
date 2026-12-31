@@ -132,8 +132,23 @@ try {
   console.log("PASS direct navigation across " + routes.length + " public, account, payment and Owner Studio routes");
 
   await visit("/login/");
-  if (!(await page.locator("#app").innerText()).match(/Google|email|sign in/i)) {
-    throw new Error("Login page does not present an authentication path.");
+  await page.waitForFunction(() => {
+    const status = document.querySelector("[data-auth-status]");
+    return status && !/Preparing secure sign-in/i.test(status.textContent || "");
+  }, null, { timeout: 15000 });
+  const loginText = await page.locator("#app").innerText();
+  if (!/Google|email|sign in/i.test(loginText)) throw new Error("Login page does not present an authentication path.");
+  if (/API key|Cloudflare|Worker secret|FIREBASE_API_KEY|PAYPAL_CLIENT_SECRET/i.test(loginText)) {
+    throw new Error("Login page exposed an internal configuration detail.");
+  }
+  await visit("/studio/");
+  await page.waitForFunction(() => {
+    const banner = document.querySelector("[data-studio-session-banner]");
+    return banner && !/Connecting account/i.test(banner.textContent || "");
+  }, null, { timeout: 15000 });
+  const studioBanner = await page.locator("[data-studio-session-banner]").innerText();
+  if (!/Sign in to access your workspace|Account connected/i.test(studioBanner)) {
+    throw new Error("Owner Studio did not resolve its account state.");
   }
   await visit("/studio/campaigns/new/");
   await page.locator("[data-budget-value]").waitFor({ state: "visible" });

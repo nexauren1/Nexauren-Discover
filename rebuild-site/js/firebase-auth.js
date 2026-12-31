@@ -103,7 +103,7 @@ export async function checkFirebaseAvailability() {
   const client = await firebaseClient();
   return {
     ready: true,
-    authenticated: Boolean(client.auth.currentUser),
+    authenticated: Boolean(client.auth.currentUser?.emailVerified),
     redirectCompleted: Boolean(client.redirectSession)
   };
 }

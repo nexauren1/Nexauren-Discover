@@ -18,10 +18,10 @@ test("Google redirect results are consumed during Firebase initialization", () =
 
 test("blocked Google popup falls back to redirect and never leaves an unexplained loading state", () => {
   assert.match(firebase, /auth\/popup-blocked/);
-  assert.match(app, /redirectCompleted/);
+  assert.match(firebase, /redirectCompleted/);
   assert.match(app, /location\.replace\("\/studio\/"\)/);
   assert.match(app, /void loadStudioSession\(\)/);
-  assert.match(app, /auth\/initialization-timeout/);
+  assert.match(firebase, /auth\/initialization-timeout/);
 });
 
 test("Owner Studio updates the session banner after page render", () => {

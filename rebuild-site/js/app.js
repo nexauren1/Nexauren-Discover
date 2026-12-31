@@ -307,7 +307,7 @@ async function completePaypalReturn() {
   status.textContent="No PayPal order reference was returned. No campaign has been activated.";
   return;
  }
- status.textContent="Verifying the PayPal Sandbox capture with Discover…";
+ status.textContent="Verifying the PayPal capture with Discover…";
  try{
   const token=await getDiscoverToken();
   const response=await fetch("/api/payments/capture-order",{
@@ -462,7 +462,7 @@ async function loadOwnerCampaigns() {
     card.append(textNode("p","owner-campaign-note","Draft saved. No payment has been captured."));
     const checkout=document.createElement("button");
     checkout.type="button";checkout.className="button button-primary campaign-checkout-button";
-    checkout.textContent="Continue to PayPal Sandbox ↗";
+    checkout.textContent="Continue to PayPal ↗";
     checkout.addEventListener("click",async()=>{
      checkout.disabled=true;
      if(message)message.textContent="Starting secure Sandbox checkout…";
@@ -474,7 +474,7 @@ async function loadOwnerCampaigns() {
        body:JSON.stringify({campaign_id:campaign.id})
       });
       const payment=await response.json().catch(()=>({}));
-      if(!response.ok||!payment.ok)throw new Error(payment?.error?.message||"PayPal Sandbox checkout could not start.");
+      if(!response.ok||!payment.ok)throw new Error(payment?.error?.message||"PayPal checkout could not start.");
       if(payment.approval_url){location.assign(payment.approval_url);return;}
       if(payment.payment?.status==="captured"){
        if(message)message.textContent="Payment already verified. Your campaign is active.";
@@ -484,7 +484,7 @@ async function loadOwnerCampaigns() {
       }
       throw new Error("PayPal did not return an approval link.");
      }catch(error){
-      if(message)message.textContent=error?.message||"PayPal Sandbox checkout could not start.";
+      if(message)message.textContent=error?.message||"PayPal checkout could not start.";
       checkout.disabled=false;
      }
     });
@@ -523,7 +523,7 @@ async function loadOwnerPayments() {
    if(list){
     list.replaceChildren();
     const payments=payload.payments||[];
-    if(!payments.length){list.append(textNode("div","catalog-empty","No PayPal Sandbox transactions yet."));}
+    if(!payments.length){list.append(textNode("div","catalog-empty","No PayPal transactions yet."));}
     payments.forEach(payment=>{
      const card=document.createElement("article");card.className="owner-payment-card";
      const title=textNode("strong","",payment.campaign_name||payment.website_name||"Campaign payment");
@@ -543,7 +543,7 @@ async function loadOwnerPayments() {
  if(verify&&!verify.dataset.bound){
   verify.dataset.bound="true";
   verify.addEventListener("click",async()=>{
-   verify.disabled=true;renderMessage("Checking PayPal Sandbox credentials and registering the test webhook…");
+   verify.disabled=true;renderMessage("Checking PayPal credentials and registering the test webhook…");
    try{
     const token=await getDiscoverToken();
     const response=await fetch("/api/payments/verify-sandbox",{
@@ -552,10 +552,10 @@ async function loadOwnerPayments() {
      body:"{}"
     });
     const payload=await response.json().catch(()=>({}));
-    if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"PayPal Sandbox verification failed.");
+    if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"PayPal verification failed.");
     if(message)message.dataset.verified="true";
-    renderMessage("PayPal Sandbox credentials verified. The test webhook is registered and checkout is ready.");
-   }catch(error){renderMessage(error?.message||"PayPal Sandbox verification failed.",true);}
+    renderMessage("PayPal credentials verified. The test webhook is registered and checkout is ready.");
+   }catch(error){renderMessage(error?.message||"PayPal verification failed.",true);}
    finally{verify.disabled=false;}
   });
  }
@@ -822,12 +822,12 @@ async function loadStudioSession() {
   if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Owner session could not be verified.");
   const label=payload.user?.display_name||payload.user?.email||"Verified account";
   if(state)state.textContent=label;
-  if(banner)banner.textContent="Signed in · verified owner session";
+  if(banner)banner.textContent="Account connected";
   if(signIn)signIn.hidden=true;
   if(signOut)signOut.hidden=false;
  }catch{
-  if(state)state.textContent="Guest preview";
-  if(banner)banner.textContent="Sign in to manage listings, reports and campaigns";
+  if(state)state.textContent="Sign-in required";
+  if(banner)banner.textContent="Sign in to access your workspace";
   if(signIn)signIn.hidden=false;
   if(signOut)signOut.hidden=true;
  }
@@ -895,7 +895,14 @@ function bindGlobal(){
  const authStatus=document.querySelector("[data-auth-status]");
  const googleButtons=[...document.querySelectorAll("[data-google-signin]")];
  if(authForms.length||googleButtons.length){
-  const setMessage=(form,message,isError=false)=>{const box=form.querySelector("[data-auth-message]");if(!box)return;box.classList.add("show");box.style.borderColor=isError?"rgba(240,113,128,.4)":"";box.style.color=isError?"#FFB4BD":"";box.textContent=message;};
+  const setMessage=(form,message,isError=false)=>{
+   const box=form.querySelector("[data-auth-message]");
+   if(!box)return;
+   box.classList.add("show");
+   box.style.borderColor=isError?"rgba(240,113,128,.4)":"";
+   box.style.color=isError?"#FFB4BD":"";
+   box.textContent=message;
+  };
   const explainAuthError=error=>{
    const code=String(error?.code||"");
    const messages={
@@ -906,17 +913,32 @@ function bindGlobal(){
     "auth/weak-password":"Choose a stronger password with at least 8 characters.",
     "auth/invalid-email":"Enter a valid email address.",
     "auth/too-many-requests":"Too many attempts. Please try again later.",
-    "auth/popup-blocked":"The Google sign-in window was blocked by your browser.",
-    "auth/unauthorized-domain":"This test domain must be added to Firebase Authentication's authorized domains."
+    "auth/popup-blocked":"Your browser blocked the Google sign-in window. Try again and allow the sign-in prompt.",
+    "auth/popup-closed-by-user":"Google sign-in was not completed. Choose your account and finish signing in.",
+    "auth/unauthorized-domain":"Google sign-in is temporarily unavailable on this address. Use email sign-in or contact support.",
+    "auth/operation-not-allowed":"This sign-in method is temporarily unavailable. Please use email sign-in.",
+    "auth/network-request-failed":"Connection interrupted. Check your internet connection and try again.",
+    "auth/initialization-timeout":"Secure sign-in is taking too long. Check your connection and try again.",
+    "auth/config-unavailable":"Sign-in is temporarily unavailable. Please try again shortly.",
+    "session/sign-in-required":"Sign in to continue.",
+    "session/email-unverified":"Verify your email address before entering Owner Studio.",
+    "verified_email_required":"Verify your email address before entering Owner Studio.",
+    "account_not_active":"This account is not currently enabled. Contact support for help.",
+    "account_sync_conflict":"This account needs assistance before it can access Owner Studio.",
+    "identity_provider_unavailable":"Secure sign-in is temporarily unavailable. Please try again shortly.",
+    "service_error":"We could not complete that request safely. Please try again."
    };
-   return messages[code]||error?.message||"Sign-in could not be completed. Please try again.";
+   return messages[code]||"We could not complete sign-in. Please try again or use email sign-in.";
   };
-  checkFirebaseAvailability().then(()=>{
-   if(authStatus){authStatus.textContent="Firebase is connected. Sign in with Google or email and password. Verified email is required for Owner Studio.";}
+  checkFirebaseAvailability().then(result=>{
+   if(result?.redirectCompleted||result?.authenticated){
+    if(authStatus)authStatus.textContent="Account connected. Opening your workspace…";
+    location.replace("/studio/");
+    return;
+   }
+   if(authStatus)authStatus.textContent="Sign-in is ready. Choose Google or use your email and password.";
   }).catch(error=>{
-   if(authStatus){authStatus.textContent=error?.message||"Firebase client configuration is missing on the staging Worker. Sign-in is unavailable until it is configured.";}
-   authForms.forEach(form=>{form.querySelectorAll("button[type=submit],input").forEach(control=>control.disabled=true);});
-   googleButtons.forEach(button=>{button.disabled=true;button.title="Firebase client configuration is not connected in this staging environment.";});
+   if(authStatus)authStatus.textContent=explainAuthError(error);
   });
   authForms.forEach(form=>form.addEventListener("submit",async event=>{
    event.preventDefault();
@@ -930,7 +952,7 @@ function bindGlobal(){
     if(mode==="register"){
      const name=form.querySelector("#fullName")?.value.trim()||"";
      const confirmation=form.querySelector("#confirmPassword")?.value||"";
-     if(password!==confirmation)throw new Error("The passwords do not match.");
+     if(password!==confirmation)throw Object.assign(new Error("password_mismatch"),{code:"password_mismatch"});
      await registerWithEmail(name,email,password);
      setMessage(form,"Account created. Check your inbox and verify your email before signing in to Owner Studio.");
     }else if(mode==="reset"){
@@ -945,17 +967,30 @@ function bindGlobal(){
       location.href="/studio/";
      }
     }
-   }catch(error){setMessage(form,explainAuthError(error),true);}
-   finally{if(submit)submit.disabled=false;}
+   }catch(error){
+    const message=error?.code==="password_mismatch"?"The passwords do not match.":explainAuthError(error);
+    setMessage(form,message,true);
+   }finally{if(submit)submit.disabled=false;}
   }));
   googleButtons.forEach(button=>button.addEventListener("click",async()=>{
    button.disabled=true;
+   let redirecting=false;
    try{
-    await signInWithGoogle();
-    button.textContent="Signed in — opening Owner Studio…";
+    const result=await signInWithGoogle();
+    if(result?.redirecting){
+     redirecting=true;
+     button.textContent="Returning from Google…";
+     return;
+    }
+    button.textContent="Account connected — opening workspace…";
     location.href="/studio/";
-   }catch(error){const form=document.querySelector("[data-auth-form]");if(form)setMessage(form,explainAuthError(error),true);else if(authStatus)authStatus.textContent=explainAuthError(error);}
-   finally{button.disabled=false;}
+   }catch(error){
+    const form=document.querySelector("[data-auth-form]");
+    if(form)setMessage(form,explainAuthError(error),true);
+    else if(authStatus)authStatus.textContent=explainAuthError(error);
+   }finally{
+    if(!redirecting)button.disabled=false;
+   }
   }));
  }
  const searchInput=document.querySelector(".hero-search input");
@@ -971,6 +1006,8 @@ function bindGlobal(){
   const form=btn.closest("[data-listing-wizard]"),steps=[...form.querySelectorAll("[data-wizard-step]")],current=steps.findIndex(s=>!s.hidden);if(current<=0)return;steps[current].hidden=true;steps[current-1].hidden=false;const bars=form.querySelectorAll(".wizard-progress span");bars.forEach((b,i)=>b.classList.toggle("active",i<=current-1));form.querySelector("[data-wizard-count]").textContent="STEP "+current+" / "+steps.length;form.querySelector("[data-wizard-next]").textContent="Continue ↗";
  }));
  const budget=document.querySelector("#campaignBudget");
+ const budgetInput=document.querySelector("#campaignBudgetInput");
+ const budgetPresets=[...document.querySelectorAll("[data-budget-preset]")];
  const campaignTiers=[
   {id:"quick",name:"Quick Highlight",badge:"QUICK HIGHLIGHT",duration:3,articles:0,kit:"Not included",description:"A focused introductory highlight for a few days.",benefits:["Basic highlighted product card","Sponsored label on paid placements","Basic verified performance report"]},
   {id:"blue",name:"Blue Spotlight",badge:"BLUE GLOW",duration:7,articles:2,kit:"Not included",description:"A luminous blue identity plus two original blog articles.",benefits:["Blue luminous border and premium badge","Priority in paid Featured placements","2 original editorial blog articles","Expanded verified performance report"]},
@@ -981,15 +1018,19 @@ function bindGlobal(){
  function updateBudget(){
   if(!budget)return;
   const amount=Number(budget.value),tier=activeTier(amount);
-  const money="$"+amount.toFixed(2);
   const value=document.querySelector("[data-budget-value]");
-  const daily=document.querySelector("[data-budget-daily]");
+  const average=document.querySelector("[data-budget-average]");
   const duration=document.querySelector("[data-duration-summary]");
   const tierSummary=document.querySelector("[data-tier-summary]");
-  if(value)value.textContent=money;
-  if(daily)daily.textContent="$"+(amount/tier.duration).toFixed(2);
+  const articlesSummary=document.querySelector("[data-articles-summary]");
+  const kitSummary=document.querySelector("[data-kit-summary]");
+  if(budgetInput&&Number(budgetInput.value)!==amount)budgetInput.value=amount.toFixed(2);
+  if(value)value.textContent="US$"+amount.toFixed(2);
+  if(average)average.textContent="US$"+(amount/tier.duration).toFixed(2);
   if(duration)duration.textContent=tier.duration+" days";
   if(tierSummary)tierSummary.textContent=tier.name;
+  if(articlesSummary)articlesSummary.textContent=tier.articles===0?"None":String(tier.articles);
+  if(kitSummary)kitSummary.textContent=tier.kit;
   const preview=document.querySelector("[data-tier-preview]");
   if(preview){
    preview.className="tier-preview tier-"+tier.id;
@@ -1014,8 +1055,34 @@ function bindGlobal(){
    card.classList.toggle("selected",selected);
    if(selected)card.setAttribute("aria-current","true");else card.removeAttribute("aria-current");
   });
+  budgetPresets.forEach(button=>{
+   const selected=Number(button.dataset.budgetPreset)===amount;
+   button.classList.toggle("selected",selected);
+   button.setAttribute("aria-pressed",String(selected));
+  });
  }
- if(budget){budget.addEventListener("input",updateBudget);updateBudget();}
+ function setCampaignBudget(raw){
+  if(!budget)return;
+  const amount=Number(raw);
+  if(!Number.isFinite(amount))return;
+  const bounded=Math.max(1,Math.min(50,amount));
+  budget.value=String(Math.round(bounded*2)/2);
+  updateBudget();
+ }
+ if(budget){
+  budget.addEventListener("input",updateBudget);
+  updateBudget();
+ }
+ if(budgetInput){
+  budgetInput.addEventListener("change",()=>{
+   if(budgetInput.value===""){budgetInput.value=budget?.value||"5";return;}
+   setCampaignBudget(budgetInput.value);
+  });
+  budgetInput.addEventListener("keydown",event=>{
+   if(event.key==="Enter"){event.preventDefault();setCampaignBudget(budgetInput.value);budgetInput.blur();}
+  });
+ }
+ budgetPresets.forEach(button=>button.addEventListener("click",()=>setCampaignBudget(button.dataset.budgetPreset)));
  const campaignForm=document.querySelector("[data-campaign-form]");
  async function loadOwnedListings(){
   const select=document.querySelector("#campaignListing");
@@ -1065,7 +1132,7 @@ function bindGlobal(){
     const payload=await response.json().catch(()=>({}));
     if(!response.ok||!payload.ok)throw new Error(payload?.error?.message||"Campaign draft could not be saved.");
     message.classList.add("show");
-    message.textContent=tier.name+" draft saved. Preparing PayPal Sandbox checkout…";
+    message.textContent=tier.name+" draft saved. Preparing PayPal checkout…";
     const paymentResponse=await fetch("/api/payments/create-order",{
      method:"POST",
      headers:{"content-type":"application/json",authorization:"Bearer "+token,accept:"application/json"},
@@ -1073,7 +1140,7 @@ function bindGlobal(){
     });
     const payment=await paymentResponse.json().catch(()=>({}));
     if(!paymentResponse.ok||!payment.ok){
-     message.textContent="Campaign draft saved. Checkout is not ready yet: "+(payment?.error?.message||"PayPal Sandbox setup required.")+" You can continue this draft from Campaigns after configuring the Sandbox credentials.";
+     message.textContent="Your campaign is saved. Secure checkout is temporarily unavailable. You can return to your saved campaign and try again later.";
      const link=document.createElement("a");link.href="/studio/campaigns/";link.className="button button-secondary";link.textContent="Open saved campaigns";
      message.append(" ",link);
      await loadOwnedListings();
@@ -1089,7 +1156,7 @@ function bindGlobal(){
     throw new Error("PayPal did not return an approval link.");
    }catch(error){
     message.classList.add("show");
-    message.textContent=error?.message||"Campaign draft could not be saved.";
+    message.textContent="We could not save this campaign. Check your account and connection, then try again.";
    }finally{if(submit)submit.disabled=false;}
   });
  }
@@ -1106,6 +1173,7 @@ if(legacyRedirects[path]){
  location.replace(legacyRedirects[path]+(query?separator+query:""));
 }else{
  render();
+ void loadStudioSession();
  initDiscoverAnalytics(document);
  void loadPublicCategories();
  void loadPublicCatalog();
