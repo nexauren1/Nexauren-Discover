@@ -105,7 +105,7 @@ function qualityScore(site) {
 async function organicListings(db, limit = 24, filters = {}) {
   const query = String(filters.query || "").trim().slice(0, 80);
   const category = String(filters.category || "").trim().slice(0, 60);
-  const sort = filters.sort === "newest" ? "newest" : "recommended";
+  const sort = ["newest", "trending"].includes(filters.sort) ? filters.sort : "recommended";
   const result = await db.prepare(
     "SELECT s.id,s.slug,s.website_name,s.website_url,s.category_slug,s.description,s.tagline,s.short_description,s.long_description,s.favicon_url,s.image_url,s.published_at," +
     "COUNT(DISTINCT CASE WHEN e.event_type='listing_view' THEN COALESCE(e.visitor_hash,e.id) END) AS views_30," +
@@ -118,7 +118,7 @@ async function organicListings(db, limit = 24, filters = {}) {
     "COUNT(DISTINCT CASE WHEN e.event_type='outbound_click' THEN COALESCE(e.visitor_hash,e.id) END) AS outbound_clicks_30 " +
     "FROM directory_sites s LEFT JOIN nd_analytics_events e ON e.site_id=s.id AND e.campaign_id IS NULL AND e.created_at>=datetime('now','-30 days') " +
     "WHERE s.status='published' AND (?='' OR s.category_slug=?) AND (?='' OR instr(lower(s.website_name),lower(?))>0 OR instr(lower(s.description),lower(?))>0 OR instr(lower(s.tags_json),lower(?))>0) " +
-    "GROUP BY s.id ORDER BY s.published_at DESC LIMIT 100"
+    "GROUP BY s.id ORDER BY s.published_at DESC LIMIT 2000"
   ).bind(category, category, query, query, query, query).all();
 
   const rows = result.results || [];
@@ -464,6 +464,7 @@ async function ownerAnalytics(request, env, url) {
     "SUM(CASE WHEN e.event_type='listing_view' THEN 1 ELSE 0 END) AS views," +
     "SUM(CASE WHEN e.event_type='outbound_click' THEN 1 ELSE 0 END) AS outbound_clicks," +
     "SUM(CASE WHEN e.event_type='search_result_click' THEN 1 ELSE 0 END) AS search_result_clicks," +
+    "SUM(CASE WHEN e.event_type='campaign_click' THEN 1 ELSE 0 END) AS campaign_clicks," +
     "SUM(CASE WHEN e.event_type IN ('share_clicked','tracked_share_visit') THEN 1 ELSE 0 END) AS shares," +
     "SUM(CASE WHEN e.event_type='save_added' THEN 1 ELSE 0 END) AS saves " +
     "FROM nd_analytics_events e JOIN directory_site_owners o ON o.site_id=e.site_id " +
