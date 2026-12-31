@@ -105,6 +105,7 @@ function qualityScore(site) {
 async function organicListings(db, limit = 24, filters = {}) {
   const query = String(filters.query || "").trim().slice(0, 80);
   const category = String(filters.category || "").trim().slice(0, 60);
+  const sort = filters.sort === "newest" ? "newest" : "recommended";
   const result = await db.prepare(
     "SELECT s.id,s.slug,s.website_name,s.website_url,s.category_slug,s.description,s.tagline,s.short_description,s.long_description,s.favicon_url,s.image_url,s.published_at," +
     "COUNT(DISTINCT CASE WHEN e.event_type='listing_view' THEN e.visitor_hash END) AS views_30," +
@@ -178,6 +179,7 @@ async function organicListings(db, limit = 24, filters = {}) {
   });
 
   ranked.sort((a, b) => {
+    if (sort === "newest") return String(b.published_at || "").localeCompare(String(a.published_at || ""));
     if (b.organic_score !== a.organic_score) return b.organic_score - a.organic_score;
     return String(b.published_at || "").localeCompare(String(a.published_at || ""));
   });
@@ -219,15 +221,16 @@ async function catalog(request, env, url) {
   const limit = Number.parseInt(url.searchParams.get("limit") || "24", 10);
   const query = String(url.searchParams.get("q") || "").trim().slice(0, 80);
   const category = String(url.searchParams.get("category") || "").trim().slice(0, 60);
+  const sort = String(url.searchParams.get("sort") || "recommended").trim();
   const [featured, organic] = await Promise.all([
     featuredCampaigns(env.DB, 8),
-    organicListings(env.DB, Number.isFinite(limit) ? limit : 24, { query, category })
+    organicListings(env.DB, Number.isFinite(limit) ? limit : 24, { query, category, sort })
   ]);
   return json({
     ok: true,
     featured,
     organic,
-    filters: { query, category },
+    filters: { query, category, sort: sort === "newest" ? "newest" : "recommended" },
     ranking: {
       mode: "measured_organic_signals",
       window_days: 30,
