@@ -105,7 +105,7 @@ export function initDiscoverAnalytics(root = document) {
         surface: "search"
       });
     }
-  }, { passive: true });
+  }, { capture: true });
 
   }
   const cards = [...root.querySelectorAll("[data-site-id]")];
