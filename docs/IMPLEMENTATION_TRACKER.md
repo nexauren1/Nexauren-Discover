@@ -42,7 +42,7 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 - [x] Await initial Firebase auth restoration before resolving the signed-in session.
 - [x] Invoke the Owner Studio session resolver after every page render and replace indefinite loading with connected/sign-in-required states.
 - [x] Implement email/password registration, login, verification and password reset flows.
-- [ ] Complete a real Google sign-in with the owner's verified account and verify the configured Firebase authorized-domain/redirect behavior.
+- [ ] Complete a real Google sign-in with the owner's verified account after the Firebase Authorized domains and Google OAuth redirect URI entries are added.
 - [x] Add Firebase token verification to new protected API routes using the existing requireDiscoverUser helper.
 - [ ] Enforce additional admin-role authorization for every admin action.
 - [x] Contract-test the sign-in UI, redirect restoration, session-state resolution and safe public errors.
@@ -113,10 +113,11 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 
 ## Gate 8 — QA and release
 
-- [x] GitHub Actions syntax and contract checks passed (run 52952906964: Worker modules, browser modules and 42 contract tests; 0 failures).
-- [x] Deploy Discover v2 to the dedicated staging Worker and test D1 (run 52952907079); production remains untouched.
+- [x] GitHub Actions syntax and contract checks passed (run 52953541863: Worker modules, browser modules and 43 contract tests; 0 failures).
+- [x] Deploy Discover v2 to the dedicated staging Worker and test D1 (run 52953541968); production remains untouched.
 - [x] Mobile visual and functional checks on staging at 390×844; 23 routes load, mobile menu opens/closes, two-column grid passes, budget presets and amount entry work, and the document/body widths are both 390px with no horizontal overflow.
 - [x] Confirm login status exits the initial loading state and Owner Studio session banner resolves to a clear connected/sign-in-required state without a permanent spinner.
+- [x] Confirm /__/auth/iframe.js is served as a same-origin Firebase helper script through the test Worker proxy.
 - [x] Public health endpoint returns only `{ok:true}`; internal Worker, database, Firebase and PayPal diagnostics are no longer public.
 - [ ] Separate desktop/tablet breakpoint review.
 - [ ] Keyboard and accessibility checks.
@@ -208,3 +209,25 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 | 2026-12-31 | Budget browser tests: $15 Gold/14 days, $35 Diamond/10 articles, $7.50 Blue | Passed |
 | 2026-12-31 | Public health response reduced to `{"ok":true}`; internal service configuration not exposed | Passed |
 | 2026-12-31 | UI screenshots artifact 18324414304 | Retained |
+
+
+## Gate 11 — Firebase redirect proxy for Cloudflare staging
+
+- [x] Set the test Worker Firebase authDomain to test.nexaurenstory.com.
+- [x] Add a same-origin Worker proxy for Firebase /__/auth/* and /__/firebase/* helper requests, forwarding transparently to the staging project's .firebaseapp.com host.
+- [x] Set the proxy helper iframe response to same-origin framing rather than the general site's deny-all frame header.
+- [x] Add CI contract coverage for the Firebase helper proxy and staging authDomain.
+- [x] Add a live Playwright request for /__/auth/iframe.js and require a JavaScript response.
+- [x] Deploy and verify the proxy in the test Worker.
+- [ ] Add test.nexaurenstory.com to Firebase Authentication Authorized domains.
+- [ ] Add https://test.nexaurenstory.com/__/auth/handler to the Google OAuth Web client authorized redirect URIs.
+- [ ] Complete a real Google account sign-in and server session test after the Firebase Console allowlist update.
+
+### Evidence — Firebase redirect proxy
+
+| Date | Evidence | Status |
+|---|---|---|
+| 2026-12-31 | Contract run 52953541863: 43 tests passed, including proxy and account/budget/privacy contracts | Passed |
+| 2026-12-31 | Deploy/Playwright run 52953541968: same-origin auth helper proxy, account status and 23 routes | Passed |
+| 2026-12-31 | Live /__/auth/iframe.js verification via Playwright | Passed |
+| 2026-12-31 | Firebase project authorized-domain and Google OAuth redirect URI allowlisting | Owner action required |

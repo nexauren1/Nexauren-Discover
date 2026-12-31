@@ -40,7 +40,7 @@
 
 | Route | Page | Role | Current implementation state |
 |---|---|---|---|
-| /login/ | Sign in | Google or email/password sign-in, mobile redirect return and clear verification errors | Popup/redirect handling and initial auth restoration implemented; live browser confirms status resolves; real owner sign-in still pending |
+| /login/ | Sign in | Google or email/password sign-in, mobile redirect return and clear verification errors | Popup/redirect handling, same-origin Firebase helper proxy and initial auth restoration deployed; Firebase Console allowlist + real owner sign-in still pending |
 | /register/ | Create account | Email/password registration and verification email | Firebase client configuration is present; safe user-facing messages; verified account QA pending |
 | /forgot-password/ | Password reset | Firebase reset email request | Firebase client configuration is present in staging; email reset QA pending |
 
@@ -48,7 +48,7 @@
 
 | Route | Page | Role | Current implementation state |
 |---|---|---|---|
-| /studio/ | Overview | Owner workspace summary and onboarding | Present; session state resolver runs after render and clearly resolves to connected/sign-in-required; real owner session QA pending |
+| /studio/ | Overview | Owner workspace summary and onboarding | Session resolver runs after render and resolves to connected/sign-in-required; live test confirms no permanent loading state; real owner session QA pending |
 | /studio/listings/ | My Listings | Owned products plus listings eligible for verified-email claim | UI and API prepared; requires Firebase session |
 | /studio/listings/new/ | Create Listing | Five-step listing preparation flow | UI preview; save/moderation API still pending |
 | /studio/listings/:slug/edit/ | Edit Listing | Owner edits for an existing listing | Route present; full authenticated form/API still pending |
@@ -166,3 +166,10 @@ Public health now returns only `{"ok":true}`. Public errors no longer disclose s
 Campaign planning is organized into three sequential steps: setup, total one-time budget, final review. Exact amount, slider and quick presets remain synchronized. Automated tests confirm US$15 => Gold/14 days, US$35 => Diamond/10 articles, and US$7.50 => Blue. The final review requires confirmation before payment.
 
 Latest staging workflows: 42 contract tests passed (52952906964), and live staging/Playwright verification passed (52952907079). Screenshot artifact 18324414304 contains mobile and budget review captures. Production remains untouched.
+
+
+## Google redirect deployment notes — 2026-12-31
+
+Staging uses test.nexaurenstory.com as its Firebase authDomain and the Worker proxies /__/auth/* and /__/firebase/* helper requests to the Firebase project's helper host. The live Playwright test requests /__/auth/iframe.js successfully through the same-origin proxy. This is required for robust redirect sign-in on browsers that restrict cross-site storage when an app is hosted outside Firebase Hosting.
+
+Before the first real Google account test, the owner must add test.nexaurenstory.com to Firebase Authentication Authorized domains and add https://test.nexaurenstory.com/__/auth/handler to the Google OAuth Web client Authorized redirect URIs. The production domain is not changed.

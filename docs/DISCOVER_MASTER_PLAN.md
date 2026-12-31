@@ -3247,3 +3247,16 @@ Automated browser checks confirm:
 - Production Worker, production database and production domain remain untouched.
 
 Remaining account gate: a real verified owner must complete Google sign-in on the intended browser/device. Remaining payment gate: a signed-in owner must validate the payment provider connection and complete a Sandbox buyer order/capture before the payment flow can be called end-to-end validated.
+
+
+## 32.5 Same-origin Firebase Auth helper for Cloudflare staging
+
+Because Discover is hosted on Cloudflare rather than Firebase Hosting, the staging configuration now uses test.nexaurenstory.com as its Firebase authDomain and the test Worker transparently proxies Firebase helper requests under /__/auth/* and /__/firebase/* to the existing project's .firebaseapp.com host. This addresses the cross-site storage constraint documented by Firebase for redirect sign-in in browsers that block third-party storage.
+
+The proxy and browser test pass. Before the first real owner sign-in, the Firebase project still requires the test domain in Authentication's Authorized domains, and the Google OAuth Web client requires the redirect URI:
+
+https://test.nexaurenstory.com/__/auth/handler
+
+Those Firebase/Google Console entries are external account settings and were not changed by the repository deployment. The production domain/authDomain are not being modified.
+
+The latest contract workflow passed 43 tests (run 52953541863). The latest isolated staging deployment/Playwright suite passed (run 52953541968), including a live request to /__/auth/iframe.js, 23 routes, mobile 390px, session loading-state resolution, budget thresholds and noindex/favicon checks.
