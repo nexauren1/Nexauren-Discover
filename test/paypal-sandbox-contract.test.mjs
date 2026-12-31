@@ -118,3 +118,13 @@ test("the payment return page never treats a browser redirect as proof of paymen
   assert.match(publicPages, /data-paypal-capture-status/);
   assert.match(publicPages, /server-side capture verification/);
 });
+
+test("PayPal order creation accepts PAYER_ACTION_REQUIRED while awaiting buyer approval", () => {
+  const start = api.indexOf("async function createPaypalOrder");
+  const end = api.indexOf("async function verifyPaypalSandbox", start);
+  const section = api.slice(start, end);
+  assert.ok(section.includes('new Set(["CREATED", "PAYER_ACTION_REQUIRED"])'));
+  assert.ok(section.includes("!acceptedOrderStatuses.has(created.status)"));
+  assert.ok(section.includes('link.rel === "approve" || link.rel === "payer-action"'));
+  assert.ok(api.includes("paypal_order_creation_failed:"));
+});
