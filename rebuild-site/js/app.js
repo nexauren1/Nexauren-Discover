@@ -39,7 +39,7 @@ function paypalPendingMessage(reason) {
 }
 function renderCatalogCard(item,isSponsored=false) {
  const siteId=item.site_id||item.id||"";
- const campaignId=isSponsored?(item.campaign_id||item.id||""):"";
+ const campaignId=isSponsored&&!item.test_visual_simulation?(item.campaign_id||item.id||""):"";
  const badge=String(item.badge||"").toLowerCase();
  const tierName={blue:"Blue Spotlight",gold:"Gold Spotlight",diamond:"Diamond Spotlight"}[badge]||"";
  const article=document.createElement("article");
@@ -53,12 +53,16 @@ function renderCatalogCard(item,isSponsored=false) {
  artwork.href=detail;
  artwork.setAttribute("aria-label","Open "+(item.name||"discovery"));
  const imageUrl=safeHttpUrl(item.image);
+ const placeholder=textNode("span","live-card-placeholder",String(item.name||"N").trim().slice(0,1).toUpperCase());
+ artwork.append(placeholder);
  if(imageUrl){
   const image=document.createElement("img");
-  image.src=imageUrl;image.alt="";image.loading="lazy";image.decoding="async";
+  image.src=imageUrl;image.alt="";image.loading="lazy";image.decoding="async";image.referrerPolicy="no-referrer";
+  image.addEventListener("load",()=>{placeholder.hidden=true;},{once:true});
+  image.addEventListener("error",()=>{image.remove();placeholder.hidden=false;},{once:true});
   artwork.append(image);
  }
- const ribbon=textNode("span","live-card-ribbon",isSponsored?"SPONSORED":item.confidence==="measured"?"MEASURED INTEREST":"APPROVED DISCOVERY");
+ const ribbon=textNode("span","live-card-ribbon",isSponsored?(item.test_visual_simulation?"SPONSORED · TEST PREVIEW":"SPONSORED"):item.confidence==="measured"?"MEASURED INTEREST":"APPROVED DISCOVERY");
  artwork.append(ribbon);
  if(isSponsored&&tierName){
   const seal=textNode("span","live-card-seal "+badge,tierName.toUpperCase());
@@ -108,13 +112,15 @@ function renderRealListing(listing) {
  }
  const artwork=document.createElement("div");artwork.className="detail-art live-detail-art";
  const imageUrl=safeHttpUrl(listing.image);
- if(imageUrl){const image=document.createElement("img");image.src=imageUrl;image.alt="";image.loading="eager";artwork.append(image);}
+ const placeholder=textNode("span","live-detail-placeholder",String(listing.name||"N").trim().slice(0,1).toUpperCase());
+ artwork.append(placeholder);
+ if(imageUrl){const image=document.createElement("img");image.src=imageUrl;image.alt="";image.loading="eager";image.referrerPolicy="no-referrer";image.addEventListener("load",()=>{placeholder.hidden=true;},{once:true});image.addEventListener("error",()=>{image.remove();placeholder.hidden=false;},{once:true});artwork.append(image);}
  const content=document.createElement("div");content.className="detail-copy";
  content.append(textNode("div","kicker","APPROVED DISCOVERY · "+String(listing.category||"").replaceAll("-"," ").toUpperCase()));
  if(listing.promotion?.sponsored){
   const names={blue:"Blue Spotlight",gold:"Gold Spotlight",diamond:"Diamond Spotlight"};
   const badge=String(listing.promotion.badge||"").toLowerCase();
-  const promo=textNode("div","detail-promotion-label tier-"+badge,"SPONSORED · "+(names[badge]||"Featured"));
+  const promo=textNode("div","detail-promotion-label tier-"+badge,listing.promotion.test_visual_simulation?"SPONSORED · TEST PREVIEW":"SPONSORED · "+(names[badge]||"Featured"));
   content.append(promo);
  }
  content.append(textNode("h1","",listing.name));
@@ -487,20 +493,23 @@ async function loadOwnerCampaigns() {
    detail.append(textNode("div","kicker",String(campaign.package_id||"").toUpperCase()+" SPOTLIGHT"));
    detail.append(textNode("h3","",campaign.campaign_name||campaign.website_name||"Campaign"));
    detail.append(textNode("p","",campaign.website_name||"Linked listing"));
-   const status=textNode("span","campaign-status status-"+String(campaign.status||"draft"),String(campaign.status||"draft").replaceAll("_"," "));
+   const simulation=Number(campaign.test_visual_simulation)===1;
+   const paymentState=String(campaign.payment_status||"");
+   const visibleState=simulation?"TEST PREVIEW":paymentState==="captured"?(campaign.status||"active"):paymentState==="review"?"AWAITING PAYMENT":String(campaign.status||"draft").replaceAll("_"," ");
+   const visibleClass=simulation?"status-preview":paymentState==="review"?"status-review":"status-"+String(campaign.status||"draft");
+   const status=textNode("span","campaign-status "+visibleClass,visibleState);
    top.append(detail,status);
    const amount=(Number(campaign.budget_cents||0)/100).toLocaleString("en-US",{style:"currency",currency:"USD"});
    const meta=document.createElement("div");meta.className="owner-campaign-meta";
-   meta.append(textNode("span","",amount),textNode("span","",Number(campaign.duration_days||0)+" days"),textNode("span","",Number(campaign.articles_published||0)+" / "+Number(campaign.article_slots||0)+" articles published"));
+   meta.append(textNode("span","",amount),textNode("span","",Number(campaign.duration_days||0)+" days"));
    card.append(top,meta);
-   if(campaign.starts_at||campaign.ends_at){
-    card.append(textNode("p","owner-campaign-dates",(campaign.starts_at||"Start pending")+" → "+(campaign.ends_at||"End pending")));
-   }
+   if(simulation)card.append(textNode("p","owner-campaign-note","Visual test only. PayPal has not confirmed this payment."));
+   else if(paymentState==="review"&&campaign.status==="active")card.append(textNode("p","owner-campaign-note","Payment is awaiting confirmation. The promotion starts after payment is confirmed."));
    if(campaign.status==="draft"||campaign.status==="pending_payment"){
     const pendingAtLoad=campaign.payment_status==="review";
     let isPaymentPending=pendingAtLoad;
     card.append(textNode("p","owner-campaign-note",pendingAtLoad
-      ?paypalPendingMessage(campaign.provider_capture_reason)
+      ?paypalPendingMessage("")
       :"Draft saved. No payment has been captured."));
     const checkout=document.createElement("button");
     checkout.type="button";checkout.className="button button-primary campaign-checkout-button";
@@ -540,7 +549,7 @@ async function loadOwnerCampaigns() {
        }
        if(result.payment?.status==="review"){
         isPaymentPending=true;
-        setCheckoutFeedback(paypalPendingMessage(result.payment.capture_reason));
+        setCheckoutFeedback(paypalPendingMessage(""));
         return;
        }
        if(result.payment?.status==="failed"){
@@ -578,15 +587,6 @@ async function loadOwnerCampaigns() {
     });
     card.append(checkout,feedback);
    }
-   if(campaign.tracked_url&&(campaign.package_id==="gold"||campaign.package_id==="diamond")){
-    const share=document.createElement("div");share.className="campaign-share-actions";
-    const link=document.createElement("a");link.href=campaign.tracked_url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Open tracked campaign page ↗";
-    const copy=document.createElement("button");copy.type="button";copy.className="button button-secondary";copy.textContent="Copy campaign link";
-    copy.addEventListener("click",async()=>{
-     try{await navigator.clipboard.writeText(campaign.tracked_url);copy.textContent="Copied";}catch{copy.textContent="Copy unavailable";}
-    });
-    share.append(link,copy);card.append(share);
-   }
    list.append(card);
   });
   if(message)message.textContent=campaigns.length+" saved campaign record(s) returned from Discover.";
@@ -609,88 +609,31 @@ async function loadOwnerCampaigns() {
 async function loadOwnerPayments() {
  const root=document.querySelector("[data-owner-payments]");
  if(!root)return;
- // Connection controls are in the preceding sibling card, not inside the transaction list.
- const connection=document.querySelector(".paypal-readiness");
- const message=connection?.querySelector("[data-payment-list-message]") || root.querySelector("[data-payment-list-message]");
  const list=root.querySelector("[data-payment-list]");
- const verify=connection?.querySelector("[data-paypal-verify]") || root.querySelector("[data-paypal-verify]");
- const renderMessage=(value,isError=false)=>{if(message){message.textContent=value;message.classList.toggle("is-error",isError);}};
- const load=async()=>{
-  try{
-   const token=await getDiscoverToken();
-   const response=await fetch("/api/owner/payments",{headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"});
-   const payload=await response.json().catch(()=>({}));
-   if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"Payment history could not be loaded."));
-   if(list){
-    list.replaceChildren();
-    const payments=payload.payments||[];
-    if(!payments.length){list.append(textNode("div","catalog-empty","No PayPal transactions yet."));}
-    payments.forEach(payment=>{
-     const card=document.createElement("article");card.className="owner-payment-card";
-     const title=textNode("strong","",payment.campaign_name||payment.website_name||"Campaign payment");
-     const state=String(payment.status||"created");
-     const displayStatus=state==="review"?"Pending with PayPal":state.replaceAll("_"," ");
-     const status=textNode("span","payment-status status-"+state,displayStatus);
-     const amount=textNode("b","",new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(Number(payment.amount||0)));
-     const meta=textNode("small","",String(payment.package_id||"").toUpperCase()+" · "+(payment.captured_at||payment.created_at||"Pending"));
-     card.append(title,status,amount,meta);
-     if(payment.provider_capture_id)card.append(textNode("small","payment-reference","Sandbox capture reference: "+payment.provider_capture_id));
-     if(state==="review"){
-      
-      card.append(textNode("p","payment-pending-note",paypalPendingMessage(payment.provider_capture_reason)));
-      const reconcile=document.createElement("button");
-      reconcile.type="button";reconcile.className="button button-secondary";
-      reconcile.textContent="Check PayPal status";
-      reconcile.addEventListener("click",async()=>{
-       reconcile.disabled=true;reconcile.textContent="Checking PayPal…";
-       try{
-        const token=await getDiscoverToken();
-        const check=await fetch("/api/payments/reconcile",{
-         method:"POST",
-         headers:{"content-type":"application/json",authorization:"Bearer "+token,accept:"application/json"},
-         body:JSON.stringify({campaign_id:payment.campaign_id})
-        });
-        const result=await check.json().catch(()=>({}));
-        if(!check.ok||!result.ok)throw new Error(ownerErrorMessage(new Error(result?.error?.message||result?.error?.code||""),"PayPal status could not be checked."));
-        await load();
-        if(result.payment?.status==="captured")renderMessage("PayPal confirmed the capture. The campaign is now active.");
-        else if(result.payment?.status==="review"){
-         
-         renderMessage(paypalPendingMessage(result.payment.capture_reason));
-        }else renderMessage("PayPal did not confirm the payment. Check the transaction in your PayPal Sandbox account before taking any further action.",true);
-       }catch(error){renderMessage(ownerErrorMessage(error,"PayPal status could not be checked."),true);}
-       finally{reconcile.disabled=false;reconcile.textContent="Check PayPal status";}
-      });
-      card.append(reconcile);
-     }
-     list.append(card);
-    });
-   }
-   if(message&&!message.dataset.verified)renderMessage("Payment records are read directly from Discover's test database. No live payments are enabled.");
-  }catch(error){
-   renderMessage((ownerErrorMessage(error,"Sign in to see payment history."))+" Open Sign in to continue.",true);
-  }
- };
- if(verify&&!verify.dataset.bound){
-  verify.dataset.bound="true";
-  verify.addEventListener("click",async()=>{
-   verify.disabled=true;renderMessage("Checking PayPal credentials and registering the test webhook…");
-   try{
-    const token=await getDiscoverToken();
-    const response=await fetch("/api/payments/verify-sandbox",{
-     method:"POST",
-     headers:{"content-type":"application/json",authorization:"Bearer "+token,accept:"application/json"},
-     body:"{}"
-    });
-    const payload=await response.json().catch(()=>({}));
-    if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"PayPal verification failed."));
-    if(message)message.dataset.verified="true";
-    renderMessage("PayPal credentials verified. The test webhook is registered and checkout is ready.");
-   }catch(error){renderMessage(ownerErrorMessage(error,"PayPal verification failed."),true);}
-   finally{verify.disabled=false;}
+ if(!list)return;
+ try{
+  const token=await getDiscoverToken();
+  const response=await fetch("/api/owner/payments",{headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"});
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message||payload?.error?.code||""),"Payment history could not be loaded."));
+  list.replaceChildren();
+  const payments=Array.isArray(payload.payments)?payload.payments:[];
+  if(!payments.length){list.append(textNode("div","catalog-empty","No payments yet."));return;}
+  payments.forEach(payment=>{
+   const card=document.createElement("article");card.className="owner-payment-card";
+   const title=textNode("strong","",payment.campaign_name||payment.website_name||"Promotion");
+   const state=String(payment.status||"created");
+   const labels={captured:"Paid",review:"Awaiting confirmation",failed:"Not completed",created:"Pending"};
+   const status=textNode("span","payment-status status-"+state,labels[state]||"Pending");
+   const amount=textNode("b","",new Intl.NumberFormat("en-US",{style:"currency",currency:payment.currency||"USD"}).format(Number(payment.amount||0)));
+   const date=payment.captured_at||payment.created_at||"Date pending";
+   const meta=textNode("small","",String(payment.package_id||"").toUpperCase()+" · "+date);
+   card.append(title,status,amount,meta);
+   list.append(card);
   });
+ }catch(error){
+  list.replaceChildren(textNode("div","catalog-empty",ownerErrorMessage(error,"Sign in to view payment history.")));
  }
- await load();
 }
 
 async function loadOwnerListingsPage() {

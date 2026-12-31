@@ -14,9 +14,8 @@ export function publicHeader(active){
     ["/explore/","Explore"],
     ["/collections/","Collections"],
     ["/saved/","Saved"],
-    ["/pricing/","Campaigns"]
   ];
-  const isActive=href=>active===href||(href==="/explore/"&&(active.startsWith("/category/")||active.startsWith("/item/")))||(href==="/collections/"&&active.startsWith("/collection/"))||(href==="/pricing/"&&(active.startsWith("/checkout/")||active.startsWith("/payment/")));
+  const isActive=href=>active===href||(href==="/explore/"&&(active.startsWith("/category/")||active.startsWith("/item/")))||(href==="/collections/"&&active.startsWith("/collection/"));
   const nav=links.map(item=>'<a class="nav-link '+(isActive(item[0])?'active':'')+'" href="'+item[0]+'"'+(isActive(item[0])?' aria-current="page"':'')+'>'+item[1]+'</a>').join("");
   const drawer=links.map((item,index)=>'<a class="mobile-drawer-link '+(isActive(item[0])?'active':'')+'" href="'+item[0]+'"><span class="drawer-index">0'+(index+1)+'</span><span>'+item[1]+'</span><span class="drawer-arrow">↗</span></a>').join("");
   return previewBanner()+
@@ -42,7 +41,7 @@ export function publicHeader(active){
 export function footer(){
   return '<footer class="site-footer container"><div class="footer-main">'+brand("footer-brand")+
     '<p>A little less noise.<br>A lot more worth finding.</p>'+
-    '<div class="footer-links"><a href="/explore/">Explore</a><a href="/pricing/">Campaigns</a><a href="/about/">About</a><a href="/help/">Help</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="https://nexaurenstory.com/" target="_blank" rel="noopener noreferrer">Nexauren</a></div>'+
+    '<div class="footer-links"><a href="/explore/">Explore</a><a href="/studio/">For creators</a><a href="/about/">About</a><a href="/help/">Help</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="https://nexaurenstory.com/" target="_blank" rel="noopener noreferrer">Nexauren</a></div>'+
     '</div><div class="footer-bottom"><span>© 2026 Nexauren Discover</span><span>Made for the curious</span><span>TEST ENVIRONMENT</span></div></footer>'+
     '<div class="toast-region" aria-live="polite" aria-atomic="true"></div>';
 }
