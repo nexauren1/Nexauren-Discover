@@ -105,7 +105,7 @@ function renderRealListing(listing) {
  if(listing.tagline)content.append(textNode("p","detail-tagline",listing.tagline));
  content.append(textNode("p","",listing.description||""));
  const actions=document.createElement("div");actions.className="detail-actions";
- const save=document.createElement("button");save.type="button";save.className="button button-secondary";save.dataset.saveId=listing.id;save.textContent="♡ Save discovery";
+ const save=document.createElement("button");save.type="button";save.className="button button-secondary";save.dataset.saveId=listing.id;save.dataset.campaignId=listing.promotion?.campaign_id||"";save.textContent="♡ Save discovery";
  save.addEventListener("click",()=>{
   const ids=savedIds(),exists=ids.includes(listing.id);
   saveIds(exists?ids.filter(id=>id!==listing.id):ids.concat(listing.id));
@@ -114,9 +114,14 @@ function renderRealListing(listing) {
   toast(exists?"Removed from saved discoveries.":"Saved to your library on this device.");
  });
  actions.append(save);
- const share=document.createElement("button");share.type="button";share.className="button button-secondary";share.dataset.share="/item/"+listing.slug+"/";share.dataset.shareSiteId=listing.id;share.textContent="Share ↗";
+ const share=document.createElement("button");share.type="button";share.className="button button-secondary";share.dataset.share="/item/"+listing.slug+"/";share.dataset.shareSiteId=listing.id;share.dataset.campaignId=listing.promotion?.campaign_id||"";share.textContent="Share ↗";
  share.addEventListener("click",async()=>{
-  const shareUrl=new URL(share.dataset.share,location.origin).href;
+  const shareTarget=new URL(share.dataset.share,location.origin);
+  if(listing.promotion?.campaign_id){
+   shareTarget.searchParams.set("campaign",listing.promotion.campaign_id);
+   shareTarget.searchParams.set("src","share");
+  }
+  const shareUrl=shareTarget.href;
   const shareData={title:listing.name||"Nexauren Discover",text:listing.description||"Discover this product on Nexauren Discover.",url:shareUrl};
   try{
    if(navigator.share)await navigator.share(shareData);
