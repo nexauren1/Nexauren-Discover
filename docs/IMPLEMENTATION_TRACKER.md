@@ -104,7 +104,7 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 
 - [x] Add favicon.ico, favicon.svg, favicon-96x96.png and favicon-192x192.png and declare all formats in homepage HTML.
 - [x] Declare /favicon.ico and /favicon.svg in the rebuild homepage HTML.
-- [ ] Verify favicon HTTP status, MIME type and crawler access on deployed staging.
+- [x] Verify favicon HTTP status, SVG MIME type and live crawler exclusion on deployed staging.
 - [x] Keep staging noindex: robots.txt blocks crawling and the homepage HTML declares noindex,nofollow.
 - [ ] Verify public-host canonical metadata and sitemap without production changes.
 
@@ -112,7 +112,8 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 
 - [x] GitHub Actions syntax and contract checks passed (run 52945206356: Worker modules, browser modules and 34 contract tests; 0 failures).
 - [x] Deploy Discover v2 to the dedicated staging Worker and test D1; Cloudflare release `discover-rebuild-v2-2026-12-31` verified active on test.nexaurenstory.com.
-- [ ] Desktop/tablet/mobile visual and functional checks on the deployed staging domain; the Playwright route/mobile run is still in progress.
+- [x] Mobile visual and functional checks on the deployed staging domain at 390×844; 23 public/account/payment/Owner Studio routes load, mobile menu opens/closes, two-column grid passes and document/body widths are both 390px with no horizontal overflow.
+- [ ] Separate desktop/tablet breakpoint review.
 - [ ] Keyboard and accessibility checks.
 - [ ] Security and abuse tests.
 - [ ] Reconcile reports against source events.
@@ -130,14 +131,14 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 | 2026-12-31 | Product Plan v2.0 drafted | Existing master plan updated with section 29 | Complete |
 | 2026-12-31 | Initial implementation audit | Worker, API, auth, analytics and favicon files inspected | Complete |
 | 2026-12-31 | Staging v2 schema | Six additive nd_* tables applied and queried in discover-test-db | Complete |
-| 2026-12-31 | Firebase client + API foundation | Google/email auth client; protected token routes; staging config still missing | Partial |
+| 2026-12-31 | Firebase client + API foundation | Google/email auth client; protected token routes; staging public client configuration present | Signed-in owner QA pending |
 | 2026-12-31 | Campaign and ranking foundation | Server package rules, draft creation, reward slots, organic score and paid Featured query | Code implemented; QA pending |
 | 2026-12-31 | Favicon foundation | Root favicon.ico uploaded and SVG/ICO declared in HTML | Code implemented; HTTP QA pending |
 | 2026-12-31 | Page architecture v2.1 | Page map and page order added to the Plan Master and implementation branch | Complete |
 | 2026-12-31 | Mobile discovery UI | Featured horizontal rail, responsive premium seals, mobile menu overlay and 2-column organic grid | Code implemented; live-browser QA pending |
 | 2026-12-31 | Competitor workspace | Private nd_competitors table, migration, owner-protected API and side-by-side comparison in Owner Studio | Code implemented; Firebase/owner claim needed for runtime use |
 | 2026-12-31 | Listing ownership | Email-matched claim endpoint and My Listings claim panel | Code implemented; end-to-end Firebase test pending |
-| 2026-12-31 | Automated checks | GitHub Actions run 52939374127 / retry completed successfully for syntax and contract tests | Passed; staging runtime QA pending |
+| 2026-12-31 | Automated checks | GitHub Actions run 52946359738 passed 34 contract tests; run 52946359689 passed staging Playwright route/mobile suite | Passed |
 
 
 ## Gate 9 — Staging deployment and live readiness (2026-12-31)
@@ -151,8 +152,9 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 - [x] Confirm public homepage and primary routes respond with Discover v2 content; two approved D1 records are shown, Featured rail is separate and above organic catalogue.
 - [x] Confirm mobile computed grid tracks are two columns (175px + 175px at 390px viewport); fix the Playwright verifier's regex so it counts grid tracks correctly.
 - [x] Confirm staging crawler exclusion through robots.txt Disallow: / and noindex,nofollow in HTML.
+- [x] Remove the legacy `0 3 * * *` cron schedule from the test Worker; GET schedules now returns an empty array.
 - [x] Confirm private competitor and payment creation APIs reject unauthenticated requests.
-- [ ] Complete the full Playwright mobile and route suite and preserve its screenshot artifact.
+- [x] Complete the Playwright mobile and route suite and preserve screenshot artifact `discover-v2-test-mobile-verification` (run 52946359689, artifact 18322611154).
 - [ ] Complete a signed-in Firebase owner session test and the authenticated PayPal Sandbox verification/webhook-registration action.
 - [ ] Complete an actual Sandbox buyer approval and capture, including the success and negative paths.
 - [ ] Complete remaining listing create/edit persistence, moderation, campaign detail, Launch Kit generation and editorial fulfilment.
@@ -162,7 +164,11 @@ A checkbox is checked only after the code exists and a relevant test or live sta
 
 | Date | Evidence | Status |
 |---|---|---|
-| 2026-12-31 | Discover v2 contract workflow run 52945206356: 34 tests passed, 0 failed | Passed |
+| 2026-12-31 | Discover v2 contract workflow run 52946359738: 34 tests passed, 0 failed | Passed |
+| 2026-12-31 | Isolated staging deployment run 52946359689; Cloudflare deployment a062aec2-bceb-436c-afb6-149a5550c39d | Passed |
+| 2026-12-31 | Playwright route/mobile test: 23 routes, 390px viewport, no horizontal overflow, two-column grid and menu controls | Passed |
+| 2026-12-31 | Favicon SVG MIME and staging noindex checks | Passed |
+| 2026-12-31 | Test Worker legacy cron schedule removed | Passed |
 | 2026-12-31 | Cloudflare deployment on test.nexaurenstory.com, release discover-rebuild-v2-2026-12-31 | Deployed |
 | 2026-12-31 | Live /__health: D1, v2 schema, PayPal Sandbox schema and Firebase client config ready | Passed |
 | 2026-12-31 | Live homepage, Explore, Collections, Pricing, Login, Owner Studio, Competitors, Campaigns and Billing routes | Responding |
