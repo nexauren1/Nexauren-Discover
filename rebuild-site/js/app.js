@@ -31,7 +31,7 @@ function renderCatalogCard(item,isSponsored=false) {
  article.dataset.siteId=siteId;
  article.dataset.resultSiteId=siteId;
  if(campaignId)article.dataset.campaignId=campaignId;
- const detail="/item/"+encodeURIComponent(item.slug)+"/";
+ const detail="/item/"+encodeURIComponent(item.slug)+"/"+(campaignId?"?campaign="+encodeURIComponent(campaignId):"");
  const artwork=document.createElement("a");
  artwork.className="card-art live-card-art";
  artwork.href=detail;
@@ -86,11 +86,21 @@ function renderCatalogCard(item,isSponsored=false) {
 function renderRealListing(listing) {
  const main=document.createElement("main");main.className="container live-listing-page";
  const section=document.createElement("section");section.className="detail-hero";
+ if(listing.promotion?.sponsored){
+  const badge=String(listing.promotion.badge||"").toLowerCase();
+  section.classList.add("promoted-detail","tier-"+badge);
+ }
  const artwork=document.createElement("div");artwork.className="detail-art live-detail-art";
  const imageUrl=safeHttpUrl(listing.image);
  if(imageUrl){const image=document.createElement("img");image.src=imageUrl;image.alt="";image.loading="eager";artwork.append(image);}
  const content=document.createElement("div");content.className="detail-copy";
  content.append(textNode("div","kicker","APPROVED DISCOVERY · "+String(listing.category||"").replaceAll("-"," ").toUpperCase()));
+ if(listing.promotion?.sponsored){
+  const names={blue:"Blue Spotlight",gold:"Gold Spotlight",diamond:"Diamond Spotlight"};
+  const badge=String(listing.promotion.badge||"").toLowerCase();
+  const promo=textNode("div","detail-promotion-label tier-"+badge,"SPONSORED · "+(names[badge]||"Featured"));
+  content.append(promo);
+ }
  content.append(textNode("h1","",listing.name));
  if(listing.tagline)content.append(textNode("p","detail-tagline",listing.tagline));
  content.append(textNode("p","",listing.description||""));
