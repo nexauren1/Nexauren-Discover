@@ -18,7 +18,7 @@ function categoriesPage(){
 function categoryPage(slug){
   const c=categories.find(x=>x.slug===slug),items=listings.filter(x=>x.categorySlug===slug);
   if(!c)return notFound();
-  return pageIntro("CATEGORY","Explore "+c.name,c.desc)+'<main class="container"><div class="section-head"><div><h2>Discover in '+esc(c.name)+'</h2><p>Approved listings, ordered by verified interest and quality.</p></div><a class="text-link" href="/categories/">All categories ↗</a></div><div class="discovery-grid" data-catalog-organic data-category-filter="'+esc(slug)+'" aria-busy="true"></div>+'</main>';
+  return pageIntro("CATEGORY","Explore "+c.name,c.desc)+'<main class="container"><div class="section-head"><div><h2>Discover in '+esc(c.name)+'</h2><p>Approved listings, ordered by verified interest and quality.</p></div><a class="text-link" href="/categories/">All categories ↗</a></div><div class="discovery-grid" data-catalog-organic data-category-filter="'+esc(slug)+'" aria-busy="true"></div></main>';
 }
 function listingPage(slug){
   const item=listings.find(x=>x.slug===slug);if(!item)return notFound();
