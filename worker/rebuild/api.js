@@ -412,13 +412,22 @@ async function ownerCampaigns(request, env) {
     "FROM nd_campaigns c JOIN directory_sites s ON s.id=c.site_id WHERE c.owner_user_id=? ORDER BY c.created_at DESC LIMIT 100"
   ).bind(user.id).all();
   const origin = new URL(request.url).origin;
-  const campaigns = (result.results || []).map(campaign => ({
-    ...campaign,
-    tracked_url: new URL(
-      "/item/" + encodeURIComponent(campaign.slug) + "/?src=share&campaign=" + encodeURIComponent(campaign.id),
-      origin
-    ).href
-  }));
+  const campaigns = (result.results || []).map(campaign => {
+    const now = Date.now();
+    const starts = campaign.starts_at ? Date.parse(campaign.starts_at) : NaN;
+    const ends = campaign.ends_at ? Date.parse(campaign.ends_at) : NaN;
+    const active = campaign.status === "active" && Number.isFinite(starts) && Number.isFinite(ends) && starts <= now && ends > now;
+    const launchKitEligible = campaign.package_id === "gold" || campaign.package_id === "diamond";
+    return {
+      ...campaign,
+      tracked_url: active && launchKitEligible
+        ? new URL(
+            "/item/" + encodeURIComponent(campaign.slug) + "/?src=share&campaign=" + encodeURIComponent(campaign.id),
+            origin
+          ).href
+        : null
+    };
+  });
   return json({ ok: true, campaigns });
 }
 
