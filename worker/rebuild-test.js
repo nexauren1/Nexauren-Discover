@@ -1,51 +1,45 @@
-const RELEASE = "discover-rebuild-2026-12-31";
-
+const RELEASE = "discover-rebuild-2026-12-31-r2";
+const security = {
+  "X-Content-Type-Options":"nosniff",
+  "Referrer-Policy":"strict-origin-when-cross-origin",
+  "Permissions-Policy":"camera=(), microphone=(), geolocation=()",
+  "X-Frame-Options":"DENY",
+  "Cache-Control":"no-store"
+};
+function json(data,status=200){return Response.json(data,{status,headers:security})}
 export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-
-    if (url.pathname === "/__health") {
-      return Response.json(
-        {
-          ok: true,
-          product: "Nexauren Discover",
-          environment: "test",
-          release: RELEASE
-        },
-        {
-          headers: {
-            "Cache-Control": "no-store",
-            "X-Content-Type-Options": "nosniff"
-          }
-        }
-      );
-    }
-
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      return new Response("Method not allowed", {
-        status: 405,
-        headers: {
-          "Allow": "GET, HEAD",
-          "Cache-Control": "no-store"
+  async fetch(request,env){
+    const url=new URL(request.url);
+    if(url.pathname==="/__health"||url.pathname==="/api/health"||url.pathname==="/api/status"){
+      let database="unavailable";
+      try{if(env.DB){await env.DB.prepare("SELECT 1 AS ok").first();database="connected";}}catch{database="error";}
+      return json({
+        ok:true,
+        product:"Nexauren Discover",
+        environment:"test",
+        release:RELEASE,
+        services:{
+          database,
+          paypalCredentialsPresent:Boolean(env.PAYPAL_CLIENT_ID&&env.PAYPAL_CLIENT_SECRET),
+          paypalCheckout:"not_enabled_until_owner_auth_and_server_verification_are_connected",
+          authentication:"not_enabled",
+          emailDelivery:Boolean(env.RESEND_API_KEY)
         }
       });
     }
-
-    const assetResponse = await env.ASSETS.fetch(request);
-    const headers = new Headers(assetResponse.headers);
-
-    headers.set("X-Discover-Release", RELEASE);
-    headers.set("X-Content-Type-Options", "nosniff");
-    headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-    headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-    headers.set("Cache-Control", url.pathname.startsWith("/css/") || url.pathname.startsWith("/js/")
-      ? "public, max-age=300"
-      : "no-cache");
-
-    return new Response(assetResponse.body, {
-      status: assetResponse.status,
-      statusText: assetResponse.statusText,
-      headers
-    });
+    if(url.pathname.startsWith("/api/")){
+      if(request.method==="OPTIONS")return new Response(null,{status:204,headers:security});
+      return json({success:false,error:{code:"STAGING_SERVICE_NOT_CONNECTED",message:"This staging endpoint is not enabled yet. No data was changed."}},501);
+    }
+    if(request.method!=="GET"&&request.method!=="HEAD")return new Response("Method not allowed",{status:405,headers:{...security,"Allow":"GET, HEAD"}});
+    if(!env.ASSETS)return new Response("Static assets binding unavailable", {status:503,headers:security});
+    const assetPath=/\\.(?:css|js|svg|png|jpe?g|webp|avif|ico|txt|json|woff2?)$/i.test(url.pathname);
+    const assetRequest=assetPath?request:new Request(new URL("/",request.url),request);
+    const response=await env.ASSETS.fetch(assetRequest);
+    const headers=new Headers(response.headers);
+    for(const [key,value] of Object.entries(security))headers.set(key,value);
+    headers.set("X-Discover-Release",RELEASE);
+    if(url.pathname.startsWith("/css/")||url.pathname.startsWith("/js/"))headers.set("Cache-Control","public, max-age=300");
+    return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
   }
 };
