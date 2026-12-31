@@ -55,7 +55,7 @@ node --input-type=module <<'NODE'
 const base = "https://test.nexaurenstory.com";
 const checks = [
   { path: "/api/v2/directory/health", valid: data => data.ok === true },
-  { path: "/api/v2/directory/categories", valid: data => Array.isArray(data.categories) && data.categories.length === 8 },
+  { path: "/api/v2/directory/categories", valid: data => Array.isArray(data.categories) && ["tools-software","ai-technology","websites-platforms","apps-games","business-services","education-resources","design-creativity","marketing-seo","security-privacy","lifestyle","music-audio","other"].every(slug => data.categories.some(category => category.slug === slug)) },
   { path: "/api/v2/directory/sites?limit=5", valid: data => Array.isArray(data.items) && typeof data.total === "number" }
 
 ];
