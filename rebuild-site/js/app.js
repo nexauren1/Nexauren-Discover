@@ -1,5 +1,5 @@
 import {renderPublic} from "./pages/public.js?v=20270101-startup-repair-2";
-import {renderStudio} from "./pages/studio.js?v=20270101-startup-repair-2";
+import {renderStudio} from "./pages/studio.js?v=20270102-owner-product-edit-1";
 import {renderAccount} from "./pages/account.js?v=20270101-startup-repair-2";
 import {renderAdmin,initAdmin} from "./pages/admin.js?v=20270101-startup-repair-2";
 import {publicHeader,footer,toast} from "./components.js?v=20270101-startup-repair-2";
