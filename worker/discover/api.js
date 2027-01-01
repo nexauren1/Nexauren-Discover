@@ -1,4 +1,5 @@
 import { handleRebuildApi } from "../rebuild/api.js";
+import { normalizeWebsiteUrl } from "../directory/validation.js";
 import { DiscoverAuthError, requireDiscoverUser } from "./auth.js";
 import { handleDiscoverUploadRoutes } from "./uploads.js";
 import { PushError, getAdminPushOverview, sendAdminPush } from "./push.js";
@@ -1134,6 +1135,107 @@ async function getReviewQueue(db,url) {
   return {items:resultRows(result),page,limit};
 }
 
+function directoryCategoryForDiscovery(primaryCategory,details,itemType,title="") {
+  const raw=String(primaryCategory||"").toLowerCase().replace(/&/g,"and");
+  const detailsText=[
+    title,details?.application_category,details?.seo_title_en,
+    ...(Array.isArray(details?.seo_keywords_en)?details.seo_keywords_en:[])
+  ].join(" ").toLowerCase();
+  const allowed=new Set([
+    "tools-software","ai-technology","websites-platforms","apps-games",
+    "business-services","education-resources","design-creativity","ideas-inspiration",
+    "marketplace","other"
+  ]);
+  if(allowed.has(raw))return raw;
+  if(details?.primary_action_type==="install"||itemType==="game")return "apps-games";
+  if(/marketplace|e-commerce|commerce|storefront/.test(raw+" "+detailsText))return "marketplace";
+  if(/business|finance|funding|accounting|invoice|payment/.test(raw+" "+detailsText))return "business-services";
+  if(/education|learning|course|school|university|tutorial/.test(raw+" "+detailsText))return "education-resources";
+  if(/design|creative|photo|image editing|art|drawing|3d model/.test(raw+" "+detailsText))return "design-creativity";
+  if(/idea|inspiration|community|culture/.test(raw+" "+detailsText))return "ideas-inspiration";
+  if(/website|platform|social|network|directory/.test(raw+" "+detailsText))return "websites-platforms";
+  if(/artificial intelligence|\bai\b|machine learning|llm/.test(raw+" "+detailsText))return "ai-technology";
+  return "tools-software";
+}
+
+async function syncPublishedDiscoveryToDirectory(db,id) {
+  const item=await db.prepare(`SELECT d.id,d.slug,d.item_type,d.title,d.tagline,d.short_description,
+      d.description_markdown,d.details_json,d.language_code,d.pricing_model,d.primary_url,d.published_at,
+      (SELECT c.slug FROM discovery_categories dc JOIN discover_categories c ON c.id=dc.category_id
+        WHERE dc.discovery_id=d.id AND dc.is_primary=1 AND c.is_active=1 LIMIT 1) AS primary_category,
+      (SELECT m.asset_url FROM discovery_media m WHERE m.owner_type='discovery' AND m.owner_id=d.id
+        AND m.media_role IN ('cover','logo') AND m.moderation_status='approved'
+        ORDER BY CASE m.media_role WHEN 'cover' THEN 0 ELSE 1 END,m.position LIMIT 1) AS cover_url
+    FROM discoveries d JOIN creator_profiles cp ON cp.id=d.creator_id
+    WHERE d.id=? AND d.status='published' AND d.visibility='public' AND cp.visibility='public' LIMIT 1`).bind(id).first();
+  if(!item) {
+    await db.prepare("UPDATE directory_sites SET status='hidden',updated_at=CURRENT_TIMESTAMP WHERE source_discovery_id=?")
+      .bind(id).run();
+    return {synced:false,reason:"not_public"};
+  }
+  const details=parseJson(item.details_json,{});
+  const primaryUrl=item.primary_url||discoveryPrimaryUrl(item.item_type,details);
+  const normalized=normalizeWebsiteUrl(primaryUrl);
+  if(!normalized)return {synced:false,reason:"valid_https_primary_url_required"};
+  const category=directoryCategoryForDiscovery(item.primary_category,details,item.item_type,item.title);
+  const [tagResult,linkResult]=await Promise.all([
+    db.prepare("SELECT t.name_en,t.name_pt FROM discovery_tags dt JOIN discover_tags t ON t.id=dt.tag_id WHERE dt.discovery_id=? ORDER BY t.name_en")
+      .bind(id).all(),
+    db.prepare("SELECT link_type,label,url,position FROM discovery_links WHERE discovery_id=? ORDER BY position")
+      .bind(id).all()
+  ]);
+  const tags=resultRows(tagResult).map(tag=>tag.name_en||tag.name_pt).filter(Boolean).slice(0,12);
+  const links=resultRows(linkResult);
+  const findLink=(...types)=>links.find(link=>types.includes(String(link.link_type||"").toLowerCase()))?.url||null;
+  const platforms=Array.isArray(details.platforms)?details.platforms.slice(0,8):[];
+  const features=Array.isArray(details.features)?details.features.slice(0,8):[];
+  const images=[item.cover_url||details.cover_image_url].filter(Boolean).slice(0,5);
+  const existingSource=await db.prepare("SELECT id,slug FROM directory_sites WHERE source_discovery_id=? LIMIT 1").bind(id).first();
+  const existingUrl=await db.prepare("SELECT id,slug,source_discovery_id FROM directory_sites WHERE url_key=? LIMIT 1").bind(normalized.key).first();
+  const target=existingSource||existingUrl||null;
+  let slug=target?.slug||item.slug;
+  const slugConflict=await db.prepare("SELECT id FROM directory_sites WHERE slug=? AND id<>? LIMIT 1")
+    .bind(slug,target?.id||"").first();
+  if(slugConflict)slug=(String(item.slug||"discovery").slice(0,48)+"-"+String(id).slice(0,8)).slice(0,64);
+  const values={
+    websiteUrl:normalized.url,urlKey:normalized.key,name:item.title,category,
+    description:item.short_description||item.tagline||item.title,
+    tagline:item.tagline||"",shortDescription:item.short_description||item.tagline||item.title,
+    longDescription:item.description_markdown||item.short_description||"",
+    image:images[0]||null,tags:JSON.stringify(tags),pricing:item.pricing_model||"unknown",
+    platforms:JSON.stringify(platforms),gallery:JSON.stringify(images),features:JSON.stringify(features),
+    github:findLink("repository","source_code","github"),docs:findLink("documentation","docs"),
+    social:findLink("social","community"),language:item.language_code||"en",
+    publishedAt:item.published_at||null
+  };
+  if(target) {
+    await db.prepare(`UPDATE directory_sites SET slug=?,website_url=?,url_key=?,website_name=?,category_slug=?,
+      description=?,tagline=?,short_description=?,long_description=?,tags_json=?,pricing_model=?,platforms_json=?,
+      favicon_url=COALESCE(favicon_url,?),image_url=?,gallery_json=?,github_url=?,documentation_url=?,social_url=?,
+      language_code=?,features_json=?,status='published',published_at=COALESCE(published_at,?),updated_at=CURRENT_TIMESTAMP,
+      source_discovery_id=? WHERE id=?`)
+      .bind(slug,values.websiteUrl,values.urlKey,values.name,values.category,values.description,values.tagline,
+        values.shortDescription,values.longDescription,values.tags,values.pricing,values.platforms,null,values.image,
+        values.gallery,values.github,values.docs,values.social,values.language,values.features,values.publishedAt,id,target.id).run();
+    return {synced:true,site_id:target.id,slug,updated:true};
+  }
+  const siteId="discovery_"+id;
+  await db.prepare(`INSERT INTO directory_sites
+    (id,slug,website_url,url_key,website_name,category_slug,description,tagline,short_description,long_description,
+     tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,
+     language_code,features_json,status,source_discovery_id,published_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'published',?,?,CURRENT_TIMESTAMP)`)
+    .bind(siteId,slug,values.websiteUrl,values.urlKey,values.name,values.category,values.description,values.tagline,
+      values.shortDescription,values.longDescription,values.tags,values.pricing,values.platforms,null,values.image,
+      values.gallery,values.github,values.docs,values.social,values.language,values.features,id,values.publishedAt).run();
+  return {synced:true,site_id:siteId,slug,created:true};
+}
+
+async function hideDiscoveryFromDirectory(db,id) {
+  await db.prepare("UPDATE directory_sites SET status='hidden',updated_at=CURRENT_TIMESTAMP WHERE source_discovery_id=?")
+    .bind(id).run();
+}
+
 async function decideDiscoveryEdit(db,user,membership,id,body) {
   const decision=body.decision;
   const mapped={approve_edit:"approve",request_edit_changes:"request_changes",reject_edit:"reject"}[decision];
@@ -1203,7 +1305,8 @@ async function decideDiscoveryEdit(db,user,membership,id,body) {
         VALUES (?,?,?,'discovery',NULL,'success',?)`).bind(crypto.randomUUID(),user.id,"discover.approve_edit",id,JSON.stringify({edit_id:edit.id}))
     ];
     await db.batch(statements);
-    return {id,status:"approved",submission_type:"edit"};
+    const catalogSync=await syncPublishedDiscoveryToDirectory(db,id);
+    return {id,status:"approved",submission_type:"edit",catalog_synced:Boolean(catalogSync?.synced)};
   }
 
   const nextStatus=decision==="request_edit_changes"?"changes_requested":"rejected";
@@ -1266,7 +1369,10 @@ async function decideDiscovery(db,user,membership,id,body) {
       WHERE owner_type='discovery' AND owner_id=? AND moderation_status='pending'`).bind(id));
   }
   await db.batch(statements);
-  return {id,status:nextStatus};
+  let catalogSync=null;
+  if(nextStatus==="published")catalogSync=await syncPublishedDiscoveryToDirectory(db,id);
+  else if(["archived","removed"].includes(nextStatus))await hideDiscoveryFromDirectory(db,id);
+  return {id,status:nextStatus,catalog_synced:nextStatus==="published"?Boolean(catalogSync?.synced):true};
 }
 
 async function handleCommunityRoutes(request,env,url,db,path) {
@@ -2038,6 +2144,7 @@ async function deleteDiscoveryPermanently(db,env,user,id) {
     db.prepare("DELETE FROM discovery_categories WHERE discovery_id=?").bind(id),
     db.prepare("DELETE FROM discovery_tags WHERE discovery_id=?").bind(id),
     db.prepare("DELETE FROM admin_audit_log WHERE target_type='discovery' AND target_id=?").bind(id),
+    db.prepare("DELETE FROM directory_sites WHERE source_discovery_id=?").bind(id),
     db.prepare("DELETE FROM discoveries WHERE id=?").bind(id),
     db.prepare(`INSERT INTO admin_audit_log(id,actor_user_id,action,target_type,target_id,outcome,metadata_json)
       VALUES (?,?,?,'system',NULL,'success',?)`).bind(crypto.randomUUID(),user.id,"discover.discovery.permanently_delete",
