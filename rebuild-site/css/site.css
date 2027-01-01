@@ -524,7 +524,7 @@ body.mobile-menu-open{overflow:hidden}
 .channel-card>small{display:block;margin-top:10px;color:var(--muted);font-size:8px}
 .mobile-menu{color:#D8E6FF;font-size:18px}
 
-/* PayPal Sandbox billing and checkout states. */
+/* Secure billing and checkout states. */
 .paypal-readiness{margin-bottom:22px;border:1px solid rgba(94,166,255,.24);background:linear-gradient(145deg,rgba(42,93,158,.13),rgba(13,18,30,.92));}
 .paypal-readiness h2{margin:8px 0 10px;font-size:clamp(1.3rem,3vw,1.8rem);}
 .payment-mode-note{display:inline-flex;align-items:center;padding:8px 11px;border:1px solid rgba(88,180,255,.28);border-radius:999px;color:#92caff;font-size:.72rem;font-weight:800;letter-spacing:.09em;}
