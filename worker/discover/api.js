@@ -1191,8 +1191,13 @@ async function syncPublishedDiscoveryToDirectory(db,id) {
   const features=Array.isArray(details.features)?details.features.slice(0,8):[];
   const images=[item.cover_url||details.cover_image_url].filter(Boolean).slice(0,5);
   const existingSource=await db.prepare("SELECT id,slug FROM directory_sites WHERE source_discovery_id=? LIMIT 1").bind(id).first();
-  const existingUrl=await db.prepare("SELECT id,slug,source_discovery_id FROM directory_sites WHERE url_key=? LIMIT 1").bind(normalized.key).first();
-  const target=existingSource||existingUrl||null;
+  const existingUrl=await db.prepare("SELECT id,slug FROM directory_sites WHERE url_key=? LIMIT 1").bind(normalized.key).first();
+  // The legacy catalogue may already contain the same website. Reuse that public
+  // entry rather than creating a second card or overwriting an independently edited listing.
+  if(!existingSource&&existingUrl) {
+    return {synced:true,duplicate_existing:true,site_id:existingUrl.id,slug:existingUrl.slug};
+  }
+  const target=existingSource||null;
   let slug=target?.slug||item.slug;
   const slugConflict=await db.prepare("SELECT id FROM directory_sites WHERE slug=? AND id<>? LIMIT 1")
     .bind(slug,target?.id||"").first();
