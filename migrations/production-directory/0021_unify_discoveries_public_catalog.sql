@@ -7,6 +7,26 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_directory_sites_source_discovery
   ON directory_sites(source_discovery_id)
   WHERE source_discovery_id IS NOT NULL;
 
+-- Older migration 0009 imported the original two products before this source
+-- link existed. Attach those rows to their Discover records instead of duplicating them.
+UPDATE directory_sites
+SET source_discovery_id=(
+  SELECT d.id
+  FROM discoveries d
+  JOIN creator_profiles cp ON cp.id=d.creator_id
+  WHERE d.status='published' AND d.visibility='public' AND cp.visibility='public'
+    AND lower(rtrim(replace(d.primary_url,'https://www.','https://'),'/'))=directory_sites.url_key
+  LIMIT 1
+)
+WHERE source_discovery_id IS NULL
+  AND EXISTS (
+    SELECT 1
+    FROM discoveries d
+    JOIN creator_profiles cp ON cp.id=d.creator_id
+    WHERE d.status='published' AND d.visibility='public' AND cp.visibility='public'
+      AND lower(rtrim(replace(d.primary_url,'https://www.','https://'),'/'))=directory_sites.url_key
+  );
+
 INSERT OR IGNORE INTO directory_sites (
   id,slug,website_url,url_key,website_name,category_slug,description,
   favicon_url,image_url,language_code,status,source_submission_id,published_at,updated_at,
