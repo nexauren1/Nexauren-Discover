@@ -1,8 +1,8 @@
 # Nexauren Discover — Page Map & Navigation
 
-**Product:** Nexauren Discover v2  
-**Date:** 2026-12-31  
-**Implementation branch:** implement/discover-platform-v2-20261231  
+**Product:** Nexauren Discover v2
+**Date:** 2026-12-31
+**Implementation branch:** promote-tested-discover-v2-20270101
 **Environment:** production promotion baseline, 2027-01-01. The production Worker serves this Discover v2 application from `rebuild-site`; the public root redirects to `/explore/`.
 
 ## Navigation principles
