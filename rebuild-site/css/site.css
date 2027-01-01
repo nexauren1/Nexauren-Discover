@@ -3179,3 +3179,23 @@ body{font-size:15px;line-height:1.65}
   .public-package-grid,.campaign-package-grid{grid-template-columns:1fr}
   .auth-story-points{grid-template-columns:1fr}
 }
+
+
+/* Keep the compact horizontal Featured card independent of desktop sizing. */
+@media(max-width:760px){
+  .featured-showcase .featured-primary-card .live-card-art,
+  .featured-showcase .featured-secondary-card .live-card-art,
+  .featured-showcase>.featured-primary-card:only-child .live-card-art{
+    height:100px!important;min-height:100px!important;
+  }
+  .featured-showcase .featured-primary-card .card-body h3,
+  .featured-showcase .featured-secondary-card .card-body h3,
+  .featured-showcase .card-body h3{
+    font-size:11px!important;line-height:1.22;
+  }
+  .featured-showcase .featured-primary-card .card-body>p,
+  .featured-showcase .featured-secondary-card .card-body>p,
+  .featured-showcase .card-body>p{
+    font-size:8px!important;line-height:1.35;min-height:0;
+  }
+}
