@@ -210,6 +210,18 @@ async function loadPublicCatalog() {
      }
      target.append(card);
     });
+    if(target.classList.contains("featured-showcase")&&featured.length<3){
+     const invite=document.createElement("aside");
+     invite.className="featured-invite-card";
+     invite.append(textNode("span","featured-invite-kicker","YOUR PROJECT, NEXT"));
+     invite.append(textNode("strong","","Put a useful discovery in the spotlight."));
+     invite.append(textNode("p","","Submit your product for review or explore the campaign options."));
+     const actions=document.createElement("div");actions.className="featured-invite-actions";
+     const submit=textNode("a","button button-primary button-small","Submit a project ↗");submit.href="/studio/listings/new/";
+     const packages=textNode("a","featured-invite-link","Promotion options");packages.href="/promote/";
+     actions.append(submit,packages);invite.append(actions);
+     target.append(invite);
+    }
    }else{
     const empty=textNode("div","featured-empty","");
     empty.append(textNode("strong","","Featured products will appear here"));
