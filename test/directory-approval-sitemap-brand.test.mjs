@@ -8,10 +8,11 @@ const worker = await readFile(new URL("../worker/rebuild-test.js", import.meta.u
 const config = JSON.parse(await readFile(new URL("../wrangler.production.jsonc", import.meta.url), "utf8"));
 
 test("Discover v2 exposes the supplied brand identity and direct Google favicon", () => {
-  assert.match(html, /rel="icon" href="\/favicon\.ico"/);
-  assert.match(html, /rel="icon" type="image\/svg\+xml" href="\/favicon\.svg"/);
+  assert.match(html, /rel="icon" type="image\/png" sizes="96x96" href="https:\/\/discover\.nexaurenstory\.com\/favicon-96x96\.png"/);
+  assert.doesNotMatch(html, /rel="icon"[^>]+favicon\.(?:ico|svg)/);
   assert.match(html, /rel="apple-touch-icon" sizes="192x192" href="\/favicon-192x192\.png"/);
   assert.ok(workflow.includes("assets-source/discover/brand-icon.png.b64"));
+  assert.ok(workflow.includes("rebuild-site/favicon-96x96.png"));
   assert.ok(workflow.includes("rebuild-site/favicon.ico"));
   assert.ok(workflow.includes("bytes([137,80,78,71,13,10,26,10])"));
   assert.ok(config.assets.directory === "./rebuild-site");
