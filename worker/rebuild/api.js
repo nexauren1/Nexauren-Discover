@@ -859,7 +859,13 @@ async function firebaseConfig(env) {
   if (!config.apiKey || !config.authDomain || !config.projectId || !config.appId) {
     return fail("sign_in_unavailable", 503, "Sign-in is temporarily unavailable. Please try again shortly.");
   }
-  return json({ ok: true, configured: true, ...config });
+  return json({
+    ok: true,
+    configured: true,
+    ...config,
+    analyticsAppId: config.appId,
+    measurementId: "G-4N8P7EJW4D"
+  });
 }
 
 
