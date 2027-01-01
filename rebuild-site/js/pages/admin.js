@@ -353,7 +353,7 @@ async function analyticsPage() {
   ].join("");
   const statuses = (analytics.discoveries_by_status || []).map(row=>record(row.status,row.total+" discoveries",badge(row.status),"")).join("");
   const top = (analytics.top_discoveries || []).map(row=>record(row.title,"@"+(row.creator_handle || "creator"),
-    <span>'+esc(row.comments ?? 0)+' comments</span>',"")).join("");
+    '<span>'+esc(row.comments ?? 0)+' comments</span>',"")).join("");
   return pageTitle("Analytics","Platform totals and the most engaged public discoveries. These are database records, not invented traffic estimates.")+
     '<div class="admin-metrics">'+cards+'</div><section class="admin-panel"><h2>Discovery status</h2>'+(statuses || empty("No status data","No status aggregates were returned."))+'</section><section class="admin-panel"><h2>Most discussed discoveries</h2>'+(top || empty("No engagement data","No public discoveries have engagement data yet."))+'</section>';
 }

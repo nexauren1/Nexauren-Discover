@@ -27,6 +27,12 @@ jobs:
           node --input-type=module --check < site/js/discovery-languages.js
           node --check worker/index.js
           node --check worker/discover/api.js
+          node --check worker/rebuild-test.js
+          node --check worker/rebuild/api.js
+          node --input-type=module --check < rebuild-site/js/app.js
+          for file in rebuild-site/js/*.js rebuild-site/js/pages/*.js rebuild-site/js/runtime-20270101-3/*.js rebuild-site/js/runtime-20270101-3/pages/*.js; do
+            node --input-type=module --check < "$file"
+          done
           node --check worker/discover/uploads.js
           node --check worker/directory/api.js
           node --check worker/directory/mcp.js

@@ -43,3 +43,9 @@ test("every local app import resolves to a deployed module", () => {
     }
   }
 });
+
+test("production Admin module is valid JavaScript and has no unquoted markup line", () => {
+  const admin = readFileSync(path.join(root, "pages/admin.js"), "utf8");
+  assert.doesNotMatch(admin, /^\\s*<(?:span|div|section|p|a|button)\\b/m);
+  assert.ok(admin.includes("'<span>'+esc(row.comments ?? 0)+' comments</span>'"));
+});
