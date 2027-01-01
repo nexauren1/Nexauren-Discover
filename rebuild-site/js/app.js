@@ -696,6 +696,172 @@ async function loadOwnerPayments() {
  void load();
 }
 
+
+function ownerEditField(labelText,name,value,options={}) {
+ const wrapper=document.createElement("div");
+ wrapper.className="field";
+ const id="owner-edit-"+name+"-"+String(options.suffix||"field").replace(/[^a-z0-9_-]/gi,"");
+ const label=document.createElement("label");
+ label.htmlFor=id;
+ label.textContent=labelText;
+ const input=options.multiline?document.createElement("textarea"):document.createElement("input");
+ input.id=id;
+ input.name=name;
+ if(!options.multiline)input.type=options.type||"text";
+ input.value=String(value??"");
+ if(options.required)input.required=true;
+ if(options.minLength)input.minLength=options.minLength;
+ if(options.maxLength)input.maxLength=options.maxLength;
+ if(options.placeholder)input.placeholder=options.placeholder;
+ if(options.rows)input.rows=options.rows;
+ wrapper.append(label,input);
+ if(options.help){const help=document.createElement("small");help.textContent=options.help;wrapper.append(help);}
+ return wrapper;
+}
+
+function buildOwnerListingEditForm(item,categories) {
+ const form=document.createElement("form");
+ form.className="listing-submit-form owner-listing-edit-form";
+ form.dataset.ownerEditForm=item.id;
+ const kicker=textNode("div","kicker","EDIT PUBLISHED PRODUCT");
+ const heading=textNode("h3","","Update product information");
+ const note=textNode("p","owner-edit-note","Saved changes appear on your published Discover listing. Only this verified owner account can edit it.");
+ const grid=document.createElement("div");
+ grid.className="form-grid";
+ const suffix=String(item.id).replace(/[^a-z0-9_-]/gi,"");
+ grid.append(
+  ownerEditField("Product name","website_name",item.website_name,{required:true,minLength:2,maxLength:80,suffix}),
+  ownerEditField("Official website URL","website_url",item.website_url,{required:true,placeholder:"https://example.com",suffix})
+ );
+ const categoryField=document.createElement("div");
+ categoryField.className="field";
+ const categoryLabel=document.createElement("label");
+ const categoryId="owner-edit-category-"+suffix;
+ categoryLabel.htmlFor=categoryId;
+ categoryLabel.textContent="Category";
+ const category=document.createElement("select");
+ category.id=categoryId;
+ category.name="category_slug";
+ category.required=true;
+ category.append(new Option("Choose a category",""));
+ const categoryRows=Array.isArray(categories)?categories.slice():[];
+ if(item.category_slug&&!categoryRows.some(row=>row.slug===item.category_slug)){
+  categoryRows.unshift({slug:item.category_slug,name:String(item.category_slug).replaceAll("-"," ")});
+ }
+ categoryRows.forEach(row=>category.append(new Option(row.name||row.slug,row.slug)));
+ category.value=item.category_slug||"";
+ categoryField.append(categoryLabel,category);
+ grid.append(categoryField,ownerEditField("Short tagline","tagline",item.tagline,{maxLength:100,suffix}));
+ grid.append(
+  ownerEditField("Short description","short_description",item.short_description||item.description,{
+   required:true,minLength:40,maxLength:180,multiline:true,rows:3,suffix,
+   help:"Use 40–180 characters to explain the product clearly."
+  }),
+  ownerEditField("Full description","long_description",item.long_description||item.description,{
+   required:true,minLength:80,maxLength:4000,multiline:true,rows:6,suffix,
+   help:"Describe what the product does, who it helps and its main value."
+  })
+ );
+ grid.append(
+  ownerEditField("Logo image URL","logo_url",item.favicon_url||"",{placeholder:"https://example.com/logo.png",suffix}),
+  ownerEditField("Cover image URL","cover_url",item.image_url||"",{placeholder:"https://example.com/cover.png",suffix})
+ );
+ grid.append(
+  ownerEditField("Pricing model","pricing_model",item.pricing_model||"unknown",{maxLength:40,placeholder:"free, freemium, paid, subscription…",suffix}),
+  ownerEditField("Platforms","platforms",Array.isArray(item.platforms)?item.platforms.join(", "):"",{
+   maxLength:300,multiline:true,rows:2,placeholder:"Web, Android, iOS",suffix
+  })
+ );
+ grid.append(
+  ownerEditField("Tags","tags",Array.isArray(item.tags)?item.tags.join(", "):"",{
+   maxLength:320,multiline:true,rows:2,help:"Up to 8 tags, separated by commas.",suffix
+  }),
+  ownerEditField("Key features","features",Array.isArray(item.features)?item.features.join("\n"):"",{
+   maxLength:1000,multiline:true,rows:4,help:"Up to 8 features, one per line.",suffix
+  })
+ );
+ const status=textNode("p","owner-edit-status","");status.dataset.ownerEditStatus="";status.setAttribute("role","status");
+ const actions=document.createElement("div");actions.className="owner-edit-actions";
+ const save=textNode("button","button button-primary","Save changes");save.type="submit";
+ const cancel=textNode("button","button button-secondary","Cancel");cancel.type="button";cancel.dataset.cancelOwnerEdit="";
+ actions.append(save,cancel);
+ form.append(kicker,heading,note,grid,status,actions);
+ return form;
+}
+
+function bindOwnerListingEditHandlers(ownedList) {
+ if(!ownedList||ownedList.dataset.ownerEditHandlersBound)return;
+ ownedList.dataset.ownerEditHandlersBound="true";
+ ownedList.addEventListener("click",event=>{
+  const cancel=event.target.closest("[data-cancel-owner-edit]");
+  if(cancel){
+   const form=cancel.closest("[data-owner-edit-form]");
+   const card=form?.closest(".owner-listing-card");
+   const button=card?.querySelector("[data-edit-listing]");
+   form?.remove();
+   if(button)button.textContent="Edit product";
+   return;
+  }
+  const button=event.target.closest("[data-edit-listing]");
+  if(!button)return;
+  const card=button.closest(".owner-listing-card");
+  if(!card)return;
+  const openForm=card.querySelector("[data-owner-edit-form]");
+  if(openForm){
+   openForm.remove();
+   button.textContent="Edit product";
+   return;
+  }
+  ownedList.querySelectorAll("[data-owner-edit-form]").forEach(form=>form.remove());
+  ownedList.querySelectorAll("[data-edit-listing]").forEach(edit=>{edit.textContent="Edit product";});
+  const item=(ownedList._ownerProducts||[]).find(product=>String(product.id)===String(button.dataset.editListing));
+  if(!item)return;
+  card.append(buildOwnerListingEditForm(item,ownedList._ownerCategories||[]));
+  button.textContent="Close editor";
+ });
+ ownedList.addEventListener("submit",async event=>{
+  const form=event.target.closest("[data-owner-edit-form]");
+  if(!form)return;
+  event.preventDefault();
+  if(!form.reportValidity())return;
+  const save=form.querySelector('button[type="submit"]');
+  const status=form.querySelector("[data-owner-edit-status]");
+  const value=name=>String(form.elements.namedItem(name)?.value||"").trim();
+  const split=name=>value(name).split(/[,\n]/).map(item=>item.trim()).filter(Boolean);
+  if(save){save.disabled=true;save.textContent="Saving…";}
+  if(status){status.textContent="";status.style.color="";}
+  try{
+   const token=await getDiscoverToken();
+   const response=await fetch("/api/owner/listings/"+encodeURIComponent(form.dataset.ownerEditForm),{
+    method:"PATCH",
+    headers:{"content-type":"application/json",authorization:"Bearer "+token,accept:"application/json"},
+    body:JSON.stringify({
+     website_name:value("website_name"),
+     website_url:value("website_url"),
+     category_slug:value("category_slug"),
+     tagline:value("tagline"),
+     short_description:value("short_description"),
+     long_description:value("long_description"),
+     logo_url:value("logo_url"),
+     cover_url:value("cover_url"),
+     pricing_model:value("pricing_model"),
+     platforms:split("platforms"),
+     tags:split("tags"),
+     features:split("features")
+    })
+   });
+   const payload=await response.json().catch(()=>({}));
+   if(!response.ok||!payload.ok){
+    throw new Error(ownerErrorMessage(new Error(payload?.error?.message||payload?.error?.code||""),"Your product could not be updated."));
+   }
+   await loadOwnerListingsPage();
+  }catch(error){
+   if(status){status.textContent=ownerErrorMessage(error,"Your product could not be updated. Check the information and try again.");status.style.color="#FFB4BD";}
+   if(save){save.disabled=false;save.textContent="Save changes";}
+  }
+ });
+}
+
 async function loadOwnerListingsPage() {
  const root=document.querySelector("[data-owner-listings]");
  const claimRoot=document.querySelector("[data-claimable-listings]");
@@ -706,6 +872,7 @@ async function loadOwnerListingsPage() {
  const claimList=claimRoot?.querySelector("[data-claimable-list]");
  const claimMessage=claimRoot?.querySelector("[data-claim-list-message]");
  const submissionList=submissionsRoot?.querySelector("[data-owner-submission-list]");
+ bindOwnerListingEditHandlers(ownedList);
  const setMessage=(node,value,isError=false)=>{
   if(!node)return;node.textContent=value;node.style.color=isError?"#FFB4BD":"";
  };
@@ -714,7 +881,11 @@ async function loadOwnerListingsPage() {
   const response=await fetch("/api/owner/listings",{headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"});
   const payload=await response.json().catch(()=>({}));
   if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"Your listing data could not be loaded."));
+  const categoryResponse=await fetch("/api/categories",{headers:{accept:"application/json"},cache:"no-store"}).catch(()=>null);
+  const categoryPayload=await categoryResponse?.json().catch(()=>({}));
+  const categories=Array.isArray(categoryPayload?.categories)?categoryPayload.categories:[];
   const owned=Array.isArray(payload.listings)?payload.listings:[];
+  if(ownedList){ownedList._ownerProducts=owned;ownedList._ownerCategories=categories;}
   const claimable=Array.isArray(payload.claimable_listings)?payload.claimable_listings:[];
   const submissions=Array.isArray(payload.submissions)?payload.submissions:[];
   if(ownedList){
@@ -731,7 +902,8 @@ async function loadOwnerListingsPage() {
     card.append(textNode("p","",item.website_url));
     const actions=document.createElement("div");actions.className="owner-listing-actions";
     const view=textNode("a","button button-secondary","View public page ↗");view.href="/item/"+encodeURIComponent(item.slug)+"/";
-    actions.append(view);card.append(actions);ownedList.append(card);
+    const edit=textNode("button","button button-primary","Edit product");edit.type="button";edit.dataset.editListing=item.id;
+    actions.append(view,edit);card.append(actions);ownedList.append(card);
    });
   }
   if(submissionList){
