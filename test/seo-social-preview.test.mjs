@@ -114,7 +114,7 @@ test("social crawler detection covers search engines and common share previews",
 });
 
 test("product prerender is inserted only into the app content region", () => {
-  const shell = '<html><body><div id="app"><p>Loading</p></div><script src="/js/app.js"></script></body></html>';
+  const shell = '<html><head><script src="/js/app.js"></script></head><body><div id="app"><p>Loading</p></div></body></html>';
   const html = injectProductPrerender(shell, "<main><h1>Sample Product</h1></main>");
   assert.match(html, /<div id="app"><main><h1>Sample Product<\/h1><\/main><\/div>/);
   assert.match(html, /<script src="\/js\/app\.js"><\/script>/);
