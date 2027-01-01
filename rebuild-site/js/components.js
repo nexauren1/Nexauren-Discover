@@ -33,7 +33,7 @@ export function icon(name,extraClass=""){
 }
 
 export function brand(extra){
-  return '<a class="brand '+(extra||'')+'" href="/" aria-label="Nexauren Discover home"><span class="brand-mark">N</span><span class="brand-word">discover<em>.</em><small>BY NEXAUREN</small></span></a>';
+  return '<a class="brand '+(extra||'')+'" href="/" aria-label="Nexauren Discover home"><span class="brand-mark"><svg viewBox="0 0 32 32" width="25" height="25" fill="none" aria-hidden="true"><path d="M16 3.5 26.8 9.7v12.6L16 28.5 5.2 22.3V9.7L16 3.5Z" stroke="url(#discoverMark)" stroke-width="2"/><path d="m16 9 6.1 3.5v7L16 23l-6.1-3.5v-7L16 9Z" stroke="#7EE7E0" stroke-width="1.5"/><defs><linearGradient id="discoverMark" x1="5" y1="4" x2="27" y2="28" gradientUnits="userSpaceOnUse"><stop stop-color="#35E3E1"/><stop offset=".55" stop-color="#8D82FF"/><stop offset="1" stop-color="#3D8DFF"/></linearGradient></defs></svg></span><span class="brand-word">Nexauren<small>DISCOVER</small></span></a>';
 }
 
 export function previewBanner(){
@@ -43,31 +43,37 @@ export function previewBanner(){
 export function publicHeader(active){
   const links=[
     ["/","Discover","compass"],
-    ["/explore/","Explore","search"],
-    ["/collections/","Collections","grid"],
-    ["/saved/","Saved","bookmark"]
+    ["/explore/","Categories","grid"],
+    ["/studio/listings/new/","Submit Project","sparkles"],
+    ["/saved/","Bookmarks","bookmark"]
   ];
-  const isActive=href=>active===href||(href==="/explore/"&&(active.startsWith("/category/")||active.startsWith("/item/")))||(href==="/collections/"&&active.startsWith("/collection/"));
+  const isActive=href=>active===href||(href==="/explore/"&&(active.startsWith("/category/")||active.startsWith("/item/")))||(href==="/studio/listings/new/"&&active.startsWith("/studio/listings/"))||(href==="/saved/"&&active==="/saved/");
   const nav=links.map(item=>'<a class="nav-link '+(isActive(item[0])?'active':'')+'" href="'+item[0]+'"'+(isActive(item[0])?' aria-current="page"':'')+'><span class="nav-link-icon">'+icon(item[2])+'</span><span>'+item[1]+'</span></a>').join("");
   const drawer=links.map((item,index)=>'<a class="mobile-drawer-link '+(isActive(item[0])?'active':'')+'" href="'+item[0]+'"><span class="drawer-index">0'+(index+1)+'</span><span class="drawer-icon">'+icon(item[2])+'</span><span class="drawer-label">'+item[1]+'</span><span class="drawer-arrow">'+icon("arrow")+'</span></a>').join("");
-  return previewBanner()+
-    '<header class="public-header">'+brand()+
-      '<nav class="main-nav" aria-label="Main navigation">'+nav+'</nav>'+
-      '<div class="header-actions">'+
-        '<a class="header-search" href="/explore/" aria-label="Search Discover">'+icon("search")+'<span>Search</span><kbd>/</kbd></a>'+
-        '<a class="button button-small button-secondary owner-entry" href="/studio/">Owner Studio '+icon("arrow")+'</a>'+
-        '<button class="mobile-menu" type="button" data-menu-toggle aria-label="Open navigation menu" aria-expanded="false" aria-controls="discover-mobile-menu"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>'+
-      '</div>'+
-    '</header>'+
-    '<div class="mobile-menu-layer" data-mobile-menu hidden>'+
-      '<button type="button" class="mobile-menu-backdrop" data-menu-close aria-label="Close navigation menu"></button>'+
-      '<aside class="mobile-menu-panel" id="discover-mobile-menu" aria-label="Mobile navigation">'+
-        '<div class="mobile-menu-head">'+brand("mobile-menu-brand")+'<button type="button" class="mobile-menu-close" data-menu-close aria-label="Close menu">'+icon("close")+'</button></div>'+
-        '<div class="mobile-menu-eyebrow">EXPLORE NEXAUREN DISCOVER</div>'+
-        '<nav class="mobile-menu-links">'+drawer+'</nav>'+
-        '<div class="mobile-menu-bottom"><a class="button button-primary" href="/studio/">Open Owner Studio '+icon("external")+'</a><a class="mobile-menu-secondary" href="/login/">Sign in to your account</a></div>'+
-      '</aside>'+
-    '</div>';
+  return '<header class="public-header">'+brand()+
+    '<nav class="main-nav" aria-label="Main navigation">'+nav+'</nav>'+
+    '<form class="header-search-form" action="/explore/" method="get" role="search">'+icon("search")+'<input name="q" type="search" placeholder="Search tools, projects or categories…" aria-label="Search Discover"><button type="submit" aria-label="Submit search">'+icon("arrow")+'</button></form>'+
+    '<div class="header-actions">'+
+      '<a class="button button-primary submit-entry" href="/studio/listings/new/">'+icon("sparkles")+' Submit</a>'+
+      '<a class="header-owner-entry" href="/studio/">Owner Studio</a>'+
+      '<button class="mobile-menu" type="button" data-menu-toggle aria-label="Open navigation menu" aria-expanded="false" aria-controls="discover-mobile-menu">'+icon("menu")+'</button>'+
+    '</div>'+
+  '</header>'+
+  '<div class="mobile-menu-layer" data-mobile-menu hidden>'+
+    '<button type="button" class="mobile-menu-backdrop" data-menu-close aria-label="Close navigation menu"></button>'+
+    '<aside class="mobile-menu-panel" id="discover-mobile-menu" aria-label="Mobile navigation">'+
+      '<div class="mobile-menu-head">'+brand("mobile-menu-brand")+'<button type="button" class="mobile-menu-close" data-menu-close aria-label="Close menu">'+icon("close")+'</button></div>'+
+      '<div class="mobile-menu-eyebrow">EXPLORE NEXAUREN DISCOVER</div>'+
+      '<nav class="mobile-menu-links">'+drawer+'</nav>'+
+      '<div class="mobile-menu-bottom"><a class="button button-primary" href="/studio/">Open Owner Studio '+icon("external")+'</a><a class="mobile-menu-secondary" href="/login/">Sign in to your account</a></div>'+
+    '</aside>'+
+  '</div>'+
+  '<nav class="mobile-bottom-nav" aria-label="Primary mobile navigation">'+
+    '<a href="/" '+(active==="/"?'aria-current="page"':'')+'>'+icon("compass")+'<span>Discover</span></a>'+
+    '<a href="/explore/" '+(active==="/explore/"?'aria-current="page"':'')+'>'+icon("grid")+'<span>Categories</span></a>'+
+    '<a href="/saved/" '+(active==="/saved/"?'aria-current="page"':'')+'>'+icon("bookmark")+'<span>Saved</span></a>'+
+    '<a href="/studio/" '+(active.startsWith("/studio/")?'aria-current="page"':'')+'>'+icon("users")+'<span>Profile</span></a>'+
+  '</nav>';
 }
 
 export function footer(){
