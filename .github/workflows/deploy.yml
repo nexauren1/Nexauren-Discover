@@ -35,11 +35,11 @@ jobs:
           import struct
           png = Path("rebuild-site/brand-icon.png").read_bytes()
           assert png[:8] == bytes([137,80,78,71,13,10,26,10])
-          Path("rebuild-site/favicon-96x96.png").write_bytes(png)
-          Path("rebuild-site/favicon-192x192.png").write_bytes(png)
-          ico = struct.pack("<HHH",0,1,1) + struct.pack("<BBBBHHII",0,0,0,0,1,32,len(png),22) + png
-          Path("rebuild-site/favicon.ico").write_bytes(ico)
-          assert ico[:6] == bytes([0,0,1,0,1,0])
+          assert png[:8] == bytes([137, 80, 78, 71, 13, 10, 26, 10])
+          assert Path("rebuild-site/favicon-96x96.png").is_file()
+          assert Path("rebuild-site/favicon-192x192.png").is_file()
+          ico = Path("rebuild-site/favicon.ico").read_bytes()
+          assert ico[:6] == bytes([0, 0, 1, 0, 1, 0])
           PY
 
       - name: Validate the tested app, Worker and production-safe entry point
@@ -55,9 +55,11 @@ jobs:
           test -s rebuild-site/brand-icon.png
           test -s worker/rebuild-test.js
           test -s worker/rebuild/api.js
-          grep -Fq 'https://discover.nexaurenstory.com/explore/' rebuild-site/index.html
-          ! grep -Fq 'noindex,nofollow' rebuild-site/index.html
+          grep -Fq 'name="robots" content="noindex,nofollow"' rebuild-site/index.html
           grep -Fq 'Response.redirect(new URL("/explore/",request.url),301)' worker/rebuild-test.js
+          grep -Fq 'discover.nexaurenstory.com' worker/rebuild-test.js
+          grep -Fq 'canonical' worker/rebuild-test.js
+
           node --check worker/rebuild-test.js
           node --check worker/rebuild/api.js
           node --check rebuild-site/js/app.js

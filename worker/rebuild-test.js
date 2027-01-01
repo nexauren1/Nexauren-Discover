@@ -73,6 +73,20 @@ export default {
     const headers=new Headers(response.headers);
     for(const [key,value] of Object.entries(security))headers.set(key,value);
     if(url.pathname.startsWith("/css/")||url.pathname.startsWith("/js/"))headers.set("Cache-Control","public, max-age=300");
-    return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+    let body=response.body;
+    if(url.hostname==="discover.nexaurenstory.com"&&(headers.get("content-type")||"").includes("text/html")){
+      let html=await response.text();
+      const privatePage=/^\/(?:studio|login|register|forgot-password|welcome)(?:\/|$)/.test(url.pathname);
+      const robots=privatePage?"noindex,nofollow":"index,follow,max-image-preview:large";
+      html=html.replace(/<meta name="robots" content="[^"]*">/, '<meta name="robots" content="'+robots+'">');
+      html=html.replace(/\s*<link rel="canonical" href="[^"]*">/g,"");
+      if(!privatePage){
+        const canonical="https://discover.nexaurenstory.com"+url.pathname;
+        html=html.replace("</head>", '<link rel="canonical" href="'+canonical+'"><meta property="og:url" content="'+canonical+'"></head>');
+      }
+      body=html;
+      headers.set("X-Robots-Tag",robots);
+    }
+    return new Response(body,{status:response.status,statusText:response.statusText,headers});
   }
 };
