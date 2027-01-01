@@ -89,6 +89,7 @@ jobs:
           test -s rebuild-site/brand-icon.png
           test -s rebuild-site/favicon.ico
           test -s rebuild-site/apple-touch-icon.png
+          test -s rebuild-site/favicon-192x192.png
           for size in 16 32 48 64 96 128 180 192 256 512; do test -s "rebuild-site/favicon-${size}x${size}.png"; done
           grep -Fq 'href="https://discover.nexaurenstory.com/favicon-192x192.png"' rebuild-site/index.html
           test -s worker/rebuild-test.js
