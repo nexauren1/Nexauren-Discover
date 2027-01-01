@@ -29,7 +29,8 @@ test("accepts only website URL, private owner email and authorization confirmati
   assert.deepEqual(result.value,{
     website_url:"https://www.example.com/",
     url_key:"https://example.com",
-    contact_email:"owner@example.com"
+    contact_email:"owner@example.com",
+    marketing_opt_in:false
   });
 });
 
@@ -81,7 +82,7 @@ test("ignores editorial fields because Nexauren prepares them from the website",
   });
   const result=validateDirectorySubmission(input);
   assert.equal(result.ok,true);
-  assert.deepEqual(Object.keys(result.value).sort(),["contact_email","url_key","website_url"]);
+  assert.deepEqual(Object.keys(result.value).sort(),["contact_email","marketing_opt_in","url_key","website_url"]);
 });
 
 test("detects source copy language independently from the form payload",()=>{

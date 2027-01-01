@@ -32,8 +32,16 @@ test("Admin provides protected operational, contacts, product relations and inte
   assert.match(api,/await adminUser\(request,env\)/);
 });
 test("Admin UI exposes no-result searches, contacts, relations, Gmail and promotions",()=>{
-  for(const marker of ["data-admin-panel=\\"searches\\"","data-admin-panel=\\"contacts\\"","data-admin-panel=\\"relations\\"","data-admin-panel=\\"emails\\"","data-admin-panel=\\"promotions\\""])assert.ok(api.includes(marker),marker);
+  for(const marker of ['data-admin-panel="searches"','data-admin-panel="contacts"','data-admin-panel="relations"','data-admin-panel="emails"','data-admin-panel="promotions"'])assert.ok(api.includes(marker),marker);
   for(const marker of ["loadAdminOperations","loadAdminContacts","loadAdminRelations","loadAdminIntegrations"])assert.ok(app.includes(marker),marker);
+});
+test("PayPal production credentials are distinguished from promotion activation readiness",()=>{
+  assert.match(api,/PAYPAL_CLIENT_ID/);
+  assert.match(api,/PAYPAL_CLIENT_SECRET/);
+  assert.match(api,/PAYPAL_WEBHOOK_ID/);
+  assert.match(api,/promotions_enabled:false/);
+  assert.match(app,/Client credentials installed/);
+  assert.match(app,/verified ownership\/payment handling/);
 });
 test("marketing consent is optional and historical contact records default to false",()=>{
   assert.match(migration,/marketing_opt_in INTEGER NOT NULL DEFAULT 0/);

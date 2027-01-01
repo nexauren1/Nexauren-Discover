@@ -104,7 +104,9 @@ const requiredRuntimeSecrets = [
   "IMAGEKIT_PRIVATE_KEY",
   "IMAGEKIT_PUBLIC_KEY",
   "IMAGEKIT_URL_ENDPOINT",
-  "RESEND_API_KEY"
+  "RESEND_API_KEY",
+  "PAYPAL_CLIENT_ID",
+  "PAYPAL_CLIENT_SECRET"
 ];
 const missingRuntimeSecrets = requiredRuntimeSecrets.filter(
   name => !runtimeBindings.has(name)

@@ -572,7 +572,7 @@ async function apiRequest(request,env,url,executionContext) {
     try {
       await adminUser(request,env);
       return json({ok:true,integrations:{
-        paypal_live:{configured:Boolean(env.PAYPAL_LIVE_CLIENT_ID&&env.PAYPAL_LIVE_CLIENT_SECRET&&env.PAYPAL_LIVE_WEBHOOK_ID)},
+        paypal_live:{credentials_configured:Boolean(env.PAYPAL_CLIENT_ID&&env.PAYPAL_CLIENT_SECRET),webhook_configured:Boolean(env.PAYPAL_WEBHOOK_ID),promotions_enabled:false},
         gmail:{credentials_configured:Boolean(env.GMAIL_OAUTH_CLIENT_ID&&env.GMAIL_OAUTH_CLIENT_SECRET&&env.GMAIL_TOKEN_ENCRYPTION_KEY)}
       }});
     }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
