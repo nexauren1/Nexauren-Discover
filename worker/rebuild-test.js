@@ -1,4 +1,5 @@
 import { handleRebuildApi, reconcilePendingPaypalCaptures } from "./rebuild/api.js";
+import { handleDiscoverApi } from "./discover/api.js";
 
 const security = {
   "X-Content-Type-Options":"nosniff",
@@ -57,6 +58,12 @@ export default {
     if((url.pathname==="/"||url.pathname==="")&&(request.method==="GET"||request.method==="HEAD")){ return Response.redirect(new URL("/explore/",request.url),301); }
     if(url.pathname==="/__health"||url.pathname==="/api/health"||url.pathname==="/api/status"){
       return json({ok:true});
+    }
+    if(url.pathname === "/api/v1/discover" || url.pathname.startsWith("/api/v1/discover/")){
+      const response=await handleDiscoverApi(request,env);
+      const headers=new Headers(response.headers);
+      for(const [key,value] of Object.entries(security))headers.set(key,value);
+      return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
     }
     if(url.pathname.startsWith("/api/")){
       if(request.method==="OPTIONS")return new Response(null,{status:204,headers:security});

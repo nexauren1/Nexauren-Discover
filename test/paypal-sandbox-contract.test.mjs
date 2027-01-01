@@ -13,6 +13,9 @@ const components = await readFile(new URL("../rebuild-site/js/components.js", im
 const app = await readFile(new URL("../rebuild-site/js/app.js", import.meta.url), "utf8");
 const studio = await readFile(new URL("../rebuild-site/js/pages/studio.js", import.meta.url), "utf8");
 const publicPages = await readFile(new URL("../rebuild-site/js/pages/public.js", import.meta.url), "utf8");
+const adminApi = await readFile(new URL("../worker/discover/api.js", import.meta.url), "utf8");
+const adminActivity = await readFile(new URL("../admin-android/app/src/main/java/com/nexauren/admin/MainActivity.kt", import.meta.url), "utf8");
+const adminClient = await readFile(new URL("../admin-android/app/src/main/java/com/nexauren/admin/DiscoverAdminApi.kt", import.meta.url), "utf8");
 
 test("Discover v2 deploy target is isolated to the test Worker and test D1", () => {
   assert.equal(wrangler.name, "nexauren-discover");
@@ -106,13 +109,16 @@ test("public payment error messages do not reveal secret names or infrastructure
   assert.match(messages, /No payment has been taken/);
 });
 
-test("Owner Studio verifies the configured PayPal connection and lists server-confirmed payments", () => {
-  assert.match(studio, /data-paypal-verify/);
+test("PayPal provider configuration is restricted to the Admin console while owners see only their transactions", () => {
+  assert.doesNotMatch(studio, /data-paypal-verify|Check payment connection/);
   assert.match(studio, /data-owner-payments/);
-  assert.match(app, /\/api\/payments\/verify-provider/);
   assert.match(app, /\/api\/owner\/payments/);
   assert.match(app, /\/api\/payments\/create-order/);
   assert.match(app, /\/api\/payments\/capture-order/);
+  assert.match(api, /admin_access_required/);
+  assert.match(adminApi, /admin\/payments\/verify-provider/);
+  assert.match(adminActivity, /"payments" to "Pagamentos"/);
+  assert.match(adminClient, /verifyPaypalProvider/);
 });
 
 test("the payment return page never treats a browser redirect as proof of payment", () => {
@@ -286,5 +292,6 @@ test("public pages show a Submit action and do not expose test-environment copy"
   assert.doesNotMatch(publicPages, /staging|sandbox|TEST ENVIRONMENT/i);
   assert.doesNotMatch(studio, /staging|sandbox|TEST ENVIRONMENT/i);
   assert.doesNotMatch(app, /staging|sandbox|TEST ENVIRONMENT/i);
-  assert.ok(app.includes("/api/payments/verify-provider"));
+  assert.ok(api.includes("/api/admin/payments/verify-provider"));
+  assert.ok(adminApi.includes("/admin/payments/verify-provider"));
 });

@@ -102,10 +102,11 @@ function qualityScore(site) {
   return checks.filter(Boolean).length / checks.length;
 }
 
-async function organicListings(db, limit = 24, filters = {}) {
+async function organicListings(db, limit = 48, filters = {}) {
   const query = String(filters.query || "").trim().slice(0, 80);
   const category = String(filters.category || "").trim().slice(0, 60);
-  const sort = ["newest", "trending"].includes(filters.sort) ? filters.sort : "recommended";
+  const sort = ["newest", "trending", "popular"].includes(filters.sort) ? filters.sort : "recommended";
+  const offset = Math.max(0, Math.min(100000, Number(filters.offset) || 0));
   const result = await db.prepare(
     "SELECT s.id,s.slug,s.website_name,s.website_url,s.category_slug,s.description,s.tagline,s.short_description,s.long_description,s.favicon_url,s.image_url,s.published_at," +
     "COUNT(DISTINCT CASE WHEN e.event_type='listing_view' THEN COALESCE(e.visitor_hash,e.id) END) AS views_30," +
@@ -118,15 +119,12 @@ async function organicListings(db, limit = 24, filters = {}) {
     "COUNT(DISTINCT CASE WHEN e.event_type='outbound_click' THEN COALESCE(e.visitor_hash,e.id) END) AS outbound_clicks_30 " +
     "FROM directory_sites s LEFT JOIN nd_analytics_events e ON e.site_id=s.id AND e.campaign_id IS NULL AND e.created_at>=datetime('now','-30 days') " +
     "WHERE s.status='published' AND (?='' OR s.category_slug=?) AND (?='' OR instr(lower(s.website_name),lower(?))>0 OR instr(lower(s.description),lower(?))>0 OR instr(lower(s.tags_json),lower(?))>0) " +
-    "GROUP BY s.id ORDER BY s.published_at DESC LIMIT 2000"
+    "GROUP BY s.id ORDER BY s.published_at DESC LIMIT 10000"
   ).bind(category, category, query, query, query, query).all();
 
   const rows = result.results || [];
-  const maxViewSignal = Math.max(0, ...rows.map(row => {
-    const views = Number(row.views_30) || 0;
-    const impressions = Number(row.impressions_30) || 0;
-    return impressions > 0 ? views / impressions : views;
-  }));
+  const maxViews = Math.max(0, ...rows.map(row => Number(row.views_30) || 0));
+  const maxRecentViews = Math.max(0, ...rows.map(row => Number(row.views_7) || 0));
   const maxGrowth = Math.max(0, ...rows.map(row => {
     const recent = Number(row.views_7) || 0;
     const previousWeekly = (Number(row.views_previous_23) || 0) * 7 / 23;
@@ -135,6 +133,7 @@ async function organicListings(db, limit = 24, filters = {}) {
   const maxSearch = Math.max(0, ...rows.map(row => Number(row.search_clicks_30) || 0));
   const maxShares = Math.max(0, ...rows.map(row => Number(row.shares_30) || 0));
   const maxSaves = Math.max(0, ...rows.map(row => Number(row.saves_30) || 0));
+  const maxOutbound = Math.max(0, ...rows.map(row => Number(row.outbound_clicks_30) || 0));
 
   const ranked = rows.map(site => {
     const views = Number(site.views_30) || 0;
@@ -142,17 +141,18 @@ async function organicListings(db, limit = 24, filters = {}) {
     const previousWeekly = (Number(site.views_previous_23) || 0) * 7 / 23;
     const growthSignal = Math.max(0, recent - previousWeekly);
     const impressions = Number(site.impressions_30) || 0;
-    const viewRate = impressions > 0 ? views / impressions : views;
     const score =
-      normalize(viewRate, maxViewSignal) * 25 +
-      normalize(growthSignal, maxGrowth) * 20 +
-      normalize(site.search_clicks_30, maxSearch) * 15 +
-      normalize(site.shares_30, maxShares) * 15 +
-      normalize(site.saves_30, maxSaves) * 15 +
-      qualityScore(site) * 10;
-    const measuredEvents = views + (Number(site.search_clicks_30) || 0) +
-      (Number(site.shares_30) || 0) + (Number(site.saves_30) || 0) +
-      (Number(site.impressions_30) || 0);
+      normalize(views, maxViews) * 35 +
+      normalize(recent, maxRecentViews) * 20 +
+      normalize(growthSignal, maxGrowth) * 10 +
+      normalize(site.search_clicks_30, maxSearch) * 10 +
+      normalize(site.outbound_clicks_30, maxOutbound) * 10 +
+      normalize(site.shares_30, maxShares) * 5 +
+      normalize(site.saves_30, maxSaves) * 5 +
+      qualityScore(site) * 5;
+    const measuredEvents = views + recent + (Number(site.search_clicks_30) || 0) +
+      (Number(site.outbound_clicks_30) || 0) + (Number(site.shares_30) || 0) +
+      (Number(site.saves_30) || 0) + impressions;
     return {
       id: site.id,
       slug: site.slug,
@@ -180,13 +180,20 @@ async function organicListings(db, limit = 24, filters = {}) {
 
   ranked.sort((a, b) => {
     if (sort === "newest") return String(b.published_at || "").localeCompare(String(a.published_at || ""));
-    if (sort === "trending" && Number(b.metrics?.views_7d || 0) !== Number(a.metrics?.views_7d || 0)) {
-      return Number(b.metrics?.views_7d || 0) - Number(a.metrics?.views_7d || 0);
+    if (sort === "popular") {
+      const viewDifference = Number(b.metrics?.valid_views_30d || 0) - Number(a.metrics?.valid_views_30d || 0);
+      if (viewDifference) return viewDifference;
+      const recentDifference = Number(b.metrics?.views_7d || 0) - Number(a.metrics?.views_7d || 0);
+      if (recentDifference) return recentDifference;
+    }
+    if (sort === "trending") {
+      const recentDifference = Number(b.metrics?.views_7d || 0) - Number(a.metrics?.views_7d || 0);
+      if (recentDifference) return recentDifference;
     }
     if (b.organic_score !== a.organic_score) return b.organic_score - a.organic_score;
     return String(b.published_at || "").localeCompare(String(a.published_at || ""));
   });
-  return ranked.slice(0, Math.max(1, Math.min(48, limit)));
+  return ranked.slice(offset, offset + Math.max(1, Math.min(48, limit)));
 }
 
 async function featuredCampaigns(db, limit = 8, filters = {}) {
@@ -227,23 +234,38 @@ async function featuredCampaigns(db, limit = 8, filters = {}) {
 }
 
 async function catalog(request, env, url) {
-  const limit = Number.parseInt(url.searchParams.get("limit") || "24", 10);
+  const rawLimit = Number.parseInt(url.searchParams.get("limit") || "48", 10);
+  const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(48, rawLimit)) : 48;
+  const rawOffset = Number.parseInt(url.searchParams.get("offset") || "0", 10);
+  const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.min(100000, rawOffset)) : 0;
   const query = String(url.searchParams.get("q") || "").trim().slice(0, 80);
   const category = String(url.searchParams.get("category") || "").trim().slice(0, 60);
-  const sort = String(url.searchParams.get("sort") || "recommended").trim();
+  const requestedSort = String(url.searchParams.get("sort") || "recommended").trim();
+  const sort = ["newest", "trending", "popular"].includes(requestedSort) ? requestedSort : "recommended";
+  const count = await env.DB.prepare(
+    "SELECT COUNT(*) AS total FROM directory_sites s WHERE s.status='published' " +
+    "AND (?='' OR s.category_slug=?) " +
+    "AND (?='' OR instr(lower(s.website_name),lower(?))>0 OR instr(lower(s.description),lower(?))>0 OR instr(lower(s.tags_json),lower(?))>0)"
+  ).bind(category, category, query, query, query, query).first();
   const [featured, organic] = await Promise.all([
     featuredCampaigns(env.DB, 8, { query, category }),
-    organicListings(env.DB, Number.isFinite(limit) ? limit : 24, { query, category, sort })
+    organicListings(env.DB, limit, { query, category, sort, offset })
   ]);
+  const totalOrganic = Number(count?.total || 0);
   return json({
     ok: true,
     featured,
     organic,
-    filters: { query, category, sort: ["newest","trending"].includes(sort) ? sort : "recommended" },
+    total_organic: totalOrganic,
+    limit,
+    offset,
+    has_more: offset + organic.length < totalOrganic,
+    filters: { query, category, sort },
     ranking: {
-      mode: "measured_organic_signals",
+      mode: "dynamic_measured_popularity",
       window_days: 30,
-      weights: { views: 25, growth: 20, search: 15, shares: 15, saves: 15, quality: 10 },
+      weights: { views_30d: 35, views_7d: 20, growth: 10, search_clicks: 10, outbound_clicks: 10, shares: 5, saves: 5, quality: 5 },
+      updates_automatically: true,
       payment_is_not_an_organic_signal: true
     },
     generated_at: new Date().toISOString()
@@ -275,6 +297,20 @@ async function listingDetail(env, url) {
     "WHERE c.site_id=? AND c.status='active' AND datetime(c.starts_at)<=datetime('now') AND datetime(c.ends_at)>datetime('now') " +
     "ORDER BY CASE c.package_id WHEN 'diamond' THEN 4 WHEN 'gold' THEN 3 WHEN 'blue' THEN 2 ELSE 1 END DESC LIMIT 1"
   ).bind(row.id).first();
+  const relatedResult = row.category_slug ? await env.DB.prepare(
+    "SELECT s.id,s.slug,s.website_name,s.website_url,s.category_slug,s.short_description,s.description,s.image_url,s.favicon_url,s.published_at," +
+    "COUNT(DISTINCT CASE WHEN e.event_type='listing_view' THEN COALESCE(e.visitor_hash,e.id) END) AS views_30 " +
+    "FROM directory_sites s LEFT JOIN nd_analytics_events e ON e.site_id=s.id AND e.campaign_id IS NULL AND e.created_at>=datetime('now','-30 days') " +
+    "WHERE s.status='published' AND s.category_slug=? AND s.id<>? " +
+    "GROUP BY s.id ORDER BY views_30 DESC,s.published_at DESC LIMIT 6"
+  ).bind(row.category_slug,row.id).all() : {results:[]};
+  const related = (relatedResult.results || []).map(item => ({
+    id:item.id,site_id:item.id,slug:item.slug,name:item.website_name,url:item.website_url,
+    category:item.category_slug,description:item.short_description||item.description,
+    image:item.image_url||item.favicon_url||null,badge:null,sponsored:false,
+    confidence:"approved",published_at:item.published_at,
+    metrics:{valid_views_30d:Number(item.views_30)||0}
+  }));
   return json({
     ok: true,
     listing: {
@@ -286,6 +322,7 @@ async function listingDetail(env, url) {
       favicon: row.favicon_url || null, language: row.language_code,
       pricing_model: row.pricing_model, platforms, gallery, features, tags,
       published_at: row.published_at, verified_status: "approved",
+      related,
       promotion: promotion ? {
         campaign_id: promotion.id,
         package: promotion.package_id,
@@ -1228,7 +1265,13 @@ async function createPaypalOrder(request, env) {
 
 async function verifyPaypalProvider(request, env) {
   if (!sameOrigin(request)) return fail("origin_not_allowed", 403, "This verification request is not allowed.");
-  await userFrom(request, env);
+  const user = await userFrom(request, env);
+  const membership = await env.DB.prepare(
+    "SELECT role FROM admin_memberships WHERE user_id=? AND is_active=1 LIMIT 1"
+  ).bind(user.id).first();
+  if (!membership || !["owner","administrator"].includes(membership.role)) {
+    return fail("admin_access_required", 403, "Only authorized Nexauren administrators can verify the payment connection.");
+  }
   const token = await paypalAccessToken(env);
   const webhookId = await ensurePaypalWebhook(env, token);
   return json({
@@ -1538,6 +1581,10 @@ export async function handleRebuildApi(request, env) {
       if (!env.DB) return fail("database_unavailable", 503, "Campaign creation is unavailable.");
       return await createCampaign(request, env);
     }
+    if (path === "/api/admin/payments/verify-provider" && request.method === "POST") {
+      if (!env.DB) return fail("database_unavailable", 503, "Payment verification is unavailable.");
+      return await verifyPaypalProvider(request, env);
+    }
     if ((path === "/api/payments/verify-provider" || path === "/api/payments/verify-sandbox") && request.method === "POST") {
       if (!env.DB) return fail("database_unavailable", 503, "Payment verification is unavailable.");
       return await verifyPaypalProvider(request, env);
@@ -1586,13 +1633,14 @@ export async function handleRebuildApi(request, env) {
     if (status >= 500) {
       return fail("service_error", status, "We could not complete this request safely. Please try again later.");
     }
-    const safeAuthCodes = new Set(["authentication_required","verified_email_required","account_not_active"]);
+    const safeAuthCodes = new Set(["authentication_required","verified_email_required","account_not_active","admin_access_required"]);
     const publicCode = code.startsWith("paypal_") ? "payment_unavailable"
       : code.startsWith("identity_") || code.startsWith("account_sync_") ? "sign_in_unavailable"
       : safeAuthCodes.has(code) ? code : "request_failed";
     const publicMessage = publicCode === "authentication_required" ? "Sign in to continue."
       : publicCode === "verified_email_required" ? "Verify your email address before continuing."
       : publicCode === "account_not_active" ? "This account is not currently enabled. Contact support for help."
+      : publicCode === "admin_access_required" ? "Only an authorized Nexauren administrator can verify the payment connection."
       : publicCode === "sign_in_unavailable" ? "We could not verify your account. Please try again shortly."
       : publicCode === "payment_unavailable" ? "Secure checkout is temporarily unavailable. No payment has been taken."
       : "The request could not be completed. Please try again.";

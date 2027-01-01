@@ -83,12 +83,19 @@ async function firebaseClient() {
     const auth = authSdk.getAuth(app);
     await authSdk.setPersistence(auth, authSdk.browserLocalPersistence);
 
-    // Resolve the Google redirect before the app starts checking private owner routes.
+    // Resolve both the redirect result and Firebase's persisted auth state.
+    // On mobile browsers getRedirectResult can be null even when Firebase has
+    // restored currentUser, so both paths must be checked before the app boots.
     const redirectResult = await authSdk.getRedirectResult(auth);
-    await waitForInitialAuthState(auth, authSdk);
+    const authStateUser = await waitForInitialAuthState(auth, authSdk);
+    const resumedUser = redirectResult?.user || authStateUser || auth.currentUser || null;
     let redirectSession = null;
-    if (redirectResult?.user) {
-      redirectSession = await establishServerSession(redirectResult.user);
+    if (resumedUser) {
+      try { await resumedUser.reload(); } catch {}
+      const activeUser = auth.currentUser || resumedUser;
+      if (activeUser.emailVerified) {
+        redirectSession = await establishServerSession(activeUser);
+      }
     }
     return { auth, authSdk, redirectSession };
   })().catch(error => {
@@ -110,7 +117,9 @@ export async function checkFirebaseAvailability() {
 
 function useGoogleRedirect() {
   const agent = String(globalThis.navigator?.userAgent || "");
-  return /android|iphone|ipad|ipod|mobile|; wv\)|webview|fban|fbav|instagram/i.test(agent);
+  // Full-page redirect is reserved for embedded browsers that commonly block
+  // OAuth popups. Regular mobile Chrome/Safari uses the popup flow with fallback.
+  return /;\s*wv\)|\bwebview\b|\bfban\b|\bfbav\b|instagram|line\//i.test(agent);
 }
 
 export async function signInWithGoogle() {

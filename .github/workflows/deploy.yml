@@ -62,6 +62,7 @@ jobs:
 
           node --check worker/rebuild-test.js
           node --check worker/rebuild/api.js
+          node --check worker/discover/api.js
           node --check rebuild-site/js/app.js
           node --check rebuild-site/js/analytics.js
           node --check rebuild-site/js/firebase-auth.js
@@ -122,6 +123,13 @@ jobs:
           const categories = await get("/api/categories");
           const categoryJson = await categories.json().catch(()=>({}));
           if (!categoryJson.ok || !Array.isArray(categoryJson.categories)) failures.push("The public categories API did not return data.");
+          const catalog = await get("/api/catalog?limit=48&offset=0");
+          const catalogJson = await catalog.json().catch(()=>({}));
+          if (!catalogJson.ok || !Array.isArray(catalogJson.organic) || !Number.isFinite(Number(catalogJson.total_organic))) {
+            failures.push("The production catalogue API did not return a complete paginated result.");
+          } else if (catalogJson.organic.length > 48 || (catalogJson.total_organic > catalogJson.organic.length && !catalogJson.has_more)) {
+            failures.push("The production catalogue pagination metadata is inconsistent.");
+          }
           const firebase = await get("/api/firebase-config");
           const firebaseJson = await firebase.json().catch(()=>({}));
           if (!firebaseJson.ok || !firebaseJson.configured) failures.push("Firebase runtime configuration is incomplete.");

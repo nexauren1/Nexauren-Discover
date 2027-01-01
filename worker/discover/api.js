@@ -1,3 +1,4 @@
+import { handleRebuildApi } from "../rebuild/api.js";
 import { DiscoverAuthError, requireDiscoverUser } from "./auth.js";
 import { handleDiscoverUploadRoutes } from "./uploads.js";
 import { PushError, getAdminPushOverview, sendAdminPush } from "./push.js";
@@ -2240,6 +2241,16 @@ async function backfillAdminInboxEntries(db,userId) {
 async function handleAdminRoutes(request,env,url,db,path) {
   const user=await requireDiscoverUser(request,env);
   const membership=await requireAdmin(db,user);
+
+  if(request.method==="POST"&&path==="/admin/payments/verify-provider") {
+    if(!["owner","administrator"].includes(membership.role))fail(403,"owner_access_required");
+    const target=new URL("/api/admin/payments/verify-provider",url.origin);
+    const forwarded=new Request(target,{
+      method:"POST",
+      headers:request.headers
+    });
+    return await handleRebuildApi(forwarded,env);
+  }
 
   if(request.method==="GET"&&path==="/admin/inbox") {
     requirePermission(membership,"read");
