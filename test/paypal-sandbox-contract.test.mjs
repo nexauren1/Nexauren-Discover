@@ -273,10 +273,20 @@ test("production payment configuration selects PayPal Live and the production we
   assert.equal(productionWrangler.vars.PAYPAL_ENVIRONMENT, "live");
   assert.equal(productionWrangler.vars.PAYPAL_WEBHOOK_URL, "https://discover.nexaurenstory.com/api/payments/webhook");
   assert.equal(productionWrangler.vars.DIRECTORY_CANONICAL_ORIGIN, "https://discover.nexaurenstory.com");
-  assert.match(api, /mode === "live" \\? PAYPAL_LIVE_API/);
-  assert.match(api, /const webhookKey = "paypal_" \\+ config\\.mode \\+ "_webhook_id"/);
-  assert.match(api, /productionHostMismatch/);
-  assert.match(api, /webhook\\.origin !== canonical\\.origin/);
+  assert.ok(api.includes('mode === "live" ? PAYPAL_LIVE_API'));
+  assert.ok(api.includes('const webhookKey = "paypal_" + config.mode + "_webhook_id"'));
+  assert.ok(api.includes("productionHostMismatch"));
+  assert.ok(api.includes("webhook.origin !== canonical.origin"));
+});
+
+test("public pages show a Submit action and do not expose test-environment copy", () => {
+  assert.ok(components.includes("header-submit"));
+  assert.ok(components.includes('href="/studio/listings/new/"'));
+  assert.doesNotMatch(components, /TEST ENVIRONMENT|previewBanner/);
+  assert.doesNotMatch(publicPages, /staging|sandbox|TEST ENVIRONMENT/i);
+  assert.doesNotMatch(studio, /staging|sandbox|TEST ENVIRONMENT/i);
+  assert.doesNotMatch(app, /staging|sandbox|TEST ENVIRONMENT/i);
+  assert.ok(app.includes("/api/payments/verify-provider"));
 });
 
 test("public pages show a Submit action and do not expose test-environment copy", () => {
