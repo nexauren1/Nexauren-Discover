@@ -292,5 +292,6 @@ test("public pages show a Submit action and do not expose test-environment copy"
   assert.doesNotMatch(publicPages, /staging|sandbox|TEST ENVIRONMENT/i);
   assert.doesNotMatch(studio, /staging|sandbox|TEST ENVIRONMENT/i);
   assert.doesNotMatch(app, /staging|sandbox|TEST ENVIRONMENT/i);
-  assert.ok(app.includes("/api/payments/verify-provider"));
+  assert.ok(api.includes("/api/admin/payments/verify-provider"));
+  assert.ok(adminApi.includes("/admin/payments/verify-provider"));
 });
