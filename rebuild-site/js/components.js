@@ -1,4 +1,4 @@
-import {esc} from "./utils.js";
+import {esc} from "./utils.js?v=20270101-startup-repair-2";
 
 export function brand(extra){
   return '<a class="brand '+(extra||'')+'" href="/" aria-label="Nexauren Discover home"><span class="brand-mark">N</span><span class="brand-word">discover<em>.</em><small>BY NEXAUREN</small></span></a>';

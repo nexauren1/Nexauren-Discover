@@ -1,6 +1,6 @@
-import {categories,collections} from "../data.js";
-import {esc} from "../utils.js";
-import {pageIntro,categoryCard,emptyState} from "../components.js";
+import {categories,collections} from "../data.js?v=20270101-startup-repair-2";
+import {esc} from "../utils.js?v=20270101-startup-repair-2";
+import {pageIntro,categoryCard,emptyState} from "../components.js?v=20270101-startup-repair-2";
 
 function catalogSection(title,description,kind="organic"){
   return '<section class="section container catalog-section">'+

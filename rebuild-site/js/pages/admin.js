@@ -1,5 +1,5 @@
-import { esc } from "../utils.js";
-import { checkFirebaseAvailability, getDiscoverToken, signOutDiscover } from "../firebase-auth.js";
+import { esc } from "../utils.js?v=20270101-startup-repair-2";
+import { checkFirebaseAvailability, getDiscoverToken, signOutDiscover } from "../firebase-auth.js?v=20270101-startup-repair-2";
 
 const API = "/api/v1/discover/admin";
 const ROLE_ACCESS = {

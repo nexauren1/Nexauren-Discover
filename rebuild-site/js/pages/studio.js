@@ -1,5 +1,5 @@
-import {esc} from "../utils.js";
-import {brand,emptyState} from "../components.js";
+import {esc} from "../utils.js?v=20270101-startup-repair-2";
+import {brand,emptyState} from "../components.js?v=20270101-startup-repair-2";
 const navGroups=[
  ["WORKSPACE",[
   ["/studio/","▦","Overview"],

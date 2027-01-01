@@ -1,5 +1,5 @@
-import {esc} from "../utils.js";
-import {brand} from "../components.js";
+import {esc} from "../utils.js?v=20270101-startup-repair-2";
+import {brand} from "../components.js?v=20270101-startup-repair-2";
 
 export function renderAccount(path){
   const isRegister=path==="/register/";
