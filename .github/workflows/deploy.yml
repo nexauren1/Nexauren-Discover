@@ -62,6 +62,7 @@ jobs:
 
           node --check worker/rebuild-test.js
           node --check worker/rebuild/api.js
+          node --check worker/discover/api.js
           node --check rebuild-site/js/app.js
           node --check rebuild-site/js/analytics.js
           node --check rebuild-site/js/firebase-auth.js
