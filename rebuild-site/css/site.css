@@ -1378,3 +1378,20 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
  .footer-links{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(prefers-reduced-motion:reduce){.hero-rocket{transform:none!important}}
+
+
+/* Final action polish: make every editorial call-to-action visibly actionable. */
+.text-link{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 12px;border:1px solid rgba(146,173,228,.25);border-radius:10px;background:rgba(123,151,228,.08);color:#C9D6FF;font-size:10px;font-weight:800;white-space:nowrap;transition:transform .18s,border-color .18s,background .18s,color .18s}
+.text-link:hover{transform:translateY(-1px);border-color:rgba(158,185,246,.45);background:rgba(123,151,228,.14);color:#F7F9FF}
+.editorial-card-body{align-items:flex-start}
+.editorial-card-body p{min-height:42px}
+.editorial-cta{margin-top:8px}
+.editorial-card:hover .editorial-cta{border-color:rgba(158,185,246,.5);background:rgba(123,151,228,.14)}
+.mobile-menu .ui-icon{width:20px;height:20px}
+.live-discovery-card .card-body{color:var(--text)}
+.live-discovery-card .card-type,.live-discovery-card .card-foot{color:var(--muted)}
+.sponsored-discovery-card .card-body h3{color:#F4F7FF}
+.sponsored-discovery-card .card-body>p{color:#B6C5D9}
+.sponsored-discovery-card.tier-gold .card-type{color:#EBD19A}
+.sponsored-discovery-card.tier-blue .card-type{color:#A9DCFF}
+.sponsored-discovery-card.tier-diamond .card-type{color:#BEEFFF}
