@@ -2127,3 +2127,18 @@ body:before{
     object-fit:cover!important;
   }
 }
+
+
+/* Branded fallback when a listing's external preview CDN is unavailable. */
+.live-card-placeholder{
+  z-index:0;
+  color:#D6E8FF;
+  font:850 clamp(66px,8vw,104px)/1 var(--font-display);
+  letter-spacing:-.09em;
+  text-shadow:0 6px 26px rgba(48,151,226,.28);
+  background:
+    radial-gradient(circle at 50% 34%,rgba(83,191,229,.2),transparent 30%),
+    radial-gradient(circle at 70% 70%,rgba(116,109,245,.14),transparent 38%),
+    linear-gradient(145deg,#132A40,#0B1524);
+}
+.live-card-placeholder[hidden]{display:none!important}
