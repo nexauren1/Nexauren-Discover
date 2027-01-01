@@ -89,6 +89,7 @@ INSERT INTO discovery_media VALUES
   ('media-2','discovery','legacy-2','cover','approved',0,'https://images.example.test/image-tools.webp');
 """)
 
+before_discovery_ids = {row[0] for row in db.execute("SELECT id FROM discoveries")}
 before_tables = {
     row[0] for row in db.execute(
         "SELECT name FROM sqlite_master WHERE type='table'"
@@ -100,6 +101,21 @@ before_counts = {
 }
 
 for migration in sorted(MIGRATIONS.glob("*.sql")):
+    if migration.name == "0021_unify_discoveries_public_catalog.sql":
+        # Simulate a product that was approved after the older one-time import.
+        db.execute("""
+            INSERT INTO discoveries(
+              id,creator_id,slug,item_type,title,tagline,short_description,description_markdown,primary_url,
+              language_code,pricing_model,status,visibility,published_at,updated_at,details_json
+            ) VALUES (
+              'new-live-product','existing-creator','newly-published-tool','software','Newly Published Tool',
+              'A newly approved browser tool','A recently approved product for the production catalogue.',
+              'A browser-based product approved after the original directory import.',
+              'https://example.com/newly-published-tool','en','free','published','public',
+              '2027-01-01','2027-01-01','{"primary_action_type":"website"}'
+            )
+        """)
+        db.execute("INSERT INTO discovery_categories(discovery_id,category_id,is_primary) VALUES ('new-live-product','technology-apps',1)")
     db.executescript(migration.read_text(encoding="utf-8"))
     if migration.name == "0011_submission_first_owner_management.sql":
         # Model the live catalogue immediately before the reactivation migration.
@@ -135,6 +151,11 @@ after_tables = {
 }
 for table, expected in before_counts.items():
     actual = db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+    if table == "discoveries":
+        after_discovery_ids = {row[0] for row in db.execute("SELECT id FROM discoveries")}
+        if not before_discovery_ids.issubset(after_discovery_ids):
+            raise SystemExit("An existing Discover product was removed during catalogue migration.")
+        continue
     if actual != expected:
         raise SystemExit(f"Production table {table} changed unexpectedly: {expected} -> {actual}")
 
@@ -155,8 +176,23 @@ expected_slugs = {
     "free-business-tools-better-business-decisions-587183",
 }
 actual_slugs = {row[1] for row in rows}
-if actual_slugs != expected_slugs or len(rows) != 3:
+if not expected_slugs.issubset(actual_slugs):
     raise SystemExit(f"Existing public catalogue rows were not preserved: {rows}")
+
+source_links = {
+    row[0]: row[1] for row in db.execute(
+        "SELECT slug,source_discovery_id FROM directory_sites WHERE source_discovery_id IS NOT NULL"
+    )
+}
+if source_links.get("free-image-compressor") != "legacy-1":
+    raise SystemExit(f"Imported Free Image Compressor was not linked to its Discover source: {source_links}")
+if source_links.get("image-tools-android") != "legacy-2":
+    raise SystemExit(f"Imported Image Tools was not linked to its Discover source: {source_links}")
+new_product = db.execute(
+    "SELECT slug,category_slug,source_discovery_id FROM directory_sites WHERE source_discovery_id='new-live-product'"
+).fetchone()
+if new_product != ("newly-published-tool","tools-software","new-live-product"):
+    raise SystemExit(f"A newly published product was not mirrored correctly: {new_product}")
 
 category_count = db.execute(
     "SELECT COUNT(*) FROM directory_categories WHERE is_active=1"
@@ -179,9 +215,9 @@ for column in ("owner_reminder_token_hash","owner_reminder_sent_at"):
 site_columns = {
     row[1] for row in db.execute("PRAGMA table_info(directory_sites)")
 }
-for column in ("owner_email","owner_edit_token_hash","owner_edit_expires_at","owner_edit_issued_at"):
+for column in ("owner_email","owner_edit_token_hash","owner_edit_expires_at","owner_edit_issued_at","source_discovery_id"):
     if column not in site_columns:
-        raise SystemExit(f"Missing owner edit field: {column}")
+        raise SystemExit(f"Missing owner edit or discovery source field: {column}")
 
 oauth_token_columns = {
     row[1] for row in db.execute("PRAGMA table_info(mcp_oauth_tokens)")
@@ -228,4 +264,4 @@ fk_errors = db.execute("PRAGMA foreign_key_check").fetchall()
 if fk_errors:
     raise SystemExit(f"Production directory migration failed foreign-key validation: {fk_errors[:5]}")
 
-print("Production migration test passed: existing Discover users, profiles, admin roles, discoveries, media and all three directory listings remain intact; ten public categories are active, including Marketplace and Ideas & Inspiration; rotating MCP OAuth refresh tokens are available.")
+print("Production migration test passed: existing Discover data and catalogue rows remain intact; legacy and newly published discoveries are linked into the public catalogue without duplicate URLs; ten public categories are active; rotating MCP OAuth refresh tokens are available.")
