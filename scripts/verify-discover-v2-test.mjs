@@ -66,6 +66,30 @@ try {
   if (!(await page.locator(".hero h1").innerText()).includes("Discover")) {
     throw new Error("Discover homepage hero is missing.");
   }
+  const visualMetrics = await page.evaluate(() => {
+    const scene = document.querySelector(".hero-scene");
+    const visual = document.querySelector(".hero-visual");
+    const note = document.querySelector(".hero-float-note");
+    const icon = document.querySelector(".hero-scene .ui-icon");
+    const cardArt = document.querySelector(".live-card-art");
+    const before = cardArt ? getComputedStyle(cardArt, "::before") : null;
+    const rect = scene?.getBoundingClientRect();
+    return {
+      heroVisualHeight: Math.round(visual?.getBoundingClientRect().height || 0),
+      sceneHeight: Math.round(rect?.height || 0),
+      notePosition: note ? getComputedStyle(note).position : "missing",
+      iconWidth: Math.round(icon?.getBoundingClientRect().width || 0),
+      iconHeight: Math.round(icon?.getBoundingClientRect().height || 0),
+      oldArtworkRing: before?.display || "missing"
+    };
+  });
+  console.log("MOBILE_VISUAL_DIAGNOSTIC " + JSON.stringify(visualMetrics));
+  if (visualMetrics.notePosition !== "absolute" || visualMetrics.iconWidth > 32 || visualMetrics.iconHeight > 32) {
+    throw new Error("Mobile hero visual layout or SVG icon sizing is broken: " + JSON.stringify(visualMetrics));
+  }
+  if (visualMetrics.oldArtworkRing !== "none") {
+    throw new Error("The old decorative ring must not cover real product artwork: " + JSON.stringify(visualMetrics));
+  }
   for (const selector of [".hero-search", ".home-filter-panel", "[data-catalog-featured]", "[data-catalog-organic]"]) {
     if (await page.locator(selector).count() !== 1) throw new Error("Homepage is missing " + selector);
   }
