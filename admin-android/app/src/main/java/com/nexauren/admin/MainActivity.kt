@@ -87,7 +87,7 @@ class MainActivity : Activity() {
         "users" to "Utilizadores",
         "analytics" to "Indicadores", "audit" to "Auditoria", "catalog" to "Catálogo",
         "categories" to "Categorias", "rights" to "Direitos", "roles" to "Equipa",
-        "settings" to "Definições", "push" to "Notificações"
+        "settings" to "Definições", "push" to "Notificações", "payments" to "Pagamentos"
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -329,6 +329,7 @@ class MainActivity : Activity() {
                     "roles" -> api.getMembers(fresh)
                     "settings" -> api.getSettings(fresh)
                     "push" -> api.getPushOverview(fresh)
+                    "payments" -> JSONObject()
                     else -> JSONObject()
                 }
                 main.post {
@@ -403,6 +404,7 @@ class MainActivity : Activity() {
             "roles" -> renderRoles(data as JSONArray)
             "settings" -> renderSettings(data as JSONArray)
             "push" -> renderPush(data as JSONObject)
+            "payments" -> renderPayments()
         }
     }
 
@@ -903,6 +905,68 @@ class MainActivity : Activity() {
             } },full().apply { topMargin=dp(8) })
             contentHost.addView(panel,full())
         }
+    }
+
+    private fun renderPayments() {
+        contentHost.addView(
+            section(
+                "Ligação de pagamentos",
+                "Verificação administrativa da integração PayPal. Esta ação valida as credenciais configuradas e regista o webhook seguro. Não efetua qualquer cobrança."
+            ),
+            full()
+        )
+        val state = txt("A ligação ainda não foi verificada nesta sessão.", 11, MUTED, false).apply {
+            setPadding(dp(2), dp(12), dp(2), dp(14))
+        }
+        contentHost.addView(state, full())
+        val verify = button("Verificar ligação PayPal", true)
+        contentHost.addView(verify, full())
+        verify.setOnClickListener {
+            if (adminRole !in setOf("owner", "administrator")) {
+                toast("Apenas o proprietário ou um administrador pode verificar esta integração.")
+                return@setOnClickListener
+            }
+            verify.isEnabled = false
+            verify.text = "A verificar ligação…"
+            state.text = "A validar credenciais e notificações seguras com o PayPal…"
+            state.setTextColor(MUTED)
+            io.execute {
+                try {
+                    val fresh = freshSession()
+                    val result = api.verifyPaypalProvider(fresh)
+                    main.post {
+                        session = fresh
+                        tokenStore.save(fresh.refreshToken, fresh.email)
+                        val mode = result.optString("mode", "unknown").uppercase()
+                        val ready = result.optBoolean("checkout_ready") &&
+                            result.optBoolean("credentials_verified") &&
+                            result.optBoolean("webhook_configured")
+                        state.text = if (ready) {
+                            "Ligação verificada · PayPal $mode · webhook seguro configurado. O checkout está pronto."
+                        } else {
+                            "A verificação terminou, mas a configuração ainda não está completa."
+                        }
+                        state.setTextColor(if (ready) GREEN else RED)
+                        verify.isEnabled = true
+                        verify.text = "Verificar novamente"
+                    }
+                } catch (error: Exception) {
+                    main.post {
+                        state.text = "Não foi possível validar a ligação. " +
+                            (error.message ?: "Verifica a configuração e tenta novamente.")
+                        state.setTextColor(RED)
+                        verify.isEnabled = true
+                        verify.text = "Tentar novamente"
+                    }
+                }
+            }
+        }
+        contentHost.addView(
+            txt("A verificação não cria uma encomenda nem cobra dinheiro. Usa-a apenas para confirmar a ligação do fornecedor e o webhook.", 10, MUTED, false).apply {
+                setPadding(0, dp(12), 0, 0)
+            },
+            full()
+        )
     }
 
     private fun renderPush(data:JSONObject) {
