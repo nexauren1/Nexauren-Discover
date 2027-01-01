@@ -17,7 +17,6 @@ const adminPage = await readFile(new URL("../rebuild-site/js/pages/admin.js", im
 const components = await readFile(new URL("../rebuild-site/js/components.js", import.meta.url), "utf8");
 const accountPages = await readFile(new URL("../rebuild-site/js/pages/account.js", import.meta.url), "utf8");
 const utilities = await readFile(new URL("../rebuild-site/js/utils.js", import.meta.url), "utf8");
-const favicon96 = await readFile(new URL("../rebuild-site/favicon-96x96.png", import.meta.url));
 const favicon192 = await readFile(new URL("../rebuild-site/favicon-192x192.png", import.meta.url));
 
 test("campaign database enforces the requested $1 to $50 package bands", () => {
@@ -153,13 +152,12 @@ test("paid product detail shows its verified promotion badge and attribution", (
   assert.ok(analytics.includes('recordDiscoverEvent("campaign_click"'));
 });
 
-test("favicon raster assets exist and are declared by the homepage", () => {
-  assert.equal(favicon96.subarray(1, 4).toString("ascii"), "PNG");
+test("Google favicon is a valid square PNG and is declared by the homepage", () => {
   assert.equal(favicon192.subarray(1, 4).toString("ascii"), "PNG");
-  assert.ok(index.includes('rel="icon" type="image/png" sizes="96x96" href="https://discover.nexaurenstory.com/favicon-96x96.png"'));
-  assert.ok(index.includes('sizes="192x192" href="/favicon-192x192.png"'));
-  assert.equal(favicon96.readUInt32BE(16), favicon96.readUInt32BE(20));
-  assert.ok(favicon96.readUInt32BE(16) >= 48);
+  assert.ok(index.includes('rel="icon" type="image/png" sizes="192x192" href="https://discover.nexaurenstory.com/favicon-192x192.png"'));
+  assert.ok(index.includes('rel="apple-touch-icon" sizes="192x192" href="/favicon-192x192.png"'));
+  assert.equal(favicon192.readUInt32BE(16), favicon192.readUInt32BE(20));
+  assert.ok(favicon192.readUInt32BE(16) >= 48);
 });
 
 test("Owner Studio exposes Firebase account state and sign-out", () => {

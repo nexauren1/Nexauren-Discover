@@ -36,7 +36,6 @@ jobs:
           png = Path("rebuild-site/brand-icon.png").read_bytes()
           assert png[:8] == bytes([137,80,78,71,13,10,26,10])
           assert png[:8] == bytes([137, 80, 78, 71, 13, 10, 26, 10])
-          assert Path("rebuild-site/favicon-96x96.png").is_file()
           assert Path("rebuild-site/favicon-192x192.png").is_file()
           ico = Path("rebuild-site/favicon.ico").read_bytes()
           assert ico[:4] == bytes([0, 0, 1, 0]) and int.from_bytes(ico[4:6], "little") >= 1, "ICO must contain at least one valid icon image"
@@ -54,7 +53,7 @@ jobs:
           test -s rebuild-site/favicon.ico
           test -s rebuild-site/favicon-96x96.png
           test -s rebuild-site/brand-icon.png
-          grep -Fq 'href="https://discover.nexaurenstory.com/favicon-96x96.png"' rebuild-site/index.html
+          grep -Fq 'href="https://discover.nexaurenstory.com/favicon-192x192.png"' rebuild-site/index.html
           test -s worker/rebuild-test.js
           test -s worker/rebuild/api.js
           grep -Fq 'name="robots" content="noindex,nofollow"' rebuild-site/index.html
@@ -120,7 +119,7 @@ jobs:
           if (!html.includes("Discover something better") || html.includes("noindex,nofollow")) {
             failures.push("The public Explore app shell is missing or marked noindex.");
           }
-          if (!html.includes('<link rel="icon" type="image/png" sizes="96x96" href="https://discover.nexaurenstory.com/favicon-96x96.png">')) {
+          if (!html.includes('<link rel="icon" type="image/png" sizes="192x192" href="https://discover.nexaurenstory.com/favicon-192x192.png">')) {
             failures.push("The public Explore homepage does not declare the stable Google Search PNG favicon.");
           }
           const health = await get("/api/health");
@@ -169,7 +168,7 @@ jobs:
           const favicon = await get("/favicon.ico");
           const icon = new Uint8Array(await favicon.arrayBuffer());
           if (icon[0]!==0 || icon[1]!==0 || icon[2]!==1 || icon[3]!==0) failures.push("The direct ICO favicon is invalid.");
-          const faviconPng = await get("/favicon-96x96.png");
+          const faviconPng = await get("/favicon-192x192.png");
           const pngType = String(faviconPng.headers.get("content-type")||"").toLowerCase();
           const png = new Uint8Array(await faviconPng.arrayBuffer());
           const pngSignature = [137,80,78,71,13,10,26,10];
