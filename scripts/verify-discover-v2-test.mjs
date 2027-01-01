@@ -112,20 +112,40 @@ try {
       submitHref: submit?.getAttribute("href") || "",
       featuredColumns: countColumns(featured),
       featuredCards: featured?.children.length || 0,
+      featuredPrimary: (() => {
+        const card=featured?.querySelector(".featured-primary-card");
+        const art=card?.querySelector(".live-card-art");
+        const cardRect=card?.getBoundingClientRect();
+        const artRect=art?.getBoundingClientRect();
+        return {width:Math.round(cardRect?.width||0),height:Math.round(cardRect?.height||0),artHeight:Math.round(artRect?.height||0)};
+      })(),
       directoryColumns: countColumns(directory),
       directoryCards: directory?.children.length || 0,
+      directoryCard: (() => {
+        const card=directory?.querySelector(".directory-product-card");
+        const title=card?.querySelector("h3");
+        const desc=card?.querySelector(".card-body>p");
+        const rect=card?.getBoundingClientRect();
+        return {height:Math.round(rect?.height||0),titleSize:parseFloat(getComputedStyle(title).fontSize),descriptionSize:parseFloat(getComputedStyle(desc).fontSize)};
+      })(),
       mobileBottomBarHidden: getComputedStyle(document.querySelector(".mobile-bottom-nav")).display === "none"
     };
   });
   console.log("DESKTOP_LAYOUT_DIAGNOSTIC " + JSON.stringify(desktopMetrics));
-  if (desktopMetrics.contentWidth < 1100 || desktopMetrics.headerWidth < 1100 ||
+  if (desktopMetrics.contentWidth < 1100 || desktopMetrics.contentWidth > 1200 ||
+      desktopMetrics.headerWidth < 1100 || desktopMetrics.headerWidth > 1200 ||
       !desktopMetrics.desktopNavVisible || !desktopMetrics.searchVisible ||
       desktopMetrics.searchAction !== "/explore/" ||
       desktopMetrics.submitHref !== "/studio/listings/new/" ||
       desktopMetrics.featuredColumns !== 2 ||
+      desktopMetrics.featuredPrimary.height < 260 || desktopMetrics.featuredPrimary.height > 330 ||
+      desktopMetrics.featuredPrimary.artHeight < 190 || desktopMetrics.featuredPrimary.artHeight > 240 ||
       desktopMetrics.directoryColumns !== 3 ||
+      desktopMetrics.directoryCard.height < 115 || desktopMetrics.directoryCard.height > 140 ||
+      desktopMetrics.directoryCard.titleSize < 11 ||
+      desktopMetrics.directoryCard.descriptionSize < 8 ||
       !desktopMetrics.mobileBottomBarHidden) {
-    throw new Error("Desktop layout does not match the wide reference composition: " + JSON.stringify(desktopMetrics));
+    throw new Error("Desktop layout does not match the reference proportions and readable card sizes: " + JSON.stringify(desktopMetrics));
   }
   if (desktopErrors.length) throw new Error("Desktop page JavaScript errors: " + desktopErrors.join(" | "));
   await desktopPage.screenshot({ path: "discover-v2-test-desktop-home.png", fullPage: true });
@@ -199,6 +219,25 @@ try {
   const featuredPosition = await page.locator("[data-catalog-featured]").evaluate(el => el.getBoundingClientRect().top);
   const organicPosition = await page.locator("[data-catalog-organic]").evaluate(el => el.getBoundingClientRect().top);
   if (featuredPosition >= organicPosition) throw new Error("Featured Today must appear before Explore Directory.");
+  const mobileFeatureMetrics = await page.locator(".featured-showcase>.live-discovery-card").first().evaluate(card => {
+    const art=card.querySelector(".live-card-art");
+    const body=card.querySelector(".card-body");
+    const cr=card.getBoundingClientRect(), ar=art.getBoundingClientRect(), br=body.getBoundingClientRect();
+    return {
+      cardWidth:Math.round(cr.width),cardHeight:Math.round(cr.height),
+      artWidth:Math.round(ar.width),artHeight:Math.round(ar.height),
+      artOnRight:ar.left>br.left+br.width*.55,
+      bodyAndArtworkShareRow:Math.abs(ar.top-br.top)<4,
+      titleSize:parseFloat(getComputedStyle(card.querySelector("h3")).fontSize)
+    };
+  });
+  console.log("MOBILE_FEATURED_REFERENCE_DIAGNOSTIC "+JSON.stringify(mobileFeatureMetrics));
+  if(mobileFeatureMetrics.cardHeight>122 || mobileFeatureMetrics.cardHeight<88 ||
+     mobileFeatureMetrics.artWidth>120 || mobileFeatureMetrics.artHeight>122 ||
+     !mobileFeatureMetrics.artOnRight || !mobileFeatureMetrics.bodyAndArtworkShareRow ||
+     mobileFeatureMetrics.titleSize<10) {
+    throw new Error("Mobile Featured card must be compact and horizontal with its image on the right: "+JSON.stringify(mobileFeatureMetrics));
+  }
   const gridMetrics = await page.locator("[data-catalog-organic]").evaluate(el => {
     const style = getComputedStyle(el);
     return { className: el.className, display: style.display,

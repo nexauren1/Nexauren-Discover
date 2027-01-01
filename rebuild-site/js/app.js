@@ -90,7 +90,16 @@ function renderCatalogCard(item,isSponsored=false) {
  const titleLink=textNode("a","",item.name||"Untitled discovery");titleLink.href=detail;title.append(titleLink);
  const description=textNode("p","",item.description||"An approved public discovery.");
  const foot=document.createElement("div");foot.className="card-foot";
- foot.append(textNode("span","",isSponsored?"Priority paid placement":"Organic discovery"));
+ if(isSponsored){
+  foot.append(textNode("span","","Priority paid placement"));
+ }else{
+  const signal=document.createElement("span");
+  signal.className="card-signal";
+  signal.setAttribute("aria-label","Saves in the last 30 days");
+  const saves=Math.max(0,Math.floor(Number(item.metrics?.saves_30d)||0));
+  signal.append(icon("bookmark"),document.createTextNode(String(saves)));
+  foot.append(signal);
+ }
  const actions=document.createElement("div");actions.className="card-actions";
  const details=textNode("a","button button-secondary button-small card-action-button","Open listing ↗");
  details.href=detail;details.setAttribute("aria-label","Open listing for "+(item.name||"discovery"));
