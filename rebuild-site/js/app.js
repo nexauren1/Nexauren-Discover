@@ -218,7 +218,7 @@ async function loadPublicCatalog() {
      invite.append(textNode("p","","Submit your product for review or explore the campaign options."));
      const actions=document.createElement("div");actions.className="featured-invite-actions";
      const submit=textNode("a","button button-primary button-small","Submit a project ↗");submit.href="/studio/listings/new/";
-     const packages=textNode("a","featured-invite-link","Promotion options");packages.href="/promote/";
+     const packages=textNode("a","featured-invite-link","Promotion options");packages.href="/pricing/";
      actions.append(submit,packages);invite.append(actions);
      target.append(invite);
     }
