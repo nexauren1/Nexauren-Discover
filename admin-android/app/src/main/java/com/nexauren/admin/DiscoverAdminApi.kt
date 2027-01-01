@@ -109,6 +109,7 @@ class DiscoverAdminApi(private val baseUrl: String) {
     fun getMembers(s:AdminSession)=request("/admin/members",s).optJSONArray("members")?:JSONArray()
     fun getSettings(s:AdminSession)=request("/admin/settings",s).optJSONArray("settings")?:JSONArray()
     fun getPushOverview(s:AdminSession)=request("/admin/notifications",s)
+    fun verifyPaypalProvider(s:AdminSession):JSONObject=request("/admin/payments/verify-provider",s,"POST",JSONObject())
     fun getRightsRequests(s:AdminSession):JSONArray {
         val all=request("/admin/rights-requests?status=all",s).optJSONArray("requests")?:JSONArray()
         val open=JSONArray()
