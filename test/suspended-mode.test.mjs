@@ -36,7 +36,7 @@ async function request(path,env=makeEnv(),options={}) {
 test("production config enables the public catalogue and existing production Worker",()=>{
   const config=JSON.parse(readFileSync(new URL("../wrangler.production.jsonc",import.meta.url),"utf8"));
   assert.equal(config.name,"discover-prod");
-  assert.equal(config.assets?.directory,"./directory-site");
+  assert.equal(config.assets?.directory,"./rebuild-site");
   assert.equal(config.vars?.DIRECTORY_V1,"true");
   assert.equal(config.vars?.DIRECTORY_CANONICAL_ORIGIN,site);
   assert.equal(config.vars?.DISCOVER_SUSPENDED,"false");

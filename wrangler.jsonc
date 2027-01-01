@@ -1,34 +1,37 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "nexauren-discover",
-  "main": "./worker/index.js",
-  "compatibility_date": "2026-12-07",
-  "browser": {
-    "binding": "BROWSER",
-    "remote": true
+  "main": "./worker/rebuild-test.js",
+  "compatibility_date": "2026-12-31",
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
   },
   "ai": {
     "binding": "AI",
     "remote": true
   },
+  "browser": {
+    "binding": "BROWSER",
+    "remote": true
+  },
   "assets": {
-    "directory": "./directory-site",
+    "directory": "./rebuild-site",
     "binding": "ASSETS",
     "run_worker_first": true,
     "not_found_handling": "single-page-application"
   },
   "vars": {
     "FIREBASE_API_KEY": "AIzaSyDCsPCeNVaxUUg5OtDHOcp5PrQUn8v1kXQ",
-    "FIREBASE_AUTH_DOMAIN": "studio-5739835328-3b0c7.firebaseapp.com",
+    "FIREBASE_AUTH_DOMAIN": "test.nexaurenstory.com",
     "FIREBASE_PROJECT_ID": "studio-5739835328-3b0c7",
-    "FIREBASE_STORAGE_BUCKET": "studio-5739835328-3b0c7.firebasestorage.app",
-    "FIREBASE_MESSAGING_SENDER_ID": "905571797091",
     "FIREBASE_WEB_APP_ID": "1:905571797091:web:ae41bfedcea8bd0363d056",
-    "DIRECTORY_V1": "true",
     "DIRECTORY_ROBOTS": "noindex,nofollow",
     "DIRECTORY_CANONICAL_ORIGIN": "https://test.nexaurenstory.com",
-    "DIRECTORY_FROM_EMAIL": "Nexauren Discover <discover@mail.nexaurenstory.com>",
-    "DIRECTORY_REPLY_TO_EMAIL": "nexaurenstore@gmail.com"
+    "PAYPAL_ENVIRONMENT": "sandbox",
+    "PAYPAL_WEBHOOK_URL": "https://test.nexaurenstory.com/api/payments/webhook",
+    "DIRECTORY_V1": "true"
   },
   "routes": [
     {
@@ -40,8 +43,7 @@
     {
       "binding": "DB",
       "database_name": "discover-test-db",
-      "database_id": "6a17feac-47fb-40f5-a4e2-d8c171a16954",
-      "migrations_dir": "migrations"
+      "database_id": "6a17feac-47fb-40f5-a4e2-d8c171a16954"
     }
   ],
   "observability": {
@@ -52,36 +54,12 @@
       "IMAGEKIT_PRIVATE_KEY",
       "IMAGEKIT_PUBLIC_KEY",
       "IMAGEKIT_URL_ENDPOINT",
+      "PAYPAL_CLIENT_ID",
+      "PAYPAL_CLIENT_SECRET",
       "RESEND_API_KEY"
-    ]
-  },
-  "triggers": {
-    "crons": [
-      "0 7 * * *"
     ]
   },
   "workers_dev": false,
   "preview_urls": false,
-  "previews": {
-    "vars": {
-      "FIREBASE_API_KEY": "AIzaSyDCsPCeNVaxUUg5OtDHOcp5PrQUn8v1kXQ",
-      "FIREBASE_AUTH_DOMAIN": "studio-5739835328-3b0c7.firebaseapp.com",
-      "FIREBASE_PROJECT_ID": "studio-5739835328-3b0c7",
-      "FIREBASE_STORAGE_BUCKET": "studio-5739835328-3b0c7.firebasestorage.app",
-      "FIREBASE_MESSAGING_SENDER_ID": "905571797091",
-      "FIREBASE_WEB_APP_ID": "1:905571797091:web:ae41bfedcea8bd0363d056",
-      "DIRECTORY_V1": "true",
-      "DIRECTORY_ROBOTS": "noindex,nofollow",
-      "DIRECTORY_CANONICAL_ORIGIN": "https://test.nexaurenstory.com",
-      "DIRECTORY_FROM_EMAIL": "Nexauren Discover <discover@mail.nexaurenstory.com>",
-      "DIRECTORY_REPLY_TO_EMAIL": "nexaurenstore@gmail.com"
-    },
-    "d1_databases": [
-      {
-        "binding": "DB",
-        "database_name": "discover-test-db",
-        "database_id": "6a17feac-47fb-40f5-a4e2-d8c171a16954"
-      }
-    ]
-  }
+  "account_id": "279834cb85fbe2e07f816487594d0537"
 }

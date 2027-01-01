@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /studio/
+Disallow: /login/
+Disallow: /register/
+Disallow: /forgot-password/
+Disallow: /welcome/

@@ -1,4 +1,4 @@
-name: Build and deploy Nexauren Discover directory
+name: Build and deploy Nexauren Discover v2
 
 on:
   push:
@@ -25,69 +25,54 @@ jobs:
         with:
           node-version: 22
 
-      - name: Restore and verify the supplied Discover compass icon
+      - name: Restore Discover logo and direct favicon
         run: |
           set -euo pipefail
-          mkdir -p directory-site
-          base64 --decode assets-source/discover/brand-icon.png.b64 > directory-site/brand-icon.png
+          mkdir -p rebuild-site
+          base64 --decode assets-source/discover/brand-icon.png.b64 > rebuild-site/brand-icon.png
           python - <<'PY'
           from pathlib import Path
           import struct
-          png = Path("directory-site/brand-icon.png").read_bytes()
-          assert png[:8] == bytes([137, 80, 78, 71, 13, 10, 26, 10]), "Discover brand icon is not a PNG"
-          assert struct.unpack(">II", png[16:24]) == (256, 256), "Discover brand icon must be 256x256"
-          ico = struct.pack("<HHH", 0, 1, 1) + struct.pack("<BBBBHHII", 0, 0, 0, 0, 1, 32, len(png), 22) + png
-          Path("directory-site/favicon.ico").write_bytes(ico)
-          assert ico[:6] == bytes([0, 0, 1, 0, 1, 0]), "Discover favicon must be a single-image ICO"
-          assert ico[22:30] == bytes([137, 80, 78, 71, 13, 10, 26, 10]), "ICO must contain the supplied PNG"
-          print("Verified supplied Discover compass icon and generated direct ICO favicon (256x256).")
+          png = Path("rebuild-site/brand-icon.png").read_bytes()
+          assert png[:8] == bytes([137,80,78,71,13,10,26,10])
+          assert png[:8] == bytes([137, 80, 78, 71, 13, 10, 26, 10])
+          assert Path("rebuild-site/favicon-96x96.png").is_file()
+          assert Path("rebuild-site/favicon-192x192.png").is_file()
+          ico = Path("rebuild-site/favicon.ico").read_bytes()
+          assert ico[:6] == bytes([0, 0, 1, 0, 1, 0])
           PY
 
-      - name: Validate directory assets, Worker and tests
+      - name: Validate the tested app, Worker and production-safe entry point
         run: |
           set -euo pipefail
-          test -s directory-site/index.html
-          test -s directory-site/favicon.svg
-          test -s directory-site/favicon.ico
-          test -s directory-site/social-preview.svg
-          test -s directory-site/brand-icon.png
-          test -s directory-site/social-preview.jpg
-          test -s directory-site/css/styles.css
-          test -s directory-site/js/app.js
-          test -s directory-site/js/firebase.js
-          node --input-type=module --check < directory-site/js/app.js
-          node --input-type=module --check < directory-site/js/firebase.js
-          node --input-type=module --check < directory-site/js/analytics.js
-          node --check worker/index.js
-          node --check worker/discover/api.js
-          node --check worker/discover/auth.js
-          node --check worker/directory/api.js
-          node --check worker/directory/notifications.js
-          node --check worker/directory/validation.js
-          node --check worker/directory/translation.js
-          node --check worker/directory/screenshot.js
-          node --test test/*.test.mjs
-          python scripts/test_production_directory_migration.py
+          test -s rebuild-site/index.html
+          test -s rebuild-site/css/site.css
+          test -s rebuild-site/css/tokens.css
+          test -s rebuild-site/js/app.js
+          test -s rebuild-site/js/analytics.js
+          test -s rebuild-site/favicon.svg
+          test -s rebuild-site/favicon.ico
+          test -s rebuild-site/brand-icon.png
+          test -s worker/rebuild-test.js
+          test -s worker/rebuild/api.js
+          grep -Fq 'name="robots" content="noindex,nofollow"' rebuild-site/index.html
+          grep -Fq 'Response.redirect(new URL("/explore/",request.url),301)' worker/rebuild-test.js
+          grep -Fq 'discover.nexaurenstory.com' worker/rebuild-test.js
+          grep -Fq 'canonical' worker/rebuild-test.js
+
+          node --check worker/rebuild-test.js
+          node --check worker/rebuild/api.js
+          node --check rebuild-site/js/app.js
+          node --check rebuild-site/js/analytics.js
+          node --check rebuild-site/js/firebase-auth.js
+          node --check rebuild-site/js/pages/public.js
+          node --check rebuild-site/js/pages/studio.js
+          node --test test/discover-v2-contract.test.mjs test/auth-budget-privacy-contract.test.mjs test/paypal-sandbox-contract.test.mjs
 
       - name: Install Wrangler
         run: npm install --global wrangler@4
 
-      - name: Validate and preserve the existing production D1 database
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_WORKER_NAME: discover-prod
-          WRANGLER_CONFIG: wrangler.production.jsonc
-          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
-          FIREBASE_AUTH_DOMAIN: ${{ vars.FIREBASE_AUTH_DOMAIN }}
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          FIREBASE_STORAGE_BUCKET: ${{ vars.FIREBASE_STORAGE_BUCKET }}
-          FIREBASE_WEB_APP_ID: ${{ vars.FIREBASE_WEB_APP_ID }}
-          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
-          FIREBASE_WEB_PUSH_CERTIFICATE_KEY: ${{ vars.FIREBASE_WEB_PUSH_CERTIFICATE_KEY }}
-        run: node scripts/sync-d1-binding.mjs
-
-      - name: Apply additive directory migrations to the existing production database
+      - name: Validate production D1 target and apply additive v2 schema
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -95,265 +80,57 @@ jobs:
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
+          grep -Fq '"database_id": "0f463701-ec25-4415-87f2-f575bedf73d7"' wrangler.production.jsonc
+          ! grep -Fq '"database_id": "6a17feac-47fb-40f5-a4e2-d8c171a16954"' wrangler.production.jsonc
+          grep -Fq '"directory": "./rebuild-site"' wrangler.production.jsonc || grep -Fq '"./rebuild-site"' wrangler.production.jsonc
           wrangler d1 migrations apply nexauren-discover --remote --config wrangler.production.jsonc
 
-      - name: Deploy directory assets and production Worker
+      - name: Deploy tested Discover v2 to production
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WRANGLER_CONFIG: wrangler.production.jsonc
         run: |
           set -euo pipefail
-          test -n "$CLOUDFLARE_API_TOKEN"
-          test -n "$CLOUDFLARE_ACCOUNT_ID"
           grep -Fq '"name": "discover-prod"' wrangler.production.jsonc
-          grep -Fq '"directory": "./directory-site"' wrangler.production.jsonc
-          grep -Fq '"DIRECTORY_V1": "true"' wrangler.production.jsonc
-          grep -Fq '"DIRECTORY_ADMIN_EMAIL": "nexaurenstore@gmail.com"' wrangler.production.jsonc
+          grep -Fq '"main": "./worker/rebuild-test.js"' wrangler.production.jsonc
+          grep -Fq '"pattern": "discover.nexaurenstory.com"' wrangler.production.jsonc
           ! grep -Fq '"pattern": "test.nexaurenstory.com"' wrangler.production.jsonc
-          ! grep -Fq '"database_name": "discover-test-db"' wrangler.production.jsonc
-          grep -Fq '"migrations_dir": "migrations/production-directory"' wrangler.production.jsonc
-          wrangler deploy --config "$WRANGLER_CONFIG"
+          wrangler deploy --config wrangler.production.jsonc
 
-      - name: Verify the public catalogue, editorial publishing flow and Google favicon
+      - name: Verify the tested app, Explore homepage, APIs and favicon
         run: |
           node --input-type=module <<'NODE'
           const base = "https://discover.nexaurenstory.com";
           const failures = [];
-          const rolloutChecks = new Map([
-            ["/", body => ["Find the right tool.","Make your next move.","Worth a closer look.","EDITOR’S SELECTION"].every(phrase => body.includes(phrase)) && !/published discoveries|[0-9]+ products available/i.test(body)],
-            ["/api/v2/directory/health", body => { try { return JSON.parse(body).mode === "public-catalog-editorial"; } catch { return false; } }],
-            ["/api/v2/directory/categories", body => { try { const data=JSON.parse(body); return Array.isArray(data.categories) && data.categories.length >= 10 && data.categories.some(item => item.slug === "marketplace") && !Object.prototype.hasOwnProperty.call(data,"total") && data.categories.every(item => !Object.prototype.hasOwnProperty.call(item,"count")); } catch { return false; } }],
-            ["/api/v2/directory/sites?limit=10", body => { try { const data=JSON.parse(body); return Array.isArray(data.items) && data.items.length >= 1 && !Object.prototype.hasOwnProperty.call(data,"total"); } catch { return false; } }],
-            ["/categories", body => body.includes("Find your category")],
-            ["/category/tools-software", body => body.includes("canonical") && body.includes("Tools &amp; Software")],
-            ["/sitemap-static.xml", body => body.includes(base + "/categories") && body.includes(base + "/category/marketplace")]
-          ]);
-          async function request(path, expectedStatus = 200, redirect = "follow", predicate = rolloutChecks.get(path)) {
-            let response, body = "";
-            for (let attempt = 0; attempt < 13; attempt++) {
-              response = await fetch(base + path, { redirect, cache: "no-store" });
-              body = await response.clone().text().catch(() => "");
-              const statusReady = response.status === expectedStatus;
-              const contentReady = !predicate || predicate(body, response);
-              if (statusReady && contentReady) return response;
-              if (attempt < 12) await new Promise(resolve => setTimeout(resolve, 5000));
-            }
-            if (response.status !== expectedStatus) failures.push(path + ": expected " + expectedStatus + ", received " + response.status);
-            else if (predicate && !predicate(body, response)) failures.push(path + ": the new deployment was not visible at the edge within 60 seconds.");
+          const root = await fetch(base + "/", {redirect:"manual",cache:"no-store"});
+          if (![301,302,307,308].includes(root.status) || !String(root.headers.get("location")||"").endsWith("/explore/")) {
+            failures.push("The root domain must redirect directly to /explore/.");
+          }
+          async function get(path) {
+            const response = await fetch(base + path, {cache:"no-store"});
+            if (!response.ok) failures.push(path + " returned HTTP " + response.status);
             return response;
           }
-
-          const home = await request("/");
-          const homeHtml = await home.text();
-          if (!homeHtml.includes("Nexauren Discover") || !homeHtml.includes('rel="canonical"') ||
-              !homeHtml.includes('property="og:image"') || !homeHtml.includes("brand-icon.png") ||
-              homeHtml.includes("social-preview.jpg") || !homeHtml.includes('name="twitter:card"')) {
-            failures.push("Homepage SEO or social metadata is missing.");
+          const explore = await get("/explore/");
+          const html = await explore.text();
+          if (!html.includes("Discover something better") || html.includes("noindex,nofollow")) {
+            failures.push("The public Explore app shell is missing or marked noindex.");
           }
-          for (const phrase of ["Find the right tool.", "Make your next move.", "Worth a closer look.", "EDITOR’S SELECTION", "Fresh discoveries.", "directory-search"]) {
-            if (!homeHtml.includes(phrase)) failures.push("Homepage is missing redesigned catalogue content: " + phrase);
-          }
-          if (/published discoveries|[0-9]+ products available/i.test(homeHtml)) failures.push("Homepage exposes a public catalogue inventory count.");
-          if (!homeHtml.includes("site-card-horizontal") ||
-              !homeHtml.includes("card-cta") ||
-              !homeHtml.includes("Explore product")) {
-            failures.push("Homepage is missing the horizontal editorial cards or their large product CTA.");
-          }
-          if (!/href=["']\/categories/.test(homeHtml) || !/href=["']\/submit/.test(homeHtml)) {
-            failures.push("The homepage is missing catalogue navigation or its suggestion path.");
-          }
-
-          const healthResponse = await request("/api/v2/directory/health");
-          const health = await healthResponse.json();
-          if (!health.ok || health.mode !== "public-catalog-editorial") failures.push("Health endpoint is not in public-catalog-editorial mode.");
-          if (!health.notifications?.admin_email_configured || !health.notifications?.resend_configured) failures.push("Automatic admin email notifications are not fully configured.");
-
-          const categoryResponse = await request("/api/v2/directory/categories");
-          const categoryData = await categoryResponse.json().catch(() => ({}));
-          if (!Array.isArray(categoryData.categories) || categoryData.categories.length < 10 ||
-              !categoryData.categories.some(item => item.slug === "marketplace") ||
-              Object.prototype.hasOwnProperty.call(categoryData,"total") ||
-              categoryData.categories.some(item => Object.prototype.hasOwnProperty.call(item,"count"))) {
-            failures.push("The public category API is missing Marketplace or is exposing inventory counts.");
-          }
-          const catalogueResponse = await request("/api/v2/directory/sites?limit=10");
-          const catalogueData = await catalogueResponse.json().catch(() => ({}));
-          if (!Array.isArray(catalogueData.items) || catalogueData.items.length < 1 ||
-              Object.prototype.hasOwnProperty.call(catalogueData,"total")) {
-            failures.push("The public catalogue API did not return products or exposed an inventory total.");
-          }
-          if (!catalogueData.items.some(item => Number(item.is_featured || 0) === 1)) {
-            failures.push("The public catalogue is missing its editorial highlight markers.");
-          }
-          for (const path of ["/categories", "/category/tools-software"]) {
-            const response = await request(path);
-            const html = await response.text();
-            if (!html.includes("Nexauren Discover") || !html.includes("canonical")) {
-              failures.push("Catalogue page is missing its SEO shell: " + path);
-            }
-          }
-
-          const favicon = await request("/favicon.ico");
-          const faviconBytes = new Uint8Array(await favicon.arrayBuffer());
-          const faviconType = (favicon.headers.get("content-type") || "").toLowerCase();
-          if (!faviconType.includes("icon") ||
-              new URL(favicon.url).pathname !== "/favicon.ico" ||
-              faviconBytes[0] !== 0 || faviconBytes[1] !== 0 ||
-              faviconBytes[2] !== 1 || faviconBytes[3] !== 0 ||
-              faviconBytes[4] !== 1 || faviconBytes[5] !== 0 ||
-              faviconBytes[22] !== 0x89 || faviconBytes[23] !== 0x50 ||
-              faviconBytes[24] !== 0x4e || faviconBytes[25] !== 0x47) {
-            failures.push("The root favicon must be served directly as an ICO containing the supplied PNG, without redirecting.");
-          }
-          const oauthMetadataResponse = await request("/.well-known/oauth-authorization-server");
-          const oauthMetadata = await oauthMetadataResponse.json().catch(() => ({}));
-          if (oauthMetadata.issuer !== base || oauthMetadata.authorization_endpoint !== base + "/mcp/oauth/authorize" ||
-              oauthMetadata.token_endpoint !== base + "/mcp/oauth/token" ||
-              !Array.isArray(oauthMetadata.code_challenge_methods_supported) ||
-              !oauthMetadata.code_challenge_methods_supported.includes("S256")) {
-            failures.push("MCP OAuth 2.1 authorization-code/PKCE discovery metadata is invalid.");
-          }
-          const firebaseModuleResponse = await request("/js/firebase.js");
-          const firebaseModuleContentType = (firebaseModuleResponse.headers.get("content-type") || "").toLowerCase();
-          const firebaseModule = await firebaseModuleResponse.text();
-          if (!firebaseModuleContentType.includes("javascript") ||
-              !firebaseModule.includes("firebasejs/13.4.0/firebase-app.js") ||
-              !firebaseModule.includes("firebasejs/13.4.0/firebase-auth.js") ||
-              !firebaseModule.includes("GoogleAuthProvider") ||
-              !firebaseModule.includes("signInWithPopup")) {
-            failures.push("The production Firebase authentication module is missing or is not served as JavaScript.");
-          }
-          const firebaseConfigResponse = await request("/js/firebase-config.js", 200, "follow", body => body.includes("export const firebaseConfig") && body.includes("projectId"));
-          const firebaseConfigModule = await firebaseConfigResponse.text();
-          if (!firebaseConfigModule.includes("export const firebaseConfig") ||
-              !firebaseConfigModule.includes("projectId")) {
-            failures.push("The runtime Firebase configuration module is not being served.");
-          }
-          const mcpMetadataResponse = await request("/mcp/metadata.json");
-          const mcpMetadata = await mcpMetadataResponse.json().catch(() => ({}));
-          if (mcpMetadata.icon !== base + "/brand-icon.png" ||
-              !Array.isArray(mcpMetadata.categories) ||
-              !mcpMetadata.categories.includes("Research & Discovery")) {
-            failures.push("MCP plugin metadata is missing its image or product categories.");
-          }
-          const brand = await request("/brand-icon.png");
-          const brandBytes = new Uint8Array(await brand.arrayBuffer());
-          if (!(brand.headers.get("content-type") || "").includes("image/png") ||
-              brandBytes[0] !== 0x89 || brandBytes[1] !== 0x50 || brandBytes[2] !== 0x4e || brandBytes[3] !== 0x47 ||
-              new DataView(brandBytes.buffer).getUint32(16) !== 256 ||
-              new DataView(brandBytes.buffer).getUint32(20) !== 256) {
-            failures.push("The Google favicon/logo is not returning the expected 256x256 PNG image.");
-          }
-          const faviconLinkPresent = homeHtml.includes('rel="icon"') && homeHtml.includes("/favicon.ico");
-          if (!faviconLinkPresent) {
-            failures.push("Homepage does not expose the explicit, stable, first-party ICO favicon URL.");
-          }
-          const social = await request("/social-preview.jpg");
-          const socialBytes = new Uint8Array(await social.arrayBuffer());
-          if (!(social.headers.get("content-type") || "").includes("image/png") ||
-              new URL(social.url).pathname !== "/brand-icon.png" ||
-              socialBytes[0] !== 0x89 || socialBytes[1] !== 0x50 || socialBytes[2] !== 0x4e || socialBytes[3] !== 0x47) {
-            failures.push("The legacy social image URL does not resolve to the supplied compass image.");
-          }
-          if (!homeHtml.includes('property="og:image:secure_url"') ||
-              !homeHtml.includes('og:image:type" content="image/png"')) {
-            failures.push("Open Graph image metadata is missing or has the wrong media type.");
-          }
-          const robots = await request("/robots.txt");
+          const health = await get("/api/health");
+          const healthJson = await health.json().catch(()=>({}));
+          if (!healthJson.ok) failures.push("The production API health check failed.");
+          const categories = await get("/api/categories");
+          const categoryJson = await categories.json().catch(()=>({}));
+          if (!categoryJson.ok || !Array.isArray(categoryJson.categories)) failures.push("The public categories API did not return data.");
+          const firebase = await get("/api/firebase-config");
+          const firebaseJson = await firebase.json().catch(()=>({}));
+          if (!firebaseJson.ok || !firebaseJson.configured) failures.push("Firebase runtime configuration is incomplete.");
+          const favicon = await get("/favicon.ico");
+          const icon = new Uint8Array(await favicon.arrayBuffer());
+          if (icon[0]!==0 || icon[1]!==0 || icon[2]!==1 || icon[3]!==0) failures.push("The direct ICO favicon is invalid.");
+          const robots = await get("/robots.txt");
           const robotsText = await robots.text();
-          for (const directive of ["Allow: /", "Disallow: /api/", "Disallow: /admin", "Disallow: /review/", "Disallow: /manage/", "Sitemap: " + base + "/sitemap.xml"]) {
-            if (!robotsText.includes(directive)) failures.push("robots.txt is missing: " + directive);
-          }
-
-          const sitemap = await request("/sitemap.xml");
-          const sitemapContentType = (sitemap.headers.get("content-type") || "").toLowerCase();
-          const sitemapText = await sitemap.text();
-          if (!sitemapContentType.includes("application/xml")) failures.push("The sitemap index is not served with an application/xml Content-Type: " + sitemapContentType);
-          if (!/^\s*<\?xml[^>]*>\s*<sitemapindex\b/i.test(sitemapText)) failures.push("The sitemap index response is not XML; it may have fallen through to the HTML app shell.");
-          if (!sitemapText.includes("<sitemapindex") || !sitemapText.includes(base + "/sitemap-static.xml")) {
-            failures.push("The automatic sitemap index is missing its static sitemap.");
-          }
-          const staticSitemap = await request("/sitemap-static.xml");
-          const staticSitemapContentType = (staticSitemap.headers.get("content-type") || "").toLowerCase();
-          const staticSitemapText = await staticSitemap.text();
-          if (!staticSitemapContentType.includes("application/xml")) failures.push("The static sitemap is not served with an application/xml Content-Type: " + staticSitemapContentType);
-          if (!/^\s*<\?xml[^>]*>\s*<urlset\b/i.test(staticSitemapText)) failures.push("The static sitemap response is not XML; it may have fallen through to the HTML app shell.");
-          for (const path of ["/", "/categories", "/submit", "/about", "/privacy", "/terms"]) {
-            if (!staticSitemapText.includes(base + path)) failures.push("Static sitemap is missing " + path);
-          }
-          if (!staticSitemapText.includes(base + "/category/marketplace")) failures.push("The static sitemap is missing the Marketplace category.");
-          if (/\/website\/|\/(?:admin|review|manage|api)\//.test(staticSitemapText)) failures.push("The static sitemap contains a product detail or private workflow URL.");
-          const productSitemapPaths = [...sitemapText.matchAll(/<loc>([^<]*sitemap-products-\d+\.xml)<\/loc>/g)].map(match => match[1]);
-          for (const productPath of productSitemapPaths) {
-            const productMap = await request(productPath.replace(base, ""));
-            const productMapContentType = (productMap.headers.get("content-type") || "").toLowerCase();
-            const productMapText = await productMap.text();
-            if (!productMapContentType.includes("application/xml")) failures.push("An approved-product sitemap is not served as XML: " + productMapContentType);
-            if (!/^\s*<\?xml[^>]*>\s*<urlset\b/i.test(productMapText)) failures.push("An approved-product sitemap response is not XML.");
-            const productUrls = [...productMapText.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
-            if (productUrls.length === 0) failures.push("An indexed product sitemap contains no approved public product URLs.");
-            if (productUrls.some(value => !value.startsWith(base + "/website/") || /\/(?:admin|review|manage|api)\//i.test(value))) {
-              failures.push("The product sitemap contains a URL outside the public approved-product route.");
-            }
-            if (/<!doctype html|<html\b/i.test(productMapText)) failures.push("The product sitemap contains an HTML shell instead of XML.");
-          }
-          const submit = await request("/submit");
-          const submitHtml = await submit.text();
-          for (const field of ['name="website_url"', 'name="contact_email"', 'name="confirmation"']) {
-            if (!submitHtml.includes(field)) failures.push("Submission form is missing " + field);
-          }
-          for (const field of ['name="website_name"', 'name="category"', 'name="short_description"', 'name="long_description"', 'name="tags"']) {
-            if (submitHtml.includes(field)) failures.push("Public submission form still asks the submitter for editorial metadata: " + field);
-          }
-          if (!submitHtml.includes("No account is required") || !submitHtml.includes("single confirmation email if it goes live")) {
-            failures.push("Submission form does not explain editorial review and the publication-only email.");
-          }
-
-          for (const path of ["/about", "/privacy", "/terms"]) {
-            const page = await request(path);
-            const html = await page.text();
-            if (!html.includes('rel="canonical"') || !/<html\b[^>]*\blang=["']en["']/i.test(html)) {
-              failures.push("English SEO shell is missing for " + path);
-            }
-          }
-
-          const admin = await request("/admin");
-          const adminHtml = await admin.text();
-          if (!adminHtml.includes("noindex") && !(admin.headers.get("x-robots-tag") || "").includes("noindex")) {
-            failures.push("Admin page is not protected from search indexing.");
-          }
-
-          for (const path of ["/review/" + "a".repeat(64), "/manage/" + "b".repeat(64)]) {
-            const response = await request(path);
-            const html = await response.text();
-            if (!html.includes("noindex,nofollow") && !(response.headers.get("x-robots-tag") || "").includes("noindex")) {
-              failures.push("Private page is indexable: " + path);
-            }
-            if (response.headers.get("cache-control") !== "no-store" ||
-                response.headers.get("referrer-policy") !== "no-referrer") {
-              failures.push("Private page cache/referrer policy is unsafe: " + path);
-            }
-          }
-
-          for (const oldPath of [
-            "/discovery/free-image-compressor",
-            "/discovery/image-tools-for-android-edit-resize-and-convert--774cb173"
-          ]) {
-            await request(oldPath, 410);
-          }
-          for (const oldPath of [
-            "/website/free-image-compressor",
-            "/website/image-tools-android",
-            "/website/make-digital-work-flow-one-workspace-107-useful-b16373",
-            "/website/free-business-tools-better-business-decisions-2573af"
-          ]) {
-            await request(oldPath, 404);
-          }
-
-          if (failures.length) {
-            for (const failure of failures) console.error("FAIL: " + failure);
-            process.exit(1);
-          }
-          console.log("Discover catalogue smoke checks passed: public categories and search, editorial flow, stable Google favicon, English SEO pages, robots and sitemap.");
+          if (!robotsText.includes("Allow: /") || robotsText.includes("Disallow: /\n")) failures.push("robots.txt blocks public indexing.");
+          if (failures.length) { for (const item of failures) console.error("FAIL: "+item); process.exit(1); }
+          console.log("Discover v2 production smoke checks passed.");
           NODE

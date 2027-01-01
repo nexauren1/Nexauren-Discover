@@ -12,14 +12,18 @@ const translation=readFileSync(new URL("../worker/directory/translation.js",impo
 
 test("staging Wrangler config targets only the dedicated test Worker and D1",()=>{
   assert.equal(config.name,"nexauren-discover");
-  assert.equal(config.assets?.directory,"./directory-site");
+  assert.equal(config.main,"./worker/rebuild-test.js");
+  assert.equal(config.assets?.directory,"./rebuild-site");
   assert.equal(config.vars?.DIRECTORY_V1,"true");
   assert.equal(config.vars?.DIRECTORY_ROBOTS,"noindex,nofollow");
   assert.equal(config.vars?.DIRECTORY_CANONICAL_ORIGIN,"https://test.nexaurenstory.com");
   assert.equal(config.d1_databases?.[0]?.database_name,"discover-test-db");
   assert.equal(config.d1_databases?.[0]?.database_id,"6a17feac-47fb-40f5-a4e2-d8c171a16954");
   assert.ok(config.routes?.some(route=>route.pattern==="test.nexaurenstory.com"&&route.custom_domain===true));
-  assert.ok(config.triggers?.crons?.includes("0 7 * * *"));
+  assert.ok(config.triggers?.crons?.includes("* * * * *"));
+  assert.equal(config.vars?.FIREBASE_AUTH_DOMAIN,"test.nexaurenstory.com");
+  assert.equal(config.vars?.PAYPAL_ENVIRONMENT,"sandbox");
+  assert.equal(config.vars?.PAYPAL_WEBHOOK_URL,"https://test.nexaurenstory.com/api/payments/webhook");
   for(const secret of ["IMAGEKIT_PRIVATE_KEY","IMAGEKIT_PUBLIC_KEY","IMAGEKIT_URL_ENDPOINT","RESEND_API_KEY"])assert.ok(config.secrets?.required?.includes(secret));
 });
 
