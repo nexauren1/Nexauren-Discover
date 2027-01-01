@@ -289,12 +289,3 @@ test("public pages show a Submit action and do not expose test-environment copy"
   assert.ok(app.includes("/api/payments/verify-provider"));
 });
 
-test("public pages show a Submit action and do not expose test-environment copy", () => {
-  assert.match(components, /header-submit/);
-  assert.match(components, /href="\\/studio\\/listings\\/new\\/"/);
-  assert.doesNotMatch(components, /TEST ENVIRONMENT|previewBanner/);
-  assert.doesNotMatch(publicPages, /staging|sandbox|TEST ENVIRONMENT/i);
-  assert.doesNotMatch(studio, /staging|sandbox|TEST ENVIRONMENT/i);
-  assert.doesNotMatch(app, /staging|sandbox|TEST ENVIRONMENT/i);
-  assert.match(app, /\\/api\\/payments\\/verify-provider/);
-});
