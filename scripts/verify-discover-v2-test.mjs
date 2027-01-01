@@ -72,6 +72,10 @@ try {
   await desktopPage.waitForSelector(".featured-showcase", { timeout: 15000 });
   await desktopPage.locator(".live-card-art img").evaluateAll(images => images.forEach(img => { img.loading = "eager"; }));
   await desktopPage.waitForFunction(() => [...document.querySelectorAll(".live-card-art img")].every(img => img.complete), null, { timeout: 20000 });
+  await desktopPage.locator(".live-card-art img").evaluateAll(images =>
+    Promise.all(images.map(image => image.decode().catch(error => ({ decodeError: error.message }))))
+  );
+  await desktopPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await desktopPage.waitForFunction(() => {
     const grid = document.querySelector(".home-directory-grid");
     return grid && grid.getAttribute("aria-busy") === "false";
@@ -131,6 +135,10 @@ try {
   await page.waitForSelector(".home-searchbar", { timeout: 15000 });
   await page.locator(".live-card-art img").evaluateAll(images => images.forEach(img => { img.loading = "eager"; }));
   await page.waitForFunction(() => [...document.querySelectorAll(".live-card-art img")].every(img => img.complete), null, { timeout: 20000 });
+  await page.locator(".live-card-art img").evaluateAll(images =>
+    Promise.all(images.map(image => image.decode().catch(error => ({ decodeError: error.message }))))
+  );
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const searchVisible = await page.locator(".home-searchbar").isVisible();
   const categoriesVisible = await page.locator(".home-category-rail").isVisible();
   if (!searchVisible || !categoriesVisible) throw new Error("Mobile search and horizontal category rail must appear below the header.");
