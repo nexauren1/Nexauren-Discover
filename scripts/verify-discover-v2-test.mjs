@@ -76,6 +76,19 @@ try {
     const grid = document.querySelector(".home-directory-grid");
     return grid && grid.getAttribute("aria-busy") === "false";
   }, null, { timeout: 20000 });
+  const desktopImageMetrics = await desktopPage.locator(".featured-primary-card .live-card-art img").first().evaluate(img => ({
+    src: img.currentSrc || img.src,
+    complete: img.complete,
+    naturalWidth: img.naturalWidth,
+    naturalHeight: img.naturalHeight,
+    display: getComputedStyle(img).display,
+    visibility: getComputedStyle(img).visibility,
+    rect: {width:Math.round(img.getBoundingClientRect().width),height:Math.round(img.getBoundingClientRect().height)}
+  })).catch(() => ({missing:true}));
+  console.log("DESKTOP_FEATURED_IMAGE_DIAGNOSTIC " + JSON.stringify(desktopImageMetrics));
+  if (desktopImageMetrics.missing || !desktopImageMetrics.complete || desktopImageMetrics.naturalWidth < 100) {
+    throw new Error("Desktop featured artwork did not load at a usable size: " + JSON.stringify(desktopImageMetrics));
+  }
   const desktopMetrics = await desktopPage.evaluate(() => {
     const header = document.querySelector(".public-header");
     const nav = document.querySelector(".main-nav");
