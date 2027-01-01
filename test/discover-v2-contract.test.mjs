@@ -245,6 +245,6 @@ test("featured catalogue selects only the highest campaign per product", () => {
 });
 test("product cards have a resilient visual fallback when a preview image fails", () => {
   assert.ok(app.includes("live-card-placeholder"));
-  assert.ok(app.includes('referrerPolicy="no-referrer"'));
+  assert.ok(app.includes('referrerPolicy="strict-origin-when-cross-origin"'));
   assert.ok(styles.includes(".live-card-placeholder"));
 });
