@@ -163,15 +163,15 @@ function infoPage(path){
   '<div class="info-page-back"><a class="button button-secondary" href="/">← Back to Discover</a><a class="text-link" href="/help/">Visit Help Center ↗</a></div></main>';
 }
 function checkoutPage(id){
- return pageIntro("SECURE CHECKOUT","Review your campaign payment","Campaign reference: "+id+". Checkout remains in staging until server-side PayPal order, capture and webhook verification are complete.")+
-   '<main class="container"><section class="auth-wrap"><div class="eyebrow">PAYMENT SAFETY</div><h2>Nothing has been charged.</h2><p>This staging flow does not create real charges. A browser redirect is never proof of payment.</p><div class="auth-note">The Worker must verify the server-calculated amount, currency, order ID, capture and PayPal webhook before activating a campaign.</div><div class="detail-actions"><a class="button button-primary" href="/studio/campaigns/">Return to campaigns</a><a class="button button-secondary" href="/help/">Payment help</a></div></section></main>';
+ return pageIntro("CAMPAIGN PAYMENT","Review your campaign payment","Campaign reference: "+id+". PayPal processes the payment securely. Discover activates the campaign only after the server verifies the completed capture.")+
+   '<main class="container"><section class="auth-wrap"><div class="eyebrow">PAYMENT SECURITY</div><h2>Payment confirmation matters.</h2><p>Returning to Discover does not by itself confirm payment. Your campaign remains inactive while PayPal is processing the transaction.</p><div class="auth-note">Discover checks the campaign amount, currency, PayPal order and capture before enabling a paid placement.</div><div class="detail-actions"><a class="button button-primary" href="/studio/campaigns/">Return to campaigns</a><a class="button button-secondary" href="/help/">Payment help</a></div></section></main>';
 }
 
 function paymentResult(cancelled){
- const title=cancelled?"Payment not completed":"Verifying Sandbox payment";
+ const title=cancelled?"Payment not completed":"Confirming payment";
  const description=cancelled?"The PayPal checkout was cancelled. No campaign has been activated.":"Discover is checking the PayPal order and capture directly with PayPal.";
- const status=cancelled?"No campaign will be activated from this return page.":"Waiting for server-side capture verification…";
- return pageIntro("PAYMENT STATUS",title,description)+'<main class="container"><section class="auth-wrap"><div class="eyebrow">PAYPAL SANDBOX</div><div class="auth-note" '+(cancelled?'':'data-paypal-capture-status role="status" aria-live="polite"')+'>'+esc(status)+'</div><div class="detail-actions"><a class="button button-primary" href="/studio/billing/">View billing & payments</a><a class="button button-secondary" href="/studio/campaigns/">Return to campaigns</a></div></section></main>';
+ const status=cancelled?"No campaign will be activated from this return page.":"Waiting for secure payment confirmation…";
+ return pageIntro("PAYMENT STATUS",title,description)+'<main class="container"><section class="auth-wrap"><div class="eyebrow">PAYMENT VERIFICATION</div><div class="auth-note" '+(cancelled?'':'data-paypal-capture-status role="status" aria-live="polite"')+'>'+esc(status)+'</div><div class="detail-actions"><a class="button button-primary" href="/studio/billing/">View billing & payments</a><a class="button button-secondary" href="/studio/campaigns/">Return to campaigns</a></div></section></main>';
 }
 
 function adminPage(){
