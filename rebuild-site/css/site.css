@@ -3199,3 +3199,42 @@ body{font-size:15px;line-height:1.65}
     font-size:8px!important;line-height:1.35;min-height:0;
   }
 }
+
+
+/* Final mobile homepage grids: readable category tiles and stacked collections. */
+@media(max-width:760px){
+  .directory-heading{
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr);
+    align-items:start;
+    gap:9px;
+  }
+  .directory-heading>div{width:100%;min-width:0}
+  .directory-heading p{max-width:280px;font-size:9px;line-height:1.45}
+  .directory-heading .directory-sort{
+    justify-self:start;width:max-content;max-width:100%;
+    margin-top:1px;gap:3px;
+  }
+  .directory-heading .directory-sort-link{
+    min-height:27px;padding-inline:9px;font-size:8px;
+  }
+  .home-browse-section .category-grid{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:9px;
+  }
+  .home-browse-section .category-card{
+    min-width:0;min-height:108px;padding:12px;
+  }
+  .home-browse-section .category-card strong{font-size:10px;line-height:1.3}
+  .home-browse-section .category-card small{font-size:8.5px;line-height:1.42}
+  .home-collections-section .collection-grid{
+    grid-template-columns:minmax(0,1fr);
+    gap:11px;
+  }
+  .home-collections-section .editorial-card{
+    display:grid;grid-template-columns:minmax(0,1fr);
+  }
+  .home-collections-section .editorial-art{height:150px}
+  .home-collections-section .editorial-art strong{font-size:21px}
+  .home-collections-section .editorial-card-body{padding:14px}
+}

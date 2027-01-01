@@ -273,6 +273,26 @@ try {
      !["auto","scroll"].includes(mobileFeatureMetrics.railOverflow)) {
     throw new Error("Mobile Featured card must be compact and horizontal with its image on the right: "+JSON.stringify(mobileFeatureMetrics));
   }
+  const mobileHomeGridMetrics = await page.evaluate(() => {
+    const columns=selector=>getComputedStyle(document.querySelector(selector)).gridTemplateColumns.split(/\\s+/).filter(Boolean).length;
+    const heading=document.querySelector(".directory-heading");
+    const sort=document.querySelector(".directory-sort");
+    const title=heading?.querySelector("h2");
+    return {
+      categoryColumns:columns(".home-browse-section .category-grid"),
+      collectionColumns:columns(".home-collections-section .collection-grid"),
+      directoryHeadingDisplay:getComputedStyle(heading).display,
+      sortTop:Math.round(sort?.getBoundingClientRect().top||0),
+      titleBottom:Math.round(title?.getBoundingClientRect().bottom||0)
+    };
+  });
+  console.log("MOBILE_HOME_GRID_DIAGNOSTIC "+JSON.stringify(mobileHomeGridMetrics));
+  if(mobileHomeGridMetrics.categoryColumns!==2 ||
+     mobileHomeGridMetrics.collectionColumns!==1 ||
+     mobileHomeGridMetrics.directoryHeadingDisplay!=="grid" ||
+     mobileHomeGridMetrics.sortTop<mobileHomeGridMetrics.titleBottom-2) {
+    throw new Error("Mobile categories, collections and directory controls must use the compact reference layout: "+JSON.stringify(mobileHomeGridMetrics));
+  }
   const gridMetrics = await page.locator("[data-catalog-organic]").evaluate(el => {
     const style = getComputedStyle(el);
     return { className: el.className, display: style.display,
