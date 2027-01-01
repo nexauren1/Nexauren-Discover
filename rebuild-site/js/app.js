@@ -63,16 +63,16 @@ function renderCatalogCard(item,isSponsored=false) {
   artwork.append(image);
  }
  const ribbon=textNode("span","live-card-ribbon",isSponsored?(item.test_visual_simulation?"SPONSORED · TEST PREVIEW":"SPONSORED"):item.confidence==="measured"?"MEASURED INTEREST":"APPROVED DISCOVERY");
- artwork.append(ribbon);
- if(isSponsored&&tierName){
-  const seal=textNode("span","live-card-seal "+badge,(badge==="diamond"?"◇ ":badge==="gold"?"✦ ":"● ")+tierName.toUpperCase());
-  artwork.append(seal);
- }
  const body=document.createElement("div");body.className="card-body";
+ const badges=document.createElement("div");badges.className="card-badges";
+ badges.append(ribbon);
+ if(isSponsored&&tierName){
+  const seal=textNode("span","live-tier-badge "+badge,(badge==="diamond"?"◇ ":badge==="gold"?"✦ ":"● ")+tierName.toUpperCase());
+  badges.append(seal);
+ }
  const meta=document.createElement("div");meta.className="card-meta";
  const categoryName=(item.category||"Discovery").replaceAll("-"," ");
  meta.append(textNode("span","card-type",categoryName));
- if(isSponsored)meta.append(textNode("span","live-tier-badge "+(badge||"quick"),tierName||"FEATURED"));
  const save=document.createElement("button");
  save.type="button";save.className="save-button";save.dataset.saveId=siteId;
  save.setAttribute("aria-label","Save "+(item.name||"discovery"));save.setAttribute("aria-pressed","false");save.textContent="♡";
@@ -101,7 +101,7 @@ function renderCatalogCard(item,isSponsored=false) {
   if(campaignId)outbound.dataset.campaignId=campaignId;
   actions.append(outbound);
  }
- body.append(meta,title,description,foot,actions);
+ body.append(badges,meta,title,description,foot,actions);
  article.append(artwork,body);
  return article;
 }
