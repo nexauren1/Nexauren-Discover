@@ -90,6 +90,20 @@ try {
   if (visualMetrics.oldArtworkRing !== "none") {
     throw new Error("The old decorative ring must not cover real product artwork: " + JSON.stringify(visualMetrics));
   }
+  const editorialActions = await page.locator(".editorial-card .editorial-cta").evaluateAll(nodes =>
+    nodes.map(node => ({label: node.textContent.trim(), href: node.closest("a")?.getAttribute("href") || ""}))
+  );
+  if (editorialActions.length < 3 || editorialActions.some(item => !item.href || !item.label)) {
+    throw new Error("Homepage collections need a visible, working action: " + JSON.stringify(editorialActions));
+  }
+  const mobileMenuIcon = await page.locator("[data-menu-toggle] svg").evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    return {width: Math.round(rect.width), height: Math.round(rect.height)};
+  });
+  if (mobileMenuIcon.width > 28 || mobileMenuIcon.height > 28) {
+    throw new Error("Mobile navigation icon is not properly sized: " + JSON.stringify(mobileMenuIcon));
+  }
+  console.log("PASS visible collection actions and compact mobile menu icon");
   for (const selector of [".hero-search", ".home-filter-panel", "[data-catalog-featured]", "[data-catalog-organic]"]) {
     if (await page.locator(selector).count() !== 1) throw new Error("Homepage is missing " + selector);
   }
