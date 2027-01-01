@@ -158,7 +158,7 @@ jobs:
           if (!html.includes("Discover something better") || html.includes("noindex,nofollow")) {
             failures.push("The public Explore app shell is missing or marked noindex.");
           }
-          const appEntry = "/js/app.js?v=20270101-startup-repair-2";
+          const appEntry = "/js/app.js?v=20270101-firebase-analytics-1";
           if (!html.includes('<script type="module" src="' + appEntry + '"></script>')) {
             failures.push("The Explore page does not reference the verified working app entry point.");
           }
