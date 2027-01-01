@@ -2245,7 +2245,11 @@ async function handleAdminRoutes(request,env,url,db,path) {
   if(request.method==="POST"&&path==="/admin/payments/verify-provider") {
     if(!["owner","administrator"].includes(membership.role))fail(403,"owner_access_required");
     const target=new URL("/api/admin/payments/verify-provider",url.origin);
-    return await handleRebuildApi(new Request(target,request),env);
+    const forwarded=new Request(target,{
+      method:"POST",
+      headers:request.headers
+    });
+    return await handleRebuildApi(forwarded,env);
   }
 
   if(request.method==="GET"&&path==="/admin/inbox") {
