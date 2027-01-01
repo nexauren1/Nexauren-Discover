@@ -281,7 +281,7 @@ test("newly published Admin discoveries are mirrored into the public catalogue",
 test("the unified public catalogue assigns app installs separately from online tools", () => {
   assert.match(adminApi, /details\?\.primary_action_type==="install"\|\|itemType==="game"\)return "apps-games"/);
   assert.match(adminApi, /return "tools-software"/);
-  assert.match(unifiedCatalogMigration, /primary_action_type'\)=\?'install'/);
+  assert.ok(unifiedCatalogMigration.includes("json_extract(d.details_json,'$.primary_action_type')='install'"));
   assert.match(unifiedCatalogMigration, /THEN 'apps-games'/);
   assert.match(unifiedCatalogMigration, /ELSE 'tools-software'/);
 });
