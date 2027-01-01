@@ -2,7 +2,7 @@ const BOT_HINTS = /bot|crawler|spider|headless|lighthouse|pagespeed/i;
 let visitorId = null;
 
 const ANALYTICS_CONSENT_KEY = "nexauren_discover_analytics_consent_v1";
-const ANALYTICS_PRIVATE_ROUTE = /^\\/(?:admin|studio|login|register|forgot-password|welcome)(?:\\/|$)/i;
+const ANALYTICS_PRIVATE_ROUTE = /^\/(?:admin|studio|login|register|forgot-password|welcome)(?:\/|$)/i;
 let analyticsConsent = null;
 let firebaseAnalyticsInstance = null;
 let firebaseAnalyticsSdk = null;
