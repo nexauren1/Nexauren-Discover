@@ -545,12 +545,13 @@ async function updateOwnerListing(request, env, siteId) {
       "UPDATE directory_submissions SET website_url=?,url_key=?,website_name=?,category_slug=?,description=?," +
       "tagline=?,short_description=?,long_description=?,tags_json=?,pricing_model=?,platforms_json=?," +
       "favicon_url=?,image_url=?,gallery_json=?,features_json=?,owner_user_id=?,updated_at=CURRENT_TIMESTAMP " +
-      "WHERE id=?"
+      "WHERE id=? AND EXISTS(SELECT 1 FROM directory_sites s " +
+      "JOIN directory_site_owners o ON o.site_id=s.id WHERE s.id=? AND s.source_submission_id=directory_submissions.id AND o.user_id=?)"
     ).bind(
       websiteUrl, websiteUrl, websiteName, category, shortDescription,
       tagline, shortDescription, longDescription, JSON.stringify(tags), pricingModel,
       JSON.stringify(platforms), logoUrl, coverUrl, JSON.stringify(coverUrl ? [coverUrl] : []),
-      JSON.stringify(features), user.id, owner.source_submission_id
+      JSON.stringify(features), user.id, owner.source_submission_id, id, user.id
     ));
   }
   await env.DB.batch(statements);
