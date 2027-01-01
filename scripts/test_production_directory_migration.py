@@ -186,7 +186,7 @@ source_links = {
 }
 if source_links.get("free-image-compressor") != "legacy-1":
     raise SystemExit(f"Imported Free Image Compressor was not linked to its Discover source: {source_links}")
-if source_links.get("image-tools-android") != "legacy-2":
+if source_links.get("image-tools-for-android-edit-resize-and-convert--774cb173") != "legacy-2":
     raise SystemExit(f"Imported Image Tools was not linked to its Discover source: {source_links}")
 new_product = db.execute(
     "SELECT slug,category_slug,source_discovery_id FROM directory_sites WHERE source_discovery_id='new-live-product'"
