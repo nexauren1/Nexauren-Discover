@@ -82,7 +82,7 @@ try {
     const home = document.querySelector(".discover-home");
     const featured = document.querySelector(".featured-showcase");
     const directory = document.querySelector(".home-directory-grid");
-    const countColumns = node => getComputedStyle(node).gridTemplateColumns.trim().split(/\\s+(?![^()]*\\))/).filter(Boolean).length;
+    const countColumns = node => getComputedStyle(node).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length;
     return {
       viewportWidth: innerWidth,
       headerWidth: Math.round(header?.getBoundingClientRect().width || 0),
@@ -177,7 +177,7 @@ try {
   const gridMetrics = await page.locator("[data-catalog-organic]").evaluate(el => {
     const style = getComputedStyle(el);
     return { className: el.className, display: style.display,
-      columns: style.gridTemplateColumns.split(/\\s+(?![^()]*\\))/).filter(Boolean).length,
+      columns: style.gridTemplateColumns.split(/\s+/).filter(Boolean).length,
       width: Math.round(el.getBoundingClientRect().width),
       mobileQuery: matchMedia("(max-width:760px)").matches };
   });

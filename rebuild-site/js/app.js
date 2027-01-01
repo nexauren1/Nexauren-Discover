@@ -187,7 +187,7 @@ async function loadPublicCatalog() {
  const params=new URLSearchParams(location.search);
  const query=params.get("q")||"";
  const category=filterGrid.dataset.categoryFilter||params.get("category")||"";
- const sort=params.get("sort")||"recommended";
+ const sort=params.get("sort")||(path==="/"?"trending":"recommended");
  if(query)url.searchParams.set("q",query);
  if(category)url.searchParams.set("category",category);
  if(sort)url.searchParams.set("sort",sort);

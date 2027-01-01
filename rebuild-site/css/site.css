@@ -2055,3 +2055,21 @@ body:before{
  }
  .featured-invite-card>strong{font-size:17px}
 }
+
+
+/* Home directory refinement: keep the heading stable and show record count beside it. */
+.home-directory-count{
+  padding-bottom:3px;
+  color:#718BA7;
+  font-size:9px;
+  font-weight:650;
+  white-space:nowrap;
+}
+.featured-showcase:has(>.featured-primary-card:first-child:nth-last-child(2)) .featured-invite-card{
+  grid-row:1 / span 2;
+}
+@media(max-width:760px){
+  .featured-showcase:has(>.featured-primary-card:first-child:nth-last-child(2)) .featured-invite-card{
+    grid-row:auto;
+  }
+}

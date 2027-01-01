@@ -33,7 +33,7 @@ function home(){
       '<div class="featured-showcase" data-catalog-featured aria-busy="true"></div>'+
     '</section>'+
     '<section class="home-directory-section" aria-labelledby="explore-directory-title">'+
-      '<div class="home-section-heading directory-heading"><div><span class="home-section-kicker">THE DISCOVER DIRECTORY</span><h2 id="explore-directory-title" data-catalog-count>Explore Directory</h2><p>Useful tools, independent products and projects worth knowing.</p></div>'+
+      '<div class="home-section-heading directory-heading"><div><span class="home-section-kicker">THE DISCOVER DIRECTORY</span><h2 id="explore-directory-title">Explore Directory</h2><span class="home-directory-count" data-catalog-count></span><p>Useful tools, independent products and projects worth knowing.</p></div>'+
       '<nav class="directory-sort" aria-label="Sort directory">'+sortLinks+'</nav></div>'+
       '<div class="discovery-grid live-catalog-grid home-directory-grid" data-catalog-organic aria-busy="true"></div>'+
       '<div class="home-directory-more"><a class="button button-secondary" href="/explore/">Explore all discoveries '+icon("arrow")+'</a></div>'+
