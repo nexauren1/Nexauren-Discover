@@ -109,46 +109,48 @@ function infoPage(path){
  const pages={
   "/about/":{
    eyebrow:"ABOUT NEXAUREN DISCOVER",title:"A clearer way to find what matters",
-   intro:"Nexauren Discover is an independent directory for useful products, tools, apps, services and ideas worth exploring.",
+   intro:"Nexauren Discover is an independent catalogue for useful products, tools, apps, services and ideas worth exploring.",
    sections:[
-    ["Useful over noisy","Discover is designed to help people find practical products and thoughtful projects without having to filter through endless noise."],
-    ["Open to independent makers","Small teams, solo creators and established businesses can submit a product for editorial review."],
-    ["Clear about promotion","Sponsored placements are separated from organic listings and labelled. A campaign does not buy organic ranking or guaranteed results."]
+    ["Useful over noisy","Discover helps people find practical products and thoughtful projects through a searchable catalogue and curated collections."],
+    ["Open to independent makers","Creators, small teams and established businesses can submit products for editorial review through Owner Studio."],
+    ["Clear about promotion","Paid campaigns appear in a separate sponsored area and are labelled. Campaigns do not buy organic ranking or guarantee traffic, sales or external search placement."]
    ],
-   note:"Discover is being refined in a staging environment. Public listings, review status and measured activity are shown only when supported by live records."
+   note:"Discover separates sponsored visibility from organic discovery. Performance figures are shown only when the platform has recorded the relevant activity."
   },
   "/help/":{
    eyebrow:"HELP CENTER",title:"Find your way around Discover",
-   intro:"Use this guide to understand the main areas of the directory and the tools available to product owners.",
+   intro:"A practical guide to finding products, saving useful discoveries and managing listings or campaigns.",
    sections:[
-    ["Find a product","Open Explore to search by name, topic or category. Use the filters to narrow results, then open a listing to see its details."],
+    ["Find a product","Open Explore to search by name, topic or category. Use the filters to narrow the results, then open a listing to review its details."],
     ["Save a discovery","Select the heart on a listing to keep it in your saved library on this device. Saved items are not synced between devices."],
-    ["Submit or manage a product","Open Owner Studio to submit a product for review, check its status or manage an approved listing linked to your account."],
-    ["Plan a campaign","Campaigns are optional. Review the total budget, duration and included editorial deliverables before continuing to the Sandbox checkout."]
+    ["Submit or manage a product","Open Owner Studio to submit a product for editorial review, check its status or manage an approved listing linked to your verified account."],
+    ["Plan and pay for a campaign","Review the package, total budget, promotion period and editorial rewards before continuing. PayPal processes checkout, and a campaign activates only after Discover verifies the payment."]
    ],
-   note:"Owner Studio features require a verified account. Reports show measured Discover activity only. External Google, social or sales metrics are not invented or estimated."
+   note:"Owner Studio requires a verified account. Reports show measured Discover activity and do not claim access to private third-party analytics."
   },
   "/privacy/":{
-   eyebrow:"LEGAL · REVIEW REQUIRED",title:"Privacy Policy",
-   intro:"This staging version is a draft, not a final privacy policy. It must be reviewed and completed before the production service relies on it.",
+   eyebrow:"PRIVACY",title:"Privacy Policy",
+   intro:"This policy explains the information Nexauren Discover handles when people browse the catalogue, create an account, submit a listing or purchase a campaign.",
    sections:[
-    ["Information to document","The final policy must identify the account, listing, contact, analytics and payment information that the service collects."],
-    ["How information is used","The final policy must explain the purposes for each data type, including account access, listing review, security, support and campaign processing."],
-    ["Services and retention","The final policy must name relevant providers, explain any data transfers and describe how long information is retained."],
-    ["Your choices and rights","The final policy must explain applicable access, correction, deletion, objection and contact procedures."]
+    ["Information you provide","When you create an account or use Owner Studio, Discover may process your account identifier, verified email address, owner details, listing information, website links, descriptions and messages you submit."],
+    ["Platform activity and analytics","Discover records relevant catalogue activity, such as listing impressions, views and official website clicks, to operate the service and prepare owner reports. Saved discoveries are stored locally on the device used to save them."],
+    ["Payments","PayPal processes campaign payments. Discover stores campaign and transaction references, the amount and currency, payment status and verification records needed to reconcile a payment and activate or pause a campaign. Payment credentials are handled by PayPal."],
+    ["Service providers and retention","Discover uses service providers for hosting, database operations, account authentication, email delivery and payment processing. Information is retained for as long as it is needed to provide the service, maintain security, resolve disputes and meet applicable obligations."],
+    ["Your choices and contact","You may contact Nexauren to request access to, correction of or deletion of personal information, subject to applicable legal and security requirements. Send privacy requests to nexaurenstore@gmail.com."]
    ],
-   note:"Do not submit sensitive personal information in this staging preview. This draft must not be presented as legal advice or as a completed policy."
+   note:"Do not send passwords, payment-card details or other sensitive account credentials through listing forms or support messages."
   },
   "/terms/":{
-   eyebrow:"LEGAL · REVIEW REQUIRED",title:"Terms of Service",
-   intro:"This staging version is a draft, not a final contract. The terms must be reviewed and approved before production use.",
+   eyebrow:"TERMS OF SERVICE",title:"Terms of Service",
+   intro:"These terms apply when you browse Nexauren Discover, create an account, submit a listing or use a paid campaign.",
    sections:[
-    ["Listings and ownership","The final terms must define who may submit a product, what content is allowed and how ownership or authorization is confirmed."],
-    ["Editorial review","The final terms must explain moderation, approval, rejection, edits, removals and the limits of publication commitments."],
-    ["Campaigns and payment","The final terms must define package deliverables, Sandbox versus live payment, cancellation, refunds, taxes and any service limits."],
-    ["Content and disputes","The final terms must cover intellectual property, third-party links, acceptable use, liability and dispute handling."]
+    ["Accounts and access","Some Owner Studio features require a verified account. You are responsible for keeping access to your account secure and for activity carried out through it."],
+    ["Listings and editorial review","Submit only accurate information about a product you own or are authorized to represent. Submissions are reviewed before publication. Discover may request changes, decline a submission or remove a listing that is inaccurate, unlawful, infringing or otherwise unsuitable."],
+    ["Third-party websites","Listings may link to websites operated by other people or businesses. Those websites have their own terms, privacy practices and content. A listing does not mean that Discover guarantees or endorses every third-party claim."],
+    ["Campaigns and payments","Campaign budgets are one-time amounts shown before checkout. Sponsored placements are labelled and kept separate from organic ranking. Editorial rewards are subject to the package selected and editorial review. PayPal processes payment, and Discover activates a campaign only after its server verifies the completed payment."],
+    ["Acceptable use and contact","Do not use Discover to publish misleading, unlawful, infringing or harmful material, or to interfere with the service. For support, listing or billing questions, contact nexaurenstore@gmail.com."]
    ],
-   note:"No payment or campaign should be treated as live while this staging environment is being reviewed. Legal and commercial terms require human review before launch."
+   note:"A browser redirect or pending payment is not proof of payment. Do not submit a second payment while an earlier PayPal transaction is still being reconciled."
   }
  };
  const page=pages[path];if(!page)return notFound();
@@ -160,17 +162,16 @@ function infoPage(path){
   '<main class="container info-page-content"><div class="info-section-grid">'+sections+'</div>'+note+
   '<div class="info-page-back"><a class="button button-secondary" href="/">← Back to Discover</a><a class="text-link" href="/help/">Visit Help Center ↗</a></div></main>';
 }
-
 function checkoutPage(id){
- return pageIntro("SECURE CHECKOUT","Review your campaign payment","Campaign reference: "+id+". Checkout remains in staging until server-side PayPal order, capture and webhook verification are complete.")+
-   '<main class="container"><section class="auth-wrap"><div class="eyebrow">PAYMENT SAFETY</div><h2>Nothing has been charged.</h2><p>This staging flow does not create real charges. A browser redirect is never proof of payment.</p><div class="auth-note">The Worker must verify the server-calculated amount, currency, order ID, capture and PayPal webhook before activating a campaign.</div><div class="detail-actions"><a class="button button-primary" href="/studio/campaigns/">Return to campaigns</a><a class="button button-secondary" href="/help/">Payment help</a></div></section></main>';
+ return pageIntro("CAMPAIGN PAYMENT","Review your campaign payment","Campaign reference: "+id+". PayPal processes the payment securely. Discover activates the campaign only after the server verifies the completed capture.")+
+   '<main class="container"><section class="auth-wrap"><div class="eyebrow">PAYMENT SECURITY</div><h2>Payment confirmation matters.</h2><p>Returning to Discover does not by itself confirm payment. Your campaign remains inactive while PayPal is processing the transaction.</p><div class="auth-note">Discover checks the campaign amount, currency, PayPal order and capture before enabling a paid placement.</div><div class="detail-actions"><a class="button button-primary" href="/studio/campaigns/">Return to campaigns</a><a class="button button-secondary" href="/help/">Payment help</a></div></section></main>';
 }
 
 function paymentResult(cancelled){
- const title=cancelled?"Payment not completed":"Verifying Sandbox payment";
+ const title=cancelled?"Payment not completed":"Confirming payment";
  const description=cancelled?"The PayPal checkout was cancelled. No campaign has been activated.":"Discover is checking the PayPal order and capture directly with PayPal.";
- const status=cancelled?"No campaign will be activated from this return page.":"Waiting for server-side capture verification…";
- return pageIntro("PAYMENT STATUS",title,description)+'<main class="container"><section class="auth-wrap"><div class="eyebrow">PAYPAL SANDBOX</div><div class="auth-note" '+(cancelled?'':'data-paypal-capture-status role="status" aria-live="polite"')+'>'+esc(status)+'</div><div class="detail-actions"><a class="button button-primary" href="/studio/billing/">View billing & payments</a><a class="button button-secondary" href="/studio/campaigns/">Return to campaigns</a></div></section></main>';
+ const status=cancelled?"No campaign will be activated from this return page.":"Waiting for secure payment confirmation…";
+ return pageIntro("PAYMENT STATUS",title,description)+'<main class="container"><section class="auth-wrap"><div class="eyebrow">PAYMENT VERIFICATION</div><div class="auth-note" '+(cancelled?'':'data-paypal-capture-status role="status" aria-live="polite"')+'>'+esc(status)+'</div><div class="detail-actions"><a class="button button-primary" href="/studio/billing/">View billing & payments</a><a class="button button-secondary" href="/studio/campaigns/">Return to campaigns</a></div></section></main>';
 }
 
 function adminPage(){

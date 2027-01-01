@@ -8,6 +8,8 @@ const migration = await readFile(new URL("../migrations/rebuild-test/0003_paypal
 const captureMigration = await readFile(new URL("../migrations/rebuild-test/0004_paypal_pending_capture_reconciliation.sql", import.meta.url), "utf8");
 const wrangler = JSON.parse(await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 const stagingWrangler = JSON.parse(await readFile(new URL("../wrangler.discover-v2-test.jsonc", import.meta.url), "utf8"));
+const productionWrangler = JSON.parse(await readFile(new URL("../wrangler.production.jsonc", import.meta.url), "utf8"));
+const components = await readFile(new URL("../rebuild-site/js/components.js", import.meta.url), "utf8");
 const app = await readFile(new URL("../rebuild-site/js/app.js", import.meta.url), "utf8");
 const studio = await readFile(new URL("../rebuild-site/js/pages/studio.js", import.meta.url), "utf8");
 const publicPages = await readFile(new URL("../rebuild-site/js/pages/public.js", import.meta.url), "utf8");
@@ -33,11 +35,11 @@ test("Discover v2 deploy target is isolated to the test Worker and test D1", () 
   assert.equal(stagingWrangler.vars.PAYPAL_WEBHOOK_URL, "https://test.nexaurenstory.com/api/payments/webhook");
 });
 
-test("PayPal API endpoint is pinned to Sandbox and live checkout is not present", () => {
+test("PayPal supports separate Sandbox and Live API hosts", () => {
   assert.match(api, /const PAYPAL_SANDBOX_API = "https:\/\/api-m\.sandbox\.paypal\.com"/);
   assert.match(api, /PAYPAL_ENVIRONMENT/);
-  assert.match(api, /config\.mode !== "sandbox"/);
-  assert.doesNotMatch(api, /https:\/\/api-m\.paypal\.com(?:\/|["])/);
+  assert.match(api, /mode === "live" \? PAYPAL_LIVE_API/);
+  assert.match(api, /const PAYPAL_LIVE_API = "https:\/\/api-m\.paypal\.com"/);
 });
 
 test("PayPal order creation uses the current PayPal payment-source experience context", () => {
@@ -51,7 +53,7 @@ test("PayPal order creation uses the current PayPal payment-source experience co
 
 test("campaign payments are created only for the authenticated owner and fixed database budget", () => {
   const start = api.indexOf("async function createPaypalOrder");
-  const end = api.indexOf("async function verifyPaypalSandbox", start);
+  const end = api.indexOf("async function verifyPaypalProvider", start);
   const section = api.slice(start, end);
   assert.match(section, /const user\s*=\s*await userFrom\(request,\s*env\)/);
   assert.match(section, /c\.owner_user_id=\?/);
@@ -79,7 +81,7 @@ test("PayPal webhooks require signature verification and deduplicate event IDs",
   assert.match(api, /INSERT OR IGNORE INTO nd_paypal_webhook_events/);
 });
 
-test("the webhook can finish an approved Sandbox order if the browser return never happens", () => {
+test("the webhook can finish an approved PayPal order if the browser return never happens", () => {
   assert.match(api, /CHECKOUT\.ORDER\.APPROVED/);
   assert.match(api, /const result=await capturePaypalOrder\(\s*env,\s*\{\.\.\.refreshed,provider_order_id:orderId\},\s*\{allowNewCapture:/);
   assert.match(api, /PAYMENT\.CAPTURE\.COMPLETED/);
@@ -87,7 +89,7 @@ test("the webhook can finish an approved Sandbox order if the browser return nev
   assert.match(api, /PAYMENT\.CAPTURE\.DENIED/);
 });
 
-test("Sandbox webhook and payment records have a dedicated additive migration", () => {
+test("Provider webhook and payment records have a dedicated additive migration", () => {
   assert.match(migration, /CREATE TABLE IF NOT EXISTS nd_payment_provider_config/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS nd_paypal_webhook_events/);
   assert.match(migration, /0003_paypal_sandbox\.sql/);
@@ -104,10 +106,10 @@ test("public payment error messages do not reveal secret names or infrastructure
   assert.match(messages, /No payment has been taken/);
 });
 
-test("Owner Studio verifies Sandbox credentials and lists server-confirmed payments", () => {
+test("Owner Studio verifies the configured PayPal connection and lists server-confirmed payments", () => {
   assert.match(studio, /data-paypal-verify/);
   assert.match(studio, /data-owner-payments/);
-  assert.match(app, /\/api\/payments\/verify-sandbox/);
+  assert.match(app, /\/api\/payments\/verify-provider/);
   assert.match(app, /\/api\/owner\/payments/);
   assert.match(app, /\/api\/payments\/create-order/);
   assert.match(app, /\/api\/payments\/capture-order/);
@@ -117,12 +119,12 @@ test("the payment return page never treats a browser redirect as proof of paymen
   assert.match(app, /completePaypalReturn/);
   assert.match(app, /\/api\/payments\/capture-order/);
   assert.match(publicPages, /data-paypal-capture-status/);
-  assert.match(publicPages, /server-side capture verification/);
+  assert.match(publicPages, /server verifies the completed capture/);
 });
 
 test("PayPal order creation accepts PAYER_ACTION_REQUIRED while awaiting buyer approval", () => {
   const start = api.indexOf("async function createPaypalOrder");
-  const end = api.indexOf("async function verifyPaypalSandbox", start);
+  const end = api.indexOf("async function verifyPaypalProvider", start);
   const section = api.slice(start, end);
   assert.match(section, /new Set\(\["CREATED",\s*"PAYER_ACTION_REQUIRED"\]\)/);
   assert.match(section, /!acceptedOrderStatuses\.has\(created\.status\)/);
@@ -142,7 +144,7 @@ test("PayPal checks existing pending captures before creating another capture re
 
 test("campaigns with a pending PayPal capture reuse the existing order and do not create another invoice", () => {
   const start = api.indexOf("async function createPaypalOrder");
-  const end = api.indexOf("async function verifyPaypalSandbox", start);
+  const end = api.indexOf("async function verifyPaypalProvider", start);
   const section = api.slice(start, end);
   assert.match(section, /status='review'/);
   assert.match(section, /if\(unresolved\?\.provider_order_id\)/);
@@ -177,7 +179,7 @@ test("PayPal reconciliation never starts a second capture while any campaign ord
   assert.match(reconcile, /allowNewCapture:\s*!hasPendingReview\s*&&\s*order\.status\s*!==\s*"review"/);
 
   const createStart = api.indexOf("async function createPaypalOrder");
-  const createEnd = api.indexOf("async function verifyPaypalSandbox", createStart);
+  const createEnd = api.indexOf("async function verifyPaypalProvider", createStart);
   const create = api.slice(createStart, createEnd);
   assert.match(create, /provider_order_id:unresolved\.provider_order_id,payment_status:"review"\}\s*,?\s*\{allowNewCapture:false\}/);
 
@@ -264,4 +266,25 @@ test("automatic reconciliation only polls existing pending captures and activate
   assert.match(section, /current\.status === "captured"/);
   assert.doesNotMatch(section, /\/capture["']/);
   assert.match(app, /Discover checks automatically and will activate the campaign/);
+});
+
+
+test("production payment configuration selects PayPal Live and the production webhook origin", () => {
+  assert.equal(productionWrangler.vars.PAYPAL_ENVIRONMENT, "live");
+  assert.equal(productionWrangler.vars.PAYPAL_WEBHOOK_URL, "https://discover.nexaurenstory.com/api/payments/webhook");
+  assert.equal(productionWrangler.vars.DIRECTORY_CANONICAL_ORIGIN, "https://discover.nexaurenstory.com");
+  assert.ok(api.includes('mode === "live" ? PAYPAL_LIVE_API'));
+  assert.ok(api.includes('const webhookKey = "paypal_" + config.mode + "_webhook_id"'));
+  assert.ok(api.includes("productionHostMismatch"));
+  assert.ok(api.includes("webhook.origin !== canonical.origin"));
+});
+
+test("public pages show a Submit action and do not expose test-environment copy", () => {
+  assert.ok(components.includes("header-submit"));
+  assert.ok(components.includes('href="/studio/listings/new/"'));
+  assert.doesNotMatch(components, /TEST ENVIRONMENT|previewBanner/);
+  assert.doesNotMatch(publicPages, /staging|sandbox|TEST ENVIRONMENT/i);
+  assert.doesNotMatch(studio, /staging|sandbox|TEST ENVIRONMENT/i);
+  assert.doesNotMatch(app, /staging|sandbox|TEST ENVIRONMENT/i);
+  assert.ok(app.includes("/api/payments/verify-provider"));
 });

@@ -354,7 +354,7 @@ async function completePaypalReturn() {
    return;
   }
   if(payload.payment?.status!=="captured")throw new Error("The payment is not confirmed yet. Do not pay again.");
-  status.textContent="Sandbox payment verified. Campaign "+payload.payment.campaign_id+" is now active in Discover.";
+  status.textContent="Payment confirmed. Campaign "+payload.payment.campaign_id+" is now active in Discover.";
   status.classList.add("is-success");
  }catch(error){
   status.textContent=(ownerErrorMessage(error,"The capture is still awaiting verification."))+" No campaign is activated until the server confirms payment.";
@@ -523,7 +523,7 @@ async function loadOwnerCampaigns() {
      checkout.setAttribute("aria-busy","true");
      setCheckoutFeedback(isPaymentPending
       ?"Checking the existing PayPal capture. No new payment will be created."
-      :"Preparing secure PayPal Sandbox checkout. No payment is submitted by this check.");
+      :"Preparing secure PayPal checkout. No payment is submitted by this check.");
      try{
       const sessionToken=await getDiscoverToken();
       if(isPaymentPending){
@@ -544,7 +544,7 @@ async function loadOwnerCampaigns() {
         return;
        }
        if(result.payment?.status==="failed"){
-        setCheckoutFeedback("PayPal reported that this payment failed. The campaign remains inactive. Review the Sandbox transaction before taking any further action.",true);
+        setCheckoutFeedback("PayPal reported that this payment failed. The campaign remains inactive. Review the PayPal transaction before taking any further action.",true);
         return;
        }
        throw new Error("PayPal has not confirmed this payment. Check Billing & Payments before proceeding.");
@@ -634,7 +634,7 @@ async function loadOwnerPayments() {
      const amount=textNode("b","",new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(Number(payment.amount||0)));
      const meta=textNode("small","",String(payment.package_id||"").toUpperCase()+" · "+(payment.captured_at||payment.created_at||"Pending"));
      card.append(title,status,amount,meta);
-     if(payment.provider_capture_id)card.append(textNode("small","payment-reference","Sandbox capture reference: "+payment.provider_capture_id));
+     if(payment.provider_capture_id)card.append(textNode("small","payment-reference","PayPal capture reference: "+payment.provider_capture_id));
      if(state==="review"){
 
       card.append(textNode("p","payment-pending-note",paypalPendingMessage(payment.provider_capture_reason)));
@@ -657,7 +657,7 @@ async function loadOwnerPayments() {
         else if(result.payment?.status==="review"){
 
          renderMessage(paypalPendingMessage(result.payment.capture_reason));
-        }else renderMessage("PayPal did not confirm the payment. Check the transaction in your PayPal Sandbox account before taking any further action.",true);
+        }else renderMessage("PayPal did not confirm the payment. Check the transaction in your PayPal account before taking any further action.",true);
        }catch(error){renderMessage(ownerErrorMessage(error,"PayPal status could not be checked."),true);}
        finally{reconcile.disabled=false;reconcile.textContent="Check PayPal status";}
       });
@@ -666,7 +666,7 @@ async function loadOwnerPayments() {
      list.append(card);
     });
    }
-   if(message&&!message.dataset.verified)renderMessage("Payment records are read directly from Discover's test database. No live payments are enabled.");
+   if(message&&!message.dataset.verified)renderMessage("Payment history shows transactions confirmed by PayPal. Campaigns are activated only after payment verification.");
   }catch(error){
    renderMessage((ownerErrorMessage(error,"Sign in to see payment history."))+" Open Sign in to continue.",true);
   }
@@ -674,10 +674,10 @@ async function loadOwnerPayments() {
  if(verify&&!verify.dataset.bound){
   verify.dataset.bound="true";
   verify.addEventListener("click",async()=>{
-   verify.disabled=true;renderMessage("Checking PayPal credentials and registering the test webhook…");
+   verify.disabled=true;renderMessage("Checking PayPal credentials and configuring secure payment notifications…");
    try{
     const token=await getDiscoverToken();
-    const response=await fetch("/api/payments/verify-sandbox",{
+    const response=await fetch("/api/payments/verify-provider",{
      method:"POST",
      headers:{"content-type":"application/json",authorization:"Bearer "+token,accept:"application/json"},
      body:"{}"
@@ -685,7 +685,7 @@ async function loadOwnerPayments() {
     const payload=await response.json().catch(()=>({}));
     if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"PayPal verification failed."));
     if(message)message.dataset.verified="true";
-    renderMessage("PayPal credentials verified. The test webhook is registered and checkout is ready.");
+    renderMessage("PayPal connection verified. Secure payment notifications are configured and checkout is ready.");
    }catch(error){renderMessage(ownerErrorMessage(error,"PayPal verification failed."),true);}
    finally{verify.disabled=false;}
   });

@@ -188,7 +188,7 @@ function competitorsPage(){
 }
 function billingPage(){
  return heading("FINANCIAL / BILLING","Billing & payments","Check your payment connection and review confirmed campaign payments.")+
- '<section class="studio-card paypal-readiness"><div class="kicker">PAYMENT CONNECTION</div><h2>Secure payment setup</h2><p>Check that your payment provider is ready. Never enter private payment credentials into a message or public form.</p><div class="detail-actions"><button class="button button-primary" type="button" data-paypal-verify>Check payment connection</button><span class="payment-mode-note">SECURE CHECKOUT</span></div><div class="owner-data-message" data-payment-list-message role="status" aria-live="polite">Sign in with a verified account to check the Sandbox connection.</div></section>'+
+ '<section class="studio-card paypal-readiness"><div class="kicker">PAYMENT CONNECTION</div><h2>Secure payment setup</h2><p>Check that your payment provider is ready. Never enter private payment credentials into a message or public form.</p><div class="detail-actions"><button class="button button-primary" type="button" data-paypal-verify>Check payment connection</button><span class="payment-mode-note">SECURE CHECKOUT</span></div><div class="owner-data-message" data-payment-list-message role="status" aria-live="polite">Sign in with a verified account to check the payment connection.</div></section>'+
  '<section class="studio-card owner-data-panel" data-owner-payments><div class="kicker">VERIFIED TRANSACTIONS</div><h2>Payment history</h2><p>Only captures confirmed by PayPal and reconciled by the Discover Worker appear here.</p><div class="owner-payment-list" data-payment-list><div class="panel-loading">Loading payment records…</div></div></section>';
 }
 function settingsPage(){
@@ -203,7 +203,7 @@ export function renderStudio(path){
  else if(path==="/studio/campaigns/"){content=campaignsPage();title="Campaigns"}
  else if(path==="/studio/campaigns/new/"){content=newCampaign();title="Create Campaign"}
  else if(path==="/studio/competitors/"){content=competitorsPage();title="Competitors"}
- else if(path.startsWith("/studio/campaigns/")){content=notice("Campaign not found","No campaign record is available for this staging workspace.")+emptyState("↗","No campaign details","Create a campaign after connecting an owner account.",'<a class="button button-primary" href="/studio/campaigns/new/">Create campaign</a>');title="Campaign detail"}
+ else if(path.startsWith("/studio/campaigns/")){content=notice("Campaign not found","No campaign record is available for this workspace.")+emptyState("↗","No campaign details","Create a campaign after connecting an owner account.",'<a class="button button-primary" href="/studio/campaigns/new/">Create campaign</a>');title="Campaign detail"}
  else if(path==="/studio/analytics/"){content=analyticsPage();title="Analytics"}
  else if(path==="/studio/billing/"){content=billingPage();title="Billing"}
 

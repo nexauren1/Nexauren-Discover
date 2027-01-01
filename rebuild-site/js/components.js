@@ -4,10 +4,6 @@ export function brand(extra){
   return '<a class="brand '+(extra||'')+'" href="/" aria-label="Nexauren Discover home"><span class="brand-mark">N</span><span class="brand-word">discover<em>.</em><small>BY NEXAUREN</small></span></a>';
 }
 
-export function previewBanner(){
-  return '<div class="preview-banner"><i class="preview-dot"></i><span>TEST ENVIRONMENT</span><span>Approved listings · measured performance · transparent promotions</span></div>';
-}
-
 export function publicHeader(active){
   const links=[
     ["/","Discover"],
@@ -19,12 +15,12 @@ export function publicHeader(active){
   const isActive=href=>active===href||(href==="/explore/"&&(active.startsWith("/category/")||active.startsWith("/item/")))||(href==="/collections/"&&active.startsWith("/collection/"))||(href==="/pricing/"&&(active.startsWith("/checkout/")||active.startsWith("/payment/")));
   const nav=links.map(item=>'<a class="nav-link '+(isActive(item[0])?'active':'')+'" href="'+item[0]+'"'+(isActive(item[0])?' aria-current="page"':'')+'>'+item[1]+'</a>').join("");
   const drawer=links.map((item,index)=>'<a class="mobile-drawer-link '+(isActive(item[0])?'active':'')+'" href="'+item[0]+'"><span class="drawer-index">0'+(index+1)+'</span><span>'+item[1]+'</span><span class="drawer-arrow">↗</span></a>').join("");
-  return previewBanner()+
-    '<header class="public-header">'+brand()+
+  return '<header class="public-header">'+brand()+
       '<nav class="main-nav" aria-label="Main navigation">'+nav+'</nav>'+
       '<div class="header-actions">'+
         '<a class="header-search" href="/explore/" aria-label="Search Discover"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4"/><path d="m16 16 4.2 4.2"/></svg><span>Search</span><kbd>/</kbd></a>'+
         '<a class="button button-small button-secondary owner-entry" href="/studio/">Owner Studio</a>'+
+        '<a class="button button-small button-primary header-submit" href="/studio/listings/new/" aria-label="Submit a listing">＋ Submit</a>'+
         '<button class="mobile-menu" type="button" data-menu-toggle aria-label="Open navigation menu" aria-expanded="false" aria-controls="discover-mobile-menu"><span></span><span></span></button>'+
       '</div>'+
     '</header>'+
@@ -34,7 +30,7 @@ export function publicHeader(active){
         '<div class="mobile-menu-head">'+brand("mobile-menu-brand")+'<button type="button" class="mobile-menu-close" data-menu-close aria-label="Close menu">×</button></div>'+
         '<div class="mobile-menu-eyebrow">EXPLORE NEXAUREN DISCOVER</div>'+
         '<nav class="mobile-menu-links">'+drawer+'</nav>'+
-        '<div class="mobile-menu-bottom"><a class="button button-primary" href="/studio/">Open Owner Studio ↗</a><a class="mobile-menu-secondary" href="/login/">Sign in to your account</a></div>'+
+        '<div class="mobile-menu-bottom"><a class="button button-primary" href="/studio/listings/new/">Submit a listing ↗</a><a class="button button-secondary" href="/studio/">Open Owner Studio ↗</a><a class="mobile-menu-secondary" href="/login/">Sign in to your account</a></div>'+
       '</aside>'+
     '</div>';
 }
@@ -43,7 +39,7 @@ export function footer(){
   return '<footer class="site-footer container"><div class="footer-main">'+brand("footer-brand")+
     '<p>A little less noise.<br>A lot more worth finding.</p>'+
     '<div class="footer-links"><a href="/explore/">Explore</a><a href="/pricing/">Campaigns</a><a href="/about/">About</a><a href="/help/">Help</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="https://nexaurenstory.com/" target="_blank" rel="noopener noreferrer">Nexauren</a></div>'+
-    '</div><div class="footer-bottom"><span>© 2026 Nexauren Discover</span><span>Made for the curious</span><span>TEST ENVIRONMENT</span></div></footer>'+
+    '</div><div class="footer-bottom"><span>© 2027 Nexauren Discover</span><span>Made for the curious</span></div></footer>'+
     '<div class="toast-region" aria-live="polite" aria-atomic="true"></div>';
 }
 

@@ -827,31 +827,34 @@ async function firebaseConfig(env) {
 
 
 const PAYPAL_SANDBOX_API = "https://api-m.sandbox.paypal.com";
-let paypalTokenCache = null;
+const PAYPAL_LIVE_API = "https://api-m.paypal.com";
+const paypalTokenCache = new Map();
 
 function paypalConfiguration(env) {
   const mode = String(env.PAYPAL_ENVIRONMENT || "sandbox").toLowerCase();
-  return {
-    mode,
-    credentialsPresent: Boolean(env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET),
-    ready: mode === "sandbox" && Boolean(env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET)
-  };
+  const apiBase = mode === "live" ? PAYPAL_LIVE_API
+    : mode === "sandbox" ? PAYPAL_SANDBOX_API : "";
+  const credentialsPresent = Boolean(env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET);
+  return { mode, apiBase, credentialsPresent, ready: Boolean(apiBase && credentialsPresent) };
 }
 
 async function paypalAccessToken(env) {
   const config = paypalConfiguration(env);
-  if (config.mode !== "sandbox") {
-    throw Object.assign(new Error("paypal_sandbox_only"), { status: 503, code: "paypal_sandbox_only" });
+  if (!config.apiBase) {
+    throw Object.assign(new Error("paypal_environment_invalid"), { status: 503, code: "paypal_environment_invalid" });
   }
   if (!config.credentialsPresent) {
     throw Object.assign(new Error("paypal_credentials_required"), { status: 503, code: "paypal_credentials_required" });
   }
-  if (paypalTokenCache && paypalTokenCache.expiresAt > Date.now() + 60000) return paypalTokenCache.value;
+
+  const cacheKey = config.mode + ":" + String(env.PAYPAL_CLIENT_ID);
+  const cached = paypalTokenCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now() + 60000) return cached.value;
 
   const auth = btoa(String(env.PAYPAL_CLIENT_ID) + ":" + String(env.PAYPAL_CLIENT_SECRET));
   let response;
   try {
-    response = await fetch(PAYPAL_SANDBOX_API + "/v1/oauth2/token", {
+    response = await fetch(config.apiBase + "/v1/oauth2/token", {
       method: "POST",
       headers: {
         authorization: "Basic " + auth,
@@ -865,17 +868,21 @@ async function paypalAccessToken(env) {
   }
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || typeof payload.access_token !== "string") {
-    paypalTokenCache = null;
-    throw Object.assign(new Error("paypal_sandbox_auth_failed"), { status: 503, code: "paypal_sandbox_auth_failed" });
+    paypalTokenCache.delete(cacheKey);
+    throw Object.assign(new Error("paypal_provider_auth_failed"), { status: 503, code: "paypal_provider_auth_failed" });
   }
-  paypalTokenCache = {
+  paypalTokenCache.set(cacheKey, {
     value: payload.access_token,
     expiresAt: Date.now() + Math.max(60, Number(payload.expires_in) || 300) * 1000
-  };
-  return paypalTokenCache.value;
+  });
+  return payload.access_token;
 }
 
-async function paypalRequest(token, path, options = {}) {
+async function paypalRequest(env, token, path, options = {}) {
+  const config = paypalConfiguration(env);
+  if (!config.apiBase) {
+    throw Object.assign(new Error("paypal_environment_invalid"), { status: 503, code: "paypal_environment_invalid" });
+  }
   const headers = {
     authorization: "Bearer " + token,
     accept: "application/json",
@@ -888,14 +895,14 @@ async function paypalRequest(token, path, options = {}) {
   }
   let response;
   try {
-    response = await fetch(PAYPAL_SANDBOX_API + path, request);
+    response = await fetch(config.apiBase + path, request);
   } catch {
     throw Object.assign(new Error("paypal_unreachable"), { status: 503, code: "paypal_unreachable" });
   }
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const providerStatus = Number(response.status) || 0;
-    const code = providerStatus === 401 ? "paypal_sandbox_auth_failed"
+    const code = providerStatus === 401 ? "paypal_provider_auth_failed"
       : providerStatus === 403 ? "paypal_permissions_missing"
       : providerStatus === 404 ? "paypal_resource_not_found"
       : providerStatus === 400 || providerStatus === 422 ? "paypal_request_invalid"
@@ -908,14 +915,37 @@ async function paypalRequest(token, path, options = {}) {
 }
 
 async function ensurePaypalWebhook(env, token) {
+  const config = paypalConfiguration(env);
+  if (!config.apiBase) {
+    throw Object.assign(new Error("paypal_environment_invalid"), { status: 503, code: "paypal_environment_invalid" });
+  }
+  const webhookKey = "paypal_" + config.mode + "_webhook_id";
   const existing = await env.DB.prepare(
-    "SELECT config_value FROM nd_payment_provider_config WHERE config_key='paypal_sandbox_webhook_id' LIMIT 1"
-  ).first();
+    "SELECT config_value FROM nd_payment_provider_config WHERE config_key=? LIMIT 1"
+  ).bind(webhookKey).first();
 
-  const webhookUrl = String(env.PAYPAL_WEBHOOK_URL || "");
-  if (!webhookUrl.startsWith("https://test.nexaurenstory.com/")) {
+  const webhookUrl = String(env.PAYPAL_WEBHOOK_URL || "").trim();
+  let webhook;
+  let canonical;
+  try {
+    webhook = new URL(webhookUrl);
+    canonical = new URL(String(env.DIRECTORY_CANONICAL_ORIGIN || ""));
+  } catch {
     throw Object.assign(new Error("paypal_webhook_url_not_configured"), { status: 503, code: "paypal_webhook_url_not_configured" });
   }
+  const productionHostMismatch = config.mode === "live" && /(^|\.)test\.|staging|preview/i.test(webhook.hostname);
+  if (
+    webhook.protocol !== "https:" ||
+    canonical.protocol !== "https:" ||
+    webhook.origin !== canonical.origin ||
+    webhook.pathname !== "/api/payments/webhook" ||
+    webhook.search ||
+    webhook.hash ||
+    productionHostMismatch
+  ) {
+    throw Object.assign(new Error("paypal_webhook_url_not_configured"), { status: 503, code: "paypal_webhook_url_not_configured" });
+  }
+
   const eventTypes = [
     { name: "CHECKOUT.ORDER.APPROVED" },
     { name: "CHECKOUT.PAYMENT-APPROVAL.REVERSED" },
@@ -926,11 +956,10 @@ async function ensurePaypalWebhook(env, token) {
     { name: "PAYMENT.CAPTURE.REVERSED" }
   ];
 
-  // A stored webhook ID may belong to an older Sandbox REST app. Validate it
-  // with PayPal before trusting it; recreate the subscription when it is stale.
   if (existing?.config_value) {
     try {
       const current = await paypalRequest(
+        env,
         token,
         "/v1/notifications/webhooks/" + encodeURIComponent(existing.config_value)
       );
@@ -943,7 +972,7 @@ async function ensurePaypalWebhook(env, token) {
     }
   }
 
-  const created = await paypalRequest(token, "/v1/notifications/webhooks", {
+  const created = await paypalRequest(env, token, "/v1/notifications/webhooks", {
     method: "POST",
     headers: { "paypal-request-id": crypto.randomUUID() },
     body: { url: webhookUrl, event_types: eventTypes }
@@ -952,9 +981,9 @@ async function ensurePaypalWebhook(env, token) {
     throw Object.assign(new Error("paypal_webhook_registration_failed"), { status: 502, code: "paypal_webhook_registration_failed" });
   }
   await env.DB.prepare(
-    "INSERT INTO nd_payment_provider_config (config_key,config_value) VALUES ('paypal_sandbox_webhook_id',?) " +
+    "INSERT INTO nd_payment_provider_config (config_key,config_value) VALUES (?,?) " +
     "ON CONFLICT(config_key) DO UPDATE SET config_value=excluded.config_value,updated_at=CURRENT_TIMESTAMP"
-  ).bind(created.id).run();
+  ).bind(webhookKey, created.id).run();
   return created.id;
 }
 
@@ -1034,7 +1063,7 @@ async function applyCompletedPaypalCapture(env, payment, orderId, capture) {
 
 async function capturePaypalOrder(env, payment, {allowNewCapture=true}={}) {
   const token = await paypalAccessToken(env);
-  const order = await paypalRequest(token, "/v2/checkout/orders/" + encodeURIComponent(payment.provider_order_id));
+  const order = await paypalRequest(env, token, "/v2/checkout/orders/" + encodeURIComponent(payment.provider_order_id));
   if (!["APPROVED", "COMPLETED"].includes(String(order.status || ""))) {
     throw Object.assign(new Error("paypal_order_not_approved"), { status: 409, code: "paypal_order_not_approved" });
   }
@@ -1065,8 +1094,7 @@ async function capturePaypalOrder(env, payment, {allowNewCapture=true}={}) {
         capture_reason: "another_campaign_order_is_pending"
       };
     }
-    const captured = await paypalRequest(
-      token,
+    const captured = await paypalRequest(env, token,
       "/v2/checkout/orders/" + encodeURIComponent(payment.provider_order_id) + "/capture",
       {
         method: "POST",
@@ -1090,8 +1118,7 @@ async function capturePaypalOrder(env, payment, {allowNewCapture=true}={}) {
     return await applyCompletedPaypalCapture(env, payment, payment.provider_order_id, capture);
   }
   if (capture.status === "PENDING") {
-    const refreshedCapture = await paypalRequest(
-      token,
+    const refreshedCapture = await paypalRequest(env, token,
       "/v2/payments/captures/" + encodeURIComponent(capture.id)
     );
     if (refreshedCapture.id !== capture.id) {
@@ -1147,7 +1174,7 @@ async function createPaypalOrder(request, env) {
   const token=await paypalAccessToken(env);
   await ensurePaypalWebhook(env,token);
   if(existing?.provider_order_id&&["created","approved"].includes(existing.payment_status)){
-    const priorOrder=await paypalRequest(token,"/v2/checkout/orders/"+encodeURIComponent(existing.provider_order_id));
+    const priorOrder=await paypalRequest(env, token,"/v2/checkout/orders/"+encodeURIComponent(existing.provider_order_id));
     if(["CREATED","PAYER_ACTION_REQUIRED"].includes(String(priorOrder.status||""))){
       const approval=(priorOrder.links||[]).find(link=>link.rel==="approve"||link.rel==="payer-action");
       if(approval?.href)return json({ok:true,order_id:priorOrder.id,approval_url:approval.href,reused:true});
@@ -1162,7 +1189,7 @@ async function createPaypalOrder(request, env) {
 
   const origin=new URL(request.url).origin;
   const invoiceId="NEX-"+campaignId.slice(0,8)+"-"+crypto.randomUUID().slice(0,8);
-  const created=await paypalRequest(token,"/v2/checkout/orders",{
+  const created=await paypalRequest(env, token,"/v2/checkout/orders",{
     method:"POST",
     headers:{"paypal-request-id":"nexauren-order-"+campaignId+"-"+crypto.randomUUID()},
     body:{
@@ -1196,17 +1223,17 @@ async function createPaypalOrder(request, env) {
     ).bind(crypto.randomUUID(),campaignId,created.id,campaign.budget_cents),
     env.DB.prepare("UPDATE nd_campaigns SET status='pending_payment',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='draft'").bind(campaignId)
   ]);
-  return json({ok:true,order_id:created.id,approval_url:approval.href,amount_cents:Number(campaign.budget_cents),currency:"USD",mode:"sandbox"},201);
+  return json({ok:true,order_id:created.id,approval_url:approval.href,amount_cents:Number(campaign.budget_cents),currency:"USD",mode:paypalConfiguration(env).mode},201);
 }
 
-async function verifyPaypalSandbox(request, env) {
+async function verifyPaypalProvider(request, env) {
   if (!sameOrigin(request)) return fail("origin_not_allowed", 403, "This verification request is not allowed.");
   await userFrom(request, env);
   const token = await paypalAccessToken(env);
   const webhookId = await ensurePaypalWebhook(env, token);
   return json({
     ok: true,
-    mode: "sandbox",
+    mode: paypalConfiguration(env).mode,
     credentials_verified: true,
     webhook_configured: Boolean(webhookId),
     checkout_ready: true
@@ -1304,13 +1331,14 @@ async function paypalWebhook(request, env) {
   const header = name => request.headers.get(name) || "";
   const requiredHeaders = [header("paypal-auth-algo"),header("paypal-cert-url"),header("paypal-transmission-id"),header("paypal-transmission-sig"),header("paypal-transmission-time")];
   if (requiredHeaders.some(value=>!value)) return fail("webhook_signature_missing",401,"The PayPal webhook signature is incomplete.");
-  const storedWebhook = await env.DB.prepare("SELECT config_value FROM nd_payment_provider_config WHERE config_key='paypal_sandbox_webhook_id' LIMIT 1").first();
-  if (!storedWebhook?.config_value) return fail("webhook_not_registered",503,"The PayPal Sandbox webhook has not been registered.");
+  const webhookKey = "paypal_" + paypalConfiguration(env).mode + "_webhook_id";
+  const storedWebhook = await env.DB.prepare("SELECT config_value FROM nd_payment_provider_config WHERE config_key=? LIMIT 1").bind(webhookKey).first();
+  if (!storedWebhook?.config_value) return fail("webhook_not_registered",503,"The PayPal payment notification endpoint is not registered.");
   const duplicate = await env.DB.prepare("SELECT event_id FROM nd_paypal_webhook_events WHERE event_id=? LIMIT 1").bind(body.id).first();
   if (duplicate) return json({ok:true,duplicate:true});
 
   const token = await paypalAccessToken(env);
-  const verification = await paypalRequest(token,"/v1/notifications/verify-webhook-signature",{
+  const verification = await paypalRequest(env, token,"/v1/notifications/verify-webhook-signature",{
     method:"POST",
     body:{
       auth_algo:header("paypal-auth-algo"),cert_url:header("paypal-cert-url"),
@@ -1360,7 +1388,7 @@ async function paypalWebhook(request, env) {
       campaignPaymentQuery()+"JOIN nd_campaign_payment_orders po ON po.campaign_id=p.campaign_id WHERE po.provider_order_id=? LIMIT 1"
     ).bind(orderId).first();
     if(payment){
-      const order=await paypalRequest(token,"/v2/checkout/orders/"+encodeURIComponent(orderId));
+      const order=await paypalRequest(env, token,"/v2/checkout/orders/"+encodeURIComponent(orderId));
       const purchase=(order.purchase_units||[]).find(unit=>unit.custom_id===payment.campaign_id||unit.reference_id===payment.campaign_id);
       const capture=(purchase?.payments?.captures||[]).find(item=>item.id===resource.id&&item.status==="COMPLETED");
       if(order.status!=="COMPLETED"||!purchase||!capture)return fail("webhook_capture_not_verified",409,"The PayPal capture could not be reconciled with the campaign.");
@@ -1422,7 +1450,7 @@ async function ownerPayments(request, env) {
   ).bind(user.id).all();
   return json({
     ok: true,
-    mode: "sandbox",
+    mode: paypalConfiguration(env).mode,
     payments: (result.results || []).map(row => ({
       ...row,
       amount: (Number(row.amount_cents) / 100).toFixed(2)
@@ -1510,9 +1538,9 @@ export async function handleRebuildApi(request, env) {
       if (!env.DB) return fail("database_unavailable", 503, "Campaign creation is unavailable.");
       return await createCampaign(request, env);
     }
-    if (path === "/api/payments/verify-sandbox" && request.method === "POST") {
+    if ((path === "/api/payments/verify-provider" || path === "/api/payments/verify-sandbox") && request.method === "POST") {
       if (!env.DB) return fail("database_unavailable", 503, "Payment verification is unavailable.");
-      return await verifyPaypalSandbox(request, env);
+      return await verifyPaypalProvider(request, env);
     }
     if (path === "/api/payments/create-order" && request.method === "POST") {
       if (!env.DB) return fail("database_unavailable", 503, "Payment checkout is unavailable.");
@@ -1537,18 +1565,18 @@ export async function handleRebuildApi(request, env) {
     const code = String(error?.code || error?.message || "request_failed");
     const safeMessages = {
       paypal_credentials_required: "Secure checkout is temporarily unavailable. Please try again later.",
-      paypal_sandbox_only: "Secure checkout is temporarily unavailable. Please try again later.",
-      paypal_sandbox_auth_failed: "We could not connect to the payment provider. No payment has been taken.",
-      paypal_webhook_url_not_configured: "Payment setup is still being completed. No payment has been taken.",
+      paypal_environment_invalid: "Secure checkout is temporarily unavailable. Please try again later.",
+      paypal_provider_auth_failed: "We could not authenticate with PayPal. No payment has been taken.",
+      paypal_webhook_url_not_configured: "Secure payment notifications are not configured correctly. No payment has been taken.",
       paypal_webhook_registration_failed: "We could not prepare secure checkout. No payment has been taken.",
-      paypal_permissions_missing: "PayPal Sandbox rejected the request because this REST app may not have the required checkout or webhook permissions. No payment has been taken.",
-      paypal_resource_not_found: "PayPal Sandbox could not find a checkout resource linked to this request. No payment has been taken.",
+      paypal_permissions_missing: "PayPal did not allow the requested payment operation. No payment has been taken.",
+      paypal_resource_not_found: "PayPal could not find a checkout resource linked to this request. No payment has been taken.",
       paypal_request_invalid: "PayPal could not confirm this checkout attempt. A capture may still be pending. Check Billing & Payments before trying again. Do not submit another payment until its status is reconciled.",
-      paypal_rate_limited: "PayPal Sandbox is temporarily limiting requests. Please try again later. No payment has been taken.",
-      paypal_request_failed: "PayPal Sandbox could not process the checkout request. Check the Sandbox app and merchant account. No payment has been taken.",
-      paypal_unreachable: "We could not reach PayPal Sandbox. No payment has been taken.",
-      paypal_order_creation_failed: "PayPal Sandbox did not return a valid approval order. No payment has been taken.",
-      paypal_approval_link_missing: "PayPal Sandbox did not return an approval link. No payment has been taken.",
+      paypal_rate_limited: "PayPal is temporarily limiting requests. Please try again later. No payment has been taken.",
+      paypal_request_failed: "PayPal could not process the checkout request. No payment has been taken.",
+      paypal_unreachable: "We could not reach PayPal. No payment has been taken.",
+      paypal_order_creation_failed: "PayPal did not return a valid approval order. No payment has been taken.",
+      paypal_approval_link_missing: "PayPal did not return an approval link. No payment has been taken.",
       paypal_order_not_approved: "The payment was not approved. Your campaign has not started.",
       paypal_order_amount_mismatch: "The payment amount could not be verified. No campaign has been activated.",
       paypal_capture_pending: "The payment is still awaiting confirmation. Your campaign is not active yet.",
