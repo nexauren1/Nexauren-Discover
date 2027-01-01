@@ -2600,3 +2600,35 @@ body:before{
 @media(max-width:760px){
   .featured-showcase .featured-invite-card{display:none!important}
 }
+
+
+/* Mobile Featured is a true swipe rail: one full card, next card peeking in. */
+@media(max-width:760px){
+  .featured-showcase{
+    display:flex!important;
+    flex-flow:row nowrap!important;
+    align-items:stretch;
+    width:calc(100% + 15px);
+    min-width:0;
+    overflow-x:auto!important;
+    overflow-y:hidden;
+    scroll-snap-type:x mandatory;
+    overscroll-behavior-x:contain;
+  }
+  .featured-showcase>.live-discovery-card{
+    flex:0 0 84vw!important;
+    width:84vw!important;
+    max-width:84vw!important;
+    min-width:84vw!important;
+    scroll-snap-align:start;
+  }
+}
+/* Secondary featured artwork fills its entire right-hand image column. */
+@media(min-width:761px){
+  .featured-showcase .featured-secondary-card .live-card-art{position:relative;overflow:hidden}
+  .featured-showcase .featured-secondary-card .live-card-art img{
+    position:absolute!important;inset:0!important;
+    display:block;width:100%!important;height:100%!important;
+    padding:0!important;object-fit:cover!important;
+  }
+}

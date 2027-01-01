@@ -242,19 +242,26 @@ try {
     const art=card.querySelector(".live-card-art");
     const body=card.querySelector(".card-body");
     const cr=card.getBoundingClientRect(), ar=art.getBoundingClientRect(), br=body.getBoundingClientRect();
+    const rail=document.querySelector(".featured-showcase");
     return {
       cardWidth:Math.round(cr.width),cardHeight:Math.round(cr.height),
       artWidth:Math.round(ar.width),artHeight:Math.round(ar.height),
       artOnRight:ar.left>br.left+br.width*.55,
       bodyAndArtworkShareRow:Math.abs(ar.top-br.top)<4,
-      titleSize:parseFloat(getComputedStyle(card.querySelector("h3")).fontSize)
+      titleSize:parseFloat(getComputedStyle(card.querySelector("h3")).fontSize),
+      railWidth:Math.round(rail.getBoundingClientRect().width),
+      railScrollWidth:rail.scrollWidth,
+      railOverflow:getComputedStyle(rail).overflowX
     };
   });
   console.log("MOBILE_FEATURED_REFERENCE_DIAGNOSTIC "+JSON.stringify(mobileFeatureMetrics));
-  if(mobileFeatureMetrics.cardHeight>122 || mobileFeatureMetrics.cardHeight<88 ||
+  if(mobileFeatureMetrics.cardWidth<300 || mobileFeatureMetrics.cardWidth>340 ||
+     mobileFeatureMetrics.cardHeight>122 || mobileFeatureMetrics.cardHeight<88 ||
      mobileFeatureMetrics.artWidth>120 || mobileFeatureMetrics.artHeight>122 ||
      !mobileFeatureMetrics.artOnRight || !mobileFeatureMetrics.bodyAndArtworkShareRow ||
-     mobileFeatureMetrics.titleSize<10) {
+     mobileFeatureMetrics.titleSize<10 ||
+     mobileFeatureMetrics.railScrollWidth<=mobileFeatureMetrics.railWidth ||
+     !["auto","scroll"].includes(mobileFeatureMetrics.railOverflow)) {
     throw new Error("Mobile Featured card must be compact and horizontal with its image on the right: "+JSON.stringify(mobileFeatureMetrics));
   }
   const gridMetrics = await page.locator("[data-catalog-organic]").evaluate(el => {
