@@ -1639,7 +1639,8 @@ export async function handleRebuildApi(request, env) {
       : safeAuthCodes.has(code) ? code : "request_failed";
     const publicMessage = publicCode === "authentication_required" ? "Sign in to continue."
       : publicCode === "verified_email_required" ? "Verify your email address before continuing."
-      : publicCode === "account_not_active" ? "This account is not currently enabled. Contact support for help."\n      : publicCode === "admin_access_required" ? "Only an authorized Nexauren administrator can verify the payment connection."
+      : publicCode === "account_not_active" ? "This account is not currently enabled. Contact support for help."
+      : publicCode === "admin_access_required" ? "Only an authorized Nexauren administrator can verify the payment connection."
       : publicCode === "sign_in_unavailable" ? "We could not verify your account. Please try again shortly."
       : publicCode === "payment_unavailable" ? "Secure checkout is temporarily unavailable. No payment has been taken."
       : "The request could not be completed. Please try again.";
