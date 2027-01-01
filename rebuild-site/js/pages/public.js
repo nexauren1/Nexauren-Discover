@@ -13,11 +13,12 @@ function catalogSection(title,description,kind="organic"){
 function home(){
   const categoryChips='<a class="home-category-chip active" href="/explore/">All Tools</a>'+
     categories.slice(0,7).map(category=>'<a class="home-category-chip" href="/category/'+esc(category.slug)+'/">'+esc(category.name)+'</a>').join("");
+  const selectedSort=new URLSearchParams(location.search).get("sort")||"trending";
   const sortLinks=[
     ["trending","Trending"],
     ["newest","Newest"],
     ["recommended","Recommended"]
-  ].map(([value,label],index)=>'<a class="directory-sort-link '+(index===0?'active':'')+'" href="/?sort='+value+'" data-home-sort="'+value+'">'+label+'</a>').join("");
+  ].map(([value,label])=>'<a class="directory-sort-link '+(selectedSort===value?'active':'')+'" href="/?sort='+value+'" data-home-sort="'+value+'">'+label+'</a>').join("");
   return '<main class="discover-home container">'+
     '<section class="home-discovery-tools" aria-label="Search and browse products">'+
       '<form class="home-searchbar" action="/explore/" method="get" role="search">'+
