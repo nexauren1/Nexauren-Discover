@@ -51,6 +51,12 @@ export default {
   },
   async fetch(request,env){
     const url=new URL(request.url);
+    // The public entry point is Explore. Keep the old root landing page out
+    // of circulation and preserve query parameters for shared/search links.
+    if((request.method==="GET"||request.method==="HEAD")&&url.pathname==="/"){
+      const destination=new URL("/explore/"+url.search,url.origin);
+      return new Response(null,{status:308,headers:{...security,"Location":destination.toString(),"Cache-Control":"public, max-age=300"}});
+    }
     if(url.pathname.startsWith("/__/auth/")||url.pathname.startsWith("/__/firebase/")){
       return await proxyFirebaseAuth(request,env);
     }
