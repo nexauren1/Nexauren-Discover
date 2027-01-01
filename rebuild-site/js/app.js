@@ -202,7 +202,14 @@ async function loadPublicCatalog() {
    target.replaceChildren();
    target.setAttribute("aria-busy","false");
    if(featured.length){
-    featured.forEach(item=>target.append(renderCatalogCard(item,true)));
+    featured.forEach((item,index)=>{
+     const card=renderCatalogCard(item,true);
+     if(target.classList.contains("featured-showcase")){
+      card.classList.add(index===0?"featured-primary-card":"featured-secondary-card");
+      card.dataset.featuredPosition=String(index+1);
+     }
+     target.append(card);
+    });
    }else{
     const empty=textNode("div","featured-empty","");
     empty.append(textNode("strong","","Featured products will appear here"));
@@ -214,7 +221,11 @@ async function loadPublicCatalog() {
    target.replaceChildren();
    const count=document.querySelector("[data-catalog-count]");
    if(count)count.textContent=organic.length+" approved discoveries";
-   organic.forEach(item=>target.append(renderCatalogCard(item,false)));
+   organic.forEach(item=>{
+    const card=renderCatalogCard(item,false);
+    if(target.classList.contains("home-directory-grid"))card.classList.add("directory-product-card");
+    target.append(card);
+   });
    target.setAttribute("aria-busy","false");
    if(!organic.length){
     const empty=textNode("div","catalog-empty","");
