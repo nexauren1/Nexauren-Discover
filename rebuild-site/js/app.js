@@ -57,7 +57,7 @@ function renderCatalogCard(item,isSponsored=false) {
  artwork.append(placeholder);
  if(imageUrl){
   const image=document.createElement("img");
-  image.src=imageUrl;image.alt="";image.loading="lazy";image.decoding="async";image.referrerPolicy="no-referrer";
+  image.src=imageUrl;image.alt="";image.loading=isSponsored?"eager":"lazy";image.fetchPriority=isSponsored?"high":"auto";image.decoding="async";image.referrerPolicy="no-referrer";
   image.addEventListener("load",()=>{placeholder.hidden=true;},{once:true});
   image.addEventListener("error",()=>{image.remove();placeholder.hidden=false;},{once:true});
   artwork.append(image);
