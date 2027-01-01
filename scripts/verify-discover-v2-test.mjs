@@ -70,16 +70,23 @@ try {
   const desktopResponse = await desktopPage.goto(base + "/", { waitUntil: "domcontentloaded", timeout: 30000 });
   if (!desktopResponse?.ok()) throw new Error("Desktop Discover homepage did not load.");
   await desktopPage.waitForSelector(".featured-showcase", { timeout: 15000 });
-  await desktopPage.locator(".live-card-art img").evaluateAll(images => images.forEach(img => { img.loading = "eager"; }));
-  await desktopPage.waitForFunction(() => [...document.querySelectorAll(".live-card-art img")].every(img => img.complete), null, { timeout: 20000 });
+  await desktopPage.waitForFunction(() => {
+    const featured=document.querySelector(".featured-showcase");
+    const organic=document.querySelector(".home-directory-grid");
+    return featured && featured.getAttribute("aria-busy")==="false" &&
+      organic && organic.getAttribute("aria-busy")==="false";
+  }, null, { timeout: 20000 });
+  await desktopPage.locator(".live-card-art img").evaluateAll(images => images.forEach(img => {
+    img.loading = "eager";
+    img.fetchPriority = "high";
+  }));
+  const desktopFeaturedImage=desktopPage.locator(".featured-primary-card .live-card-art img").first();
+  await desktopPage.waitForFunction(img => img.complete && img.naturalWidth >= 100,
+    await desktopFeaturedImage.elementHandle(), { timeout: 20000 });
   await desktopPage.locator(".live-card-art img").evaluateAll(images =>
     Promise.all(images.map(image => image.decode().catch(error => ({ decodeError: error.message }))))
   );
   await desktopPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await desktopPage.waitForFunction(() => {
-    const grid = document.querySelector(".home-directory-grid");
-    return grid && grid.getAttribute("aria-busy") === "false";
-  }, null, { timeout: 20000 });
   const desktopImageMetrics = await desktopPage.locator(".featured-primary-card .live-card-art img").first().evaluate(img => ({
     src: img.currentSrc || img.src,
     complete: img.complete,

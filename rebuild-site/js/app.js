@@ -97,7 +97,8 @@ function renderCatalogCard(item,isSponsored=false) {
   signal.className="card-signal";
   signal.setAttribute("aria-label","Saves in the last 30 days");
   const saves=Math.max(0,Math.floor(Number(item.metrics?.saves_30d)||0));
-  signal.append(icon("bookmark"),document.createTextNode(String(saves)));
+  signal.innerHTML=icon("bookmark");
+  signal.append(document.createTextNode(String(saves)));
   foot.append(signal);
  }
  const actions=document.createElement("div");actions.className="card-actions";
