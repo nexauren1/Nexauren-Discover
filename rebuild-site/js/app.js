@@ -343,7 +343,7 @@ async function completePaypalReturn() {
   const payload=await response.json().catch(()=>({}));
   if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"The payment could not be verified."));
   if(payload.payment?.status==="review"){
-   
+
    status.textContent=paypalPendingMessage(payload.payment.capture_reason);
    status.classList.add("is-pending");
    return;
@@ -636,7 +636,7 @@ async function loadOwnerPayments() {
      card.append(title,status,amount,meta);
      if(payment.provider_capture_id)card.append(textNode("small","payment-reference","Sandbox capture reference: "+payment.provider_capture_id));
      if(state==="review"){
-      
+
       card.append(textNode("p","payment-pending-note",paypalPendingMessage(payment.provider_capture_reason)));
       const reconcile=document.createElement("button");
       reconcile.type="button";reconcile.className="button button-secondary";
@@ -655,7 +655,7 @@ async function loadOwnerPayments() {
         await load();
         if(result.payment?.status==="captured")renderMessage("PayPal confirmed the capture. The campaign is now active.");
         else if(result.payment?.status==="review"){
-         
+
          renderMessage(paypalPendingMessage(result.payment.capture_reason));
         }else renderMessage("PayPal did not confirm the payment. Check the transaction in your PayPal Sandbox account before taking any further action.",true);
        }catch(error){renderMessage(ownerErrorMessage(error,"PayPal status could not be checked."),true);}
