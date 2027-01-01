@@ -65,6 +65,23 @@ export default {
       for(const [key,value] of Object.entries(security))headers.set(key,value);
       return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
     }
+    if(url.pathname==="/api/client-diagnostics"){
+      if(request.method!=="POST")return new Response("Method not allowed",{status:405,headers:{...security,"Allow":"POST"}});
+      const origin=request.headers.get("Origin");
+      if(origin&&origin!==url.origin)return json({ok:false},403);
+      const length=Number(request.headers.get("Content-Length")||0);
+      if(length>2048)return json({ok:false},413);
+      let input={};
+      try{input=await request.json();}catch{return json({ok:false},400);}
+      const allowed=new Set(["window-error","unhandled-rejection","boot-timeout"]);
+      const kind=String(input?.kind||"").slice(0,32);
+      if(!allowed.has(kind))return json({ok:false},400);
+      const message=String(input?.message||"").replace(/[\\r\\n\\t]+/g," ").slice(0,240);
+      const source=String(input?.source||"").replace(/[\\r\\n\\t]+/g," ").slice(0,180);
+      const line=Math.max(0,Math.min(100000,Number(input?.line)||0));
+      console.error("discover_client_diagnostic",JSON.stringify({kind,message,source,line,at:new Date().toISOString()}));
+      return json({ok:true});
+    }
     if(url.pathname.startsWith("/api/")){
       if(request.method==="OPTIONS")return new Response(null,{status:204,headers:security});
       const response=await handleRebuildApi(request,env);
