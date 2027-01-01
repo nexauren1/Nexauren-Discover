@@ -139,8 +139,9 @@ test("robots and all sitemap routes return the correct document types and curren
 
   const index = await handleSitemapRoute(new Request("https://discover.nexaurenstory.com/sitemap.xml"), env, "/sitemap.xml");
   assert.match(index.headers.get("content-type"), /application\/xml/);
-  assert.match(await index.text(), /sitemap-products-1\.xml/);
-  assert.doesNotMatch(await index.clone().text(), /<!doctype html/i);
+  const indexXml = await index.text();
+  assert.match(indexXml, /sitemap-products-1\.xml/);
+  assert.doesNotMatch(indexXml, /<!doctype html/i);
 
   const staticMap = await handleSitemapRoute(new Request("https://discover.nexaurenstory.com/sitemap-static.xml"), env, "/sitemap-static.xml");
   const staticXml = await staticMap.text();
