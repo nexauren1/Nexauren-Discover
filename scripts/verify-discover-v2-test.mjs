@@ -165,7 +165,7 @@ try {
     });
     console.log("SPONSORED_ARTWORK_DIAGNOSTIC " + JSON.stringify(sponsoredArtwork));
     if (sponsoredArtwork.photoLabelCount !== 0 || !sponsoredArtwork.badgeVisibleOutsidePhoto ||
-        sponsoredArtwork.imageFit !== "contain" || !sponsoredArtwork.imageVisible ||
+        sponsoredArtwork.imageFit !== "cover" || !sponsoredArtwork.imageVisible ||
         sponsoredArtwork.before !== "none" || sponsoredArtwork.after !== "none") {
       throw new Error("Product image must be fully visible with the promotion badge outside the photo: " + JSON.stringify(sponsoredArtwork));
     }
