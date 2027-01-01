@@ -135,6 +135,12 @@ try {
         const rect=card?.getBoundingClientRect();
         return {height:Math.round(rect?.height||0),titleSize:parseFloat(getComputedStyle(title).fontSize),descriptionSize:parseFloat(getComputedStyle(desc).fontSize)};
       })(),
+      secondaryArtwork: (() => {
+        const card=featured?.querySelector(".featured-secondary-card");
+        const img=card?.querySelector(".live-card-art img");
+        const rect=img?.getBoundingClientRect();
+        return {width:Math.round(rect?.width||0),height:Math.round(rect?.height||0),loaded:!!img&&img.complete&&img.naturalWidth>0};
+      })(),
       mobileBottomBarHidden: getComputedStyle(document.querySelector(".mobile-bottom-nav")).display === "none"
     };
   });
@@ -151,18 +157,21 @@ try {
      featuredDesktopCards.some(card=>!card.destination)) {
     throw new Error("Featured cards must use real destinations and clearly label organic picks: "+JSON.stringify(featuredDesktopCards));
   }
-  if (desktopMetrics.contentWidth < 950 || desktopMetrics.contentWidth > 1030 ||
-      desktopMetrics.headerWidth < 950 || desktopMetrics.headerWidth > 1030 ||
+  if (desktopMetrics.contentWidth < 1160 || desktopMetrics.contentWidth > 1300 ||
+      desktopMetrics.headerWidth < 1160 || desktopMetrics.headerWidth > 1340 ||
       !desktopMetrics.desktopNavVisible || !desktopMetrics.searchVisible ||
       desktopMetrics.searchAction !== "/explore/" ||
       desktopMetrics.submitHref !== "/studio/listings/new/" ||
       desktopMetrics.featuredColumns !== 2 ||
-      desktopMetrics.featuredPrimary.height < 260 || desktopMetrics.featuredPrimary.height > 330 ||
-      desktopMetrics.featuredPrimary.artHeight < 140 || desktopMetrics.featuredPrimary.artHeight > 165 ||
+      desktopMetrics.featuredPrimary.height < 235 || desktopMetrics.featuredPrimary.height > 285 ||
+      desktopMetrics.featuredPrimary.artHeight < 120 || desktopMetrics.featuredPrimary.artHeight > 145 ||
       desktopMetrics.directoryColumns !== 3 ||
-      desktopMetrics.directoryCard.height < 115 || desktopMetrics.directoryCard.height > 140 ||
-      desktopMetrics.directoryCard.titleSize < 11 ||
-      desktopMetrics.directoryCard.descriptionSize < 8 ||
+      desktopMetrics.directoryCard.height < 138 || desktopMetrics.directoryCard.height > 165 ||
+      desktopMetrics.directoryCard.titleSize < 13 ||
+      desktopMetrics.directoryCard.descriptionSize < 10 ||
+      desktopMetrics.secondaryArtwork.width < 140 ||
+      desktopMetrics.secondaryArtwork.height < 100 ||
+      !desktopMetrics.secondaryArtwork.loaded ||
       !desktopMetrics.mobileBottomBarHidden) {
     throw new Error("Desktop layout does not match the reference proportions and readable card sizes: " + JSON.stringify(desktopMetrics));
   }
@@ -325,8 +334,41 @@ try {
     "/studio/billing/", "/studio/settings/", "/payment/success/", "/payment/cancelled/",
     "/category/tools-software/", "/item/sample-item/"
   ];
-  for (const route of routes) await visit(route);
-  console.log("PASS direct navigation across " + routes.length + " public, account, payment and Owner Studio routes");
+  for (const route of routes) {
+    await visit(route);
+    const metrics=await page.evaluate(path=>{
+      const width=document.documentElement.clientWidth;
+      const main=document.querySelector("#app main,.studio-main,.auth-page");
+      const isStudio=path.startsWith("/studio/");
+      const isAccount=["/login/","/register/","/forgot-password/","/welcome/"].includes(path);
+      return {
+        path,
+        overflow:document.documentElement.scrollWidth-width,
+        hasMain:!!main,
+        hasStudioShell:!isStudio||!!document.querySelector(".studio-shell"),
+        hasAccountPanel:!isAccount||!!document.querySelector(".auth-page .auth-wrap")
+      };
+    },route);
+    if(metrics.overflow>1||!metrics.hasMain||!metrics.hasStudioShell||!metrics.hasAccountPanel){
+      throw new Error("Mobile page layout contract failed: "+JSON.stringify(metrics));
+    }
+  }
+  for(const route of routes){
+    const response=await desktopPage.goto(base+route,{waitUntil:"domcontentloaded",timeout:30000});
+    if(!response||!response.ok())throw new Error("Desktop route did not load: "+route);
+    await desktopPage.waitForSelector("#app",{timeout:20000});
+    await desktopPage.waitForTimeout(80);
+    const metrics=await desktopPage.evaluate(path=>{
+      const width=document.documentElement.clientWidth;
+      const main=document.querySelector("#app main,.studio-main,.auth-page");
+      return {path,overflow:document.documentElement.scrollWidth-width,hasMain:!!main,
+        headingSize:parseFloat(getComputedStyle(document.querySelector("h1")||document.body).fontSize)};
+    },route);
+    if(metrics.overflow>1||!metrics.hasMain||metrics.headingSize<20){
+      throw new Error("Desktop page layout contract failed: "+JSON.stringify(metrics));
+    }
+  }
+  console.log("PASS responsive visual shell across "+routes.length+" public, account, payment and Owner Studio routes");
 
   await visit("/login/");
   await page.waitForFunction(() => {
