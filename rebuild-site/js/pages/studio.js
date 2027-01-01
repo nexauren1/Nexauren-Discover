@@ -203,7 +203,7 @@ export function renderStudio(path){
  else if(path==="/studio/campaigns/"){content=campaignsPage();title="Campaigns"}
  else if(path==="/studio/campaigns/new/"){content=newCampaign();title="Create Campaign"}
  else if(path==="/studio/competitors/"){content=competitorsPage();title="Competitors"}
- else if(path.startsWith("/studio/campaigns/")){content=notice("Campaign not found","No campaign record is available for this staging workspace.")+emptyState("↗","No campaign details","Create a campaign after connecting an owner account.",'<a class="button button-primary" href="/studio/campaigns/new/">Create campaign</a>');title="Campaign detail"}
+ else if(path.startsWith("/studio/campaigns/")){content=notice("Campaign not found","No campaign record is available for this workspace.")+emptyState("↗","No campaign details","Create a campaign after connecting an owner account.",'<a class="button button-primary" href="/studio/campaigns/new/">Create campaign</a>');title="Campaign detail"}
  else if(path==="/studio/analytics/"){content=analyticsPage();title="Analytics"}
  else if(path==="/studio/billing/"){content=billingPage();title="Billing"}
 
