@@ -192,7 +192,7 @@ test("Studio sign-out control and dynamic category taxonomy are wired", () => {
 });
 
 test("rising-interest filter sorts by seven-day activity and paid events stay excluded", async () => {
-  assert.ok(api.includes('const sort = ["newest", "trending"].includes(filters.sort)'));
+  assert.ok(api.includes('const sort = ["newest", "trending", "popular"].includes(filters.sort) ? filters.sort : "recommended"'));
   assert.ok(api.includes('if (sort === "trending") {'));
   assert.ok(api.includes("e.campaign_id IS NULL"));
 });
