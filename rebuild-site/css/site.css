@@ -2023,3 +2023,35 @@ body:before{
 @media(prefers-reduced-motion:reduce){
   .home-category-chip,.live-discovery-card,.directory-sort-link{transition:none!important}
 }
+
+
+.featured-invite-card{
+  grid-column:2;
+  grid-row:auto;
+  min-height:100%;
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  justify-content:center;
+  gap:9px;
+  padding:22px;
+  border:1px dashed rgba(102,143,194,.36);
+  border-radius:14px;
+  background:
+    radial-gradient(ellipse at 92% 10%,rgba(59,162,210,.13),transparent 48%),
+    linear-gradient(145deg,rgba(18,37,58,.92),rgba(12,24,39,.96));
+}
+.featured-invite-kicker{color:#69C6D9;font-size:8px;font-weight:850;letter-spacing:.15em}
+.featured-invite-card>strong{max-width:320px;color:#ECF6FF;font:800 clamp(16px,1.5vw,21px)/1.22 var(--font-display);letter-spacing:-.04em}
+.featured-invite-card>p{max-width:340px;margin:0;color:#91A7C2;font-size:10px;line-height:1.55}
+.featured-invite-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:3px}
+.featured-invite-actions .button{min-height:32px;font-size:8px}
+.featured-invite-link{color:#9EC4F3;font-size:9px;font-weight:750}
+.featured-invite-link:hover{color:#EAF5FF}
+@media(max-width:760px){
+ .featured-invite-card{
+  grid-column:auto;grid-row:auto;
+  min-height:190px;padding:17px;
+ }
+ .featured-invite-card>strong{font-size:17px}
+}
