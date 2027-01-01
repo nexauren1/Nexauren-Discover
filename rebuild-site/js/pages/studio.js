@@ -34,7 +34,7 @@ function overview(){
  '</div><div style="margin-top:18px"><a class="button button-primary" href="/studio/listings/new/">Submit your first listing</a></div></section>';
 }
 function listingsPage(){
- return heading("YOUR PRODUCTS","My Listings","One place for published products, submissions waiting for review and existing listings you can claim.",'<a class="button button-primary" href="/studio/listings/new/">＋ Submit listing</a>')+
+ return heading("YOUR PRODUCTS","My Listings","Manage, edit and review your published products, pending submissions and eligible listings you can claim.",'<a class="button button-primary" href="/studio/listings/new/">＋ Submit listing</a>')+
  '<section class="studio-card owner-listings-panel" data-owner-listings>'+
   '<div class="kicker">PUBLISHED PRODUCTS</div><h2>Connected to your account</h2>'+
   '<div class="owner-data-message" data-owned-list-message role="status">Loading your products…</div>'+
