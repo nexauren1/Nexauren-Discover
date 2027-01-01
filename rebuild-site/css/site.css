@@ -1395,3 +1395,102 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .sponsored-discovery-card.tier-gold .card-type{color:#EBD19A}
 .sponsored-discovery-card.tier-blue .card-type{color:#A9DCFF}
 .sponsored-discovery-card.tier-diamond .card-type{color:#BEEFFF}
+
+
+/* FIX: product artwork must remain completely unobstructed.
+   Sponsored labels and tier badges live below the image, never on top of it. */
+.live-card-art:before,
+.live-card-art:after{
+  content:none!important;
+  display:none!important;
+  border:0!important;
+  background:none!important;
+  filter:none!important;
+  box-shadow:none!important;
+}
+.live-card-art{
+  display:grid!important;
+  place-items:center!important;
+  isolation:isolate;
+  background:#0C1726!important;
+}
+.live-card-art img{
+  position:relative!important;
+  inset:auto!important;
+  z-index:1!important;
+  display:block;
+  width:100%!important;
+  height:100%!important;
+  padding:7px;
+  object-fit:contain!important;
+  opacity:1!important;
+  transform:none!important;
+  transition:none!important;
+  background:transparent!important;
+}
+.live-card-art .live-card-placeholder{z-index:0}
+.card-badges{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:7px;
+  min-height:25px;
+  margin:0 0 10px;
+}
+.card-badges .live-card-ribbon{
+  position:static!important;
+  inset:auto!important;
+  display:inline-flex;
+  align-items:center;
+  min-height:23px;
+  padding:5px 8px;
+  border:1px solid rgba(173,198,237,.2);
+  border-radius:7px;
+  background:rgba(255,255,255,.035);
+  color:#AFC2DC;
+  font-size:7px;
+  font-weight:900;
+  line-height:1;
+  letter-spacing:.1em;
+  box-shadow:none;
+  filter:none;
+  backdrop-filter:none;
+}
+.card-badges .live-tier-badge{
+  position:static!important;
+  display:inline-flex;
+  align-items:center;
+  min-height:25px;
+  padding:5px 9px;
+  border-width:1px;
+  border-style:solid;
+  border-radius:8px;
+  font-size:8px;
+  line-height:1;
+  letter-spacing:.09em;
+  box-shadow:none;
+  filter:none;
+}
+.card-badges .live-tier-badge.blue{
+  border-color:#64C4FF;
+  background:rgba(42,137,215,.13);
+  color:#C8EEFF;
+}
+.card-badges .live-tier-badge.gold{
+  border-color:#EBC45E;
+  background:rgba(180,130,31,.13);
+  color:#FFE7A8;
+}
+.card-badges .live-tier-badge.diamond{
+  border-color:#B8F2FF;
+  background:rgba(75,170,205,.14);
+  color:#E8FCFF;
+}
+.live-card-seal{display:none!important}
+.live-discovery-card .card-body{padding:14px}
+@media(max-width:760px){
+ .card-badges{gap:5px;margin-bottom:8px}
+ .card-badges .live-card-ribbon{font-size:6px;padding:4px 6px}
+ .card-badges .live-tier-badge{font-size:7px;padding:5px 7px}
+ .live-card-art img{padding:6px}
+}
