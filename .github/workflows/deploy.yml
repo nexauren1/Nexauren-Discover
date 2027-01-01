@@ -39,7 +39,7 @@ jobs:
           assert Path("rebuild-site/favicon-96x96.png").is_file()
           assert Path("rebuild-site/favicon-192x192.png").is_file()
           ico = Path("rebuild-site/favicon.ico").read_bytes()
-          assert ico[:6] == bytes([0, 0, 1, 0, 1, 0])
+          assert ico[:4] == bytes([0, 0, 1, 0]) and int.from_bytes(ico[4:6], "little") >= 1, "ICO must contain at least one valid icon image"
           PY
 
       - name: Validate the tested app, Worker and production-safe entry point
