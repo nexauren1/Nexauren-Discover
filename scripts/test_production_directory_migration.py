@@ -63,20 +63,29 @@ VALUES ('technology-apps','technology-apps','Technology & Apps','Tecnologia e ap
 INSERT INTO discover_tags(id,slug,name_en,name_pt)
 VALUES ('test-tool','test-tool','Test tool','Ferramenta de teste');
 INSERT INTO discover_users VALUES ('owner-user','owner@example.com');
-INSERT INTO creator_profiles VALUES ('existing-creator','owner-user');
+INSERT INTO creator_profiles VALUES ('existing-creator','owner-user','public');
 INSERT INTO admin_memberships VALUES ('owner-user','owner');
 
 INSERT INTO discoveries(
-  id,slug,title,tagline,short_description,primary_url,status,visibility,
-  published_at,updated_at,details_json
+  id,creator_id,slug,item_type,title,tagline,short_description,description_markdown,primary_url,
+  language_code,pricing_model,status,visibility,published_at,updated_at,details_json
 ) VALUES
-  ('legacy-1','free-image-compressor','Free Image Compressor','Compress images online','Compress JPG and PNG images online.',
-   'https://tools.nexaurenstory.com/tools/image-compressor/','published','public','2026-12-10','2026-12-10',
-   '{"cover_image_url":"https://images.example.test/compressor.webp"}'),
-  ('legacy-2','image-tools-for-android-edit-resize-and-convert--774cb173','Image Tools: Edit & Resize','Image editing for Android','Edit, resize and convert images.',
-   'https://apkpure.com/image-tools-edit-resize/com.nexauren.imagetools','published','public','2026-12-07','2026-12-07','{}');
+  ('legacy-1','existing-creator','free-image-compressor','software','Free Image Compressor','Compress images online','Compress JPG and PNG images online.',
+   'Compress JPG and PNG images in your browser.','https://tools.nexaurenstory.com/tools/image-compressor/',
+   'en','free','published','public','2026-12-10','2026-12-10',
+   '{"primary_action_type":"website","cover_image_url":"https://images.example.test/compressor.webp"}'),
+  ('legacy-2','existing-creator','image-tools-for-android-edit-resize-and-convert--774cb173','software','Image Tools: Edit & Resize','Image editing for Android','Edit, resize and convert images.',
+   'An Android app to edit and convert images.','https://apkpure.com/image-tools-edit-resize/com.nexauren.imagetools',
+   'en','unknown','published','public','2026-12-07','2026-12-07',
+   '{"primary_action_type":"install"}');
+
+INSERT INTO discovery_categories(discovery_id,category_id,is_primary)
+VALUES ('legacy-1','technology-apps',1),('legacy-2','technology-apps',1);
+INSERT INTO discovery_tags(discovery_id,tag_id)
+VALUES ('legacy-1','test-tool'),('legacy-2','test-tool');
 
 INSERT INTO discovery_media VALUES
+  ('media-1','discovery','legacy-1','cover','approved',0,'https://images.example.test/compressor.webp'),
   ('media-2','discovery','legacy-2','cover','approved',0,'https://images.example.test/image-tools.webp');
 """)
 
