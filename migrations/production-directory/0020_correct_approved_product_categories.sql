@@ -1,0 +1,22 @@
+-- Correct category assignments for already approved Discover products.
+-- Idempotent: only known listing slugs are changed; approval and public content remain untouched.
+UPDATE directory_sites SET category_slug='business-services',updated_at=CURRENT_TIMESTAMP WHERE slug='every-funding-source-worth-a-founder-s-time-8d418d' AND status='published';
+UPDATE directory_submissions SET category_slug='business-services',updated_at=CURRENT_TIMESTAMP WHERE id IN (SELECT source_submission_id FROM directory_sites WHERE slug='every-funding-source-worth-a-founder-s-time-8d418d' AND status='published' AND source_submission_id IS NOT NULL);
+UPDATE directory_sites SET category_slug='websites-platforms',updated_at=CURRENT_TIMESTAMP WHERE slug='a-global-map-for-pets-and-animal-welfare-d98239' AND status='published';
+UPDATE directory_submissions SET category_slug='websites-platforms',updated_at=CURRENT_TIMESTAMP WHERE id IN (SELECT source_submission_id FROM directory_sites WHERE slug='a-global-map-for-pets-and-animal-welfare-d98239' AND status='published' AND source_submission_id IS NOT NULL);
+UPDATE directory_sites SET category_slug='business-services',updated_at=CURRENT_TIMESTAMP WHERE slug='keep-your-financial-plan-under-your-control-5bafca' AND status='published';
+UPDATE directory_submissions SET category_slug='business-services',updated_at=CURRENT_TIMESTAMP WHERE id IN (SELECT source_submission_id FROM directory_sites WHERE slug='keep-your-financial-plan-under-your-control-5bafca' AND status='published' AND source_submission_id IS NOT NULL);
+UPDATE directory_sites SET category_slug='tools-software',updated_at=CURRENT_TIMESTAMP WHERE slug='free-online-tools-for-pdf-photos-video-cv-038-mo-d37871' AND status='published';
+UPDATE directory_submissions SET category_slug='tools-software',updated_at=CURRENT_TIMESTAMP WHERE id IN (SELECT source_submission_id FROM directory_sites WHERE slug='free-online-tools-for-pdf-photos-video-cv-038-mo-d37871' AND status='published' AND source_submission_id IS NOT NULL);
+UPDATE directory_sites SET category_slug='websites-platforms',updated_at=CURRENT_TIMESTAMP WHERE slug='find-the-right-car-accessories-for-your-drive-fc65da' AND status='published';
+UPDATE directory_submissions SET category_slug='websites-platforms',updated_at=CURRENT_TIMESTAMP WHERE id IN (SELECT source_submission_id FROM directory_sites WHERE slug='find-the-right-car-accessories-for-your-drive-fc65da' AND status='published' AND source_submission_id IS NOT NULL);
+UPDATE directory_sites SET category_slug='websites-platforms',updated_at=CURRENT_TIMESTAMP WHERE slug='carrd-017' AND status='published';
+UPDATE directory_submissions SET category_slug='websites-platforms',updated_at=CURRENT_TIMESTAMP WHERE id IN (SELECT source_submission_id FROM directory_sites WHERE slug='carrd-017' AND status='published' AND source_submission_id IS NOT NULL);
+UPDATE directory_sites SET category_slug='education-resources',updated_at=CURRENT_TIMESTAMP WHERE slug='google-ai-learning-010' AND status='published';
+UPDATE directory_submissions SET category_slug='education-resources',updated_at=CURRENT_TIMESTAMP WHERE id IN (SELECT source_submission_id FROM directory_sites WHERE slug='google-ai-learning-010' AND status='published' AND source_submission_id IS NOT NULL);
+UPDATE directory_sites SET category_slug='design-creativity',updated_at=CURRENT_TIMESTAMP WHERE slug='drawingto3d-drawing-to-3d-model-converter-8d500b' AND status='published';
+UPDATE directory_submissions SET category_slug='design-creativity',updated_at=CURRENT_TIMESTAMP WHERE id IN (SELECT source_submission_id FROM directory_sites WHERE slug='drawingto3d-drawing-to-3d-model-converter-8d500b' AND status='published' AND source_submission_id IS NOT NULL);
+UPDATE directory_sites SET category_slug='design-creativity',updated_at=CURRENT_TIMESTAMP WHERE slug='excalidraw-004' AND status='published';
+UPDATE directory_submissions SET category_slug='design-creativity',updated_at=CURRENT_TIMESTAMP WHERE id IN (SELECT source_submission_id FROM directory_sites WHERE slug='excalidraw-004' AND status='published' AND source_submission_id IS NOT NULL);
+UPDATE directory_sites SET category_slug='design-creativity',updated_at=CURRENT_TIMESTAMP WHERE slug='photopea-001' AND status='published';
+UPDATE directory_submissions SET category_slug='design-creativity',updated_at=CURRENT_TIMESTAMP WHERE id IN (SELECT source_submission_id FROM directory_sites WHERE slug='photopea-001' AND status='published' AND source_submission_id IS NOT NULL);
