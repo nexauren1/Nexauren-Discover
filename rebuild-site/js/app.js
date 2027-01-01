@@ -1,7 +1,7 @@
 import {renderPublic} from "./pages/public.js";
 import {renderStudio} from "./pages/studio.js";
 import {renderAccount} from "./pages/account.js";
-import {publicHeader,footer,toast} from "./components.js";
+import {publicHeader,footer,toast,icon} from "./components.js";
 import {savedIds,saveIds} from "./utils.js";
 import {checkFirebaseAvailability,signInWithGoogle,signInWithEmail,registerWithEmail,sendPasswordReset,getDiscoverToken,signOutDiscover} from "./firebase-auth.js";
 import {initDiscoverAnalytics,recordDiscoverEvent} from "./analytics.js";
@@ -65,16 +65,14 @@ function renderCatalogCard(item,isSponsored=false) {
  const ribbon=textNode("span","live-card-ribbon",isSponsored?(item.test_visual_simulation?"SPONSORED · TEST PREVIEW":"SPONSORED"):item.confidence==="measured"?"MEASURED INTEREST":"APPROVED DISCOVERY");
  artwork.append(ribbon);
  if(isSponsored&&tierName){
-  const seal=textNode("span","live-card-seal "+badge,tierName.toUpperCase());
+  const seal=textNode("span","live-card-seal "+badge,(badge==="diamond"?"◇ ":badge==="gold"?"✦ ":"● ")+tierName.toUpperCase());
   artwork.append(seal);
  }
  const body=document.createElement("div");body.className="card-body";
  const meta=document.createElement("div");meta.className="card-meta";
  const categoryName=(item.category||"Discovery").replaceAll("-"," ");
  meta.append(textNode("span","card-type",categoryName));
- if(isSponsored){
-  meta.append(textNode("span","live-tier-badge "+(badge||"quick"),tierName||"FEATURED"));
- }
+ if(isSponsored)meta.append(textNode("span","live-tier-badge "+(badge||"quick"),tierName||"FEATURED"));
  const save=document.createElement("button");
  save.type="button";save.className="save-button";save.dataset.saveId=siteId;
  save.setAttribute("aria-label","Save "+(item.name||"discovery"));save.setAttribute("aria-pressed","false");save.textContent="♡";
@@ -91,15 +89,19 @@ function renderCatalogCard(item,isSponsored=false) {
  const description=textNode("p","",item.description||"An approved public discovery.");
  const foot=document.createElement("div");foot.className="card-foot";
  foot.append(textNode("span","",isSponsored?"Priority paid placement":"Organic discovery"));
+ const actions=document.createElement("div");actions.className="card-actions";
+ const details=textNode("a","button button-secondary button-small card-action-button","Open listing ↗");
+ details.href=detail;details.setAttribute("aria-label","Open listing for "+(item.name||"discovery"));
+ actions.append(details);
  const destination=safeHttpUrl(item.url);
  if(destination){
-  const outbound=textNode("a","live-outbound-link","Visit website ↗");
+  const outbound=textNode("a","button button-primary button-small card-action-button live-outbound-button","Visit website ↗");
   outbound.href=destination;outbound.target="_blank";outbound.rel="noopener noreferrer";
   outbound.dataset.outboundSiteId=siteId;
   if(campaignId)outbound.dataset.campaignId=campaignId;
-  foot.append(outbound);
+  actions.append(outbound);
  }
- body.append(meta,title,description,foot);
+ body.append(meta,title,description,foot,actions);
  article.append(artwork,body);
  return article;
 }
