@@ -4,7 +4,7 @@ import {renderAccount} from "./pages/account.js?v=20270101-startup-repair-2";
 import {renderAdmin,initAdmin} from "./pages/admin.js?v=20270101-startup-repair-2";
 import {publicHeader,footer,toast} from "./components.js?v=20270101-startup-repair-2";
 import {checkFirebaseAvailability,signInWithGoogle,signInWithEmail,registerWithEmail,sendPasswordReset,getDiscoverToken,signOutDiscover} from "./firebase-auth.js?v=20270101-startup-repair-2";
-import {initDiscoverAnalytics,recordDiscoverEvent} from "./analytics.js?v=20270101-startup-repair-2";
+import {initDiscoverAnalytics,recordDiscoverEvent} from "./analytics.js?v=20270101-firebase-analytics-1";
 
 const app=document.getElementById("app");
 const path=(location.pathname.endsWith("/")?location.pathname:location.pathname+"/").replace(/\/{2,}/g,"/");
