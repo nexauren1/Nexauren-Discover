@@ -16,20 +16,38 @@ INSERT INTO d1_migrations(name) VALUES
   ('0005_owner_bootstrap_gate.sql');
 
 CREATE TABLE discover_users(id TEXT PRIMARY KEY, email TEXT);
-CREATE TABLE creator_profiles(id TEXT PRIMARY KEY, user_id TEXT);
+CREATE TABLE creator_profiles(id TEXT PRIMARY KEY, user_id TEXT, visibility TEXT NOT NULL DEFAULT 'public');
 CREATE TABLE admin_memberships(user_id TEXT PRIMARY KEY, role TEXT);
 CREATE TABLE discoveries(
   id TEXT PRIMARY KEY,
+  creator_id TEXT,
   slug TEXT NOT NULL,
+  item_type TEXT NOT NULL DEFAULT 'software',
   title TEXT NOT NULL,
   tagline TEXT,
   short_description TEXT,
+  description_markdown TEXT NOT NULL DEFAULT '',
   primary_url TEXT,
+  language_code TEXT NOT NULL DEFAULT 'en',
+  pricing_model TEXT NOT NULL DEFAULT 'unknown',
   status TEXT NOT NULL,
   visibility TEXT NOT NULL,
   published_at TEXT,
   updated_at TEXT,
   details_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE discover_categories(
+  id TEXT PRIMARY KEY, slug TEXT NOT NULL, name_en TEXT, name_pt TEXT, is_active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE discovery_categories(
+  discovery_id TEXT NOT NULL, category_id TEXT NOT NULL, is_primary INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE discover_tags(
+  id TEXT PRIMARY KEY, slug TEXT NOT NULL, name_en TEXT, name_pt TEXT
+);
+CREATE TABLE discovery_tags(discovery_id TEXT NOT NULL, tag_id TEXT NOT NULL);
+CREATE TABLE discovery_links(
+  id TEXT PRIMARY KEY, discovery_id TEXT NOT NULL, link_type TEXT NOT NULL, label TEXT, url TEXT, position INTEGER DEFAULT 0
 );
 CREATE TABLE discovery_media(
   id TEXT PRIMARY KEY,
@@ -40,6 +58,10 @@ CREATE TABLE discovery_media(
   position INTEGER NOT NULL DEFAULT 0,
   asset_url TEXT NOT NULL
 );
+INSERT INTO discover_categories(id,slug,name_en,name_pt,is_active)
+VALUES ('technology-apps','technology-apps','Technology & Apps','Tecnologia e aplicações',1);
+INSERT INTO discover_tags(id,slug,name_en,name_pt)
+VALUES ('test-tool','test-tool','Test tool','Ferramenta de teste');
 INSERT INTO discover_users VALUES ('owner-user','owner@example.com');
 INSERT INTO creator_profiles VALUES ('existing-creator','owner-user');
 INSERT INTO admin_memberships VALUES ('owner-user','owner');
