@@ -1,6 +1,7 @@
 import {renderPublic} from "./pages/public.js";
 import {renderStudio} from "./pages/studio.js";
 import {renderAccount} from "./pages/account.js";
+import {renderAdmin,initAdmin} from "./pages/admin.js";
 import {publicHeader,footer,toast} from "./components.js";
 import {savedIds,saveIds} from "./utils.js";
 import {checkFirebaseAvailability,signInWithGoogle,signInWithEmail,registerWithEmail,sendPasswordReset,getDiscoverToken,signOutDiscover} from "./firebase-auth.js";
@@ -8,6 +9,11 @@ import {initDiscoverAnalytics,recordDiscoverEvent} from "./analytics.js";
 
 const app=document.getElementById("app");
 const path=(location.pathname.endsWith("/")?location.pathname:location.pathname+"/").replace(/\/{2,}/g,"/");
+function postLoginDestination(){
+ const next=new URLSearchParams(location.search).get("next")||"";
+ if(next==="/admin/"||next.startsWith("/studio/"))return next;
+ return "/studio/";
+}
 
 function safeHttpUrl(value) {
  try {
@@ -1054,11 +1060,13 @@ async function loadStudioSession() {
 
 function render(){
  let html;
- if(path.startsWith("/studio/")) html=renderStudio(path);
+ if(path==="/admin/") html=renderAdmin();
+ else if(path.startsWith("/studio/")) html=renderStudio(path);
  else if(["/login/","/register/","/forgot-password/","/welcome/"].includes(path)) html='<div class="shell">'+publicHeader("")+renderAccount(path)+footer()+'</div>';
  else html='<div class="shell">'+publicHeader(path)+renderPublic(path)+footer()+'</div>';
  app.innerHTML=html;
  bindGlobal();
+ if(path==="/admin/")void initAdmin();
 }
 function bindGlobal(){
  const menu=document.querySelector("[data-menu-toggle]");
@@ -1124,7 +1132,7 @@ function bindGlobal(){
     "auth/too-many-requests":"Too many attempts. Please try again later.",
     "auth/popup-blocked":"Your browser blocked the Google sign-in window. Try again and allow the sign-in prompt.",
     "auth/popup-closed-by-user":"Google sign-in was not completed. Choose your account and finish signing in.",
-    "auth/unauthorized-domain":"Google sign-in is not authorized for this address yet. Contact the Discover team.",
+    "auth/unauthorized-domain":"Google sign-in is not authorized for this domain yet. Add discover.nexaurenstory.com to Firebase Authentication authorized domains and add https://discover.nexaurenstory.com/__/auth/handler to the Google OAuth redirect URIs.",
     "auth/redirect-uri-mismatch":"Google sign-in needs an authorization update before it can continue. No account changes were made.",
     "auth/operation-not-allowed":"This sign-in method is temporarily unavailable. Please use email sign-in.",
     "auth/network-request-failed":"Connection interrupted. Check your internet connection and try again.",
@@ -1143,7 +1151,7 @@ function bindGlobal(){
   checkFirebaseAvailability().then(result=>{
    if(result?.redirectCompleted||result?.authenticated){
     if(authStatus)authStatus.textContent="Account connected. Opening your workspace…";
-    location.replace("/studio/");
+    location.replace(postLoginDestination());
     return;
    }
    if(authStatus)authStatus.textContent="Sign-in options loaded. Choose the method linked to your account.";
@@ -1174,7 +1182,7 @@ function bindGlobal(){
       setMessage(form,"Your email is not verified yet. A new verification email has been sent. Verify it, then sign in again.");
      }else{
       setMessage(form,"Sign-in verified. Opening Owner Studio…");
-      location.href="/studio/";
+      location.assign(postLoginDestination());
      }
     }
    }catch(error){
@@ -1193,7 +1201,7 @@ function bindGlobal(){
      return;
     }
     button.textContent="Account connected — opening workspace…";
-    location.href="/studio/";
+    location.assign(postLoginDestination());
    }catch(error){
     const form=document.querySelector("[data-auth-form]");
     if(form)setMessage(form,explainAuthError(error),true);
@@ -1423,17 +1431,19 @@ if(legacyRedirects[path]){
  location.replace(legacyRedirects[path]+(query?separator+query:""));
 }else{
  render();
- void loadStudioSession();
- initDiscoverAnalytics(document);
- void loadPublicCategories();
- void loadPublicCatalog();
- void loadRecentProducts();
- void loadPublicListing();
- void completePaypalReturn();
- void loadSavedListings();
- void loadOwnerListingsPage();
- void loadOwnerAnalytics();
- void loadOwnerCampaigns();
- void loadOwnerCompetitors();
- void loadOwnerPayments();
+ if(path!=="/admin/"){
+  void loadStudioSession();
+  initDiscoverAnalytics(document);
+  void loadPublicCategories();
+  void loadPublicCatalog();
+  void loadRecentProducts();
+  void loadPublicListing();
+  void completePaypalReturn();
+  void loadSavedListings();
+  void loadOwnerListingsPage();
+  void loadOwnerAnalytics();
+  void loadOwnerCampaigns();
+  void loadOwnerCompetitors();
+  void loadOwnerPayments();
+ }
 }

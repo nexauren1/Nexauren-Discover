@@ -81,13 +81,21 @@ async function firebaseClient() {
         appId: payload.appId
       }, appName);
     const auth = authSdk.getAuth(app);
-    await authSdk.setPersistence(auth, authSdk.browserLocalPersistence);
+    try {
+      await authSdk.setPersistence(auth, authSdk.browserLocalPersistence);
+    } catch {
+      try {
+        await authSdk.setPersistence(auth, authSdk.browserSessionPersistence);
+      } catch {
+        throw codedError("auth/web-storage-unsupported");
+      }
+    }
 
-    // Resolve both the redirect result and Firebase's persisted auth state.
-    // On mobile browsers getRedirectResult can be null even when Firebase has
-    // restored currentUser, so both paths must be checked before the app boots.
+    // Start observing Firebase before resolving a redirect. Mobile browsers can
+    // restore currentUser even when getRedirectResult returns an empty result.
+    const authStatePromise = waitForInitialAuthState(auth, authSdk, 15000);
     const redirectResult = await authSdk.getRedirectResult(auth);
-    const authStateUser = await waitForInitialAuthState(auth, authSdk);
+    const authStateUser = await authStatePromise;
     const resumedUser = redirectResult?.user || authStateUser || auth.currentUser || null;
     let redirectSession = null;
     if (resumedUser) {
@@ -117,9 +125,10 @@ export async function checkFirebaseAvailability() {
 
 function useGoogleRedirect() {
   const agent = String(globalThis.navigator?.userAgent || "");
-  // Full-page redirect is reserved for embedded browsers that commonly block
-  // OAuth popups. Regular mobile Chrome/Safari uses the popup flow with fallback.
-  return /;\s*wv\)|\bwebview\b|\bfban\b|\bfbav\b|instagram|line\//i.test(agent);
+  // Mobile browsers use the full-page redirect so the account selector and
+  // Firebase callback run in the top-level site instead of a fragile popup.
+  // This also covers embedded browsers that commonly block OAuth popups.
+  return /\bandroid\b|\biphone\b|\bipad\b|\bipod\b|\bmobile\b|;\s*wv\)|\bwebview\b|\bfban\b|\bfbav\b|instagram|line\//i.test(agent);
 }
 
 export async function signInWithGoogle() {
@@ -136,7 +145,7 @@ export async function signInWithGoogle() {
     const result = await authSdk.signInWithPopup(auth, provider);
     return { user: await establishServerSession(result.user) };
   } catch (error) {
-    if (["auth/popup-blocked", "auth/web-storage-unsupported"].includes(error?.code)) {
+    if (["auth/popup-blocked", "auth/web-storage-unsupported", "auth/operation-not-supported-in-this-environment", "auth/cancelled-popup-request"].includes(error?.code)) {
       await authSdk.signInWithRedirect(auth, provider);
       return { redirecting: true };
     }

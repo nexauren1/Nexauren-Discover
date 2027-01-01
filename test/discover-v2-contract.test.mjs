@@ -13,8 +13,7 @@ const publicPages = await readFile(new URL("../rebuild-site/js/pages/public.js",
 const worker = await readFile(new URL("../worker/rebuild-test.js", import.meta.url), "utf8");
 const adminApi = await readFile(new URL("../worker/discover/api.js", import.meta.url), "utf8");
 const unifiedCatalogMigration = await readFile(new URL("../migrations/production-directory/0021_unify_discoveries_public_catalog.sql", import.meta.url), "utf8");
-const adminActivity = await readFile(new URL("../admin-android/app/src/main/java/com/nexauren/admin/MainActivity.kt", import.meta.url), "utf8");
-const adminClient = await readFile(new URL("../admin-android/app/src/main/java/com/nexauren/admin/DiscoverAdminApi.kt", import.meta.url), "utf8");
+const adminPage = await readFile(new URL("../rebuild-site/js/pages/admin.js", import.meta.url), "utf8");
 const favicon96 = await readFile(new URL("../rebuild-site/favicon-96x96.png", import.meta.url));
 const favicon192 = await readFile(new URL("../rebuild-site/favicon-192x192.png", import.meta.url));
 
@@ -249,10 +248,13 @@ test("product detail shows related approved products from the same category", ()
 test("PayPal provider verification is available only through the protected Admin console", () => {
   assert.match(worker, /handleDiscoverApi/);
   assert.match(adminApi, /admin\/payments\/verify-provider/);
-  assert.match(adminActivity, /"payments" to "Pagamentos"/);
-  assert.match(adminActivity, /renderPayments\(\)/);
+  assert.match(adminPage, /verify-paypal/);
+  assert.match(adminPage, /\/payments\/verify-provider/);
+  assert.match(adminPage, /ROLE_ACCESS/);
+  assert.match(adminPage, /data-admin-root/);
+  assert.match(app, /path==="\/admin\/"/);
+  assert.match(app, /initAdmin\(\)/);
   assert.match(api, /admin_access_required/);
-  assert.match(adminClient, /verifyPaypalProvider/);
   assert.doesNotMatch(studio, /data-paypal-verify|Check payment connection/);
 });
 

@@ -176,11 +176,6 @@ function paymentResult(cancelled){
  return pageIntro("PAYMENT STATUS",title,description)+'<main class="container"><section class="auth-wrap"><div class="eyebrow">PAYMENT VERIFICATION</div><div class="auth-note" '+(cancelled?'':'data-paypal-capture-status role="status" aria-live="polite"')+'>'+esc(status)+'</div><div class="detail-actions"><a class="button button-primary" href="/studio/billing/">View billing & payments</a><a class="button button-secondary" href="/studio/campaigns/">Return to campaigns</a></div></section></main>';
 }
 
-function adminPage(){
- return pageIntro("PLATFORM ADMINISTRATION","Restricted administration","Moderation and platform controls are reserved for authorized Nexauren administrators.")+
- '<main class="container"><section class="auth-wrap"><div class="auth-note">This route is restricted. Administration must verify the role on the server for every page and API action.</div><a class="button button-primary" href="/login/">Sign in</a></section></main>';
-}
-
 function notFound(){
  return pageIntro("404","This discovery is off the map","The page may have moved, or the address may be incorrect.")+
    '<main class="container">'+emptyState("⌕","Nothing here yet","Return to Discover and find another starting point.",'<a class="button button-primary" href="/">Back to Discover</a>')+'</main>';
@@ -192,7 +187,6 @@ export function renderPublic(path){
  if(path==="/collections/")return collectionsPage();
  if(path==="/saved/")return savedPage();
  if(path==="/pricing/")return pricing();
- if(path==="/admin/")return adminPage();
  if(path==="/payment/success/")return paymentResult(false);
  if(path==="/payment/cancelled/")return paymentResult(true);
  if(path.startsWith("/checkout/"))return checkoutPage(path.split("/")[2]||"unknown");

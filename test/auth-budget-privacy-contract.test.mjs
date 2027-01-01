@@ -9,6 +9,7 @@ const studio = await readFile(new URL("../rebuild-site/js/pages/studio.js", impo
 const worker = await readFile(new URL("../worker/rebuild-test.js", import.meta.url), "utf8");
 const api = await readFile(new URL("../worker/rebuild/api.js", import.meta.url), "utf8");
 const stagingConfig = JSON.parse(await readFile(new URL("../wrangler.discover-v2-test.jsonc", import.meta.url), "utf8"));
+const productionConfig = JSON.parse(await readFile(new URL("../wrangler.production.jsonc", import.meta.url), "utf8"));
 
 test("Google redirect results are consumed during Firebase initialization", () => {
   assert.match(firebase, /getRedirectResult\(auth\)/);
@@ -20,7 +21,7 @@ test("Google redirect results are consumed during Firebase initialization", () =
 test("blocked Google popup falls back to redirect and never leaves an unexplained loading state", () => {
   assert.match(firebase, /auth\/popup-blocked/);
   assert.match(firebase, /redirectCompleted/);
-  assert.match(app, /location\.replace\("\/studio\/"\)/);
+  assert.match(app, /location\.replace\(postLoginDestination\(\)\)/);
   assert.match(app, /void loadStudioSession\(\)/);
   assert.match(firebase, /auth\/initialization-timeout/);
 });
@@ -114,4 +115,13 @@ test("owner listing category select is populated from the live Discover category
   assert.match(app, /Choose a category/);
   assert.match(studio, /data-owner-category-select required/);
   assert.doesNotMatch(studio, /option value="music-audio"/);
+});
+
+test("production Google OAuth uses the same-origin Firebase helper domain and keeps Admin private", () => {
+  assert.equal(productionConfig.vars.FIREBASE_AUTH_DOMAIN, "discover.nexaurenstory.com");
+  assert.match(firebase, /Start observing Firebase before resolving a redirect/);
+  assert.match(firebase, /browserSessionPersistence/);
+  assert.match(firebase, /\\bandroid\\b/);
+  assert.match(worker, /admin\|studio\|login/);
+  assert.match(app, /postLoginDestination/);
 });

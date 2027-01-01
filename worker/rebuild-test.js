@@ -83,7 +83,7 @@ export default {
     let body=response.body;
     if(url.hostname==="discover.nexaurenstory.com"&&(headers.get("content-type")||"").includes("text/html")){
       let html=await response.text();
-      const privatePage=/^\/(?:studio|login|register|forgot-password|welcome)(?:\/|$)/.test(url.pathname);
+      const privatePage=/^\/(?:admin|studio|login|register|forgot-password|welcome)(?:\/|$)/.test(url.pathname);
       const robots=privatePage?"noindex,nofollow":"index,follow,max-image-preview:large";
       html=html.replace(/<meta name="robots" content="[^"]*">/, '<meta name="robots" content="'+robots+'">');
       html=html.replace(/\s*<link rel="canonical" href="[^"]*">/g,"");

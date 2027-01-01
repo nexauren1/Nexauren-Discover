@@ -68,6 +68,7 @@ jobs:
           node --check rebuild-site/js/firebase-auth.js
           node --check rebuild-site/js/pages/public.js
           node --check rebuild-site/js/pages/studio.js
+          node --check rebuild-site/js/pages/admin.js
           node --test test/discover-v2-contract.test.mjs test/auth-budget-privacy-contract.test.mjs test/paypal-sandbox-contract.test.mjs
 
       - name: Install Wrangler
@@ -156,6 +157,10 @@ jobs:
           const firebase = await get("/api/firebase-config");
           const firebaseJson = await firebase.json().catch(()=>({}));
           if (!firebaseJson.ok || !firebaseJson.configured) failures.push("Firebase runtime configuration is incomplete.");
+          if (firebaseJson.authDomain !== "discover.nexaurenstory.com") failures.push("Production Firebase Auth must use the same-origin helper domain.");
+          const admin = await get("/admin/");
+          const adminHtml = await admin.text();
+          if (!adminHtml.includes("noindex,nofollow")) failures.push("The website Admin route must be private to search engines.");
           const favicon = await get("/favicon.ico");
           const icon = new Uint8Array(await favicon.arrayBuffer());
           if (icon[0]!==0 || icon[1]!==0 || icon[2]!==1 || icon[3]!==0) failures.push("The direct ICO favicon is invalid.");
