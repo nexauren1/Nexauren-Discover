@@ -9,7 +9,6 @@ export function publicHeader(active){
     ["/","Discover"],
     ["/explore/","Explore"],
     ["/collections/","Collections"],
-    ["/saved/","Saved"],
     ["/pricing/","Campaigns"]
   ];
   const isActive=href=>active===href||(href==="/explore/"&&(active.startsWith("/category/")||active.startsWith("/item/")))||(href==="/collections/"&&active.startsWith("/collection/"))||(href==="/pricing/"&&(active.startsWith("/checkout/")||active.startsWith("/payment/")));
@@ -49,7 +48,7 @@ export function pageIntro(eyebrow,title,description){
 
 export function listingCard(item){
   return '<article class="discovery-card"><a class="card-art '+esc(item.art||"")+'" href="/item/'+esc(item.slug)+'/" aria-label="View '+esc(item.name)+'"><span>APPROVED DISCOVERY</span><strong class="card-symbol">'+esc(item.symbol||"N")+'</strong></a>'+
-    '<div class="card-body"><div class="card-meta"><span class="card-type">'+esc(item.category||"Discovery")+'</span><button class="save-button" type="button" data-save-id="'+esc(item.id)+'" aria-label="Save '+esc(item.name)+'" aria-pressed="false">♡</button></div>'+
+    '<div class="card-body"><div class="card-meta"><span class="card-type">'+esc(item.category||"Discovery")+'</span></div>'+
     '<h3><a href="/item/'+esc(item.slug)+'/">'+esc(item.name)+'</a></h3><p>'+esc(item.description||"")+'</p><div class="card-foot"><span>Approved listing</span><span>↗</span></div></div></article>';
 }
 

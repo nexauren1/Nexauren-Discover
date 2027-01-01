@@ -3,7 +3,6 @@ import {renderStudio} from "./pages/studio.js";
 import {renderAccount} from "./pages/account.js";
 import {renderAdmin,initAdmin} from "./pages/admin.js";
 import {publicHeader,footer,toast} from "./components.js";
-import {savedIds,saveIds} from "./utils.js";
 import {checkFirebaseAvailability,signInWithGoogle,signInWithEmail,registerWithEmail,sendPasswordReset,getDiscoverToken,signOutDiscover} from "./firebase-auth.js";
 import {initDiscoverAnalytics,recordDiscoverEvent} from "./analytics.js";
 
@@ -77,17 +76,6 @@ function renderCatalogCard(item,isSponsored=false) {
  if(isSponsored){
   meta.append(textNode("span","live-tier-badge "+(badge||"quick"),tierName||"FEATURED"));
  }
- const save=document.createElement("button");
- save.type="button";save.className="save-button";save.dataset.saveId=siteId;
- save.setAttribute("aria-label","Save "+(item.name||"discovery"));save.setAttribute("aria-pressed","false");save.textContent="♡";
- const ids=savedIds();if(ids.includes(siteId)){save.setAttribute("aria-pressed","true");save.textContent="♥";}
- save.addEventListener("click",()=>{
-  const current=savedIds(),exists=current.includes(siteId);
-  saveIds(exists?current.filter(value=>value!==siteId):current.concat(siteId));
-  save.setAttribute("aria-pressed",String(!exists));save.textContent=exists?"♡":"♥";
-  toast(exists?"Removed from saved discoveries.":"Saved to your library on this device.");
- });
- meta.append(save);
  const title=textNode("h3","");
  const titleLink=textNode("a","",item.name||"Untitled discovery");titleLink.href=detail;title.append(titleLink);
  const description=textNode("p","",item.description||"An approved public discovery.");
@@ -127,15 +115,6 @@ function renderRealListing(listing) {
  if(listing.tagline)content.append(textNode("p","detail-tagline",listing.tagline));
  content.append(textNode("p","",listing.description||""));
  const actions=document.createElement("div");actions.className="detail-actions";
- const save=document.createElement("button");save.type="button";save.className="button button-secondary";save.dataset.saveId=listing.id;save.dataset.campaignId=listing.promotion?.campaign_id||"";save.textContent="♡ Save discovery";
- save.addEventListener("click",()=>{
-  const ids=savedIds(),exists=ids.includes(listing.id);
-  saveIds(exists?ids.filter(id=>id!==listing.id):ids.concat(listing.id));
-  save.textContent=exists?"♡ Save discovery":"♥ Saved";
-  save.setAttribute("aria-pressed",String(!exists));
-  toast(exists?"Removed from saved discoveries.":"Saved to your library on this device.");
- });
- actions.append(save);
  const share=document.createElement("button");share.type="button";share.className="button button-secondary";share.dataset.share="/item/"+listing.slug+"/";share.dataset.shareSiteId=listing.id;share.dataset.campaignId=listing.promotion?.campaign_id||"";share.textContent="Share ↗";
  share.addEventListener("click",async()=>{
   const shareTarget=new URL(share.dataset.share,location.origin);
@@ -344,36 +323,6 @@ async function loadPublicCategories(){
  });
 }
 
-async function loadSavedListings(){
- const target=document.querySelector("[data-saved-list]");
- if(!target)return;
- target.replaceChildren();
- const ids=savedIds();
- if(!ids.length){
-  const empty=textNode("div","catalog-empty","");
-  empty.append(textNode("h3","","Your saved list is empty"));
-  empty.append(textNode("p","","Save a product from Discover and it will appear here on this device."));
-  target.append(empty);target.setAttribute("aria-busy","false");return;
- }
- const results=await Promise.all(ids.slice(0,48).map(async id=>{
-  try{
-   const response=await fetch("/api/listing?id="+encodeURIComponent(id),{headers:{accept:"application/json"},cache:"no-store"});
-   if(!response.ok)return null;
-   const payload=await response.json();return payload?.listing||null;
-  }catch{return null;}
- }));
- results.filter(Boolean).forEach(item=>target.append(renderCatalogCard({
-  id:item.id,site_id:item.id,slug:item.slug,name:item.name,url:item.url,category:item.category,
-  description:item.description,image:item.image,confidence:"approved"
- },false)));
- target.setAttribute("aria-busy","false");
- if(!target.children.length){
-  const empty=textNode("div","catalog-empty","");
-  empty.append(textNode("h3","","Saved products are no longer available"));
-  empty.append(textNode("p","","Some listings may have been removed or hidden. You can explore the catalogue again."));
-  target.append(empty);
- }
-}
 async function loadPublicListing() {
  const match=location.pathname.match(/^\/item\/([^/]+)\/?$/);
  if(!match)return;
@@ -1091,15 +1040,6 @@ function bindGlobal(){
  }
  const studioMenu=document.querySelector("[data-studio-menu]");
  if(studioMenu){studioMenu.addEventListener("click",()=>document.querySelector("[data-studio-sidebar]")?.classList.toggle("open"));}
- document.querySelectorAll("[data-save-id]").forEach(btn=>{
-  const id=btn.dataset.saveId,ids=savedIds(),saved=ids.includes(id);
-  btn.setAttribute("aria-pressed",String(saved));btn.textContent=saved?"♥":"♡";
-  btn.addEventListener("click",()=>{
-   const current=savedIds(),has=current.includes(id),next=has?current.filter(x=>x!==id):current.concat(id);
-   saveIds(next);btn.setAttribute("aria-pressed",String(!has));btn.textContent=has?"♡":"♥";
-   toast(has?"Removed from saved discoveries.":"Saved to your library on this device.");
-  });
- });
  document.querySelectorAll("[data-share]").forEach(btn=>btn.addEventListener("click",async()=>{
   const url=location.origin+(btn.dataset.share.includes("/")?btn.dataset.share:"/collection/"+btn.dataset.share+"/");
   try{if(navigator.share)await navigator.share({title:"Nexauren Discover",url});else if(navigator.clipboard){await navigator.clipboard.writeText(url);toast("Link copied.");}else toast("Copy this page URL from your browser.");}catch{}
@@ -1420,6 +1360,7 @@ function bindGlobal(){
 }
 const legacyRedirects={
  "/search/":"/explore/",
+ "/saved/":"/explore/",
  "/categories/":"/explore/?view=categories",
  "/trending/":"/explore/?sort=trending",
  "/studio/payments/":"/studio/billing/",
@@ -1439,7 +1380,6 @@ if(legacyRedirects[path]){
   void loadRecentProducts();
   void loadPublicListing();
   void completePaypalReturn();
-  void loadSavedListings();
   void loadOwnerListingsPage();
   void loadOwnerAnalytics();
   void loadOwnerCampaigns();

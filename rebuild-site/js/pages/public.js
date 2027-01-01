@@ -88,11 +88,6 @@ function collectionPage(slug){
     '<section class="section catalog-section"><div class="section-head"><div><div class="eyebrow">APPROVED CATALOGUE</div><h2>Explore this topic</h2></div></div><div class="discovery-grid live-catalog-grid" data-catalog-organic data-category-filter="'+esc(item.category)+'" aria-busy="true"></div></section></main>';
 }
 
-function savedPage(){
-  return pageIntro("YOUR LIBRARY","Saved discoveries","Keep useful finds close at hand. Saved items are stored on this device.")+
-    '<main class="container"><div class="saved-library-grid discovery-grid live-catalog-grid" data-saved-list aria-busy="true"></div></main>';
-}
-
 function pricing(){
   const packages=[
     ["quick","QUICK HIGHLIGHT","US$1–4.99","3 days","Basic highlight","No articles"],
@@ -121,10 +116,9 @@ function infoPage(path){
   },
   "/help/":{
    eyebrow:"HELP CENTER",title:"Find your way around Discover",
-   intro:"A practical guide to finding products, saving useful discoveries and managing listings or campaigns.",
+   intro:"A practical guide to finding products and managing listings or campaigns.",
    sections:[
     ["Find a product","Open Explore to search by name, topic or category. Use the filters to narrow the results, then open a listing to review its details."],
-    ["Save a discovery","Select the heart on a listing to keep it in your saved library on this device. Saved items are not synced between devices."],
     ["Submit or manage a product","Open Owner Studio to submit a product for editorial review, check its status or manage an approved listing linked to your verified account."],
     ["Plan and pay for a campaign","Review the package, total budget, promotion period and editorial rewards before continuing. PayPal processes checkout, and a campaign activates only after Discover verifies the payment."]
    ],
@@ -135,7 +129,7 @@ function infoPage(path){
    intro:"This policy explains the information Nexauren Discover handles when people browse the catalogue, create an account, submit a listing or purchase a campaign.",
    sections:[
     ["Information you provide","When you create an account or use Owner Studio, Discover may process your account identifier, verified email address, owner details, listing information, website links, descriptions and messages you submit."],
-    ["Platform activity and analytics","Discover records relevant catalogue activity, such as listing impressions, views and official website clicks, to operate the service and prepare owner reports. Saved discoveries are stored locally on the device used to save them."],
+    ["Platform activity and analytics","Discover records relevant catalogue activity, such as listing impressions, views and official website clicks, to operate the service and prepare owner reports."],
     ["Payments","PayPal processes campaign payments. Discover stores campaign and transaction references, the amount and currency, payment status and verification records needed to reconcile a payment and activate or pause a campaign. Payment credentials are handled by PayPal."],
     ["Service providers and retention","Discover uses service providers for hosting, database operations, account authentication, email delivery and payment processing. Information is retained for as long as it is needed to provide the service, maintain security, resolve disputes and meet applicable obligations."],
     ["Your choices and contact","You may contact Nexauren to request access to, correction of or deletion of personal information, subject to applicable legal and security requirements. Send privacy requests to nexaurenstore@gmail.com."]
@@ -185,7 +179,6 @@ export function renderPublic(path){
  if(path==="/"||path==="")return home();
  if(path==="/explore/")return explore();
  if(path==="/collections/")return collectionsPage();
- if(path==="/saved/")return savedPage();
  if(path==="/pricing/")return pricing();
  if(path==="/payment/success/")return paymentResult(false);
  if(path==="/payment/cancelled/")return paymentResult(true);

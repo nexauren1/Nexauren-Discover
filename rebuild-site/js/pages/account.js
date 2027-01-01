@@ -8,12 +8,12 @@ export function renderAccount(path){
   const mode=isRegister?"register":isForgot?"reset":isWelcome?"welcome":"login";
   const title=isRegister?"Create your account":isForgot?"Reset your password":isWelcome?"Make Discover yours":"Welcome back";
   const intro=isRegister
-    ?"Create a secure account to save useful discoveries and manage products you own."
+    ?"Create a secure account to manage products you own."
     :isForgot
       ?"Enter the email address associated with your Firebase account."
       :isWelcome
         ?"Choose a few interests to shape your discovery experience."
-        :"Sign in to your personal library and Owner Studio.";
+        :"Sign in to manage your products in Owner Studio.";
 
   const fields=isWelcome
     ?'<div class="field"><label>Choose interests</label><div class="tag-list">'+["Technology","AI & Automation","Business","Design","Productivity","Education","Creative Tools"].map(x=>'<label class="tag"><input type="checkbox" value="'+esc(x)+'"> '+esc(x)+'</label>').join("")+'</div></div>'

@@ -14,6 +14,9 @@ const worker = await readFile(new URL("../worker/rebuild-test.js", import.meta.u
 const adminApi = await readFile(new URL("../worker/discover/api.js", import.meta.url), "utf8");
 const unifiedCatalogMigration = await readFile(new URL("../migrations/production-directory/0021_unify_discoveries_public_catalog.sql", import.meta.url), "utf8");
 const adminPage = await readFile(new URL("../rebuild-site/js/pages/admin.js", import.meta.url), "utf8");
+const components = await readFile(new URL("../rebuild-site/js/components.js", import.meta.url), "utf8");
+const accountPages = await readFile(new URL("../rebuild-site/js/pages/account.js", import.meta.url), "utf8");
+const utilities = await readFile(new URL("../rebuild-site/js/utils.js", import.meta.url), "utf8");
 const favicon96 = await readFile(new URL("../rebuild-site/favicon-96x96.png", import.meta.url));
 const favicon192 = await readFile(new URL("../rebuild-site/favicon-192x192.png", import.meta.url));
 
@@ -296,4 +299,14 @@ test("Google mobile sign-in restores Firebase currentUser when the redirect resu
   assert.match(auth, /activeUser\.emailVerified/);
   assert.match(auth, /signInWithPopup/);
   assert.match(auth, /embedded browsers that commonly block/);
+});
+
+test("non-functional heart and local-only saved library are removed from Discover", () => {
+  assert.doesNotMatch(app, /[♡♥]|data-save-id|savedIds|saveIds|loadSavedListings/);
+  assert.doesNotMatch(components, /[♡♥]|data-save-id|save-button|\/saved\//);
+  assert.doesNotMatch(publicPages, /[♡♥]|data-saved-list|savedPage|Select the heart|Saved discoveries|\/saved\//i);
+  assert.doesNotMatch(accountPages, /personal library|save useful discoveries/i);
+  assert.doesNotMatch(utilities, /savedIds|saveIds|nd_saved/);
+  assert.doesNotMatch(adminPage, /metric\("Favorites"|row\.favorites/);
+  assert.match(app, /"\/saved\/":"\/explore\/"/);
 });
