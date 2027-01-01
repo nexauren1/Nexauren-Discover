@@ -933,7 +933,7 @@ async function ensurePaypalWebhook(env, token) {
   } catch {
     throw Object.assign(new Error("paypal_webhook_url_not_configured"), { status: 503, code: "paypal_webhook_url_not_configured" });
   }
-  const productionHostMismatch = config.mode === "live" && /(^|\\.)test\\.|staging|preview/i.test(webhook.hostname);
+  const productionHostMismatch = config.mode === "live" && /(^|\.)test\.|staging|preview/i.test(webhook.hostname);
   if (
     webhook.protocol !== "https:" ||
     canonical.protocol !== "https:" ||
