@@ -2409,3 +2409,148 @@ body:before{
   .featured-showcase{grid-auto-columns:minmax(0,86vw)}
   .featured-showcase>.live-discovery-card{grid-template-columns:minmax(0,1fr) 96px!important}
 }
+
+
+/* Final geometry pass: desktop feature panel and compact directory rows. */
+@media(min-width:761px){
+  .featured-showcase .featured-primary-card{
+    grid-template-rows:202px minmax(0,1fr);
+    min-height:0;
+  }
+  .featured-showcase .featured-primary-card .live-card-art{
+    height:202px;min-height:202px;
+  }
+  .featured-showcase .featured-primary-card .card-body{
+    padding:8px 14px 9px;
+  }
+  .featured-showcase .featured-primary-card .card-badges{
+    min-height:17px;gap:5px;margin:0 0 2px;
+  }
+  .featured-showcase .featured-primary-card .card-badges .live-card-ribbon,
+  .featured-showcase .featured-primary-card .card-badges .live-tier-badge{
+    min-height:17px;padding:3px 7px;font-size:6px;
+  }
+  .featured-showcase .featured-primary-card .card-meta,
+  .featured-showcase .featured-secondary-card .card-meta{display:none!important}
+  .featured-showcase .featured-primary-card .card-body h3{
+    margin:2px 0 3px;font-size:14px;line-height:1.25;
+  }
+  .featured-showcase .featured-primary-card .card-body>p{
+    min-height:24px;font-size:9px;line-height:1.34;-webkit-line-clamp:2;
+  }
+  .featured-showcase .featured-secondary-card .card-badges{min-height:17px}
+  .featured-showcase .featured-secondary-card .card-body h3{margin:3px 0;font-size:12px}
+  .featured-showcase .featured-secondary-card .card-body>p{min-height:24px;font-size:9px}
+  .home-directory-grid .directory-product-card{
+    min-height:124px;
+    grid-template-columns:54px minmax(0,1fr);
+    align-items:center;
+  }
+  .home-directory-grid .directory-product-card .card-body{
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-rows:18px 19px 25px 24px;
+    align-content:start;
+    column-gap:4px;row-gap:0;
+    padding:0 0 0 8px;
+  }
+  .home-directory-grid .directory-product-card .card-badges{display:none!important}
+  .home-directory-grid .directory-product-card .card-meta{
+    grid-column:1 / -1;grid-row:1;
+    min-height:18px;display:flex;align-items:center;
+  }
+  .home-directory-grid .directory-product-card .save-button{
+    width:19px;height:19px;font-size:11px;
+  }
+  .home-directory-grid .directory-product-card .card-body h3{
+    grid-column:1 / -1;grid-row:2;
+    margin:2px 0 3px;font-size:12px;line-height:1.25;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .home-directory-grid .directory-product-card .card-body>p{
+    grid-column:1 / -1;grid-row:3;
+    min-height:0;margin:0;font-size:9px;line-height:1.35;
+    -webkit-line-clamp:2;
+  }
+  .home-directory-grid .directory-product-card .card-foot{
+    grid-column:1;grid-row:4;align-self:end;
+    margin:3px 0 0;padding:0;border:0;
+  }
+  .home-directory-grid .directory-product-card .card-actions{
+    grid-column:2;grid-row:4;align-self:end;justify-content:flex-end;
+    margin:3px 0 0;
+  }
+  .home-directory-grid .directory-product-card .card-actions .card-action-button:first-child{display:none}
+  .home-directory-grid .directory-product-card .card-actions .live-outbound-button{
+    min-height:23px;padding:0 8px;font-size:8px;
+  }
+}
+@media(max-width:760px){
+  .featured-showcase>.live-discovery-card{
+    grid-template-columns:minmax(0,1fr) 100px!important;
+    grid-template-rows:100px!important;
+    min-height:100px;
+  }
+  .featured-showcase .featured-primary-card .live-card-art,
+  .featured-showcase .featured-secondary-card .live-card-art,
+  .featured-showcase>.featured-primary-card:only-child .live-card-art{
+    grid-column:2!important;grid-row:1!important;
+    height:100px;min-height:100px;
+  }
+  .featured-showcase .featured-primary-card .card-body,
+  .featured-showcase .featured-secondary-card .card-body,
+  .featured-showcase>.featured-primary-card:only-child .card-body{
+    grid-column:1!important;grid-row:1!important;padding:8px 9px;
+  }
+  .featured-showcase .card-meta{display:none!important}
+  .featured-showcase .card-badges{min-height:15px;margin-bottom:3px}
+  .featured-showcase .card-badges .live-card-ribbon,
+  .featured-showcase .card-badges .live-tier-badge{min-height:15px;font-size:5.5px;padding:3px 5px}
+  .featured-showcase .card-body h3,
+  .featured-showcase .featured-primary-card .card-body h3,
+  .featured-showcase .featured-secondary-card .card-body h3{
+    margin:3px 0 2px;font-size:10.5px;line-height:1.2;
+  }
+  .featured-showcase .card-body>p,
+  .featured-showcase .featured-primary-card .card-body>p,
+  .featured-showcase .featured-secondary-card .card-body>p{
+    font-size:7.5px;line-height:1.32;-webkit-line-clamp:2;
+  }
+  .home-directory-grid .directory-product-card{
+    min-height:82px;
+    grid-template-columns:47px minmax(0,1fr);
+    align-items:center;
+  }
+  .home-directory-grid .directory-product-card .card-body{
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-rows:16px 15px minmax(10px,auto) 20px;
+    column-gap:3px;row-gap:0;
+    align-content:start;
+    padding:0 0 0 7px;
+  }
+  .home-directory-grid .directory-product-card .card-meta{
+    grid-column:1 / -1;grid-row:1;
+    min-height:16px;display:flex;align-items:center;
+  }
+  .home-directory-grid .directory-product-card .save-button{width:18px;height:18px;font-size:10px}
+  .home-directory-grid .directory-product-card .card-body h3{
+    grid-column:1 / -1;grid-row:2;
+    margin:1px 0 2px;font-size:10px;line-height:1.2;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .home-directory-grid .directory-product-card .card-body>p{
+    grid-column:1 / -1;grid-row:3;
+    min-height:0;margin:0;font-size:8px;line-height:1.3;
+    -webkit-line-clamp:1;
+  }
+  .home-directory-grid .directory-product-card .card-foot{display:none!important}
+  .home-directory-grid .directory-product-card .card-actions{
+    grid-column:2;grid-row:4;align-self:end;justify-content:flex-end;
+    margin:2px 0 0;
+  }
+  .home-directory-grid .directory-product-card .card-actions .card-action-button:first-child{display:none}
+  .home-directory-grid .directory-product-card .card-actions .live-outbound-button{
+    min-height:20px;padding:0 7px;font-size:7px;
+  }
+}
