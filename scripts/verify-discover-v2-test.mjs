@@ -274,7 +274,7 @@ try {
     throw new Error("Mobile Featured card must be compact and horizontal with its image on the right: "+JSON.stringify(mobileFeatureMetrics));
   }
   const mobileHomeGridMetrics = await page.evaluate(() => {
-    const columns=selector=>getComputedStyle(document.querySelector(selector)).gridTemplateColumns.split(/\\s+/).filter(Boolean).length;
+    const columns=selector=>getComputedStyle(document.querySelector(selector)).gridTemplateColumns.trim().split(" ").filter(Boolean).length;
     const heading=document.querySelector(".directory-heading");
     const sort=document.querySelector(".directory-sort");
     const title=heading?.querySelector("h2");
