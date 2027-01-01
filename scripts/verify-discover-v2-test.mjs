@@ -84,6 +84,10 @@ try {
     };
   });
   console.log("MOBILE_VISUAL_DIAGNOSTIC " + JSON.stringify(visualMetrics));
+  const sponsoredPhoto = page.locator(".sponsored-discovery-card .live-card-art img").first();
+  await sponsoredPhoto.scrollIntoViewIfNeeded();
+  await page.waitForFunction(img => img.complete && img.naturalWidth > 0,
+    await sponsoredPhoto.elementHandle(), { timeout: 15000 }).catch(() => null);
   const sponsoredArtwork = await page.locator(".sponsored-discovery-card").first().evaluate(card => {
     const photo = card.querySelector(".live-card-art");
     const image = photo?.querySelector("img");
@@ -93,7 +97,8 @@ try {
       badgeVisibleOutsidePhoto: !!badge && !badge.closest(".live-card-art"),
       badgeText: badge?.textContent.trim() || "",
       imageFit: image ? getComputedStyle(image).objectFit : "missing",
-      imageVisible: !!image && getComputedStyle(image).display !== "none",
+      imageVisible: !!image && getComputedStyle(image).display !== "none" && image.complete && image.naturalWidth > 0,
+      imageNaturalWidth: image?.naturalWidth || 0,
       before: photo ? getComputedStyle(photo, "::before").display : "missing",
       after: photo ? getComputedStyle(photo, "::after").display : "missing"
     };
