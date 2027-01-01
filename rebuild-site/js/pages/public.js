@@ -11,31 +11,37 @@ function catalogSection(title,description,kind="organic"){
 }
 
 function home(){
-  const categoryLinks=categories.slice(0,6).map(category=>
-    '<a class="chip" href="/category/'+esc(category.slug)+'/">'+esc(category.name)+'</a>'
-  ).join("");
-  return '<main>'+
-    '<section class="hero container"><div class="hero-copy">'+
-      '<div class="eyebrow">A more intentional way to explore</div>'+
-      '<h1>Discover<br><span>something better.</span></h1>'+
-      '<p>Find useful products, thoughtful tools, independent businesses and ideas worth knowing. Less noise. More discoveries that help you move forward.</p>'+
-      '<form class="hero-search" action="/explore/" method="get" role="search">'+
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4"/><path d="m16 16 4.2 4.2"/></svg>'+
-        '<input name="q" type="search" placeholder="Search products, tools and businesses…" aria-label="Search Discover">'+
-        '<button class="button button-primary">Explore <span>↗</span></button>'+
+  const categoryChips='<a class="home-category-chip active" href="/explore/">All Tools</a>'+
+    categories.slice(0,7).map(category=>'<a class="home-category-chip" href="/category/'+esc(category.slug)+'/">'+esc(category.name)+'</a>').join("");
+  const sortLinks=[
+    ["trending","Trending"],
+    ["newest","Newest"],
+    ["recommended","Recommended"]
+  ].map(([value,label],index)=>'<a class="directory-sort-link '+(index===0?'active':'')+'" href="/?sort='+value+'" data-home-sort="'+value+'">'+label+'</a>').join("");
+  return '<main class="discover-home container">'+
+    '<section class="home-discovery-tools" aria-label="Search and browse products">'+
+      '<form class="home-searchbar" action="/explore/" method="get" role="search">'+
+        '<span class="home-search-icon">'+icon("search")+'</span>'+
+        '<input name="q" type="search" placeholder="Search tools, projects, products…" aria-label="Search tools, projects and products">'+
+        '<button class="home-search-submit" type="submit">Search '+icon("arrow")+'</button>'+
       '</form>'+
-      '<form class="home-filter-panel" action="/explore/" method="get" aria-label="Quick catalogue filters"><label><span>Category</span><select name="category" data-category-select><option value="">All categories</option>'+categories.map(item=>'<option value="'+esc(item.slug)+'">'+esc(item.name)+'</option>').join("")+'</select></label><label><span>Sort</span><select name="sort"><option value="recommended">Recommended</option><option value="trending">Rising interest</option><option value="newest">Newest</option></select></label><button class="button button-secondary">Apply filters ↗</button></form>'+
-      '<div class="home-filter-row"><span>Popular categories</span>'+categoryLinks+'</div>'+
-      '<div class="hero-proof"><span class="proof-icon">✓</span> Useful over viral · Verified listings · Clear sponsored labels</div>'+
-    '</div><div class="hero-visual" aria-label="Nexauren Discover artwork"><div class="hero-scene"><img class="hero-scene-backdrop" src="/images/discover-hero.webp" alt="" loading="eager" fetchpriority="high" decoding="async"><div class="hero-scene-shade"></div><div class="hero-scene-orbit orbit-one"></div><div class="hero-scene-orbit orbit-two"></div><img class="hero-rocket" src="/images/discover-rocket.svg" alt="" loading="eager" decoding="async"><div class="hero-scene-caption"><span class="hero-caption-mark"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5L12 3Z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/></svg></span><span><strong>Discover what moves you forward.</strong><small>Useful finds. Independent ideas. Clear choices.</small></span></div></div><div class="hero-float-note hero-float-top"><span class="hero-note-icon"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-3.8 8-10V5l-8-3-8 3v7c0 6.2 8 10 8 10Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg></span><span><strong>Verified discoveries</strong><small>Reviewed before they appear</small></span></div><div class="hero-float-note hero-float-bottom"><span class="hero-note-icon"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5L12 3Z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/></svg></span><span><strong>Promoted transparently</strong><small>Every paid highlight is labelled</small></span></div></div></section>'+
-    '<div class="container signal-row"><div><b>01</b> Useful over viral</div><div><b>02</b> New voices welcome</div><div><b>03</b> Clear sponsored labels</div><div class="signal-end">MADE FOR THE CURIOUS ✳</div></div>'+
-    catalogSection("Featured discoveries","Paid campaigns appear first in this clearly labelled priority space.","featured")+
-    catalogSection("Explore the catalogue","Approved products ranked by measured interest, quality and relevance.","organic")+
-    '<section class="section container"><div class="section-head"><div><div class="eyebrow">BROWSE THE CATALOGUE</div><h2>Explore by category</h2><p>Choose a subject and find products that fit.</p></div><a class="text-link" href="/explore/">All discoveries ↗</a></div>'+
+      '<nav class="home-category-rail" aria-label="Browse categories">'+categoryChips+'</nav>'+
+    '</section>'+
+    '<section class="home-featured-section" aria-labelledby="featured-today-title">'+
+      '<div class="home-section-heading"><div><span class="home-section-kicker">SPONSORED · CLEARLY LABELLED</span><h1 id="featured-today-title">Featured Today</h1></div><span class="home-section-note">Paid highlights · Maximum priority</span></div>'+
+      '<div class="featured-showcase" data-catalog-featured aria-busy="true"></div>'+
+    '</section>'+
+    '<section class="home-directory-section" aria-labelledby="explore-directory-title">'+
+      '<div class="home-section-heading directory-heading"><div><span class="home-section-kicker">THE DISCOVER DIRECTORY</span><h2 id="explore-directory-title" data-catalog-count>Explore Directory</h2><p>Useful tools, independent products and projects worth knowing.</p></div>'+
+      '<nav class="directory-sort" aria-label="Sort directory">'+sortLinks+'</nav></div>'+
+      '<div class="discovery-grid live-catalog-grid home-directory-grid" data-catalog-organic aria-busy="true"></div>'+
+      '<div class="home-directory-more"><a class="button button-secondary" href="/explore/">Explore all discoveries '+icon("arrow")+'</a></div>'+
+    '</section>'+
+    '<section class="home-browse-section" id="categories"><div class="home-section-heading"><div><span class="home-section-kicker">BROWSE THE DIRECTORY</span><h2>Explore Categories</h2></div><a class="home-quiet-link" href="/explore/">All categories '+icon("arrow")+'</a></div>'+
       '<div class="category-grid" data-category-grid>'+categories.slice(0,8).map(categoryCard).join("")+'</div></section>'+
-    '<section class="section container"><div class="section-head"><div><div class="eyebrow">CURATED STARTING POINTS</div><h2>Explore a collection</h2><p>Useful themes that make the catalogue easier to navigate.</p></div><a class="text-link" href="/collections/">All collections ↗</a></div>'+
+    '<section class="home-collections-section"><div class="home-section-heading"><div><span class="home-section-kicker">CURATED STARTING POINTS</span><h2>Collections</h2></div><a class="home-quiet-link" href="/collections/">All collections '+icon("arrow")+'</a></div>'+
       '<div class="collection-grid">'+collections.slice(0,3).map((item,index)=>'<a class="editorial-card" href="/collection/'+esc(item.slug)+'/"><div class="editorial-art"><span>COLLECTION · 0'+(index+1)+'</span><strong>'+esc(item.title)+'</strong></div><div class="editorial-card-body"><h3>'+esc(item.title)+'</h3><p>'+esc(item.desc)+'</p><span class="button button-secondary button-small editorial-cta">Explore collection ↗</span></div></a>').join("")+'</div></section>'+
-    '<section class="container promo-band"><div><div class="eyebrow">FOR MAKERS, FOUNDERS & TEAMS</div><h2>Built something worth discovering?</h2><p>Claim your listing, understand your performance and promote it with transparent campaign options.</p></div><a class="button button-primary" href="/studio/">Open Owner Studio ↗</a></section>'+
+    '<section class="container promo-band"><div><div class="eyebrow">FOR MAKERS, FOUNDERS & TEAMS</div><h2>Built something worth discovering?</h2><p>Submit your project, manage your listing and promote it with transparent campaign options.</p></div><a class="button button-primary" href="/studio/listings/new/">Submit a project '+icon("arrow")+'</a></section>'+
   '</main>';
 }
 
