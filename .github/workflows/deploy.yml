@@ -52,7 +52,9 @@ jobs:
           test -s rebuild-site/js/analytics.js
           test -s rebuild-site/favicon.svg
           test -s rebuild-site/favicon.ico
+          test -s rebuild-site/favicon-96x96.png
           test -s rebuild-site/brand-icon.png
+          grep -Fq 'href="https://discover.nexaurenstory.com/favicon-96x96.png"' rebuild-site/index.html
           test -s worker/rebuild-test.js
           test -s worker/rebuild/api.js
           grep -Fq 'name="robots" content="noindex,nofollow"' rebuild-site/index.html
@@ -118,6 +120,9 @@ jobs:
           if (!html.includes("Discover something better") || html.includes("noindex,nofollow")) {
             failures.push("The public Explore app shell is missing or marked noindex.");
           }
+          if (!html.includes('<link rel="icon" type="image/png" sizes="96x96" href="https://discover.nexaurenstory.com/favicon-96x96.png">')) {
+            failures.push("The public Explore homepage does not declare the stable Google Search PNG favicon.");
+          }
           const health = await get("/api/health");
           const healthJson = await health.json().catch(()=>({}));
           if (!healthJson.ok) failures.push("The production API health check failed.");
@@ -164,6 +169,16 @@ jobs:
           const favicon = await get("/favicon.ico");
           const icon = new Uint8Array(await favicon.arrayBuffer());
           if (icon[0]!==0 || icon[1]!==0 || icon[2]!==1 || icon[3]!==0) failures.push("The direct ICO favicon is invalid.");
+          const faviconPng = await get("/favicon-96x96.png");
+          const pngType = String(faviconPng.headers.get("content-type")||"").toLowerCase();
+          const png = new Uint8Array(await faviconPng.arrayBuffer());
+          const pngSignature = [137,80,78,71,13,10,26,10];
+          const pngValid = png.length>=24 && pngSignature.every((byte,index)=>png[index]===byte);
+          const pngWidth = pngValid ? new DataView(png.buffer,png.byteOffset,png.byteLength).getUint32(16) : 0;
+          const pngHeight = pngValid ? new DataView(png.buffer,png.byteOffset,png.byteLength).getUint32(20) : 0;
+          if (!pngType.includes("image/png") || !pngValid || pngWidth<48 || pngWidth!==pngHeight) {
+            failures.push("The direct Google Search PNG favicon is not a crawlable square image of at least 48px.");
+          }
           const robots = await get("/robots.txt");
           const robotsText = await robots.text();
           if (!robotsText.includes("Allow: /") || robotsText.includes("Disallow: /\n")) failures.push("robots.txt blocks public indexing.");
