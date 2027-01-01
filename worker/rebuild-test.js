@@ -1,5 +1,6 @@
 import { handleRebuildApi, reconcilePendingPaypalCaptures } from "./rebuild/api.js";
 import { handleDiscoverApi } from "./discover/api.js";
+import { handleSitemapRoute, getProductSlug, legacyProductSlug, findLegacyProductDestination, getPublicProduct, isSocialCrawler, renderProductPrerender, injectProductPrerender, applyProductMetadata, applySiteMetadata, missingProductResponse } from "./seo.js";
 
 const security = {
   "X-Content-Type-Options":"nosniff",
@@ -56,6 +57,21 @@ export default {
       return await proxyFirebaseAuth(request,env);
     }
     if((url.pathname==="/"||url.pathname==="")&&(request.method==="GET"||request.method==="HEAD")){ return Response.redirect(new URL("/explore/",request.url),301); }
+
+    if(url.pathname==="/explore"&&(request.method==="GET"||request.method==="HEAD")){
+      return Response.redirect(new URL("/explore/"+url.search,request.url),301);
+    }
+    const legacySlug=legacyProductSlug(url.pathname);
+    if(legacySlug&&(request.method==="GET"||request.method==="HEAD")){
+      const destination=await findLegacyProductDestination(env,legacySlug);
+      return Response.redirect(new URL(destination+url.search,request.url),301);
+    }
+    const productSlug=getProductSlug(url.pathname);
+    if(productSlug&&!url.pathname.endsWith("/")&&(request.method==="GET"||request.method==="HEAD")){
+      return Response.redirect(new URL("/item/"+encodeURIComponent(productSlug)+"/"+url.search,request.url),301);
+    }
+    const sitemapResponse=await handleSitemapRoute(request,env,url.pathname);
+    if(sitemapResponse)return sitemapResponse;
     if(url.pathname==="/__health"||url.pathname==="/api/health"||url.pathname==="/api/status"){
       return json({ok:true});
     }
@@ -84,15 +100,24 @@ export default {
     if(url.hostname==="discover.nexaurenstory.com"&&(headers.get("content-type")||"").includes("text/html")){
       let html=await response.text();
       const privatePage=/^\/(?:admin|studio|login|register|forgot-password|welcome)(?:\/|$)/.test(url.pathname);
-      const robots=privatePage?"noindex,nofollow":"index,follow,max-image-preview:large";
-      html=html.replace(/<meta name="robots" content="[^"]*">/, '<meta name="robots" content="'+robots+'">');
+      const canonical="https://discover.nexaurenstory.com"+url.pathname;
       html=html.replace(/\s*<link rel="canonical" href="[^"]*">/g,"");
-      if(!privatePage){
-        const canonical="https://discover.nexaurenstory.com"+url.pathname;
-        html=html.replace("</head>", '<link rel="canonical" href="'+canonical+'"><meta property="og:url" content="'+canonical+'"></head>');
+      const slug=getProductSlug(url.pathname);
+      if(!privatePage&&slug){
+        const product=await getPublicProduct(env,slug);
+        if(!product)return missingProductResponse();
+        html=applyProductMetadata(html,product,canonical);
+        if(isSocialCrawler(request.headers.get("user-agent")||"")){
+          const markup=await renderProductPrerender(env,product);
+          html=injectProductPrerender(html,markup);
+        }
+      }else{
+        html=applySiteMetadata(html,canonical,privatePage);
       }
       body=html;
+      const robots=privatePage?"noindex,nofollow":"index,follow,max-image-preview:large";
       headers.set("X-Robots-Tag",robots);
+      headers.set("Cache-Control",privatePage?"no-store":"public, max-age=300, s-maxage=600");
     }
     return new Response(body,{status:response.status,statusText:response.statusText,headers});
   }
