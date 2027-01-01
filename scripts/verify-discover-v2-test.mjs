@@ -139,14 +139,26 @@ try {
     };
   });
   console.log("DESKTOP_LAYOUT_DIAGNOSTIC " + JSON.stringify(desktopMetrics));
-  if (desktopMetrics.contentWidth < 1100 || desktopMetrics.contentWidth > 1200 ||
-      desktopMetrics.headerWidth < 1100 || desktopMetrics.headerWidth > 1200 ||
+  const featuredDesktopCards = await desktopPage.locator(".featured-showcase>.live-discovery-card").evaluateAll(cards =>
+    cards.map(card => ({
+      type:card.classList.contains("sponsored-discovery-card")?"sponsored":"organic",
+      label:card.querySelector(".live-card-ribbon")?.textContent.trim()||"",
+      destination:card.querySelector(".live-outbound-button")?.getAttribute("href")||""
+    }))
+  );
+  console.log("DESKTOP_FEATURED_CARDS_DIAGNOSTIC "+JSON.stringify(featuredDesktopCards));
+  if(featuredDesktopCards.filter(card=>card.type==="organic").some(card=>card.label!=="ORGANIC PICK") ||
+     featuredDesktopCards.some(card=>!card.destination)) {
+    throw new Error("Featured cards must use real destinations and clearly label organic picks: "+JSON.stringify(featuredDesktopCards));
+  }
+  if (desktopMetrics.contentWidth < 950 || desktopMetrics.contentWidth > 1030 ||
+      desktopMetrics.headerWidth < 950 || desktopMetrics.headerWidth > 1030 ||
       !desktopMetrics.desktopNavVisible || !desktopMetrics.searchVisible ||
       desktopMetrics.searchAction !== "/explore/" ||
       desktopMetrics.submitHref !== "/studio/listings/new/" ||
       desktopMetrics.featuredColumns !== 2 ||
       desktopMetrics.featuredPrimary.height < 260 || desktopMetrics.featuredPrimary.height > 330 ||
-      desktopMetrics.featuredPrimary.artHeight < 190 || desktopMetrics.featuredPrimary.artHeight > 240 ||
+      desktopMetrics.featuredPrimary.artHeight < 140 || desktopMetrics.featuredPrimary.artHeight > 165 ||
       desktopMetrics.directoryColumns !== 3 ||
       desktopMetrics.directoryCard.height < 115 || desktopMetrics.directoryCard.height > 140 ||
       desktopMetrics.directoryCard.titleSize < 11 ||

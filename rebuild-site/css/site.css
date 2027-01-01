@@ -2554,3 +2554,49 @@ body:before{
     min-height:20px;padding:0 7px;font-size:7px;
   }
 }
+
+
+/* Desktop width and visual proportions aligned to the supplied reference. */
+@media(min-width:761px){
+  .public-header{width:min(990px,82vw)}
+  .discover-home.container{width:min(990px,82vw);max-width:990px}
+  .featured-showcase{
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    grid-template-rows:repeat(2,minmax(134px,1fr));
+  }
+  .featured-showcase .featured-primary-card{
+    grid-template-rows:150px minmax(0,1fr);
+  }
+  .featured-showcase .featured-primary-card .live-card-art{
+    height:150px;min-height:150px;
+  }
+  .featured-showcase .featured-primary-card .card-body{
+    padding:8px 14px 9px;
+  }
+  .featured-showcase .featured-secondary-card .live-card-art{
+    min-height:134px;
+  }
+  .featured-showcase .featured-secondary-card .card-body{
+    padding:10px 12px;
+  }
+  .featured-showcase .featured-invite-card{
+    grid-column:2;grid-row:2;min-height:0;
+    padding:13px 16px;gap:6px;border-radius:12px;
+    justify-content:center;
+  }
+  .featured-showcase .featured-invite-card>strong{
+    max-width:290px;font-size:15px;line-height:1.22;
+  }
+  .featured-showcase .featured-invite-card>p{font-size:9px;line-height:1.4}
+  .featured-showcase .featured-invite-actions{gap:10px;margin-top:0}
+  .featured-showcase .featured-invite-actions .button{min-height:27px;padding:0 9px;font-size:7px}
+  .featured-showcase .featured-invite-link{font-size:8px}
+  .home-directory-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:1120px) and (min-width:761px){
+  .public-header{width:calc(100% - 48px)}
+  .discover-home.container{width:calc(100% - 48px)}
+}
+@media(max-width:760px){
+  .featured-showcase .featured-invite-card{display:none!important}
+}

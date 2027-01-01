@@ -212,28 +212,48 @@ async function loadPublicCatalog() {
   featuredGrids.forEach(target=>{
    target.replaceChildren();
    target.setAttribute("aria-busy","false");
+   const showcase=target.classList.contains("featured-showcase");
+   const usedIds=new Set();
+   let position=0;
    if(featured.length){
-    featured.forEach((item,index)=>{
+    featured.forEach(item=>{
      const card=renderCatalogCard(item,true);
-     if(target.classList.contains("featured-showcase")){
-      card.classList.add(index===0?"featured-primary-card":"featured-secondary-card");
-      card.dataset.featuredPosition=String(index+1);
+     if(showcase){
+      card.classList.add(position===0?"featured-primary-card":"featured-secondary-card");
+      card.dataset.featuredPosition=String(position+1);
      }
      target.append(card);
+     usedIds.add(item.site_id||item.id||"");
+     position++;
     });
-    if(target.classList.contains("featured-showcase")&&featured.length<3){
-     const invite=document.createElement("aside");
-     invite.className="featured-invite-card";
-     invite.append(textNode("span","featured-invite-kicker","YOUR PROJECT, NEXT"));
-     invite.append(textNode("strong","","Put a useful discovery in the spotlight."));
-     invite.append(textNode("p","","Submit your product for review or explore the campaign options."));
-     const actions=document.createElement("div");actions.className="featured-invite-actions";
-     const submit=textNode("a","button button-primary button-small","Submit a project ↗");submit.href="/studio/listings/new/";
-     const packages=textNode("a","featured-invite-link","Promotion options");packages.href="/pricing/";
-     actions.append(submit,packages);invite.append(actions);
-     target.append(invite);
-    }
-   }else{
+   }
+   // Fill unused Featured positions with real organic listings, clearly marked as organic.
+   if(showcase && position<2){
+    const organicPicks=organic.filter(item=>!usedIds.has(item.site_id||item.id||"")).slice(0,2-position);
+    organicPicks.forEach(item=>{
+     const card=renderCatalogCard(item,false);
+     card.classList.add(position===0?"featured-primary-card":"featured-secondary-card","featured-organic-card");
+     card.dataset.featuredPosition=String(position+1);
+     const ribbon=card.querySelector(".live-card-ribbon");
+     if(ribbon)ribbon.textContent="ORGANIC PICK";
+     target.append(card);
+     usedIds.add(item.site_id||item.id||"");
+     position++;
+    });
+   }
+   if(showcase && position<3){
+    const invite=document.createElement("aside");
+    invite.className="featured-invite-card";
+    invite.append(textNode("span","featured-invite-kicker","YOUR PROJECT, NEXT"));
+    invite.append(textNode("strong","","Put a useful discovery in the spotlight."));
+    invite.append(textNode("p","","Submit your product for review or explore the campaign options."));
+    const actions=document.createElement("div");actions.className="featured-invite-actions";
+    const submit=textNode("a","button button-primary button-small","Submit a project ↗");submit.href="/studio/listings/new/";
+    const packages=textNode("a","featured-invite-link","Promotion options");packages.href="/pricing/";
+    actions.append(submit,packages);invite.append(actions);
+    target.append(invite);
+   }
+   if(!target.children.length){
     const empty=textNode("div","featured-empty","");
     empty.append(textNode("strong","","Featured products will appear here"));
     empty.append(textNode("p","","Approved paid campaigns are shown first. There are no active paid placements for this filter yet."));
