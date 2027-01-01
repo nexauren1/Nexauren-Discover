@@ -66,9 +66,9 @@ test("campaign planner uses US$1–50 and renders package rewards", () => {
   assert.match(app, /getDiscoverToken/);
 });
 
-test("homepage exposes stable root favicon URLs and staging stays noindex", () => {
-  assert.match(index, /rel="icon" href="\/favicon\.ico"/);
-  assert.match(index, /rel="icon" type="image\/svg\+xml" href="\/favicon\.svg"/);
+test("homepage exposes one stable Google Search PNG favicon and staging stays noindex", () => {
+  assert.match(index, /rel="icon" type="image\/png" sizes="96x96" href="https:\/\/discover\.nexaurenstory\.com\/favicon-96x96\.png"/);
+  assert.doesNotMatch(index, /rel="icon"[^>]+favicon\.(?:ico|svg)/);
   assert.match(index, /name="robots" content="noindex,nofollow"/);
 });
 
@@ -152,8 +152,10 @@ test("paid product detail shows its verified promotion badge and attribution", (
 test("favicon raster assets exist and are declared by the homepage", () => {
   assert.equal(favicon96.subarray(1, 4).toString("ascii"), "PNG");
   assert.equal(favicon192.subarray(1, 4).toString("ascii"), "PNG");
-  assert.ok(index.includes('sizes="96x96" href="/favicon-96x96.png"'));
+  assert.ok(index.includes('rel="icon" type="image/png" sizes="96x96" href="https://discover.nexaurenstory.com/favicon-96x96.png"'));
   assert.ok(index.includes('sizes="192x192" href="/favicon-192x192.png"'));
+  assert.equal(favicon96.readUInt32BE(16), favicon96.readUInt32BE(20));
+  assert.ok(favicon96.readUInt32BE(16) >= 48);
 });
 
 test("Owner Studio exposes Firebase account state and sign-out", () => {
