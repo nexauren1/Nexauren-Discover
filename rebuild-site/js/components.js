@@ -56,7 +56,7 @@ export function publicHeader(active){
       '<div class="header-actions">'+
         '<a class="header-search" href="/explore/" aria-label="Search Discover">'+icon("search")+'<span>Search</span><kbd>/</kbd></a>'+
         '<a class="button button-small button-secondary owner-entry" href="/studio/">Owner Studio '+icon("arrow")+'</a>'+
-        '<button class="mobile-menu" type="button" data-menu-toggle aria-label="Open navigation menu" aria-expanded="false" aria-controls="discover-mobile-menu"><span></span><span></span></button>'+
+        '<button class="mobile-menu" type="button" data-menu-toggle aria-label="Open navigation menu" aria-expanded="false" aria-controls="discover-mobile-menu"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>'+
       '</div>'+
     '</header>'+
     '<div class="mobile-menu-layer" data-mobile-menu hidden>'+
