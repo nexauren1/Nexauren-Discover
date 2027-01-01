@@ -101,6 +101,8 @@ export default {
       let html=await response.text();
       const privatePage=/^\/(?:admin|studio|login|register|forgot-password|welcome)(?:\/|$)/.test(url.pathname);
       const canonical="https://discover.nexaurenstory.com"+url.pathname;
+      const robots=privatePage?"noindex,nofollow":"index,follow,max-image-preview:large";
+      html=html.replace(/<meta name="robots" content="[^"]*">/, '<meta name="robots" content="'+robots+'">');
       html=html.replace(/\s*<link rel="canonical" href="[^"]*">/g,"");
       const slug=getProductSlug(url.pathname);
       if(!privatePage&&slug){
@@ -115,7 +117,6 @@ export default {
         html=applySiteMetadata(html,canonical,privatePage);
       }
       body=html;
-      const robots=privatePage?"noindex,nofollow":"index,follow,max-image-preview:large";
       headers.set("X-Robots-Tag",robots);
       headers.set("Cache-Control",privatePage?"no-store":"public, max-age=300, s-maxage=600");
     }
