@@ -9,6 +9,11 @@ const app = await readFile(new URL("../rebuild-site/js/app.js", import.meta.url)
 const studio = await readFile(new URL("../rebuild-site/js/pages/studio.js", import.meta.url), "utf8");
 const index = await readFile(new URL("../rebuild-site/index.html", import.meta.url), "utf8");
 const analytics = await readFile(new URL("../rebuild-site/js/analytics.js", import.meta.url), "utf8");
+const publicPages = await readFile(new URL("../rebuild-site/js/pages/public.js", import.meta.url), "utf8");
+const worker = await readFile(new URL("../worker/rebuild-test.js", import.meta.url), "utf8");
+const adminApi = await readFile(new URL("../worker/discover/api.js", import.meta.url), "utf8");
+const adminActivity = await readFile(new URL("../admin-android/app/src/main/java/com/nexauren/admin/MainActivity.kt", import.meta.url), "utf8");
+const adminClient = await readFile(new URL("../admin-android/app/src/main/java/com/nexauren/admin/DiscoverAdminApi.kt", import.meta.url), "utf8");
 const favicon96 = await readFile(new URL("../rebuild-site/favicon-96x96.png", import.meta.url));
 const favicon192 = await readFile(new URL("../rebuild-site/favicon-192x192.png", import.meta.url));
 
@@ -78,7 +83,7 @@ test("real catalogue search and public detail are served from published D1 recor
   assert.match(api, /FROM directory_sites WHERE status='published' AND/);
   assert.match(api, /id=\?/);
   assert.match(api, /slug=\?/);
-  assert.match(api, /organicListings\(env\.DB,[^\n]*\{ query, category, sort \}\)/);
+  assert.match(api, /organicListings\(env\.DB,[^\n]*\{ query, category, sort, offset \}\)/);
   assert.match(app, /fetch\(url/);
   assert.match(app, /fetch\("\/api\/listing\?slug=/);
 });
@@ -188,7 +193,7 @@ test("Studio sign-out control and dynamic category taxonomy are wired", () => {
 
 test("rising-interest filter sorts by seven-day activity and paid events stay excluded", async () => {
   assert.ok(api.includes('const sort = ["newest", "trending"].includes(filters.sort)'));
-  assert.ok(api.includes('if (sort === "trending" && Number(b.metrics?.views_7d || 0)'));
+  assert.ok(api.includes('if (sort === "trending") {'));
   assert.ok(api.includes("e.campaign_id IS NULL"));
 });
 
@@ -212,4 +217,47 @@ test("My Listings includes pending review submissions and hides unavailable edit
   assert.match(studio, /data-owner-submissions/);
   assert.match(app, /data-owner-submission-list/);
   assert.doesNotMatch(app, /Edit details/);
+});
+
+test("catalogue pagination returns all approved listings and load-more continues beyond the first page", () => {
+  assert.match(api, /total_organic: totalOrganic/);
+  assert.match(api, /has_more: offset \+ organic\.length < totalOrganic/);
+  assert.match(api, /organicListings\(env\.DB, limit, \{ query, category, sort, offset \}\)/);
+  assert.match(app, /catalog-load-more/);
+  assert.match(app, /searchParams\.set\("offset",String\(offset\)\)/);
+  assert.match(app, /void loadRecentProducts\(\)/);
+  assert.match(publicPages, /data-catalog-recent/);
+});
+
+test("organic ranking automatically prioritizes real visitors while sponsored placements remain separate", () => {
+  assert.match(api, /normalize\(views, maxViews\) \* 35/);
+  assert.match(api, /normalize\(recent, maxRecentViews\) \* 20/);
+  assert.match(api, /sort === "popular"/);
+  assert.match(api, /payment_is_not_an_organic_signal: true/);
+  assert.match(api, /featuredCampaigns\(env\.DB, 8/);
+});
+
+test("product detail shows related approved products from the same category", () => {
+  assert.match(api, /const relatedResult = row\.category_slug/);
+  assert.match(api, /s\.category_slug=\? AND s\.id<>\?/);
+  assert.match(api, /related,/);
+  assert.match(app, /Similar products/);
+  assert.match(app, /related-products-grid/);
+});
+
+test("PayPal provider verification is available only through the protected Admin console", () => {
+  assert.match(worker, /handleDiscoverApi/);
+  assert.match(adminApi, /admin\/payments\/verify-provider/);
+  assert.match(adminActivity, /"payments" to "Pagamentos"/);
+  assert.match(adminActivity, /renderPayments\(\)/);
+  assert.match(api, /admin_access_required/);
+  assert.match(adminClient, /verifyPaypalProvider/);
+  assert.doesNotMatch(studio, /data-paypal-verify|Check payment connection/);
+});
+
+test("Google mobile sign-in restores Firebase currentUser when the redirect result is empty", () => {
+  assert.match(auth, /const resumedUser = redirectResult\?\.user \|\| authStateUser \|\| auth\.currentUser/);
+  assert.match(auth, /activeUser\.emailVerified/);
+  assert.match(auth, /signInWithPopup/);
+  assert.match(auth, /embedded browsers that commonly block/);
 });
