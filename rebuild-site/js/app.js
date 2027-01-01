@@ -58,7 +58,7 @@ function renderCatalogCard(item,isSponsored=false) {
  artwork.append(placeholder);
  if(imageUrl){
   const image=document.createElement("img");
-  image.src=imageUrl;image.alt="";image.loading=isSponsored?"eager":"lazy";image.fetchPriority=isSponsored?"high":"auto";image.decoding="async";image.referrerPolicy="no-referrer";
+  image.src=imageUrl;image.alt="";image.loading=isSponsored?"eager":"lazy";image.fetchPriority=isSponsored?"high":"auto";image.decoding="async";image.referrerPolicy="strict-origin-when-cross-origin";
   image.addEventListener("load",()=>{placeholder.remove();},{once:true});
   image.addEventListener("error",()=>{image.remove();placeholder.textContent=String(item.name||"N").trim().slice(0,1).toUpperCase();},{once:true});
   artwork.append(image);
@@ -118,7 +118,7 @@ function renderRealListing(listing) {
  const imageUrl=safeHttpUrl(listing.image);
  const placeholder=textNode("span","live-detail-placeholder",String(listing.name||"N").trim().slice(0,1).toUpperCase());
  artwork.append(placeholder);
- if(imageUrl){const image=document.createElement("img");image.src=imageUrl;image.alt="";image.loading="eager";image.referrerPolicy="no-referrer";image.addEventListener("load",()=>{placeholder.hidden=true;},{once:true});image.addEventListener("error",()=>{image.remove();placeholder.hidden=false;},{once:true});artwork.append(image);}
+ if(imageUrl){const image=document.createElement("img");image.src=imageUrl;image.alt="";image.loading="eager";image.referrerPolicy="strict-origin-when-cross-origin";image.addEventListener("load",()=>{placeholder.hidden=true;},{once:true});image.addEventListener("error",()=>{image.remove();placeholder.hidden=false;},{once:true});artwork.append(image);}
  const content=document.createElement("div");content.className="detail-copy";
  content.append(textNode("div","kicker","APPROVED DISCOVERY · "+String(listing.category||"").replaceAll("-"," ").toUpperCase()));
  if(listing.promotion?.sponsored){
