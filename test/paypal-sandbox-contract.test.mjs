@@ -107,7 +107,7 @@ test("public payment error messages do not reveal secret names or infrastructure
 test("Owner Studio verifies the configured PayPal connection and lists server-confirmed payments", () => {
   assert.match(studio, /data-paypal-verify/);
   assert.match(studio, /data-owner-payments/);
-  assert.match(app, /\/api\/payments\/verify-sandbox/);
+  assert.match(app, /\/api\/payments\/verify-provider/);
   assert.match(app, /\/api\/owner\/payments/);
   assert.match(app, /\/api\/payments\/create-order/);
   assert.match(app, /\/api\/payments\/capture-order/);
