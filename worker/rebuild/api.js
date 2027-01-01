@@ -141,7 +141,6 @@ async function organicListings(db, limit = 48, filters = {}) {
     const previousWeekly = (Number(site.views_previous_23) || 0) * 7 / 23;
     const growthSignal = Math.max(0, recent - previousWeekly);
     const impressions = Number(site.impressions_30) || 0;
-    const viewRate = impressions > 0 ? views / impressions : 0;
     const score =
       normalize(views, maxViews) * 35 +
       normalize(recent, maxRecentViews) * 20 +
@@ -150,7 +149,6 @@ async function organicListings(db, limit = 48, filters = {}) {
       normalize(site.outbound_clicks_30, maxOutbound) * 10 +
       normalize(site.shares_30, maxShares) * 5 +
       normalize(site.saves_30, maxSaves) * 5 +
-      Math.min(1, Math.max(0, viewRate)) * 0 +
       qualityScore(site) * 5;
     const measuredEvents = views + recent + (Number(site.search_clicks_30) || 0) +
       (Number(site.outbound_clicks_30) || 0) + (Number(site.shares_30) || 0) +
