@@ -980,7 +980,24 @@ function bindGlobal(){
   document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!menuLayer.hidden)closeMenu();});
  }
  const studioMenu=document.querySelector("[data-studio-menu]");
- if(studioMenu){studioMenu.addEventListener("click",()=>document.querySelector("[data-studio-sidebar]")?.classList.toggle("open"));}
+ const studioSidebar=document.querySelector("[data-studio-sidebar]");
+ const studioBackdrop=document.querySelector("[data-studio-menu-close]");
+ const closeStudioMenu=()=>{
+  studioSidebar?.classList.remove("open");
+  studioMenu?.setAttribute("aria-expanded","false");
+  if(studioBackdrop)studioBackdrop.hidden=true;
+ };
+ if(studioMenu&&studioSidebar){
+  studioMenu.addEventListener("click",()=>{
+   const open=!studioSidebar.classList.contains("open");
+   studioSidebar.classList.toggle("open",open);
+   studioMenu.setAttribute("aria-expanded",String(open));
+   if(studioBackdrop)studioBackdrop.hidden=!open;
+  });
+  studioBackdrop?.addEventListener("click",closeStudioMenu);
+  studioSidebar.querySelectorAll("a").forEach(link=>link.addEventListener("click",closeStudioMenu));
+  document.addEventListener("keydown",event=>{if(event.key==="Escape"&&studioSidebar.classList.contains("open"))closeStudioMenu();});
+ }
  document.querySelectorAll("[data-save-id]").forEach(btn=>{
   const id=btn.dataset.saveId,ids=savedIds(),saved=ids.includes(id);
   btn.setAttribute("aria-pressed",String(saved));btn.textContent=saved?"♥":"♡";
