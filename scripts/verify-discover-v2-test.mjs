@@ -2,6 +2,12 @@ import { chromium } from "playwright";
 
 const base = process.env.DISCOVER_V2_TEST_URL || "https://test.nexaurenstory.com";
 const browser = await chromium.launch({ headless: true });
+const desktopPage = await browser.newPage({
+  viewport: { width: 1440, height: 1000 },
+  deviceScaleFactor: 1
+});
+const desktopErrors = [];
+desktopPage.on("pageerror", error => desktopErrors.push(error.message));
 const page = await browser.newPage({
   viewport: { width: 390, height: 844 },
   deviceScaleFactor: 1,
@@ -61,60 +67,85 @@ try {
   if (payment.status() !== 401) throw new Error("Payment checkout must require an authenticated Firebase owner session.");
   console.log("PASS live D1 catalogue, private owner APIs and authenticated payment creation");
 
+  const desktopResponse = await desktopPage.goto(base + "/", { waitUntil: "domcontentloaded", timeout: 30000 });
+  if (!desktopResponse?.ok()) throw new Error("Desktop Discover homepage did not load.");
+  await desktopPage.waitForSelector(".featured-showcase", { timeout: 15000 });
+  await desktopPage.waitForFunction(() => {
+    const grid = document.querySelector(".home-directory-grid");
+    return grid && grid.getAttribute("aria-busy") === "false";
+  }, null, { timeout: 20000 });
+  const desktopMetrics = await desktopPage.evaluate(() => {
+    const header = document.querySelector(".public-header");
+    const nav = document.querySelector(".main-nav");
+    const search = document.querySelector(".header-search-form");
+    const submit = document.querySelector(".submit-entry");
+    const home = document.querySelector(".discover-home");
+    const featured = document.querySelector(".featured-showcase");
+    const directory = document.querySelector(".home-directory-grid");
+    const countColumns = node => getComputedStyle(node).gridTemplateColumns.trim().split(/\\s+(?![^()]*\\))/).filter(Boolean).length;
+    return {
+      viewportWidth: innerWidth,
+      headerWidth: Math.round(header?.getBoundingClientRect().width || 0),
+      contentWidth: Math.round(home?.getBoundingClientRect().width || 0),
+      desktopNavVisible: !!nav && getComputedStyle(nav).display !== "none",
+      searchVisible: !!search && getComputedStyle(search).display !== "none",
+      searchAction: search?.getAttribute("action") || "",
+      submitHref: submit?.getAttribute("href") || "",
+      featuredColumns: countColumns(featured),
+      featuredCards: featured?.children.length || 0,
+      directoryColumns: countColumns(directory),
+      directoryCards: directory?.children.length || 0,
+      mobileBottomBarHidden: getComputedStyle(document.querySelector(".mobile-bottom-nav")).display === "none"
+    };
+  });
+  console.log("DESKTOP_LAYOUT_DIAGNOSTIC " + JSON.stringify(desktopMetrics));
+  if (desktopMetrics.contentWidth < 1100 || desktopMetrics.headerWidth < 1100 ||
+      !desktopMetrics.desktopNavVisible || !desktopMetrics.searchVisible ||
+      desktopMetrics.searchAction !== "/explore/" ||
+      desktopMetrics.submitHref !== "/studio/listings/new/" ||
+      desktopMetrics.featuredColumns !== 2 ||
+      desktopMetrics.directoryColumns !== 3 ||
+      !desktopMetrics.mobileBottomBarHidden) {
+    throw new Error("Desktop layout does not match the wide reference composition: " + JSON.stringify(desktopMetrics));
+  }
+  if (desktopErrors.length) throw new Error("Desktop page JavaScript errors: " + desktopErrors.join(" | "));
+  await desktopPage.screenshot({ path: "discover-v2-test-desktop-home.png", fullPage: true });
+  console.log("PASS wide desktop header, two-column Featured Today and three-column directory");
+
   await visit("/");
-  await page.waitForSelector(".hero h1", { timeout: 15000 });
-  if (!(await page.locator(".hero h1").innerText()).includes("Discover")) {
-    throw new Error("Discover homepage hero is missing.");
-  }
-  const visualMetrics = await page.evaluate(() => {
-    const scene = document.querySelector(".hero-scene");
-    const visual = document.querySelector(".hero-visual");
-    const note = document.querySelector(".hero-float-note");
-    const icon = document.querySelector(".hero-scene .ui-icon");
-    const cardArt = document.querySelector(".live-card-art");
-    const before = cardArt ? getComputedStyle(cardArt, "::before") : null;
-    const rect = scene?.getBoundingClientRect();
-    return {
-      heroVisualHeight: Math.round(visual?.getBoundingClientRect().height || 0),
-      sceneHeight: Math.round(rect?.height || 0),
-      notePosition: note ? getComputedStyle(note).position : "missing",
-      iconWidth: Math.round(icon?.getBoundingClientRect().width || 0),
-      iconHeight: Math.round(icon?.getBoundingClientRect().height || 0),
-      oldArtworkRing: before?.display || "missing"
-    };
-  });
-  console.log("MOBILE_VISUAL_DIAGNOSTIC " + JSON.stringify(visualMetrics));
+  await page.waitForSelector(".home-searchbar", { timeout: 15000 });
+  const searchVisible = await page.locator(".home-searchbar").isVisible();
+  const categoriesVisible = await page.locator(".home-category-rail").isVisible();
+  if (!searchVisible || !categoriesVisible) throw new Error("Mobile search and horizontal category rail must appear below the header.");
+
   const sponsoredPhoto = page.locator(".sponsored-discovery-card .live-card-art img").first();
-  await sponsoredPhoto.scrollIntoViewIfNeeded();
-  await page.waitForFunction(img => img.complete && img.naturalWidth > 0,
-    await sponsoredPhoto.elementHandle(), { timeout: 15000 }).catch(() => null);
-  const sponsoredArtwork = await page.locator(".sponsored-discovery-card").first().evaluate(card => {
-    const photo = card.querySelector(".live-card-art");
-    const image = photo?.querySelector("img");
-    const badge = card.querySelector(".card-badges .live-tier-badge");
-    return {
-      photoLabelCount: photo?.querySelectorAll(".live-card-ribbon,.live-card-seal,.live-tier-badge").length ?? -1,
-      badgeVisibleOutsidePhoto: !!badge && !badge.closest(".live-card-art"),
-      badgeText: badge?.textContent.trim() || "",
-      imageFit: image ? getComputedStyle(image).objectFit : "missing",
-      imageVisible: !!image && getComputedStyle(image).display !== "none" && image.complete && image.naturalWidth > 0,
-      imageNaturalWidth: image?.naturalWidth || 0,
-      before: photo ? getComputedStyle(photo, "::before").display : "missing",
-      after: photo ? getComputedStyle(photo, "::after").display : "missing"
-    };
-  });
-  console.log("SPONSORED_ARTWORK_DIAGNOSTIC " + JSON.stringify(sponsoredArtwork));
-  if (sponsoredArtwork.photoLabelCount !== 0 || !sponsoredArtwork.badgeVisibleOutsidePhoto ||
-      sponsoredArtwork.imageFit !== "contain" || !sponsoredArtwork.imageVisible ||
-      sponsoredArtwork.before !== "none" || sponsoredArtwork.after !== "none") {
-    throw new Error("Product image must be fully visible with the promotion badge outside the photo: " + JSON.stringify(sponsoredArtwork));
+  if (await sponsoredPhoto.count()) {
+    await sponsoredPhoto.scrollIntoViewIfNeeded();
+    await page.waitForFunction(img => img.complete && img.naturalWidth > 0,
+      await sponsoredPhoto.elementHandle(), { timeout: 15000 }).catch(() => null);
+    const sponsoredArtwork = await page.locator(".sponsored-discovery-card").first().evaluate(card => {
+      const photo = card.querySelector(".live-card-art");
+      const image = photo?.querySelector("img");
+      const badge = card.querySelector(".card-badges .live-tier-badge");
+      return {
+        photoLabelCount: photo?.querySelectorAll(".live-card-ribbon,.live-card-seal,.live-tier-badge").length ?? -1,
+        badgeVisibleOutsidePhoto: !!badge && !badge.closest(".live-card-art"),
+        badgeText: badge?.textContent.trim() || "",
+        imageFit: image ? getComputedStyle(image).objectFit : "missing",
+        imageVisible: !!image && getComputedStyle(image).display !== "none" && image.complete && image.naturalWidth > 0,
+        imageNaturalWidth: image?.naturalWidth || 0,
+        before: photo ? getComputedStyle(photo, "::before").display : "missing",
+        after: photo ? getComputedStyle(photo, "::after").display : "missing"
+      };
+    });
+    console.log("SPONSORED_ARTWORK_DIAGNOSTIC " + JSON.stringify(sponsoredArtwork));
+    if (sponsoredArtwork.photoLabelCount !== 0 || !sponsoredArtwork.badgeVisibleOutsidePhoto ||
+        sponsoredArtwork.imageFit !== "contain" || !sponsoredArtwork.imageVisible ||
+        sponsoredArtwork.before !== "none" || sponsoredArtwork.after !== "none") {
+      throw new Error("Product image must be fully visible with the promotion badge outside the photo: " + JSON.stringify(sponsoredArtwork));
+    }
   }
-  if (visualMetrics.notePosition !== "absolute" || visualMetrics.iconWidth > 32 || visualMetrics.iconHeight > 32) {
-    throw new Error("Mobile hero visual layout or SVG icon sizing is broken: " + JSON.stringify(visualMetrics));
-  }
-  if (visualMetrics.oldArtworkRing !== "none") {
-    throw new Error("The old decorative ring must not cover real product artwork: " + JSON.stringify(visualMetrics));
-  }
+
   const editorialActions = await page.locator(".editorial-card .editorial-cta").evaluateAll(nodes =>
     nodes.map(node => ({label: node.textContent.trim(), href: node.closest("a")?.getAttribute("href") || ""}))
   );
@@ -128,23 +159,38 @@ try {
   if (mobileMenuIcon.width > 28 || mobileMenuIcon.height > 28) {
     throw new Error("Mobile navigation icon is not properly sized: " + JSON.stringify(mobileMenuIcon));
   }
-  console.log("PASS visible collection actions and compact mobile menu icon");
-  for (const selector of [".hero-search", ".home-filter-panel", "[data-catalog-featured]", "[data-catalog-organic]"]) {
+  const mobileBottomNav = await page.locator(".mobile-bottom-nav").evaluate(node => ({
+    visible: getComputedStyle(node).display !== "none",
+    links: [...node.querySelectorAll("a")].map(a => ({label:a.innerText.trim(),href:a.getAttribute("href")}))
+  }));
+  if (!mobileBottomNav.visible || mobileBottomNav.links.length !== 4 ||
+      mobileBottomNav.links.some(item => !item.href)) {
+    throw new Error("Mobile bottom navigation must have four working destinations: " + JSON.stringify(mobileBottomNav));
+  }
+  const homeSelectors = [".home-searchbar", ".home-category-rail", "[data-catalog-featured]", "[data-catalog-organic]"];
+  for (const selector of homeSelectors) {
     if (await page.locator(selector).count() !== 1) throw new Error("Homepage is missing " + selector);
   }
-  await page.locator("[data-catalog-organic]").waitFor({ state: "visible" });
   const featuredPosition = await page.locator("[data-catalog-featured]").evaluate(el => el.getBoundingClientRect().top);
   const organicPosition = await page.locator("[data-catalog-organic]").evaluate(el => el.getBoundingClientRect().top);
-  if (featuredPosition >= organicPosition) throw new Error("Featured rail must appear before organic results.");
+  if (featuredPosition >= organicPosition) throw new Error("Featured Today must appear before Explore Directory.");
   const gridMetrics = await page.locator("[data-catalog-organic]").evaluate(el => {
     const style = getComputedStyle(el);
-    return { className: el.className, display: style.display, template: style.gridTemplateColumns,
-      columns: style.gridTemplateColumns.split(/\s+/).filter(Boolean).length,
+    return { className: el.className, display: style.display,
+      columns: style.gridTemplateColumns.split(/\\s+(?![^()]*\\))/).filter(Boolean).length,
       width: Math.round(el.getBoundingClientRect().width),
       mobileQuery: matchMedia("(max-width:760px)").matches };
   });
-  if (gridMetrics.columns !== 2 || gridMetrics.display !== "grid") {
-    throw new Error("Mobile organic listing grid must be two columns: " + JSON.stringify(gridMetrics));
+  if (gridMetrics.columns !== 1 || gridMetrics.display !== "grid") {
+    throw new Error("Mobile directory must use a single-column compact product list: " + JSON.stringify(gridMetrics));
+  }
+  const featuredTrack = await page.locator(".featured-showcase").evaluate(el => ({
+    overflowX:getComputedStyle(el).overflowX,
+    scrollWidth:el.scrollWidth,
+    clientWidth:el.clientWidth
+  }));
+  if (!["auto","scroll"].includes(featuredTrack.overflowX)) {
+    throw new Error("Featured cards must be horizontally browsable on mobile: " + JSON.stringify(featuredTrack));
   }
   const overflowMetrics = await page.evaluate(() => {
     const width = document.documentElement.clientWidth;
@@ -152,26 +198,19 @@ try {
       const rect = el.getBoundingClientRect();
       const style = getComputedStyle(el);
       return {
-        tag: el.tagName.toLowerCase(),
-        id: el.id || "",
+        tag: el.tagName.toLowerCase(), id: el.id || "",
         className: typeof el.className === "string" ? el.className.slice(0, 140) : "",
-        left: Math.round(rect.left * 10) / 10,
-        right: Math.round(rect.right * 10) / 10,
-        width: Math.round(rect.width * 10) / 10,
-        position: style.position,
-        overflowX: style.overflowX,
-        text: (el.innerText || "").trim().slice(0, 70)
+        left: Math.round(rect.left * 10) / 10, right: Math.round(rect.right * 10) / 10,
+        width: Math.round(rect.width * 10) / 10, position: style.position,
+        overflowX: style.overflowX, text: (el.innerText || "").trim().slice(0, 70)
       };
     }).filter(item => item.width > 0.5 && (item.left < -0.5 || item.right > width + 0.5))
-      .sort((a, b) => Math.max(b.right - width, -b.left) - Math.max(a.right - width, -a.left))
-      .slice(0, 25);
+      .filter(item => !["home-category-rail","featured-showcase"].some(cls => item.className.includes(cls)))
+      .sort((a, b) => Math.max(b.right - width, -b.left) - Math.max(a.right - width, -a.left)).slice(0, 25);
     return {
-      viewport: width,
-      documentClientWidth: document.documentElement.clientWidth,
+      viewport: width, documentClientWidth: document.documentElement.clientWidth,
       documentScrollWidth: document.documentElement.scrollWidth,
-      bodyClientWidth: document.body.clientWidth,
-      bodyScrollWidth: document.body.scrollWidth,
-      offenders
+      bodyClientWidth: document.body.clientWidth, bodyScrollWidth: document.body.scrollWidth, offenders
     };
   });
 
@@ -182,11 +221,11 @@ try {
   await page.locator(".mobile-menu-close").click();
   if (!(await page.locator("[data-mobile-menu]").isHidden())) throw new Error("Mobile menu did not close.");
   await page.screenshot({ path: "discover-v2-test-mobile-home.png", fullPage: true });
-  console.log("MOBILE_OVERFLOW_DIAGNOSTIC " + JSON.stringify(overflowMetrics));
+  console.log("MOBILE_DIRECTORY_DIAGNOSTIC " + JSON.stringify({gridMetrics,featuredTrack,mobileBottomNav,overflowMetrics}));
   if (overflowMetrics.documentScrollWidth > overflowMetrics.documentClientWidth) {
-    throw new Error("Homepage has horizontal overflow at 390px: " + JSON.stringify(overflowMetrics));
+    throw new Error("Homepage has horizontal page overflow at 390px: " + JSON.stringify(overflowMetrics));
   }
-  console.log("PASS mobile homepage, Featured-first order, two-column grid and navigation drawer");
+  console.log("PASS mobile reference layout: search, category rail, Featured carousel, compact directory rows and bottom nav");
 
   const routes = [
     "/explore/", "/collections/", "/saved/", "/pricing/", "/about/", "/help/",

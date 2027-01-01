@@ -120,6 +120,7 @@ jobs:
         with:
           name: discover-v2-test-ui-verification
           path: |
+            discover-v2-test-desktop-home.png
             discover-v2-test-mobile-home.png
             discover-v2-test-budget-review.png
           if-no-files-found: ignore
