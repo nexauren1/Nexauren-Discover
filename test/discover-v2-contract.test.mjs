@@ -12,6 +12,7 @@ const analytics = await readFile(new URL("../rebuild-site/js/analytics.js", impo
 const publicPages = await readFile(new URL("../rebuild-site/js/pages/public.js", import.meta.url), "utf8");
 const worker = await readFile(new URL("../worker/rebuild-test.js", import.meta.url), "utf8");
 const adminApi = await readFile(new URL("../worker/discover/api.js", import.meta.url), "utf8");
+const unifiedCatalogMigration = await readFile(new URL("../migrations/production-directory/0021_unify_discoveries_public_catalog.sql", import.meta.url), "utf8");
 const adminActivity = await readFile(new URL("../admin-android/app/src/main/java/com/nexauren/admin/MainActivity.kt", import.meta.url), "utf8");
 const adminClient = await readFile(new URL("../admin-android/app/src/main/java/com/nexauren/admin/DiscoverAdminApi.kt", import.meta.url), "utf8");
 const favicon96 = await readFile(new URL("../rebuild-site/favicon-96x96.png", import.meta.url));
@@ -262,6 +263,27 @@ test("catalogue default page size is 48 and ranking is based on visitor activity
   assert.match(api, /normalize\(recent, maxRecentViews\) \* 20/);
   assert.match(api, /sort === "popular"/);
   assert.match(api, /e\.campaign_id IS NULL/);
+});
+
+test("newly published Admin discoveries are mirrored into the public catalogue", () => {
+  assert.match(adminApi, /import \{ normalizeWebsiteUrl \} from "\.\.\/directory\/validation\.js"/);
+  assert.match(adminApi, /async function syncPublishedDiscoveryToDirectory/);
+  assert.match(adminApi, /syncPublishedDiscoveryToDirectory\(db,id\)/);
+  assert.match(adminApi, /hideDiscoveryFromDirectory\(db,id\)/);
+  assert.match(adminApi, /DELETE FROM directory_sites WHERE source_discovery_id=\?/);
+  assert.match(adminApi, /directoryCategoryForDiscovery/);
+  assert.match(unifiedCatalogMigration, /ADD COLUMN source_discovery_id TEXT REFERENCES discoveries\(id\)/);
+  assert.match(unifiedCatalogMigration, /INSERT OR IGNORE INTO directory_sites/);
+  assert.match(unifiedCatalogMigration, /WHERE d\.status='published'/);
+  assert.match(unifiedCatalogMigration, /cp\.visibility='public'/);
+});
+
+test("the unified public catalogue assigns app installs separately from online tools", () => {
+  assert.match(adminApi, /details\?\.primary_action_type==="install"\|\|itemType==="game"\)return "apps-games"/);
+  assert.match(adminApi, /return "tools-software"/);
+  assert.match(unifiedCatalogMigration, /primary_action_type'\)=\?'install'/);
+  assert.match(unifiedCatalogMigration, /THEN 'apps-games'/);
+  assert.match(unifiedCatalogMigration, /ELSE 'tools-software'/);
 });
 
 test("Google mobile sign-in restores Firebase currentUser when the redirect result is empty", () => {
