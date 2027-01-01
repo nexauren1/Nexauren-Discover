@@ -36,7 +36,7 @@ test("Discover v2 deploy target is isolated to the test Worker and test D1", () 
 test("PayPal supports separate Sandbox and Live API hosts", () => {
   assert.match(api, /const PAYPAL_SANDBOX_API = "https:\/\/api-m\.sandbox\.paypal\.com"/);
   assert.match(api, /PAYPAL_ENVIRONMENT/);
-  assert.match(api, /config\.mode !== "sandbox"/);
+  assert.match(api, /mode === "live" \\? PAYPAL_LIVE_API/);
   assert.match(api, /const PAYPAL_LIVE_API = "https:\/\/api-m\.paypal\.com"/);
 });
 
