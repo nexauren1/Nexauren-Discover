@@ -130,6 +130,29 @@ jobs:
           } else if (catalogJson.organic.length > 48 || (catalogJson.total_organic > catalogJson.organic.length && !catalogJson.has_more)) {
             failures.push("The production catalogue pagination metadata is inconsistent.");
           }
+          const v2Discoveries = await get("/api/v1/discover/public/discoveries?limit=40&page=1");
+          const v2Json = await v2Discoveries.json().catch(()=>({}));
+          if (!Array.isArray(v2Json.items)) {
+            failures.push("The public Discoveries API did not return published products.");
+          } else {
+            const catalogSlugs = new Set((catalogJson.organic || []).map(item=>item.slug));
+            for (let offset=48; offset<Number(catalogJson.total_organic||0) && offset<1000; offset+=48) {
+              const page = await get("/api/catalog?limit=48&offset="+offset);
+              const pageJson = await page.json().catch(()=>({}));
+              for (const item of pageJson.organic || []) catalogSlugs.add(item.slug);
+            }
+            for (const slug of ["free-image-compressor","image-tools-for-android-edit-resize--774cb173"]) {
+              if (v2Json.items.some(item=>item.slug===slug) && !catalogSlugs.has(slug)) {
+                failures.push("Published Admin discovery "+slug+" is missing from the unified public product catalogue.");
+              }
+            }
+            const allCatalogSlugs = [
+              ...(catalogJson.organic || [])
+            ];
+            if (new Set(allCatalogSlugs.map(item=>item.slug)).size !== allCatalogSlugs.length) {
+              failures.push("The first catalogue page contains duplicate product slugs.");
+            }
+          }
           const firebase = await get("/api/firebase-config");
           const firebaseJson = await firebase.json().catch(()=>({}));
           if (!firebaseJson.ok || !firebaseJson.configured) failures.push("Firebase runtime configuration is incomplete.");
