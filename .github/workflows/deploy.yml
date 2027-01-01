@@ -25,19 +25,56 @@ jobs:
         with:
           node-version: 22
 
-      - name: Restore Discover logo and direct favicon
+      - name: Generate all Discover favicons from the supplied brand image
         run: |
           set -euo pipefail
           mkdir -p rebuild-site
           base64 --decode assets-source/discover/brand-icon.png.b64 > rebuild-site/brand-icon.png
-          cp rebuild-site/brand-icon.png rebuild-site/favicon-192x192.png
+          python -m pip install --quiet --disable-pip-version-check Pillow
           python - <<'PY'
           from pathlib import Path
+          from base64 import b64encode
+          from PIL import Image
           import struct
-          png = Path("rebuild-site/brand-icon.png").read_bytes()
-          assert png[:8] == bytes([137,80,78,71,13,10,26,10])
-          assert png[:8] == bytes([137, 80, 78, 71, 13, 10, 26, 10])
-          assert Path("rebuild-site/favicon-192x192.png").is_file()
+
+          root = Path("rebuild-site")
+          original = root / "brand-icon.png"
+          image = Image.open(original).convert("RGBA")
+          if image.width != image.height:
+              side = min(image.width, image.height)
+              left = (image.width - side) // 2
+              top = (image.height - side) // 2
+              image = image.crop((left, top, left + side, top + side))
+          image.save(original, format="PNG", optimize=True)
+
+          sizes = (16, 32, 48, 64, 96, 128, 180, 192, 256, 512)
+          for size in sizes:
+              image.resize((size, size), Image.Resampling.LANCZOS).save(
+                  root / f"favicon-{size}x{size}.png", format="PNG", optimize=True
+              )
+
+          image.resize((180, 180), Image.Resampling.LANCZOS).save(
+              root / "apple-touch-icon.png", format="PNG", optimize=True
+          )
+          image.save(root / "favicon.ico", format="ICO", sizes=[(16, 16), (32, 32), (48, 48), (64, 64)])
+
+          encoded = b64encode(original.read_bytes()).decode("ascii")
+          svg = (
+              '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">'
+              f'<image href="data:image/png;base64,{encoded}" width="256" height="256"/>'
+              '</svg>'
+          )
+          (root / "favicon.svg").write_text(svg, encoding="utf-8")
+
+          signature = bytes([137,80,78,71,13,10,26,10])
+          for size in sizes:
+              data = (root / f"favicon-{size}x{size}.png").read_bytes()
+              assert data[:8] == signature, f"Invalid PNG signature: {size}"
+              width, height = struct.unpack(">II", data[16:24])
+              assert (width, height) == (size, size), f"Incorrect PNG dimensions: {size}"
+          ico = (root / "favicon.ico").read_bytes()
+          assert ico[:4] == bytes([0,0,1,0]), "Invalid ICO header"
+          assert (root / "apple-touch-icon.png").is_file()
           PY
 
       - name: Validate the tested app, Worker and production-safe entry point
@@ -50,6 +87,9 @@ jobs:
           test -s rebuild-site/js/analytics.js
           test -s rebuild-site/favicon.svg
           test -s rebuild-site/brand-icon.png
+          test -s rebuild-site/favicon.ico
+          test -s rebuild-site/apple-touch-icon.png
+          for size in 16 32 48 64 96 128 180 192 256 512; do test -s "rebuild-site/favicon-${size}x${size}.png"; done
           grep -Fq 'href="https://discover.nexaurenstory.com/favicon-192x192.png"' rebuild-site/index.html
           test -s worker/rebuild-test.js
           test -s worker/rebuild/api.js
@@ -117,17 +157,18 @@ jobs:
           if (!html.includes("Discover something better") || html.includes("noindex,nofollow")) {
             failures.push("The public Explore app shell is missing or marked noindex.");
           }
-          const runtimeRoot = "/js/runtime-20270101-3/";
-          if (!html.includes('<script type="module" src="' + runtimeRoot + 'app.js"></script>')) {
-            failures.push("The Explore page does not reference the immutable runtime entry point.");
+          const appEntry = "/js/app.js?v=20270101-startup-repair-2";
+          if (!html.includes('<script type="module" src="' + appEntry + '"></script>')) {
+            failures.push("The Explore page does not reference the verified working app entry point.");
           }
-          const runtimeModules = ["app.js","analytics.js","components.js","data.js","firebase-auth.js","utils.js","pages/account.js","pages/admin.js","pages/public.js","pages/studio.js"];
-          for (const modulePath of runtimeModules) {
-            const moduleResponse = await get(runtimeRoot + modulePath);
+          const moduleRoot = "/js/";
+          const appModules = ["app.js","analytics.js","components.js","data.js","firebase-auth.js","utils.js","pages/account.js","pages/admin.js","pages/public.js","pages/studio.js"];
+          for (const modulePath of appModules) {
+            const moduleResponse = await get(moduleRoot + modulePath);
             const moduleType = String(moduleResponse.headers.get("content-type") || "").toLowerCase();
             const moduleText = await moduleResponse.text();
             if (!moduleType.includes("javascript") || !moduleText.trim() || /^\\s*<!doctype html/i.test(moduleText)) {
-              failures.push("The versioned JavaScript module is not being served as JavaScript: " + modulePath);
+              failures.push("The app JavaScript module is not being served as JavaScript: " + modulePath);
             }
           }
           if (!html.includes('<link rel="icon" type="image/png" sizes="192x192" href="https://discover.nexaurenstory.com/favicon-192x192.png">')) {
@@ -176,15 +217,27 @@ jobs:
           const admin = await get("/admin/");
           const adminHtml = await admin.text();
           if (!adminHtml.includes("noindex,nofollow")) failures.push("The website Admin route must be private to search engines.");
-          const faviconPng = await get("/favicon-192x192.png");
-          const pngType = String(faviconPng.headers.get("content-type")||"").toLowerCase();
-          const png = new Uint8Array(await faviconPng.arrayBuffer());
           const pngSignature = [137,80,78,71,13,10,26,10];
-          const pngValid = png.length>=24 && pngSignature.every((byte,index)=>png[index]===byte);
-          const pngWidth = pngValid ? new DataView(png.buffer,png.byteOffset,png.byteLength).getUint32(16) : 0;
-          const pngHeight = pngValid ? new DataView(png.buffer,png.byteOffset,png.byteLength).getUint32(20) : 0;
-          if (!pngType.includes("image/png") || !pngValid || pngWidth<48 || pngWidth!==pngHeight) {
-            failures.push("The direct Google Search PNG favicon is not a crawlable square image of at least 48px.");
+          for (const size of [16,32,48,64,96,128,180,192,256,512]) {
+            const response = await get("/favicon-" + size + "x" + size + ".png");
+            const type = String(response.headers.get("content-type")||"").toLowerCase();
+            const bytes = new Uint8Array(await response.arrayBuffer());
+            const valid = bytes.length>=24 && pngSignature.every((byte,index)=>bytes[index]===byte);
+            const width = valid ? new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(16) : 0;
+            const height = valid ? new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(20) : 0;
+            if (!type.includes("image/png") || !valid || width!==size || height!==size) {
+              failures.push("The generated favicon PNG does not match its declared dimensions: " + size + "x" + size);
+            }
+          }
+          const faviconIco = await get("/favicon.ico");
+          const icoType = String(faviconIco.headers.get("content-type")||"").toLowerCase();
+          const ico = new Uint8Array(await faviconIco.arrayBuffer());
+          if (!icoType.includes("image/") || ico.length<6 || ico[0]!==0 || ico[1]!==0 || ico[2]!==1 || ico[3]!==0) {
+            failures.push("The multi-resolution favicon.ico is missing or invalid.");
+          }
+          const appleIcon = await get("/apple-touch-icon.png");
+          if (!String(appleIcon.headers.get("content-type")||"").toLowerCase().includes("image/png")) {
+            failures.push("The Apple touch icon is not served as PNG.");
           }
           const robots = await get("/robots.txt");
           const robotsText = await robots.text();
