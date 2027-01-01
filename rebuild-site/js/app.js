@@ -2,6 +2,7 @@ import {renderPublic} from "./pages/public.js";
 import {renderStudio} from "./pages/studio.js";
 import {renderAccount} from "./pages/account.js";
 import {publicHeader,footer,toast,icon} from "./components.js";
+// Product photos stay clear; sponsored labels and tier seals render below the artwork.
 import {savedIds,saveIds} from "./utils.js";
 import {checkFirebaseAvailability,signInWithGoogle,signInWithEmail,registerWithEmail,sendPasswordReset,getDiscoverToken,signOutDiscover} from "./firebase-auth.js";
 import {initDiscoverAnalytics,recordDiscoverEvent} from "./analytics.js";
