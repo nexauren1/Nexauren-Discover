@@ -71,6 +71,7 @@ export function validateDirectorySubmission(input) {
   return {ok:true,value:{
     website_url:normalized.url,
     url_key:normalized.key,
-    contact_email:contactEmail
+    contact_email:contactEmail,
+    marketing_opt_in:input.marketing_opt_in===true
   }};
 }

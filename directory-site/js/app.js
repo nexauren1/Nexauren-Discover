@@ -50,6 +50,7 @@ function initSubmission(){
       website_url:data.get("website_url"),
       contact_email:data.get("contact_email"),
       confirmation:form.querySelector('[name="confirmation"]').checked,
+      marketing_opt_in:Boolean(form.querySelector('[name="marketing_opt_in"]')?.checked),
       company_website:data.get("company_website")
     };
     submit.disabled=true;submit.textContent="Submitting…";status.className="form-message";
@@ -208,6 +209,71 @@ async function loadAdminQueue(token,status="pending"){
   }catch(error){list.innerHTML='<div class="admin-error">'+escapeHtml(adminAuthError(error))+'</div>';throw error;}
   finally{if(refresh)refresh.disabled=false;}
 }
+async function loadAdminOperations(token){
+  const statsNode=document.querySelector("#admin-ops-stats"),list=document.querySelector("#admin-zero-results");
+  if(!statsNode||!list)return;
+  list.innerHTML='<p class="admin-loading">Loading search demand…</p>';
+  try{
+    const data=await api("/admin/operations",{headers:{authorization:"Bearer "+token}});
+    const stats=data.stats||{};
+    statsNode.innerHTML=[
+      ["Published products",stats.published_products||0],["Pending review",stats.pending_submissions||0],
+      ["Searches · 30 days",stats.searches_30d||0],["No-result searches",stats.zero_result_searches_30d||0]
+    ].map(([label,value])=>'<article class="admin-ops-stat"><span>'+escapeHtml(label)+'</span><strong>'+Number(value).toLocaleString("en-US")+'</strong><small>Live production data</small></article>').join("");
+    const rows=data.zero_result_searches||[];
+    list.innerHTML=rows.length?rows.map(item=>{
+      const query=String(item.query_text||"");
+      const google="https://www.google.com/search?q="+encodeURIComponent(query);
+      return '<div class="admin-zero-row"><div><div class="admin-zero-query">'+escapeHtml(query)+'</div><div class="admin-zero-meta">'+Number(item.searches||0)+' searches · Last: '+escapeHtml(item.last_seen||"—")+' · '+escapeHtml(item.category_slug||"All categories")+'</div></div><a class="button button-quiet" href="'+google+'" target="_blank" rel="noopener noreferrer">Research product ↗</a></div>';
+    }).join(""):'<div class="admin-empty"><h3>No unmatched searches</h3><p>New search terms will appear here as demand is recorded.</p></div>';
+  }catch(error){list.innerHTML='<p class="form-message is-error">'+escapeHtml(error.message||"Could not load search analytics.")+'</p>';}
+}
+async function loadAdminContacts(token){
+  const node=document.querySelector("#admin-contacts");if(!node)return;
+  node.innerHTML='<tr><td colspan="4">Loading contacts…</td></tr>';
+  try{
+    const data=await api("/admin/contacts",{headers:{authorization:"Bearer "+token}});
+    const contacts=data.contacts||[];
+    node.innerHTML=contacts.length?contacts.map(item=>'<tr><td>'+escapeHtml(item.email||"")+'</td><td>'+Number(item.submissions||0)+'</td><td>'+escapeHtml(item.last_seen||"—")+'</td><td><span class="admin-consent '+(Number(item.marketing_opt_in)===1?"yes":"no")+'">'+(Number(item.marketing_opt_in)===1?"Opted in":"Editorial only")+'</span></td></tr>').join(""):'<tr><td colspan="4">No contact records yet.</td></tr>';
+  }catch(error){node.innerHTML='<tr><td colspan="4">'+escapeHtml(error.message||"Could not load contacts.")+'</td></tr>';}
+}
+async function loadAdminRelations(token){
+  const siteSelect=document.querySelector("#relation-site"),relatedSelect=document.querySelector("#relation-related-site"),list=document.querySelector("#admin-relation-list");
+  if(!siteSelect||!relatedSelect||!list)return;
+  list.innerHTML='<p>Loading relationships…</p>';
+  try{
+    const [products,links]=await Promise.all([api("/sites?limit=48"),api("/admin/relations",{headers:{authorization:"Bearer "+token}})]);
+    const options=(products.items||[]).map(item=>'<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.website_name)+'</option>').join("");
+    siteSelect.innerHTML='<option value="">Choose original product</option>'+options;
+    relatedSelect.innerHTML='<option value="">Choose related product</option>'+options;
+    const relations=links.relations||[];
+    list.innerHTML=relations.length?relations.map(item=>'<div class="admin-relation-row"><div><strong>'+escapeHtml(item.site_name)+' → '+escapeHtml(item.related_name)+'</strong><div class="admin-zero-meta">'+escapeHtml(item.relation_type)+' · order '+Number(item.display_order||0)+'</div></div><button class="button button-quiet" type="button" data-remove-relation="'+escapeHtml(item.id)+'">Remove</button></div>').join(""):'<p>No curated product relationships yet.</p>';
+    list.querySelectorAll("[data-remove-relation]").forEach(button=>button.addEventListener("click",async()=>{
+      button.disabled=true;
+      try{await api("/admin/relations/"+encodeURIComponent(button.dataset.removeRelation),{method:"DELETE",headers:{authorization:"Bearer "+token}});await loadAdminRelations(token);}
+      catch(error){button.disabled=false;list.insertAdjacentHTML("afterbegin",'<p class="form-message is-error">'+escapeHtml(error.message)+'</p>');}
+    }));
+  }catch(error){list.innerHTML='<p>'+escapeHtml(error.message||"Could not load relationships.")+'</p>';}
+}
+async function loadAdminIntegrations(token){
+  const emailNode=document.querySelector("#admin-email-integration"),promoNode=document.querySelector("#admin-promo-integration");
+  try{
+    const data=await api("/admin/integrations",{headers:{authorization:"Bearer "+token}});
+    const gmail=data.integrations?.gmail||{},paypal=data.integrations?.paypal_live||{};
+    if(emailNode)emailNode.innerHTML='<article class="admin-integration-card"><span class="admin-integration-status">'+(gmail.credentials_configured?"Credentials available":"Credentials missing")+'</span><h4>Gmail</h4><p>'+(gmail.credentials_configured?"OAuth credentials are present. A sender account connection is still required.":"Add the three Gmail OAuth Worker secrets before connecting the sender.")+'</p><small>GMAIL_OAUTH_CLIENT_ID · GMAIL_OAUTH_CLIENT_SECRET · GMAIL_TOKEN_ENCRYPTION_KEY</small></article>';
+    if(promoNode)promoNode.innerHTML='<article class="admin-integration-card"><span class="admin-integration-status">'+(paypal.credentials_configured?"Client credentials installed":"Client credentials missing")+'</span><h4>PayPal Live</h4><p>'+(paypal.credentials_configured?(paypal.webhook_configured?"Client credentials and webhook ID are present. Paid promotion still requires verified ownership and a validated capture flow.":"Production client credentials are present. Add PAYPAL_WEBHOOK_ID and complete verified ownership/payment handling before enabling paid promotions."):"Add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET as protected production Worker secrets.")+'</p><small>PAYPAL_CLIENT_ID · PAYPAL_CLIENT_SECRET · PAYPAL_WEBHOOK_ID</small></article>';
+  }catch(error){
+    if(emailNode)emailNode.innerHTML='<p>'+escapeHtml(error.message||"Gmail status unavailable.")+'</p>';
+    if(promoNode)promoNode.innerHTML='<p>'+escapeHtml(error.message||"PayPal status unavailable.")+'</p>';
+  }
+}
+async function loadAdminPanel(panel,token){
+  if(panel==="searches")return loadAdminOperations(token);
+  if(panel==="contacts")return loadAdminContacts(token);
+  if(panel==="relations")return loadAdminRelations(token);
+  if(panel==="emails"||panel==="promotions")return loadAdminIntegrations(token);
+}
+
 async function initAdmin(){
   const signInButton=document.querySelector("#admin-google-signin");
   if(!signInButton)return;
@@ -232,7 +298,7 @@ async function initAdmin(){
     accountNode.textContent="Google account: "+(user.email||"authenticated user");
     if(loadedUid===user.uid||loadingUid===user.uid)return;
     loadingUid=user.uid;messageNode.textContent="Checking administrator permissions…";
-    try{const token=await user.getIdToken(true);activeToken=token;await loadAdminQueue(token,currentStatus);loadedUid=user.uid;}
+    try{const token=await user.getIdToken(true);activeToken=token;await loadAdminQueue(token,currentStatus);await loadAdminOperations(token);await loadAdminContacts(token);await loadAdminRelations(token);await loadAdminIntegrations(token);loadedUid=user.uid;}
     catch(error){messageNode.textContent=adminAuthError(error);}
     finally{if(loadingUid===user.uid)loadingUid=null;}
   };
@@ -257,6 +323,24 @@ async function initAdmin(){
     signOutButton.addEventListener("click",async()=>{signOutButton.disabled=true;try{await authSdk.signOut(auth);}catch(error){messageNode.textContent=adminAuthError(error);}finally{signOutButton.disabled=false;}});
     if(refreshButton)refreshButton.addEventListener("click",()=>{if(activeToken)void loadAdminQueue(activeToken,currentStatus);});
     if(tabs)tabs.addEventListener("click",event=>{const tab=event.target.closest("[data-status]");if(!tab)return;currentStatus=tab.dataset.status;if(activeToken)void loadAdminQueue(activeToken,currentStatus);});
+    document.querySelectorAll("[data-admin-panel]").forEach(button=>button.addEventListener("click",()=>{
+      const panel=button.dataset.adminPanel;
+      document.querySelectorAll("[data-admin-panel]").forEach(item=>item.classList.toggle("is-active",item===button));
+      document.querySelectorAll("[data-admin-area]").forEach(section=>{section.hidden=section.dataset.adminArea!==panel;});
+      if(activeToken)void loadAdminPanel(panel,activeToken);
+    }));
+    document.querySelectorAll("[data-refresh-panel]").forEach(button=>button.addEventListener("click",()=>{if(activeToken)void loadAdminPanel(button.dataset.refreshPanel,activeToken);}));
+    const relationForm=document.querySelector("#admin-relation-form");
+    if(relationForm)relationForm.addEventListener("submit",async event=>{
+      event.preventDefault();if(!activeToken||!relationForm.reportValidity())return;
+      const submit=relationForm.querySelector('button[type="submit"]'),data=new FormData(relationForm),status=document.querySelector("#admin-relation-message");
+      submit.disabled=true;
+      try{
+        const result=await api("/admin/relations",{method:"POST",headers:{authorization:"Bearer "+activeToken,"content-type":"application/json"},body:JSON.stringify({site_id:data.get("site_id"),related_site_id:data.get("related_site_id"),relation_type:data.get("relation_type"),display_order:data.get("display_order")})});
+        message(status,result.message||"Relationship saved.","success");await loadAdminRelations(activeToken);
+      }catch(error){message(status,error.message||"Could not save product relationship.","error");}
+      finally{submit.disabled=false;}
+    });
     if(candidateForm)candidateForm.addEventListener("submit",async event=>{
       event.preventDefault();if(!candidateForm.reportValidity()||!activeToken)return;
       const submit=candidateForm.querySelector('button[type="submit"]'),data=new FormData(candidateForm);

@@ -29,7 +29,7 @@ test("automatic product sitemap includes only published owner-approved listings"
 });
 
 test("Discover exposes the supplied compass image directly for Google and social sharing", () => {
-  assert.ok(html.includes('rel="icon" type="image/x-icon" sizes="256x256" href="https://discover.nexaurenstory.com/favicon.ico"'));
+  assert.ok(html.includes('rel="icon" type="image/x-icon" href="/favicon.ico" sizes="any"'));
   assert.ok(!source.includes('const brandAliasPaths=["/favicon.ico"'));
   assert.ok(html.includes('rel="apple-touch-icon" type="image/png" sizes="256x256" href="https://discover.nexaurenstory.com/brand-icon.png"'));
   assert.ok(html.includes('class="brand-mark-image" src="/brand-icon.png"'));
