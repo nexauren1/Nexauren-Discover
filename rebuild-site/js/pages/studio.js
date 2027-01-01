@@ -1,20 +1,20 @@
 import {esc} from "../utils.js";
-import {brand,emptyState} from "../components.js";
+import {brand,emptyState,icon} from "../components.js";
 const navGroups=[
  ["WORKSPACE",[
-  ["/studio/","▦","Overview"],
-  ["/studio/listings/","◇","My Listings"],
-  ["/studio/competitors/","⌁","Competitors"],
-  ["/studio/campaigns/","↗","Promote"],
-  ["/studio/analytics/","◷","Performance"]
+  ["/studio/","grid","Overview"],
+  ["/studio/listings/","layers","My Listings"],
+  ["/studio/competitors/","users","Competitors"],
+  ["/studio/campaigns/","sparkles","Promote"],
+  ["/studio/analytics/","chart","Performance"]
  ]],
  ["ACCOUNT",[
-  ["/studio/billing/","◈","Payments"]
+  ["/studio/billing/","credit","Payments"]
  ]]
 ];
 function shell(path,content,title){
- const side=navGroups.map(g=>'<div class="sidebar-label '+(g[0]==="WORKSPACE"?"":"spaced")+'">'+g[0]+'</div><nav class="studio-nav">'+g[1].map(n=>{const active=path===n[0]||(n[0]!=="/studio/"&&path.startsWith(n[0]));return '<a href="'+n[0]+'" class="'+(active?'active':'')+'"'+(active?' aria-current="page"':'')+'><span class="nav-ico">'+n[1]+'</span>'+n[2]+'</a>';}).join("")+'</nav>').join("");
- return '<div class="preview-banner"><i class="preview-dot"></i><span>Owner Studio</span><span data-studio-session-banner>Connecting account…</span></div><div class="studio-shell"><aside class="studio-sidebar" data-studio-sidebar>'+brand('studio-brand')+'<a class="studio-back" href="/">← Back to Discover</a>'+side+'<div class="studio-side-bottom"><strong>Need a hand?</strong><p>Find guidance about listings and campaigns.</p><a class="text-link" href="/help/">Open Help Center ↗</a></div></aside><main class="studio-main"><header class="studio-topbar"><div class="breadcrumb"><span>Owner Studio</span><b>/</b><strong>'+esc(title)+'</strong></div><div class="studio-top-actions"><span class="status-badge"><i></i><span data-studio-account-state>Connecting account…</span></span><button class="mobile-menu studio-nav-toggle" data-studio-menu type="button" aria-label="Open workspace menu">☰</button><a class="button button-small button-secondary" data-studio-signin href="/login/">Sign in</a><button class="button button-small button-secondary" data-studio-signout type="button" hidden>Sign out</button></div></header><div class="studio-content">'+content+'</div><footer class="studio-footer"><span>© 2026 Nexauren Discover</span><span>OWNER STUDIO</span></footer></main></div><div class="toast-region" aria-live="polite"></div>';
+ const side=navGroups.map(g=>'<div class="sidebar-label '+(g[0]==="WORKSPACE"?"":"spaced")+'">'+g[0]+'</div><nav class="studio-nav">'+g[1].map(n=>{const active=path===n[0]||(n[0]!=="/studio/"&&path.startsWith(n[0]));return '<a href="'+n[0]+'" class="'+(active?'active':'')+'"'+(active?' aria-current="page"':'')+'><span class="nav-ico"'> + icon(n[1]) +</span>'+n[2]+'</a>';}).join("")+'</nav>').join("");
+ return '<div class="preview-banner"><i class="preview-dot"></i><span>Owner Studio</span><span data-studio-session-banner>Connecting account…</span></div><div class="studio-shell"><aside class="studio-sidebar" id="studio-sidebar" data-studio-sidebar>'+brand('studio-brand')+'<a class="button button-secondary studio-back" href="/">← Back to Discover</a>'+side+'<div class="studio-side-bottom"><strong>Need a hand?</strong><p>Find guidance about listings and campaigns.</p><a class="button button-secondary button-small" href="/help/">Open Help Center ↗</a></div></aside><button class="studio-sidebar-backdrop" type="button" data-studio-menu-close aria-label="Close workspace navigation" hidden></button><main class="studio-main"><header class="studio-topbar"><div class="breadcrumb"><span>Owner Studio</span><b>/</b><strong>'+esc(title)+'</strong></div><div class="studio-top-actions"><span class="status-badge"><i></i><span data-studio-account-state>Connecting account…</span></span><button class="mobile-menu studio-nav-toggle" data-studio-menu type="button" aria-label="Open workspace menu" aria-controls="studio-sidebar" aria-expanded="false"><span class="studio-menu-icon">☰</span></button><a class="button button-small button-secondary" data-studio-signin href="/login/">Sign in</a><button class="button button-small button-secondary" data-studio-signout type="button" hidden>Sign out</button></div></header><div class="studio-content">'+content+'</div><footer class="studio-footer"><span>© 2026 Nexauren Discover</span><span>OWNER STUDIO</span></footer></main></div><div class="toast-region" aria-live="polite"></div>';
 }
 function heading(kicker,title,desc,action){return '<div class="studio-heading"><div><div class="eyebrow">'+esc(kicker)+'</div><h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p></div>'+(action||'')+'</div>'}
 function notice(title,text){return '<div class="workspace-callout"><span class="callout-ico">i</span><div><strong>'+esc(title)+'</strong><p>'+esc(text)+'</p></div></div>'}
