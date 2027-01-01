@@ -59,9 +59,10 @@ function renderCatalogCard(item,isSponsored=false) {
  if(imageUrl){
   const image=document.createElement("img");
   image.src=imageUrl;image.alt="";image.loading=isSponsored?"eager":"lazy";image.fetchPriority=isSponsored?"high":"auto";image.decoding="async";image.referrerPolicy="no-referrer";
-  image.addEventListener("load",()=>{placeholder.hidden=true;},{once:true});
-  image.addEventListener("error",()=>{image.remove();placeholder.hidden=false;},{once:true});
+  image.addEventListener("load",()=>{placeholder.remove();},{once:true});
+  image.addEventListener("error",()=>{image.remove();placeholder.textContent=String(item.name||"N").trim().slice(0,1).toUpperCase();},{once:true});
   artwork.append(image);
+  if(image.complete&&image.naturalWidth>0)placeholder.remove();
  }
  const ribbon=textNode("span","live-card-ribbon",isSponsored?(item.test_visual_simulation?"SPONSORED · TEST PREVIEW":"SPONSORED"):item.confidence==="measured"?"MEASURED INTEREST":"APPROVED DISCOVERY");
  const body=document.createElement("div");body.className="card-body";
