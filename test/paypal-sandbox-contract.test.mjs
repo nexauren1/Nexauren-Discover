@@ -8,6 +8,8 @@ const migration = await readFile(new URL("../migrations/rebuild-test/0003_paypal
 const captureMigration = await readFile(new URL("../migrations/rebuild-test/0004_paypal_pending_capture_reconciliation.sql", import.meta.url), "utf8");
 const wrangler = JSON.parse(await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 const stagingWrangler = JSON.parse(await readFile(new URL("../wrangler.discover-v2-test.jsonc", import.meta.url), "utf8"));
+const productionWrangler = JSON.parse(await readFile(new URL("../wrangler.production.jsonc", import.meta.url), "utf8"));
+const components = await readFile(new URL("../rebuild-site/js/components.js", import.meta.url), "utf8");
 const app = await readFile(new URL("../rebuild-site/js/app.js", import.meta.url), "utf8");
 const studio = await readFile(new URL("../rebuild-site/js/pages/studio.js", import.meta.url), "utf8");
 const publicPages = await readFile(new URL("../rebuild-site/js/pages/public.js", import.meta.url), "utf8");
@@ -264,4 +266,25 @@ test("automatic reconciliation only polls existing pending captures and activate
   assert.match(section, /current\.status === "captured"/);
   assert.doesNotMatch(section, /\/capture["']/);
   assert.match(app, /Discover checks automatically and will activate the campaign/);
+});
+
+
+test("production payment configuration selects PayPal Live and the production webhook origin", () => {
+  assert.equal(productionWrangler.vars.PAYPAL_ENVIRONMENT, "live");
+  assert.equal(productionWrangler.vars.PAYPAL_WEBHOOK_URL, "https://discover.nexaurenstory.com/api/payments/webhook");
+  assert.equal(productionWrangler.vars.DIRECTORY_CANONICAL_ORIGIN, "https://discover.nexaurenstory.com");
+  assert.match(api, /mode === "live" \\? PAYPAL_LIVE_API/);
+  assert.match(api, /const webhookKey = "paypal_" \\+ config\\.mode \\+ "_webhook_id"/);
+  assert.match(api, /productionHostMismatch/);
+  assert.match(api, /webhook\\.origin !== canonical\\.origin/);
+});
+
+test("public pages show a Submit action and do not expose test-environment copy", () => {
+  assert.match(components, /header-submit/);
+  assert.match(components, /href="\\/studio\\/listings\\/new\\/"/);
+  assert.doesNotMatch(components, /TEST ENVIRONMENT|previewBanner/);
+  assert.doesNotMatch(publicPages, /staging|sandbox|TEST ENVIRONMENT/i);
+  assert.doesNotMatch(studio, /staging|sandbox|TEST ENVIRONMENT/i);
+  assert.doesNotMatch(app, /staging|sandbox|TEST ENVIRONMENT/i);
+  assert.match(app, /\\/api\\/payments\\/verify-provider/);
 });
