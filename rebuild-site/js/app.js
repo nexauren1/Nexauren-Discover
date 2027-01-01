@@ -165,6 +165,14 @@ function renderRealListing(listing) {
   const tags=document.createElement("section");tags.className="detail-section";tags.append(textNode("h2","","Topics"));
   const list=document.createElement("div");list.className="tag-list";listing.tags.forEach(value=>list.append(textNode("span","tag",value)));tags.append(list);main.append(tags);
  }
+ if(Array.isArray(listing.related)&&listing.related.length){
+  const related=document.createElement("section");related.className="detail-section related-products-section";
+  related.append(textNode("h2","","Similar products"));
+  related.append(textNode("p","related-products-intro","More approved products from the same category."));
+  const grid=document.createElement("div");grid.className="discovery-grid live-catalog-grid related-products-grid";
+  listing.related.forEach(item=>grid.append(renderCatalogCard(item,false)));
+  related.append(grid);main.append(related);
+ }
  const back=document.createElement("a");back.className="text-link";back.href="/explore/";back.textContent="← Back to Discover";main.append(back);
  return main;
 }
@@ -173,46 +181,84 @@ async function loadPublicCatalog() {
  const featuredGrids=[...document.querySelectorAll("[data-catalog-featured]")];
  if(!organicGrids.length&&!featuredGrids.length)return;
  const filterGrid=organicGrids[0]||featuredGrids[0];
- const url=new URL("/api/catalog",location.origin);
  const params=new URLSearchParams(location.search);
  const query=params.get("q")||"";
  const category=filterGrid.dataset.categoryFilter||params.get("category")||"";
  const sort=params.get("sort")||"recommended";
- if(query)url.searchParams.set("q",query);
- if(category)url.searchParams.set("category",category);
- if(sort)url.searchParams.set("sort",sort);
- if(params.get("limit"))url.searchParams.set("limit",params.get("limit"));
+ const pageSize=48;
+ const makeUrl=offset=>{
+  const url=new URL("/api/catalog",location.origin);
+  if(query)url.searchParams.set("q",query);
+  if(category)url.searchParams.set("category",category);
+  url.searchParams.set("sort",sort);
+  url.searchParams.set("limit",String(pageSize));
+  url.searchParams.set("offset",String(offset));
+  return url;
+ };
+ let offset=0,total=0,loadingMore=false,moreWrap=null,moreButton=null;
+ const count=document.querySelector("[data-catalog-count]");
+ const renderOrganic=(items,append=false)=>{
+  organicGrids.forEach(target=>{
+   if(!append)target.replaceChildren();
+   items.forEach(item=>target.append(renderCatalogCard(item,false)));
+   target.setAttribute("aria-busy","false");
+  });
+ };
  try{
-  const response=await fetch(url,{headers:{accept:"application/json"},cache:"no-store"});
+  const response=await fetch(makeUrl(0),{headers:{accept:"application/json"},cache:"no-store"});
   const payload=await response.json().catch(()=>({}));
-  if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"Discover catalogue unavailable"));
+  if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message||payload?.error?.code||""),"Discover catalogue unavailable"));
   const organic=Array.isArray(payload.organic)?payload.organic:[];
   const featured=Array.isArray(payload.featured)?payload.featured:[];
+  total=Number(payload.total_organic??organic.length)||0;
   featuredGrids.forEach(target=>{
-   target.replaceChildren();
-   target.setAttribute("aria-busy","false");
-   if(featured.length){
-    featured.forEach(item=>target.append(renderCatalogCard(item,true)));
-   }else{
+   target.replaceChildren();target.setAttribute("aria-busy","false");
+   if(featured.length)featured.forEach(item=>target.append(renderCatalogCard(item,true)));
+   else{
     const empty=textNode("div","featured-empty","");
     empty.append(textNode("strong","","Featured products will appear here"));
     empty.append(textNode("p","","Approved paid campaigns are shown first. There are no active paid placements for this filter yet."));
     target.append(empty);
    }
   });
-  organicGrids.forEach(target=>{
-   target.replaceChildren();
-   const count=document.querySelector("[data-catalog-count]");
-   if(count)count.textContent=organic.length+" approved discoveries";
-   organic.forEach(item=>target.append(renderCatalogCard(item,false)));
-   target.setAttribute("aria-busy","false");
-   if(!organic.length){
+  renderOrganic(organic);
+  offset=organic.length;
+  if(count)count.textContent=total+" approved products";
+  if(!organic.length){
+   organicGrids.forEach(target=>{
     const empty=textNode("div","catalog-empty","");
-    empty.append(textNode("h3","","No approved discoveries found yet"));
-    empty.append(textNode("p","","Try another search or category. New listings appear after approval."));
+    empty.append(textNode("h3","","No approved products found"));
+    empty.append(textNode("p","","Try another search or category. Newly approved products appear here automatically."));
     target.append(empty);
-   }
-  });
+   });
+  }
+  if(organicGrids.length){
+   moreWrap=document.createElement("div");moreWrap.className="catalog-load-more-wrap";
+   moreButton=document.createElement("button");moreButton.type="button";moreButton.className="button button-secondary catalog-load-more";moreButton.textContent="Load more products";
+   moreButton.hidden=offset>=total;moreWrap.append(moreButton);
+   organicGrids[organicGrids.length-1].insertAdjacentElement("afterend",moreWrap);
+   moreButton.addEventListener("click",async()=>{
+    if(loadingMore||offset>=total)return;
+    loadingMore=true;moreButton.disabled=true;moreButton.textContent="Loading products…";
+    try{
+     const nextResponse=await fetch(makeUrl(offset),{headers:{accept:"application/json"},cache:"no-store"});
+     const nextPayload=await nextResponse.json().catch(()=>({}));
+     if(!nextResponse.ok||!nextPayload.ok)throw new Error("More products could not be loaded.");
+     const nextItems=Array.isArray(nextPayload.organic)?nextPayload.organic:[];
+     renderOrganic(nextItems,true);
+     offset+=nextItems.length;
+     total=Number(nextPayload.total_organic??total)||total;
+     if(count)count.textContent=total+" approved products";
+     moreButton.hidden=offset>=total||nextItems.length===0;
+     initDiscoverAnalytics(document);
+    }catch{
+     moreButton.textContent="Try loading more";
+    }finally{
+     loadingMore=false;moreButton.disabled=false;
+     if(!moreButton.hidden&&moreButton.textContent!=="Try loading more")moreButton.textContent="Load more products";
+    }
+   });
+  }
   initDiscoverAnalytics(document);
  }catch(error){
   [...featuredGrids,...organicGrids].forEach(target=>{
@@ -222,8 +268,40 @@ async function loadPublicCatalog() {
    empty.append(textNode("p","","The live catalogue could not be loaded. No preview products are being shown as real listings."));
    target.append(empty);target.setAttribute("aria-busy","false");
   });
-  const count=document.querySelector("[data-catalog-count]");if(count)count.textContent="Catalogue temporarily unavailable";
+  if(count)count.textContent="Catalogue temporarily unavailable";
  }
+}
+
+async function loadRecentProducts(){
+ const targets=[...document.querySelectorAll("[data-catalog-recent]")];
+ if(!targets.length)return;
+ await Promise.all(targets.map(async target=>{
+  const url=new URL("/api/catalog",location.origin);
+  const params=new URLSearchParams(location.search);
+  const query=params.get("q")||"";
+  const category=target.dataset.categoryFilter||params.get("category")||"";
+  if(query)url.searchParams.set("q",query);
+  if(category)url.searchParams.set("category",category);
+  url.searchParams.set("sort","newest");url.searchParams.set("limit","8");url.searchParams.set("offset","0");
+  try{
+   const response=await fetch(url,{headers:{accept:"application/json"},cache:"no-store"});
+   const payload=await response.json().catch(()=>({}));
+   if(!response.ok||!payload.ok)throw new Error("Recent products unavailable");
+   const items=Array.isArray(payload.organic)?payload.organic:[];
+   target.replaceChildren();
+   items.forEach(item=>target.append(renderCatalogCard(item,false)));
+   if(!items.length){
+    const empty=textNode("div","catalog-empty","");
+    empty.append(textNode("p","","New approved products will appear here."));
+    target.append(empty);
+   }
+   target.setAttribute("aria-busy","false");
+  }catch{
+   target.replaceChildren(textNode("p","catalog-empty","New products could not be loaded."));
+   target.setAttribute("aria-busy","false");
+  }
+ }));
+ initDiscoverAnalytics(document);
 }
 
 async function loadPublicCategories(){
@@ -609,22 +687,19 @@ async function loadOwnerCampaigns() {
 async function loadOwnerPayments() {
  const root=document.querySelector("[data-owner-payments]");
  if(!root)return;
- // Connection controls are in the preceding sibling card, not inside the transaction list.
- const connection=document.querySelector(".paypal-readiness");
- const message=connection?.querySelector("[data-payment-list-message]") || root.querySelector("[data-payment-list-message]");
+ const message=root.querySelector("[data-payment-list-message]");
  const list=root.querySelector("[data-payment-list]");
- const verify=connection?.querySelector("[data-paypal-verify]") || root.querySelector("[data-paypal-verify]");
  const renderMessage=(value,isError=false)=>{if(message){message.textContent=value;message.classList.toggle("is-error",isError);}};
  const load=async()=>{
   try{
    const token=await getDiscoverToken();
    const response=await fetch("/api/owner/payments",{headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store"});
    const payload=await response.json().catch(()=>({}));
-   if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"Payment history could not be loaded."));
+   if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message||payload?.error?.code||""),"Payment history could not be loaded."));
    if(list){
     list.replaceChildren();
     const payments=payload.payments||[];
-    if(!payments.length){list.append(textNode("div","catalog-empty","No PayPal transactions yet."));}
+    if(!payments.length)list.append(textNode("div","catalog-empty","No PayPal transactions yet."));
     payments.forEach(payment=>{
      const card=document.createElement("article");card.className="owner-payment-card";
      const title=textNode("strong","",payment.campaign_name||payment.website_name||"Campaign payment");
@@ -636,28 +711,22 @@ async function loadOwnerPayments() {
      card.append(title,status,amount,meta);
      if(payment.provider_capture_id)card.append(textNode("small","payment-reference","PayPal capture reference: "+payment.provider_capture_id));
      if(state==="review"){
-
       card.append(textNode("p","payment-pending-note",paypalPendingMessage(payment.provider_capture_reason)));
-      const reconcile=document.createElement("button");
-      reconcile.type="button";reconcile.className="button button-secondary";
-      reconcile.textContent="Check PayPal status";
+      const reconcile=document.createElement("button");reconcile.type="button";reconcile.className="button button-secondary";reconcile.textContent="Check PayPal status";
       reconcile.addEventListener("click",async()=>{
        reconcile.disabled=true;reconcile.textContent="Checking PayPal…";
        try{
-        const token=await getDiscoverToken();
+        const freshToken=await getDiscoverToken();
         const check=await fetch("/api/payments/reconcile",{
-         method:"POST",
-         headers:{"content-type":"application/json",authorization:"Bearer "+token,accept:"application/json"},
+         method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+freshToken,accept:"application/json"},
          body:JSON.stringify({campaign_id:payment.campaign_id})
         });
         const result=await check.json().catch(()=>({}));
         if(!check.ok||!result.ok)throw new Error(ownerErrorMessage(new Error(result?.error?.message||result?.error?.code||""),"PayPal status could not be checked."));
         await load();
         if(result.payment?.status==="captured")renderMessage("PayPal confirmed the capture. The campaign is now active.");
-        else if(result.payment?.status==="review"){
-
-         renderMessage(paypalPendingMessage(result.payment.capture_reason));
-        }else renderMessage("PayPal did not confirm the payment. Check the transaction in your PayPal account before taking any further action.",true);
+        else if(result.payment?.status==="review")renderMessage(paypalPendingMessage(result.payment.capture_reason));
+        else renderMessage("PayPal did not confirm the payment. Check the transaction before taking any further action.",true);
        }catch(error){renderMessage(ownerErrorMessage(error,"PayPal status could not be checked."),true);}
        finally{reconcile.disabled=false;reconcile.textContent="Check PayPal status";}
       });
@@ -666,31 +735,10 @@ async function loadOwnerPayments() {
      list.append(card);
     });
    }
-   if(message&&!message.dataset.verified)renderMessage("Payment history shows transactions confirmed by PayPal. Campaigns are activated only after payment verification.");
-  }catch(error){
-   renderMessage((ownerErrorMessage(error,"Sign in to see payment history."))+" Open Sign in to continue.",true);
-  }
+   renderMessage("Only payments confirmed by PayPal appear in this history.");
+  }catch(error){renderMessage(ownerErrorMessage(error,"Sign in to see payment history."),true);}
  };
- if(verify&&!verify.dataset.bound){
-  verify.dataset.bound="true";
-  verify.addEventListener("click",async()=>{
-   verify.disabled=true;renderMessage("Checking PayPal credentials and configuring secure payment notifications…");
-   try{
-    const token=await getDiscoverToken();
-    const response=await fetch("/api/payments/verify-provider",{
-     method:"POST",
-     headers:{"content-type":"application/json",authorization:"Bearer "+token,accept:"application/json"},
-     body:"{}"
-    });
-    const payload=await response.json().catch(()=>({}));
-    if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message || payload?.error?.code || ""),"PayPal verification failed."));
-    if(message)message.dataset.verified="true";
-    renderMessage("PayPal connection verified. Secure payment notifications are configured and checkout is ready.");
-   }catch(error){renderMessage(ownerErrorMessage(error,"PayPal verification failed."),true);}
-   finally{verify.disabled=false;}
-  });
- }
- await load();
+ void load();
 }
 
 async function loadOwnerListingsPage() {
@@ -1379,6 +1427,7 @@ if(legacyRedirects[path]){
  initDiscoverAnalytics(document);
  void loadPublicCategories();
  void loadPublicCatalog();
+ void loadRecentProducts();
  void loadPublicListing();
  void completePaypalReturn();
  void loadSavedListings();
