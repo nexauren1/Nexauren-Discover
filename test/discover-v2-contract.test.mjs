@@ -70,7 +70,7 @@ test("campaign planner uses US$1–50 and renders package rewards", () => {
 
 test("homepage exposes one stable Google Search PNG favicon and staging stays noindex", () => {
   // Google Search needs a crawlable, square favicon declared on the hostname homepage.
-  assert.match(index, /rel="icon" type="image\/png" sizes="96x96" href="https:\/\/discover\.nexaurenstory\.com\/favicon-96x96\.png"/);
+  assert.match(index, /rel="icon" type="image\/png" sizes="192x192" href="https:\/\/discover\.nexaurenstory\.com\/favicon-192x192\.png"/);
   assert.doesNotMatch(index, /rel="icon"[^>]+favicon\.(?:ico|svg)/);
   assert.match(index, /name="robots" content="noindex,nofollow"/);
 });

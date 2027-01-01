@@ -51,7 +51,6 @@ jobs:
           test -s rebuild-site/js/analytics.js
           test -s rebuild-site/favicon.svg
           test -s rebuild-site/favicon.ico
-          test -s rebuild-site/favicon-96x96.png
           test -s rebuild-site/brand-icon.png
           grep -Fq 'href="https://discover.nexaurenstory.com/favicon-192x192.png"' rebuild-site/index.html
           test -s worker/rebuild-test.js
