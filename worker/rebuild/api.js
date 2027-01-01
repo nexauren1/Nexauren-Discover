@@ -322,7 +322,8 @@ async function listingDetail(env, url) {
       favicon: row.favicon_url || null, language: row.language_code,
       pricing_model: row.pricing_model, platforms, gallery, features, tags,
       published_at: row.published_at, verified_status: "approved",
-      related,\n      promotion: promotion ? {
+      related,
+      promotion: promotion ? {
         campaign_id: promotion.id,
         package: promotion.package_id,
         badge: promotion.badge,
