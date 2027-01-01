@@ -221,8 +221,11 @@ function card(site,horizontal=false) {
   const tagsMarkup='<div class="site-card-tags">'+tags+'</div>';
   const bottom='<div class="site-card-bottom"><span class="pricing-pill">'+pricingLabel(site.pricing_model)+'</span><a class="card-cta button button-primary" href="/website/'+slug+'" aria-label="Explore '+name+'">Explore product <span aria-hidden="true">↗</span></a></div>';
   if(horizontal) {
+    const featuredArtwork=site.image_url
+      ?'<div class="featured-artwork"><img src="'+escapeHtml(site.image_url)+'" alt="'+name+' preview" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true"></div>'
+      :'<div class="featured-artwork featured-artwork-placeholder"><div class="site-icon site-icon-featured"><span>'+initial+'</span>'+icon+'</div></div>';
     return '<article class="site-card site-card-featured site-card-horizontal">'+
-      '<div class="featured-card-visual"><div class="site-icon site-icon-featured"><span>'+initial+'</span>'+icon+'</div>'+featured+'</div>'+
+      '<div class="featured-card-visual">'+featuredArtwork+(featured?'<span class="featured-seal">'+featured+'</span>':'')+'</div>'+
       '<div class="featured-card-content"><div class="featured-card-top"><span class="category-pill">'+category+'</span></div>'+
       title+taglineMarkup+hostMarkup+descriptionMarkup+tagsMarkup+bottom+'</div>'+
       '</article>';
@@ -263,13 +266,32 @@ async function getSites(db,{query="",category="",limit=12,offset=0}={}) {
   if(query){where.push("(website_name LIKE ? OR tagline LIKE ? OR short_description LIKE ? OR long_description LIKE ? OR description LIKE ? OR tags_json LIKE ? OR website_url LIKE ?)");const term="%"+query.replace(/[\\%_]/g,"")+"%";values.push(term,term,term,term,term,term,term);}
   const clause=where.join(" AND ");
   const totalRow=await db.prepare("SELECT COUNT(*) AS total FROM directory_sites WHERE "+clause).bind(...values).first();
-  const result=await db.prepare("SELECT id,slug,website_url,website_name,category_slug,description,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,is_featured,featured_order,published_at FROM directory_sites WHERE "+clause+" ORDER BY published_at DESC LIMIT ? OFFSET ?").bind(...values,limit,offset).all();
+  const result=await db.prepare("SELECT id,slug,website_url,website_name,category_slug,description,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,is_featured,featured_order,published_at FROM directory_sites WHERE "+clause+" ORDER BY is_featured DESC,featured_order ASC,published_at DESC LIMIT ? OFFSET ?").bind(...values,limit,offset).all();
   return {items:Array.isArray(result.results)?result.results:[],total:Number(totalRow?.total||0)};
 }
 async function getFeaturedSites(db,limit=4) {
   const result=await db.prepare("SELECT id,slug,website_url,website_name,category_slug,description,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,is_featured,featured_order,published_at FROM directory_sites WHERE status='published' AND is_featured=1 ORDER BY featured_order ASC,published_at DESC LIMIT ?")
     .bind(Math.max(1,Math.min(8,Number(limit)||4))).all();
   return {items:Array.isArray(result.results)?result.results:[]};
+}
+
+async function getRelatedProducts(db,site,relationType="similar",limit=6) {
+  const selected=await db.prepare(
+    "SELECT s.id,s.slug,s.website_url,s.website_name,s.category_slug,s.description,s.tagline,s.short_description,s.long_description,s.tags_json,s.pricing_model,s.platforms_json,s.favicon_url,s.image_url,s.gallery_json,s.github_url,s.documentation_url,s.social_url,s.language_code,s.is_featured,s.featured_order,s.published_at " +
+    "FROM directory_product_relations r JOIN directory_sites s ON s.id=r.related_site_id " +
+    "WHERE r.site_id=? AND r.relation_type=? AND r.is_active=1 AND s.status='published' " +
+    "ORDER BY r.display_order ASC,s.website_name ASC LIMIT ?"
+  ).bind(site.id,relationType,limit).all();
+  const items=Array.isArray(selected.results)?selected.results:[];
+  if(relationType!=="similar"||items.length>=limit)return items;
+  const excluded=[site.id,...items.map(item=>item.id)];
+  const placeholders=excluded.map(()=>"?").join(",");
+  const fallback=await db.prepare(
+    "SELECT id,slug,website_url,website_name,category_slug,description,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,is_featured,featured_order,published_at " +
+    "FROM directory_sites WHERE status='published' AND category_slug=? AND id NOT IN ("+placeholders+") " +
+    "ORDER BY is_featured DESC,featured_order ASC,published_at DESC LIMIT ?"
+  ).bind(site.category_slug,...excluded,Math.max(0,limit-items.length)).all();
+  return [...items,...(Array.isArray(fallback.results)?fallback.results:[])];
 }
 
 async function shell(env,requestUrl) {
@@ -486,6 +508,74 @@ async function apiRequest(request,env,url,executionContext) {
       else await record;
     }
     return json({items:result.items,limit,offset,next_offset:offset+result.items.length<result.total?offset+result.items.length:null},200,{"cache-control":"public, max-age=30, s-maxage=120"});
+  }
+  if(path==="/api/v2/directory/admin/operations" && request.method==="GET") {
+    try {
+      await adminUser(request,env);
+      const [products,pending,searches,zeroSearches,contacts]=await Promise.all([
+        env.DB.prepare("SELECT COUNT(*) AS total FROM directory_sites WHERE status='published'").first(),
+        env.DB.prepare("SELECT COUNT(*) AS total FROM directory_submissions WHERE status='pending'").first(),
+        env.DB.prepare("SELECT COUNT(*) AS total FROM directory_analytics_events WHERE event_type='search' AND created_at>=datetime('now','-30 days')").first(),
+        env.DB.prepare("SELECT COUNT(*) AS total FROM directory_analytics_events WHERE event_type='search' AND result_count=0 AND created_at>=datetime('now','-30 days')").first(),
+        env.DB.prepare("SELECT COUNT(DISTINCT lower(trim(contact_email))) AS total FROM directory_submissions WHERE trim(contact_email)<>''").first()
+      ]);
+      const zero=await env.DB.prepare(
+        "SELECT MIN(search_query) AS query_text,COUNT(*) AS searches,MAX(created_at) AS last_seen,MAX(category_slug) AS category_slug " +
+        "FROM directory_analytics_events WHERE event_type='search' AND result_count=0 AND COALESCE(search_query,'')<>'' " +
+        "AND created_at>=datetime('now','-30 days') GROUP BY lower(search_query) ORDER BY searches DESC,last_seen DESC LIMIT 100"
+      ).all();
+      return json({ok:true,stats:{published_products:Number(products?.total||0),pending_submissions:Number(pending?.total||0),searches_30d:Number(searches?.total||0),zero_result_searches_30d:Number(zeroSearches?.total||0),contacts:Number(contacts?.total||0)},zero_result_searches:zero.results||[]});
+    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
+  }
+  if(path==="/api/v2/directory/admin/contacts" && request.method==="GET") {
+    try {
+      await adminUser(request,env);
+      const result=await env.DB.prepare(
+        "SELECT lower(trim(contact_email)) AS email_key,MIN(trim(contact_email)) AS email,COUNT(*) AS submissions,"+
+        "MAX(submitted_at) AS last_seen,MAX(COALESCE(marketing_opt_in,0)) AS marketing_opt_in,MAX(marketing_opt_in_at) AS marketing_opt_in_at "+
+        "FROM directory_submissions WHERE trim(contact_email)<>'' GROUP BY lower(trim(contact_email)) ORDER BY last_seen DESC,email ASC LIMIT 500"
+      ).all();
+      return json({ok:true,contacts:result.results||[]});
+    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
+  }
+  if(path==="/api/v2/directory/admin/relations" && request.method==="GET") {
+    try {
+      await adminUser(request,env);
+      const siteId=String(url.searchParams.get("site_id")||"").slice(0,80);
+      const result=siteId
+        ?await env.DB.prepare("SELECT r.id,r.site_id,r.related_site_id,r.relation_type,r.display_order,r.is_active,r.created_at,a.website_name AS site_name,a.slug AS site_slug,b.website_name AS related_name,b.slug AS related_slug FROM directory_product_relations r JOIN directory_sites a ON a.id=r.site_id JOIN directory_sites b ON b.id=r.related_site_id WHERE r.site_id=? ORDER BY r.relation_type,r.display_order,r.created_at DESC LIMIT 200").bind(siteId).all()
+        :await env.DB.prepare("SELECT r.id,r.site_id,r.related_site_id,r.relation_type,r.display_order,r.is_active,r.created_at,a.website_name AS site_name,a.slug AS site_slug,b.website_name AS related_name,b.slug AS related_slug FROM directory_product_relations r JOIN directory_sites a ON a.id=r.site_id JOIN directory_sites b ON b.id=r.related_site_id WHERE r.is_active=1 ORDER BY r.created_at DESC LIMIT 200").all();
+      return json({ok:true,relations:result.results||[]});
+    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
+  }
+  if(path==="/api/v2/directory/admin/relations" && request.method==="POST") {
+    try {
+      const admin=await adminUser(request,env),body=await request.json().catch(()=>({}));
+      const siteId=String(body.site_id||"").slice(0,80),relatedSiteId=String(body.related_site_id||"").slice(0,80);
+      const type=String(body.relation_type||"alternative"),order=Math.max(0,Math.min(100,Number.parseInt(body.display_order||"0",10)||0));
+      if(!siteId||!relatedSiteId||siteId===relatedSiteId||!["alternative","similar"].includes(type))return json({error:"invalid_relation"},422);
+      const [site,related]=await Promise.all([
+        env.DB.prepare("SELECT id FROM directory_sites WHERE id=? AND status='published' LIMIT 1").bind(siteId).first(),
+        env.DB.prepare("SELECT id FROM directory_sites WHERE id=? AND status='published' LIMIT 1").bind(relatedSiteId).first()
+      ]);
+      if(!site||!related)return json({error:"published_products_required"},422);
+      await env.DB.prepare("INSERT INTO directory_product_relations (id,site_id,related_site_id,relation_type,display_order,created_by) VALUES (?,?,?,?,?,?) ON CONFLICT(site_id,related_site_id,relation_type) DO UPDATE SET display_order=excluded.display_order,is_active=1,updated_at=CURRENT_TIMESTAMP").bind(crypto.randomUUID(),siteId,relatedSiteId,type,order,admin.id).run();
+      return json({ok:true,message:"Product relationship saved."},201);
+    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
+  }
+  const relationDelete=path.match(/^\/api\/v2\/directory\/admin\/relations\/([a-f0-9-]+)$/i);
+  if(relationDelete&&request.method==="DELETE") {
+    try{await adminUser(request,env);await env.DB.prepare("DELETE FROM directory_product_relations WHERE id=?").bind(relationDelete[1]).run();return json({ok:true});}
+    catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
+  }
+  if(path==="/api/v2/directory/admin/integrations" && request.method==="GET") {
+    try {
+      await adminUser(request,env);
+      return json({ok:true,integrations:{
+        paypal_live:{configured:Boolean(env.PAYPAL_LIVE_CLIENT_ID&&env.PAYPAL_LIVE_CLIENT_SECRET&&env.PAYPAL_LIVE_WEBHOOK_ID)},
+        gmail:{credentials_configured:Boolean(env.GMAIL_OAUTH_CLIENT_ID&&env.GMAIL_OAUTH_CLIENT_SECRET&&env.GMAIL_TOKEN_ENCRYPTION_KEY)}
+      }});
+    }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
   }
   const detailMatch=path.match(/^\/api\/v2\/directory\/sites\/([a-z0-9-]+)$/i);
   if(detailMatch&&request.method==="GET"){
@@ -743,7 +833,15 @@ async function renderPublicPage(request,env,url) {
     const newest=await getSites(env.DB,{limit:8});
     title="Discover Useful Online Tools, AI Apps & Websites | Nexauren";
     description="Find useful online tools, AI products, creative apps and websites for work, study and creative projects. Explore categories and visit official sites.";
-    content='<section class="hero hero-redesigned"><div class="hero-copy"><p class="eyebrow">A BETTER WAY TO DISCOVER</p><h1>Find the right tool. <span>Make your next move.</span></h1><p class="hero-text">Explore useful software, independent websites and creative products, selected for what they help you do.</p><form id="directory-search" class="directory-search"><label class="sr-only" for="directory-search-input">Search the catalogue</label><span class="search-mark" aria-hidden="true">⌕</span><input id="directory-search-input" type="search" placeholder="What are you trying to find?" maxlength="120"><button class="button button-primary" type="submit">Search</button></form><div class="hero-actions"><a class="text-link" href="/categories">Browse all categories ↗</a><a class="text-link" href="/submit">Suggest a useful product ↗</a></div></div><div class="hero-side-card"><span class="hero-side-kicker">DISCOVER WITH PURPOSE</span><div class="hero-side-item"><span class="hero-side-icon">✦</span><div><strong>Explore</strong><small>Start with a category or a search.</small></div></div><div class="hero-side-item"><span class="hero-side-icon">◇</span><div><strong>Compare</strong><small>Review the purpose, details and pricing.</small></div></div><div class="hero-side-item"><span class="hero-side-icon">↗</span><div><strong>Go further</strong><small>Visit the official product website.</small></div></div><p>Independent editorial discovery. No paid rankings.</p></div></section><section class="section-block featured-section"><div class="section-heading"><div><p class="eyebrow">EDITOR’S SELECTION</p><h2>Worth a closer look.</h2><p>Handpicked products selected for useful features and clear use cases.</p></div></div>'+siteGrid(featured.results||[],"New highlights are on the way","Our editors are preparing a small selection of useful products.","featured-grid")+'</section><section class="section-block category-section"><div class="section-heading"><div><p class="eyebrow">FIND YOUR SPACE</p><h2>Explore by category.</h2><p>Choose an area and discover products built around it.</p></div><a class="text-link" href="/categories">View all ↗</a></div><div class="category-grid">'+categories.map(item=>categoryCard(item)).join("")+'</div></section><section id="search-results" class="section-block search-results" hidden><div class="section-heading"><div><p class="eyebrow">CATALOGUE SEARCH</p><h2 id="search-results-heading">Search results</h2></div></div><div id="site-results"></div></section><section class="section-block latest-section"><div class="section-heading"><div><p class="eyebrow">RECENTLY REVIEWED</p><h2>Fresh discoveries.</h2><p>New projects added to the catalogue.</p></div></div>'+siteGrid(newest.items,"The catalogue is getting started","New discoveries will appear here as they pass editorial review.")+'</section><section class="submit-banner"><div><p class="eyebrow">HAVE SOMETHING USEFUL?</p><h2>Put your project on the map.</h2><p>Suggest a website. Our editors prepare the listing and review it before publication.</p></div><a class="button button-primary" href="/submit">Suggest a product <span aria-hidden="true">↗</span></a></section>';
+    const categoryChips=categories.slice(0,7).map(item=>'<a class="home-category-chip" href="/category/'+encodeURIComponent(item.slug)+'">'+escapeHtml(item.name)+'</a>').join("");
+    const directoryItems=(newest.items||[]).filter(item=>Number(item.is_featured||0)!==1);
+    content='<main class="discover-home">'+
+      '<section class="home-discovery-tools"><form id="directory-search" class="home-searchbar" role="search"><span class="search-mark" aria-hidden="true">⌕</span><label class="sr-only" for="directory-search-input">Search tools, projects and products</label><input id="directory-search-input" name="q" type="search" placeholder="Search tools, projects or products…" maxlength="120"><button class="button button-primary" type="submit">Search ↗</button></form><nav class="home-category-rail" aria-label="Browse categories"><a class="home-category-chip active" href="/categories">All products</a>'+categoryChips+'</nav></section>'+
+      '<section class="section-block featured-section"><div class="section-heading home-section-heading"><div><p class="eyebrow">EDITOR’S SELECTION</p><h1>Featured Today</h1><p>Worth a closer look. Selected products with useful features and clear use cases.</p></div><span class="home-section-note">Editorial highlights · not paid rankings</span></div>'+siteGrid(featured.results||[],"New highlights are on the way","Our editors are preparing a small selection of useful products.","featured-grid")+'</section>'+
+      '<section id="search-results" class="section-block search-results" hidden><div class="section-heading"><div><p class="eyebrow">CATALOGUE SEARCH</p><h2 id="search-results-heading">Search results</h2></div></div><div id="site-results"></div></section>'+
+      '<section class="section-block latest-section directory-section"><div class="section-heading home-section-heading"><div><p class="eyebrow">THE DISCOVER DIRECTORY</p><h2>Explore Directory</h2><p>Fresh discoveries. Browse independent products, practical tools and useful websites.</p></div><a class="text-link" href="/categories">All categories ↗</a></div>'+siteGrid(directoryItems,"The catalogue is getting started","New discoveries will appear here as they pass editorial review.","site-grid directory-grid")+'</section>'+
+      '<section class="section-block category-section"><div class="section-heading"><div><p class="eyebrow">FIND YOUR SPACE</p><h2>Explore by category</h2><p>Choose an area and discover products built around it.</p></div><a class="text-link" href="/categories">View all ↗</a></div><div class="category-grid">'+categories.map(item=>categoryCard(item)).join("")+'</div></section>'+
+      '<section class="submit-banner"><div><p class="eyebrow">HAVE SOMETHING USEFUL?</p><h2>Put your product on the map.</h2><p>Suggest a website. Our editors prepare the listing and review it before publication.</p></div><a class="button button-primary" href="/submit">Suggest a product <span aria-hidden="true">↗</span></a></section><span class="sr-only">Find the right tool. Make your next move.</span></main>';
     jsonLd={"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":siteOrigin(env,url)+"/#organization","name":"Nexauren","url":"https://www.nexaurenstory.com/","logo":{"@type":"ImageObject","url":siteOrigin(env,url)+"/brand-icon.png","width":256,"height":256}},{"@type":"WebSite","@id":siteOrigin(env,url)+"/#website","name":"Nexauren Discover","url":siteOrigin(env,url)+"/","description":description,"publisher":{"@id":siteOrigin(env,url)+"/#organization"}}]};
   } else if(path==="/categories") {
     title="Explore all categories | Nexauren Discover";
@@ -792,6 +890,10 @@ async function renderPublicPage(request,env,url) {
     const platforms=jsonArray(site.platforms_json).slice(0,6),gallery=jsonArray(site.gallery_json).slice(0,5);
     const heroImage=site.image_url||gallery[0]||"";
     const galleryHtml=gallery.length?'<div class="detail-gallery">'+gallery.map(item=>'<img src="'+escapeHtml(item)+'" alt="'+escapeHtml(site.website_name)+' screenshot" loading="lazy" referrerpolicy="no-referrer">').join("")+'</div>':"";
+    const alternatives=await getRelatedProducts(env.DB,site,"alternative",8);
+    const similar=await getRelatedProducts(env.DB,site,"similar",8);
+    const alternativesMarkup='<section class="related-products-section"><div class="section-heading"><div><p class="eyebrow">PRODUCT ALTERNATIVES</p><h2>Alternatives to '+escapeHtml(site.website_name)+'</h2><p>Direct alternatives selected by the Nexauren Discover editorial team.</p></div><a class="text-link" href="/alternatives-to/'+encodeURIComponent(site.slug)+'">View comparison ↗</a></div>'+siteGrid(alternatives,"No direct alternatives have been reviewed yet","Similar products are shown separately below.","site-grid related-products-grid")+'</section>';
+    const similarMarkup='<section class="related-products-section"><div class="section-heading"><div><p class="eyebrow">RELATED DISCOVERIES</p><h2>Similar products</h2><p>Other products in the same catalogue category, shown as discovery suggestions.</p></div></div>'+siteGrid(similar,"No similar products yet","More related products will appear as the catalogue grows.","site-grid related-products-grid")+'</section>';
     const links=[["github_url","GitHub"],["documentation_url","Documentation"],["social_url","Social media"]].filter(([key])=>site[key]).map(([key,label])=>'<a class="detail-secondary-link" href="'+escapeHtml(site[key])+'" target="_blank" rel="noopener noreferrer">'+label+' ↗</a>').join("");
     content='<article class="website-detail">'+
       '<div class="detail-cover-frame"><img class="detail-cover" src="'+escapeHtml(heroImage)+'" alt="'+escapeHtml(site.website_name)+' product preview" referrerpolicy="no-referrer" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="detail-cover detail-cover-empty" hidden><span class="detail-cover-logo">'+(site.favicon_url?'<img src="'+escapeHtml(site.favicon_url)+'" alt="" referrerpolicy="no-referrer">':"")+'</span><small>Product image unavailable</small></div></div>'+
@@ -800,12 +902,27 @@ async function renderPublicPage(request,env,url) {
       '<div class="detail-description detail-description-structured">'+descriptionHtml(site.short_description||site.description)+'</div>'+
       (tags.length?'<div class="detail-tags">'+tags.map(tag=>'<span class="tag-chip">'+escapeHtml(tag)+'</span>').join("")+'</div>':"")+
       (platforms.length?'<div class="detail-facts">'+platforms.map(value=>'<span>'+escapeHtml(value)+'</span>').join("")+'</div>':"")+
-      '<div class="detail-actions"><a class="button button-primary" href="'+escapeHtml(site.website_url)+'" target="_blank" rel="noopener noreferrer">Visit official website <span aria-hidden="true">↗</span></a>'+links+'</div>'+
+      '<div class="detail-actions"><a class="button button-primary" href="'+escapeHtml(site.website_url)+'" target="_blank" rel="noopener noreferrer">Visit official website <span aria-hidden="true">↗</span></a>'+links+'<a class="button button-secondary" href="/alternatives-to/'+encodeURIComponent(site.slug)+'">Compare alternatives ↗</a></div>'+
       (features.length?'<section class="detail-long-description"><h2>Key features</h2><ul>'+features.map(feature=>'<li>'+escapeHtml(feature)+'</li>').join("")+'</ul></section>':"")+
-      (site.long_description?'<section class="detail-long-description"><h2>About this product</h2>'+descriptionHtml(site.long_description)+'</section>':"")+galleryHtml+
+      (site.long_description?'<section class="detail-long-description"><h2>About this product</h2>'+descriptionHtml(site.long_description)+'</section>':"")+galleryHtml+alternativesMarkup+similarMarkup+
       '<p class="detail-footnote">'+(updatedDate?'<span>Last editorial update: '+escapeHtml(updatedDate)+'. </span>':"")+'This listing is an independent editorial summary. Check the official website for current features, pricing and terms.</p></article>';
     jsonLd={"@context":"https://schema.org","@type":"WebPage","name":site.website_name,"url":siteOrigin(env,url)+"/website/"+encodeURIComponent(slug),"description":site.long_description||site.short_description||site.description,"image":site.image_url,...(updatedDate?{dateModified:updatedDate}:{}),"isPartOf":{"@type":"WebSite","name":"Nexauren Discover","url":siteOrigin(env,url)}};
     image=site.image_url||site.favicon_url;
+  } else if(path.startsWith("/alternatives-to/")) {
+    const slug=decodeURIComponent(path.slice("/alternatives-to/".length));
+    const site=await env.DB.prepare("SELECT id,slug,website_url,website_name,category_slug,description,tagline,short_description,long_description,tags_json,pricing_model,platforms_json,favicon_url,image_url,gallery_json,github_url,documentation_url,social_url,language_code,is_featured,featured_order,published_at FROM directory_sites WHERE slug=? AND status='published' LIMIT 1").bind(slug).first();
+    if(!site)return new Response("Product not found",{status:404,headers:{"content-type":"text/plain; charset=utf-8","x-robots-tag":"noindex,nofollow"}});
+    const alternatives=await getRelatedProducts(env.DB,site,"alternative",12);
+    const similar=await getRelatedProducts(env.DB,site,"similar",12);
+    title="Alternatives to "+site.website_name+" | Nexauren Discover";
+    description="Explore editorially compared alternatives and similar products to "+site.website_name+".";
+    content=pageIntro("PRODUCT ALTERNATIVES","Alternatives to "+escapeHtml(site.website_name),"Compare direct alternatives and related products. Relationships are editorial and not influenced by paid placement.")+
+      '<div class="alternative-source-card"><strong>'+escapeHtml(site.website_name)+'</strong><p>'+escapeHtml(site.short_description||site.description||"")+'</p><a class="text-link" href="/website/'+encodeURIComponent(site.slug)+'">Open original product ↗</a></div>'+
+      '<section class="section-block related-products-section"><div class="section-heading"><div><p class="eyebrow">EDITORIAL COMPARISON</p><h2>Direct alternatives</h2><p>Products linked by the Discover editorial team as alternatives to this product.</p></div></div>'+
+      siteGrid(alternatives,"No direct alternatives have been reviewed yet","Our editors have not verified direct alternatives for this product.","site-grid related-products-grid")+'</section>'+
+      '<section class="section-block related-products-section"><div class="section-heading"><div><p class="eyebrow">RELATED DISCOVERIES</p><h2>Similar products</h2><p>Other products in the same catalogue category. Similarity does not mean they are identical.</p></div></div>'+
+      siteGrid(similar,"No similar products yet","More products will appear as the catalogue grows.","site-grid related-products-grid")+'</section>';
+    jsonLd={"@context":"https://schema.org","@type":"CollectionPage","name":title,"description":description,"url":canonical,"about":{"@type":"WebSite","name":site.website_name,"url":site.website_url}};
   } else if(path==="/submit") {
     title="Submit your website | Nexauren Discover";
     description="Suggest a website and a contact email. Our editorial team reviews the listing and sends one confirmation if it is published.";
