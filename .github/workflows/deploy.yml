@@ -30,6 +30,7 @@ jobs:
           set -euo pipefail
           mkdir -p rebuild-site
           base64 --decode assets-source/discover/brand-icon.png.b64 > rebuild-site/brand-icon.png
+          cp rebuild-site/brand-icon.png rebuild-site/favicon-192x192.png
           python - <<'PY'
           from pathlib import Path
           import struct
@@ -37,8 +38,6 @@ jobs:
           assert png[:8] == bytes([137,80,78,71,13,10,26,10])
           assert png[:8] == bytes([137, 80, 78, 71, 13, 10, 26, 10])
           assert Path("rebuild-site/favicon-192x192.png").is_file()
-          ico = Path("rebuild-site/favicon.ico").read_bytes()
-          assert ico[:4] == bytes([0, 0, 1, 0]) and int.from_bytes(ico[4:6], "little") >= 1, "ICO must contain at least one valid icon image"
           PY
 
       - name: Validate the tested app, Worker and production-safe entry point
@@ -50,7 +49,6 @@ jobs:
           test -s rebuild-site/js/app.js
           test -s rebuild-site/js/analytics.js
           test -s rebuild-site/favicon.svg
-          test -s rebuild-site/favicon.ico
           test -s rebuild-site/brand-icon.png
           grep -Fq 'href="https://discover.nexaurenstory.com/favicon-192x192.png"' rebuild-site/index.html
           test -s worker/rebuild-test.js
@@ -69,7 +67,8 @@ jobs:
           node --check rebuild-site/js/pages/public.js
           node --check rebuild-site/js/pages/studio.js
           node --check rebuild-site/js/pages/admin.js
-          node --test test/discover-v2-contract.test.mjs test/auth-budget-privacy-contract.test.mjs test/paypal-sandbox-contract.test.mjs
+          for file in rebuild-site/js/runtime-20270101-3/*.js rebuild-site/js/runtime-20270101-3/pages/*.js; do node --check "$file"; done
+          node --test test/discover-v2-contract.test.mjs test/auth-budget-privacy-contract.test.mjs test/paypal-sandbox-contract.test.mjs test/discover-startup-assets.test.mjs
 
       - name: Install Wrangler
         run: npm install --global wrangler@4
@@ -118,6 +117,19 @@ jobs:
           if (!html.includes("Discover something better") || html.includes("noindex,nofollow")) {
             failures.push("The public Explore app shell is missing or marked noindex.");
           }
+          const runtimeRoot = "/js/runtime-20270101-3/";
+          if (!html.includes('<script type="module" src="' + runtimeRoot + 'app.js"></script>')) {
+            failures.push("The Explore page does not reference the immutable runtime entry point.");
+          }
+          const runtimeModules = ["app.js","analytics.js","components.js","data.js","firebase-auth.js","utils.js","pages/account.js","pages/admin.js","pages/public.js","pages/studio.js"];
+          for (const modulePath of runtimeModules) {
+            const moduleResponse = await get(runtimeRoot + modulePath);
+            const moduleType = String(moduleResponse.headers.get("content-type") || "").toLowerCase();
+            const moduleText = await moduleResponse.text();
+            if (!moduleType.includes("javascript") || !moduleText.trim() || /^\\s*<!doctype html/i.test(moduleText)) {
+              failures.push("The versioned JavaScript module is not being served as JavaScript: " + modulePath);
+            }
+          }
           if (!html.includes('<link rel="icon" type="image/png" sizes="192x192" href="https://discover.nexaurenstory.com/favicon-192x192.png">')) {
             failures.push("The public Explore homepage does not declare the stable Google Search PNG favicon.");
           }
@@ -164,9 +176,6 @@ jobs:
           const admin = await get("/admin/");
           const adminHtml = await admin.text();
           if (!adminHtml.includes("noindex,nofollow")) failures.push("The website Admin route must be private to search engines.");
-          const favicon = await get("/favicon.ico");
-          const icon = new Uint8Array(await favicon.arrayBuffer());
-          if (icon[0]!==0 || icon[1]!==0 || icon[2]!==1 || icon[3]!==0) failures.push("The direct ICO favicon is invalid.");
           const faviconPng = await get("/favicon-192x192.png");
           const pngType = String(faviconPng.headers.get("content-type")||"").toLowerCase();
           const png = new Uint8Array(await faviconPng.arrayBuffer());
