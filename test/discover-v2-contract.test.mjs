@@ -255,6 +255,15 @@ test("PayPal provider verification is available only through the protected Admin
   assert.doesNotMatch(studio, /data-paypal-verify|Check payment connection/);
 });
 
+test("catalogue default page size is 48 and ranking is based on visitor activity", () => {
+  assert.match(api, /url\.searchParams\.get\("limit"\) \|\| "48"/);
+  assert.match(api, /limit = 48, filters = \{\}/);
+  assert.match(api, /normalize\(views, maxViews\) \* 35/);
+  assert.match(api, /normalize\(recent, maxRecentViews\) \* 20/);
+  assert.match(api, /sort === "popular"/);
+  assert.match(api, /e\.campaign_id IS NULL/);
+});
+
 test("Google mobile sign-in restores Firebase currentUser when the redirect result is empty", () => {
   assert.match(auth, /const resumedUser = redirectResult\?\.user \|\| authStateUser \|\| auth\.currentUser/);
   assert.match(auth, /activeUser\.emailVerified/);
