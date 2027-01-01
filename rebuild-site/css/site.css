@@ -2108,3 +2108,22 @@ body:before{
  .featured-invite-card:before{width:128px;height:82px;right:18px;top:18px}
  .featured-invite-card:after{right:60px;top:39px;width:34px;height:34px;font-size:17px}
 }
+
+
+/* Featured product screenshots use the full artwork area on both breakpoints. */
+.featured-showcase .live-card-art img{
+  width:100%!important;
+  height:100%!important;
+  padding:0!important;
+  object-fit:cover!important;
+}
+.home-directory-grid .live-card-art img{
+  object-fit:contain!important;
+}
+@media(max-width:760px){
+  .featured-showcase .featured-invite-card{display:none!important}
+  .featured-showcase .live-card-art img{
+    padding:0!important;
+    object-fit:cover!important;
+  }
+}
