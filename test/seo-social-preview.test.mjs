@@ -123,7 +123,11 @@ test("product prerender is inserted only into the app content region", () => {
 test("site metadata supplies a working fallback social preview while private pages stay noindex", () => {
   const shell = '<html lang="en"><head><title>Old</title><meta name="robots" content="noindex,nofollow"></head><body></body></html>';
   const publicHtml = applySiteMetadata(shell, "https://discover.nexaurenstory.com/explore/", false);
-  assert.match(publicHtml, /property="og:image" content="https:\/\/discover\.nexaurenstory\.com\/social-preview\.jpg"/);
+  assert.match(publicHtml, /property="og:image" content="https:\/\/discover\.nexaurenstory\.com\/favicon-512x512\.png"/);
+  assert.match(publicHtml, /property="og:image:width" content="512"/);
+  assert.match(publicHtml, /property="og:image:height" content="512"/);
+  assert.match(publicHtml, /property="og:image:type" content="image\/png"/);
+  assert.match(publicHtml, /name="twitter:image" content="https:\/\/discover\.nexaurenstory\.com\/favicon-512x512\.png"/);
   assert.match(publicHtml, /name="twitter:card" content="summary_large_image"/);
   assert.match(publicHtml, /rel="canonical" href="https:\/\/discover\.nexaurenstory\.com\/explore\/"/);
   const privateHtml = applySiteMetadata(shell, "https://discover.nexaurenstory.com/studio/", true);

@@ -417,11 +417,20 @@ function ownerTextList(value, maximumItems, maximumLength) {
     .filter(Boolean).map(item => item.slice(0, maximumLength)))].slice(0, maximumItems);
 }
 
+function ownerStoredList(value) {
+  try {
+    const parsed = JSON.parse(value || "[]");
+    return Array.isArray(parsed) ? parsed.filter(item => typeof item === "string").slice(0, 12) : [];
+  } catch { return []; }
+}
+
 async function ownerListings(request, env) {
   const user = await userFrom(request, env);
   const [owned, claimable, submissions] = await Promise.all([
     env.DB.prepare(
-      "SELECT s.id,s.slug,s.website_name,s.website_url,s.category_slug FROM directory_site_owners o " +
+      "SELECT s.id,s.slug,s.website_name,s.website_url,s.category_slug,s.description,s.tagline," +
+      "s.short_description,s.long_description,s.tags_json,s.pricing_model,s.platforms_json," +
+      "s.favicon_url,s.image_url,s.features_json FROM directory_site_owners o " +
       "JOIN directory_sites s ON s.id=o.site_id WHERE o.user_id=? AND s.status='published' ORDER BY s.website_name"
     ).bind(user.id).all(),
     env.DB.prepare(
@@ -439,10 +448,119 @@ async function ownerListings(request, env) {
   ]);
   return json({
     ok: true,
-    listings: owned.results || [],
+    listings: (owned.results || []).map(row => ({
+      ...row,
+      tags: ownerStoredList(row.tags_json),
+      features: ownerStoredList(row.features_json),
+      platforms: ownerStoredList(row.platforms_json)
+    })),
     claimable_listings: claimable.results || [],
     submissions: submissions.results || [],
     claim_rule: "A listing can be self-claimed only when its approved submission contact email exactly matches your verified Firebase email."
+  });
+}
+
+async function updateOwnerListing(request, env, siteId) {
+  if (!sameOrigin(request)) return fail("origin_not_allowed", 403, "This listing update is not allowed.");
+  const user = await userFrom(request, env);
+  if (!user.email || user.email_verified !== 1) {
+    return fail("verified_email_required", 403, "Verify your account email before editing a published listing.");
+  }
+  const id = String(siteId || "").trim().slice(0, 100);
+  if (!/^[a-z0-9_-]{1,100}$/i.test(id)) return fail("listing_not_found", 404, "This listing is not available in your account.");
+
+  // Ownership is always checked on the server. A listing ID supplied by the
+  // browser is never sufficient permission to edit a public product.
+  const owner = await env.DB.prepare(
+    "SELECT s.id,s.slug,s.source_submission_id,s.website_name,s.website_url,s.url_key,s.category_slug," +
+    "s.description,s.tagline,s.short_description,s.long_description,s.tags_json,s.pricing_model," +
+    "s.platforms_json,s.favicon_url,s.image_url,s.features_json " +
+    "FROM directory_sites s JOIN directory_site_owners o ON o.site_id=s.id " +
+    "WHERE s.id=? AND o.user_id=? AND s.status='published' LIMIT 1"
+  ).bind(id, user.id).first();
+  if (!owner) return fail("listing_not_owned", 404, "This published product is not connected to your account.");
+
+  const body = await readBody(request, 18000);
+  const websiteName = String(body.website_name ?? owner.website_name ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
+  const websiteUrl = normalizeOwnerHttpsUrl(body.website_url ?? owner.website_url);
+  const category = String(body.category_slug ?? owner.category_slug ?? "").trim().slice(0, 80);
+  const shortDescription = String(body.short_description ?? owner.short_description ?? owner.description ?? "")
+    .trim().replace(/\s+/g, " ").slice(0, 180);
+  const longDescription = String(body.long_description ?? owner.long_description ?? owner.description ?? "").trim().slice(0, 4000);
+  const tagline = String(body.tagline ?? owner.tagline ?? shortDescription.slice(0, 100)).trim().replace(/\s+/g, " ").slice(0, 100);
+  const logoInput = String(body.logo_url ?? owner.favicon_url ?? "").trim();
+  const coverInput = String(body.cover_url ?? owner.image_url ?? "").trim();
+  const logoUrl = normalizeOwnerHttpsUrl(logoInput, true);
+  const coverUrl = normalizeOwnerHttpsUrl(coverInput, true);
+  const features = body.features === undefined
+    ? ownerStoredList(owner.features_json)
+    : ownerTextList(body.features, 8, 120);
+  const tags = body.tags === undefined
+    ? ownerStoredList(owner.tags_json)
+    : ownerTextList(body.tags, 8, 36);
+  const platforms = body.platforms === undefined
+    ? ownerStoredList(owner.platforms_json)
+    : ownerTextList(body.platforms, 8, 36);
+  const pricingModel = String(body.pricing_model ?? owner.pricing_model ?? "unknown")
+    .trim().toLowerCase().replace(/\s+/g, "-").slice(0, 40) || "unknown";
+
+  if (websiteName.length < 2) return fail("listing_name_invalid", 422, "Enter a product name between 2 and 80 characters.");
+  if (!websiteUrl) return fail("listing_url_invalid", 422, "Enter a valid HTTPS website address.");
+  if (!/^[a-z0-9-]{2,80}$/.test(category)) return fail("listing_category_invalid", 422, "Choose a valid product category.");
+  if (shortDescription.length < 40) return fail("listing_summary_too_short", 422, "Write a short description of at least 40 characters.");
+  if (longDescription.length < 80) return fail("listing_description_too_short", 422, "Write a full description of at least 80 characters.");
+  if (logoInput && !logoUrl) return fail("listing_logo_invalid", 422, "The logo address must use HTTPS.");
+  if (coverInput && !coverUrl) return fail("listing_cover_invalid", 422, "The cover image address must use HTTPS.");
+
+  const categoryRow = await env.DB.prepare(
+    "SELECT slug FROM directory_categories WHERE slug=? LIMIT 1"
+  ).bind(category).first();
+  if (!categoryRow) return fail("listing_category_invalid", 422, "Choose one of the available product categories.");
+
+  const [duplicateSite, duplicateSubmission] = await Promise.all([
+    env.DB.prepare("SELECT id FROM directory_sites WHERE url_key=? AND id<>? LIMIT 1").bind(websiteUrl, id).first(),
+    owner.source_submission_id
+      ? env.DB.prepare("SELECT id FROM directory_submissions WHERE url_key=? AND id<>? LIMIT 1").bind(websiteUrl, owner.source_submission_id).first()
+      : Promise.resolve(null)
+  ]);
+  if (duplicateSite || duplicateSubmission) {
+    return fail("listing_url_already_used", 409, "Another Discover listing already uses this website address.");
+  }
+
+  const statements = [
+    env.DB.prepare(
+      "UPDATE directory_sites SET website_url=?,url_key=?,website_name=?,category_slug=?,description=?," +
+      "tagline=?,short_description=?,long_description=?,tags_json=?,pricing_model=?,platforms_json=?," +
+      "favicon_url=?,image_url=?,gallery_json=?,features_json=?,updated_at=CURRENT_TIMESTAMP " +
+      "WHERE id=? AND EXISTS(SELECT 1 FROM directory_site_owners WHERE site_id=? AND user_id=?)"
+    ).bind(
+      websiteUrl, websiteUrl, websiteName, category, shortDescription,
+      tagline, shortDescription, longDescription, JSON.stringify(tags), pricingModel,
+      JSON.stringify(platforms), logoUrl, coverUrl, JSON.stringify(coverUrl ? [coverUrl] : []),
+      JSON.stringify(features), id, id, user.id
+    )
+  ];
+  if (owner.source_submission_id) {
+    statements.push(env.DB.prepare(
+      "UPDATE directory_submissions SET website_url=?,url_key=?,website_name=?,category_slug=?,description=?," +
+      "tagline=?,short_description=?,long_description=?,tags_json=?,pricing_model=?,platforms_json=?," +
+      "favicon_url=?,image_url=?,gallery_json=?,features_json=?,owner_user_id=?,updated_at=CURRENT_TIMESTAMP " +
+      "WHERE id=? AND EXISTS(SELECT 1 FROM directory_sites s " +
+      "JOIN directory_site_owners o ON o.site_id=s.id WHERE s.id=? AND s.source_submission_id=directory_submissions.id AND o.user_id=?)"
+    ).bind(
+      websiteUrl, websiteUrl, websiteName, category, shortDescription,
+      tagline, shortDescription, longDescription, JSON.stringify(tags), pricingModel,
+      JSON.stringify(platforms), logoUrl, coverUrl, JSON.stringify(coverUrl ? [coverUrl] : []),
+      JSON.stringify(features), user.id, owner.source_submission_id, id, user.id
+    ));
+  }
+  await env.DB.batch(statements);
+
+  return json({
+    ok: true,
+    updated: true,
+    listing: { id, slug: owner.slug, website_name: websiteName, website_url: websiteUrl, category_slug: category },
+    message: "Your published product has been updated."
   });
 }
 
@@ -1514,7 +1632,7 @@ export async function handleRebuildApi(request, env) {
     return new Response(null, {
       status: 204,
       headers: {
-        "access-control-allow-methods": "GET,POST,OPTIONS",
+        "access-control-allow-methods": "GET,POST,PATCH,OPTIONS",
         "access-control-allow-headers": "authorization,content-type",
         "cache-control": "no-store"
       }
@@ -1553,6 +1671,11 @@ export async function handleRebuildApi(request, env) {
     if (path === "/api/owner/listings" && request.method === "POST") {
       if (!env.DB) return fail("database_unavailable", 503, "Listing submission is unavailable.");
       return await createOwnerListingSubmission(request, env);
+    }
+    const ownerListingEdit = path.match(/^\/api\/owner\/listings\/([a-z0-9_-]{1,100})$/i);
+    if (ownerListingEdit && request.method === "PATCH") {
+      if (!env.DB) return fail("database_unavailable", 503, "Listing editing is unavailable.");
+      return await updateOwnerListing(request, env, ownerListingEdit[1]);
     }
     if (path === "/api/owner/claims" && request.method === "POST") {
       if (!env.DB) return fail("database_unavailable", 503, "Ownership claims are unavailable.");

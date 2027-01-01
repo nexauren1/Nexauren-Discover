@@ -628,6 +628,20 @@ body.mobile-menu-open{overflow:hidden}
 
 
 /* Owner Studio: clear status cards and a calmer submission form. */
+.owner-listing-edit-form{
+ margin-top:14px;padding:16px;border:1px solid rgba(141,167,255,.25);
+ border-radius:14px;background:rgba(7,14,25,.72);gap:12px;
+}
+.owner-listing-edit-form h3{margin:0;color:var(--text);font:700 15px var(--font-display)}
+.owner-edit-note{margin:0;color:var(--muted);font-size:10px;line-height:1.6}
+.owner-edit-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.owner-edit-actions .button{min-height:38px}
+.owner-edit-status{margin:0;min-height:16px;color:var(--muted);font-size:10px;line-height:1.5}
+.owner-listing-edit-form .field{min-width:0}
+.owner-listing-edit-form input,.owner-listing-edit-form select,.owner-listing-edit-form textarea{
+ width:100%;max-width:100%;box-sizing:border-box
+}
+
 .owner-listings-grid,.claimable-listings-grid,.owner-submission-list{display:grid;gap:11px;margin-top:15px}
 .owner-listing-card,.claimable-listing-card,.owner-submission-card{min-width:0;padding:15px;border:1px solid rgba(150,175,210,.16);border-radius:12px;background:linear-gradient(145deg,rgba(26,39,58,.64),rgba(13,21,32,.75))}
 .owner-listing-card h3,.claimable-listing-card h3,.owner-submission-card h3{margin:5px 0 4px;color:var(--text);font:700 13px var(--font-display);overflow-wrap:anywhere}

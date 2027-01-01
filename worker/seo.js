@@ -1,5 +1,5 @@
 const SITE_ORIGIN = "https://discover.nexaurenstory.com";
-const SOCIAL_IMAGE = SITE_ORIGIN + "/social-preview.jpg";
+const SOCIAL_IMAGE = SITE_ORIGIN + "/favicon-512x512.png";
 const SITEMAP_PAGE_SIZE = 45000;
 const CRAWLER = /googlebot|google-inspectiontool|bingbot|yandex|duckduckbot|baiduspider|slurp|crawler|spider|headless|lighthouse|pagespeed|preview|facebookexternalhit|facebot|whatsapp|telegram|discord|twitterbot|linkedinbot|pinterest|slackbot|skypeuripreview|embedly|quora link preview|vkshare/i;
 
@@ -92,8 +92,9 @@ function applySocialMetadata(html, options) {
     ["property", "og:image", image],
     ["property", "og:image:secure_url", image],
     ["property", "og:image:alt", imageAlt],
-    ["property", "og:image:width", "1200"],
-    ["property", "og:image:height", "630"],
+    ["property", "og:image:width", "512"],
+    ["property", "og:image:height", "512"],
+    ["property", "og:image:type", "image/png"],
     ["property", "og:locale", String(language).toLowerCase() === "pt" ? "pt_PT" : "en_US"],
     ["name", "twitter:card", "summary_large_image"],
     ["name", "twitter:title", title],
