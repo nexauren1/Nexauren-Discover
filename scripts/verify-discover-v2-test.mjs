@@ -84,6 +84,26 @@ try {
     };
   });
   console.log("MOBILE_VISUAL_DIAGNOSTIC " + JSON.stringify(visualMetrics));
+  const sponsoredArtwork = await page.locator(".sponsored-discovery-card").first().evaluate(card => {
+    const photo = card.querySelector(".live-card-art");
+    const image = photo?.querySelector("img");
+    const badge = card.querySelector(".card-badges .live-tier-badge");
+    return {
+      photoLabelCount: photo?.querySelectorAll(".live-card-ribbon,.live-card-seal,.live-tier-badge").length ?? -1,
+      badgeVisibleOutsidePhoto: !!badge && !badge.closest(".live-card-art"),
+      badgeText: badge?.textContent.trim() || "",
+      imageFit: image ? getComputedStyle(image).objectFit : "missing",
+      imageVisible: !!image && getComputedStyle(image).display !== "none",
+      before: photo ? getComputedStyle(photo, "::before").display : "missing",
+      after: photo ? getComputedStyle(photo, "::after").display : "missing"
+    };
+  });
+  console.log("SPONSORED_ARTWORK_DIAGNOSTIC " + JSON.stringify(sponsoredArtwork));
+  if (sponsoredArtwork.photoLabelCount !== 0 || !sponsoredArtwork.badgeVisibleOutsidePhoto ||
+      sponsoredArtwork.imageFit !== "contain" || !sponsoredArtwork.imageVisible ||
+      sponsoredArtwork.before !== "none" || sponsoredArtwork.after !== "none") {
+    throw new Error("Product image must be fully visible with the promotion badge outside the photo: " + JSON.stringify(sponsoredArtwork));
+  }
   if (visualMetrics.notePosition !== "absolute" || visualMetrics.iconWidth > 32 || visualMetrics.iconHeight > 32) {
     throw new Error("Mobile hero visual layout or SVG icon sizing is broken: " + JSON.stringify(visualMetrics));
   }
