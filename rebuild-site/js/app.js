@@ -15,6 +15,7 @@ function postLoginDestination(){
 }
 
 function safeHttpUrl(value) {
+ if(!value)return null;
  try {
   const url=new URL(value,location.origin);
   return ["https:","http:"].includes(url.protocol)?url.href:null;

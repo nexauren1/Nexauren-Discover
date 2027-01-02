@@ -1,6 +1,6 @@
 import { handleRebuildApi, reconcilePendingPaypalCaptures } from "./rebuild/api.js";
 import { handleDiscoverApi } from "./discover/api.js";
-import { handleSitemapRoute, getProductSlug, legacyProductSlug, findLegacyProductDestination, getPublicProduct, isSocialCrawler, renderProductPrerender, injectProductPrerender, applyProductMetadata, applySiteMetadata, missingProductResponse } from "./seo.js";
+import { handleSitemapRoute, getProductSlug, legacyProductSlug, findLegacyProductDestination, getPublicProduct, renderProductPrerender, getListingPrerender, injectProductPrerender, applyProductMetadata, applySiteMetadata, missingProductResponse } from "./seo.js";
 
 const security = {
   "X-Content-Type-Options":"nosniff",
@@ -96,6 +96,7 @@ export default {
     const headers=new Headers(response.headers);
     for(const [key,value] of Object.entries(security))headers.set(key,value);
     if(url.pathname.startsWith("/css/")||url.pathname.startsWith("/js/"))headers.set("Cache-Control","public, max-age=300");
+    if(response.ok&&/^\/(?:favicon[^/]*\.(?:png|ico|svg)|apple-touch-icon\.png|brand-icon\.png)$/.test(url.pathname))headers.set("Cache-Control","public, max-age=86400");
     let body=response.body;
     if(url.hostname==="discover.nexaurenstory.com"&&(headers.get("content-type")||"").includes("text/html")){
       let html=await response.text();
@@ -109,12 +110,12 @@ export default {
         const product=await getPublicProduct(env,slug);
         if(!product)return missingProductResponse();
         html=applyProductMetadata(html,product,canonical);
-        if(isSocialCrawler(request.headers.get("user-agent")||"")){
-          const markup=await renderProductPrerender(env,product);
-          html=injectProductPrerender(html,markup);
-        }
+        // Same HTML for people and search engines; the app replaces it once loaded.
+        html=injectProductPrerender(html,await renderProductPrerender(env,product));
       }else{
-        html=applySiteMetadata(html,canonical,privatePage);
+        const listing=privatePage?null:await getListingPrerender(env,url.pathname);
+        html=applySiteMetadata(html,canonical,privatePage,listing);
+        if(listing)html=injectProductPrerender(html,listing.markup);
       }
       body=html;
       headers.set("X-Robots-Tag",robots);
