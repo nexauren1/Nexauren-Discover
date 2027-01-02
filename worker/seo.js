@@ -267,6 +267,38 @@ export function renderProductForCrawler(row, related) {
 export async function renderProductPrerender(env, row) {
   return renderProductForCrawler(row, await relatedProducts(env, row));
 }
+const LISTING_PAGES = {
+  "/explore/": ["Explore useful discoveries", "Search approved products, tools, apps and businesses on Nexauren Discover."],
+  "/products/": ["All approved products", "Browse the complete Nexauren Discover catalogue of approved products, tools, apps and independent services."],
+  "/recent/": ["Recently added products", "Explore the newest approved products recently added to the Nexauren Discover catalogue."]
+};
+export async function getListingPrerender(env, pathname) {
+  if (!env.DB) return null;
+  const match = String(pathname).match(/^\/category\/([a-z0-9-]{1,60})\/$/);
+  if (!match && !LISTING_PAGES[pathname]) return null;
+  const category = match ? match[1] : "";
+  try {
+    const result = await env.DB.prepare(
+      "SELECT slug,website_name,short_description,description FROM directory_sites " +
+      "WHERE status='published' AND (?='' OR category_slug=?) ORDER BY published_at DESC LIMIT 100"
+    ).bind(category, category).all();
+    const rows = result.results || [];
+    if (category && !rows.length) return null;
+    const label = categoryLabel(category).replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+    const page = category
+      ? [label + " products", "Approved " + label + " products, tools and websites listed on Nexauren Discover."]
+      : LISTING_PAGES[pathname];
+    const items = rows.map(function (row) {
+      return '<li><a href="/item/' + encodeURIComponent(row.slug) + '/">' + htmlEscape(cleanText(row.website_name)) +
+        "</a> — " + htmlEscape(truncateText(row.short_description || row.description, 140)) + "</li>";
+    }).join("");
+    return {
+      title: page[0] + " | Nexauren Discover",
+      description: page[1],
+      markup: '<main class="container"><h1>' + htmlEscape(page[0]) + "</h1><p>" + htmlEscape(page[1]) + "</p><ul>" + items + "</ul></main>"
+    };
+  } catch { return null; }
+}
 export function injectProductPrerender(html, markup) {
   const start = html.indexOf('<div id="app">');
   const end = html.indexOf("</body>", start);
@@ -297,9 +329,17 @@ export function applyProductMetadata(html, row, canonical) {
   const pattern = /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/i;
   return pattern.test(html) ? html.replace(pattern, script) : html.replace("</head>", script + "\n</head>");
 }
-export function applySiteMetadata(html, canonical, privatePage) {
+export function applySiteMetadata(html, canonical, privatePage, listing) {
   const pathname = (() => { try { return new URL(canonical).pathname; } catch { return "/"; } })();
   const pageMetadata = {
+    "/pricing/": {
+      title: "Campaign packages | Nexauren Discover",
+      description: "Promote your listing on Nexauren Discover with a clearly labelled, one-time sponsored campaign."
+    },
+    "/about/": {
+      title: "About | Nexauren Discover",
+      description: "What Nexauren Discover is and how products are approved and listed."
+    },
     "/products/": {
       title: "All Approved Products | Nexauren Discover",
       description: "Browse the complete Nexauren Discover catalogue of approved products, tools, apps and independent services."
@@ -309,7 +349,7 @@ export function applySiteMetadata(html, canonical, privatePage) {
       description: "Explore the newest approved products recently added to the Nexauren Discover catalogue."
     }
   };
-  const metadata = pageMetadata[pathname] || {
+  const metadata = listing || pageMetadata[pathname] || {
     title: "Nexauren Discover — Discover something better",
     description: "Discover useful products, thoughtful tools, independent businesses and ideas worth exploring."
   };

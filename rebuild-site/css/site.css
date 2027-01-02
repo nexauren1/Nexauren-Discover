@@ -1272,3 +1272,11 @@ body:before{
  .live-discovery-card .card-meta{align-items:flex-start}
  .live-tier-badge{max-width:100%;letter-spacing:.045em}
 }
+
+/* Nested sections already sit inside a container: do not inset them twice. */
+.container .recent-products-section.container{width:100%}
+/* Keep card labels readable on phones. */
+@media(max-width:760px){
+ .live-card-ribbon{font-size:9px}
+ .live-tier-badge{font-size:8px}
+}
