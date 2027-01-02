@@ -12,7 +12,8 @@ const ROLE_ACCESS = {
 const TABS = [
   ["overview","Overview","Dashboard","read"],
   ["review","Review queue","Moderation","read"],
-  ["discoveries","Discoveries","Catalogue","read"],
+  ["discoveries","Products","Catalogue","read"],
+  ["featured","Featured","Highlights","featured"],
   ["users","Users","Accounts","users"],
   ["creators","Creators","Profiles","read"],
   ["reports","Reports","Trust & safety","reports"],
@@ -185,6 +186,7 @@ async function loadTab(tab) {
     if (tab==="overview") html = await overviewPage();
     else if (tab==="review") html = await reviewPage();
     else if (tab==="discoveries") html = await discoveriesPage();
+    else if (tab==="featured") html = await featuredPage();
     else if (tab==="users") html = await usersPage();
     else if (tab==="creators") html = await creatorsPage();
     else if (tab==="reports") html = await reportsPage();
@@ -251,22 +253,62 @@ async function reviewPage() {
 async function discoveriesPage() {
   const query = discoveryFilters.query;
   const status = discoveryFilters.status;
-  const params = new URLSearchParams({page:"1",limit:"50",status});
+  const page = Math.max(1,Number(discoveryFilters.page)||1);
+  const params = new URLSearchParams({page:String(page),limit:"50",status});
   if (query.trim()) params.set("q",query.trim());
-  const data = await request("/discoveries?"+params.toString());
+  const data = await request("/products?"+params.toString());
   const items = data.items || [];
   const rows = items.map(item=>{
-    let actions = button("detail","Details",'data-id="'+esc(item.id)+'"');
-    if (can("featured") && item.status==="published") actions += button("featured",item.is_featured?"Unfeature":"Feature",'data-id="'+esc(item.id)+'" data-featured="'+(item.is_featured?"1":"0")+'"');
-    if ((can("content") || can("moderation")) && ["published","approved"].includes(item.status)) actions += button("moderate","Archive",'data-id="'+esc(item.id)+'" data-type="new" data-decision="archive"');
-    if (can("moderation") && ["pending_review","changes_requested","approved","published","archived"].includes(item.status)) actions += button("moderate","Remove",'data-id="'+esc(item.id)+'" data-type="new" data-decision="remove"',"danger");
-    if (can("content") && item.status!=="published") actions += button("edit-draft","Edit draft",'data-id="'+esc(item.id)+'"');
-    actions += '<a class="admin-button ghost" href="/item/'+encodeURIComponent(item.slug || "")+'/" target="_blank" rel="noopener">Preview ↗</a>';
-    return record(item.title,item.short_description || item.tagline || "No short description.",badge(item.status)+' <span>'+esc(item.creator_name || item.creator_handle || "Creator")+'</span><span>'+esc(dateLabel(item.updated_at))+'</span>',actions);
+    const image = safeExternalUrl(item.image_url || item.favicon_url);
+    const thumb = image ? '<img class="admin-record-thumb" src="'+esc(image)+'" alt="" loading="lazy">' : '<span class="admin-record-thumb admin-record-placeholder">N</span>';
+    const host = (()=>{try{return new URL(item.website_url).hostname.replace(/^www\\./,"");}catch{return item.website_url||"";}})();
+    const featured = Number(item.is_featured)===1;
+    const sealNames={editor_pick:"Editor's Pick",quick:"Quick Highlight",blue:"Blue Spotlight",gold:"Gold Spotlight",diamond:"Diamond Spotlight"};
+    const featuredMeta = featured
+      ? '<span class="admin-feature-status">Featured'+(item.featured_badge?' · '+esc(sealNames[item.featured_badge]||item.featured_badge):'')+'</span>'
+      : '<span>Not featured</span>';
+    const preview = '<a class="admin-button ghost" href="/item/'+encodeURIComponent(item.slug||"")+'/" target="_blank" rel="noopener">Preview ↗</a>';
+    const official = safeExternalUrl(item.website_url)
+      ? '<a class="admin-button ghost" href="'+esc(safeExternalUrl(item.website_url))+'" target="_blank" rel="noopener noreferrer">Website ↗</a>' : "";
+    const highlight = can("featured")
+      ? button("manage-featured","Manage Featured",'data-id="'+esc(item.id)+'"')
+      : "";
+    const actions = preview+official+highlight;
+    return '<article class="admin-record admin-product-record">'+thumb+'<div class="admin-record-main"><h3>'+esc(item.website_name)+'</h3><p>'+esc(item.short_description||item.description||"No product description.")+'</p><div class="admin-record-meta">'+badge(item.status)+' <span>'+esc(item.category_slug||"Uncategorised")+'</span><span>'+esc(host)+'</span>'+featuredMeta+'<span>'+esc(dateLabel(item.published_at||item.updated_at))+'</span></div></div><div class="admin-record-actions">'+actions+'</div></article>';
   }).join("");
-  return pageTitle("Discoveries","Search every submission, review its current status and manage platform featuring.")+
-    '<section class="admin-panel"><form class="admin-filter-row" data-admin-form="discovery-filter"><input class="admin-input" name="q" data-admin-discovery-query value="'+esc(query)+'" placeholder="Search product or creator"><select class="admin-select" name="status" data-admin-discovery-status>'+["all","draft","pending_review","changes_requested","approved","published","rejected","archived","removed"].map(value=>'<option value="'+value+'" '+(status===value?"selected":"")+'>'+value.replaceAll("_"," ")+'</option>').join("")+'</select><button class="admin-button secondary" type="submit">Search</button></form><div class="admin-list">'+(rows || empty("No discoveries found","Try another search or status filter."))+'</div></section>';
+  const total=Number(data.total||0),limit=Number(data.limit||50),pages=Math.max(1,Math.ceil(total/limit));
+  const pagination='<div class="admin-product-pagination"><span>Showing '+(total?((page-1)*limit+1):0)+'–'+Math.min(page*limit,total)+' of '+total+' products</span><div>'+
+    (page>1?button("product-page","← Previous",'data-page="'+(page-1)+'"'):"")+
+    (page<pages?button("product-page","Next →",'data-page="'+(page+1)+'"'):"")+'</div></div>';
+  return pageTitle("Products","Every product in the public catalogue, including independent listings and approved Discover creator products.")+
+    '<section class="admin-panel"><form class="admin-filter-row" data-admin-form="discovery-filter"><input class="admin-input" name="q" data-admin-discovery-query value="'+esc(query)+'" placeholder="Search product name, website or description"><select class="admin-select" name="status" data-admin-discovery-status>'+["all","published","hidden","featured","unfeatured"].map(value=>'<option value="'+value+'" '+(status===value?"selected":"")+'>'+value.replaceAll("_"," ")+'</option>').join("")+'</select><button class="admin-button secondary" type="submit">Search</button></form><div class="admin-list">'+(rows || empty("No products found","Try another search or status filter."))+'</div>'+pagination+'</section>';
 }
+async function featuredPage() {
+  const data = await request("/products?page=1&limit=100&status=published");
+  const items = data.items || [];
+  const featuredCount = items.filter(item=>Number(item.is_featured)===1).length;
+  const sealNames={editor_pick:"Editor's Pick",quick:"Quick Highlight",blue:"Blue Spotlight",gold:"Gold Spotlight",diamond:"Diamond Spotlight"};
+  const sealOptions=[["","No seal"],["editor_pick","Editor's Pick"],["quick","Quick Highlight"],["blue","Blue Spotlight"],["gold","Gold Spotlight"],["diamond","Diamond Spotlight"]];
+  const rows=items.map(item=>{
+    const image=safeExternalUrl(item.image_url||item.favicon_url);
+    const thumb=image?'<img class="admin-record-thumb" src="'+esc(image)+'" alt="" loading="lazy">':'<span class="admin-record-thumb admin-record-placeholder">N</span>';
+    const selectedBadge=String(item.featured_badge||"");
+    const options=sealOptions.map(([value,label])=>'<option value="'+value+'" '+(selectedBadge===value?"selected":"")+'>'+label+'</option>').join("");
+    const enabled=Number(item.is_featured)===1;
+    const order=Number(item.featured_order)>0?Number(item.featured_order):100;
+    return '<form class="admin-feature-form" data-admin-form="product-feature" data-id="'+esc(item.id)+'">'+
+      '<div class="admin-feature-product">'+thumb+'<div><strong>'+esc(item.website_name)+'</strong><p>'+esc(item.short_description||item.description||"")+'</p><span>'+esc(item.category_slug||"Uncategorised")+'</span></div></div>'+
+      '<label class="admin-feature-toggle"><input type="checkbox" name="is_featured" '+(enabled?"checked":"")+'> <span>Show in Featured</span></label>'+
+      '<label class="admin-feature-field"><span>Seal</span><select class="admin-select" name="featured_badge">'+options+'</select></label>'+
+      '<label class="admin-feature-field admin-feature-order"><span>Priority order</span><input class="admin-input" type="number" name="featured_order" min="1" max="9999" value="'+order+'"></label>'+
+      '<button class="admin-button primary" type="submit">Save highlight</button></form>';
+  }).join("");
+  return pageTitle("Featured","Choose which published products receive editorial prominence and which visual seal appears on their cards.")+
+    '<section class="admin-panel"><div class="admin-panel-heading"><div><div class="admin-eyebrow">EDITORIAL CONTROL</div><h2>'+featuredCount+' featured product'+(featuredCount===1?"":"s")+'</h2><p>Manual highlights are editorial placements. They do not create a payment or mark a product as sponsored.</p></div></div>'+
+    '<div class="admin-feature-seal-legend"><span class="admin-editorial-seal editor_pick">EDITOR’S PICK</span><span class="admin-editorial-seal quick">QUICK HIGHLIGHT</span><span class="admin-editorial-seal blue">BLUE SPOTLIGHT</span><span class="admin-editorial-seal gold">GOLD SPOTLIGHT</span><span class="admin-editorial-seal diamond">DIAMOND SPOTLIGHT</span></div>'+
+    '<div class="admin-feature-list">'+(rows||empty("No published products","Products will appear here once they are published."))+'</div></section>';
+}
+
 async function usersPage() {
   const query = userSearch;
   const params = new URLSearchParams();
