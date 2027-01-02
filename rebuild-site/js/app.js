@@ -45,10 +45,15 @@ function paypalPendingMessage(reason) {
 function renderCatalogCard(item,isSponsored=false) {
  const siteId=item.site_id||item.id||"";
  const campaignId=isSponsored?(item.campaign_id||item.id||""):"";
- const badge=String(item.badge||"").toLowerCase();
- const tierName={blue:"Blue Spotlight",gold:"Gold Spotlight",diamond:"Diamond Spotlight"}[badge]||"";
+ const badge=String(item.badge||item.featured_badge||"").toLowerCase();
+ const paidTierName={blue:"Blue Spotlight",gold:"Gold Spotlight",diamond:"Diamond Spotlight"}[badge]||"";
+ const editorialNames={editor_pick:"Editor's Pick",quick:"Quick Highlight",blue:"Blue Spotlight",gold:"Gold Spotlight",diamond:"Diamond Spotlight"};
+ const editorialFeatured=!isSponsored&&(item.editorial_featured===true||Number(item.is_featured)===1);
+ const editorialSeal=editorialNames[badge]||"";
  const article=document.createElement("article");
- article.className="discovery-card live-discovery-card"+(isSponsored?" sponsored-discovery-card tier-"+(badge||"quick"):"");
+ article.className="discovery-card live-discovery-card"+
+  (isSponsored?" sponsored-discovery-card tier-"+(badge||"quick"):"")+
+  (editorialFeatured?" editorial-featured-card"+(badge?" editorial-tier-"+badge:""):"");
  article.dataset.siteId=siteId;
  article.dataset.resultSiteId=siteId;
  if(campaignId)article.dataset.campaignId=campaignId;
@@ -63,24 +68,27 @@ function renderCatalogCard(item,isSponsored=false) {
   image.src=imageUrl;image.alt="";image.loading="lazy";image.decoding="async";
   artwork.append(image);
  }
- const ribbon=textNode("span","live-card-ribbon",isSponsored?"SPONSORED":item.confidence==="measured"?"MEASURED INTEREST":"APPROVED DISCOVERY");
- artwork.append(ribbon);
- if(isSponsored&&tierName){
-  const seal=textNode("span","live-card-seal "+badge,tierName.toUpperCase());
-  artwork.append(seal);
+ const ribbonText=isSponsored?"SPONSORED":editorialFeatured?"EDITORIAL FEATURE":item.confidence==="measured"?"MEASURED INTEREST":"APPROVED DISCOVERY";
+ artwork.append(textNode("span","live-card-ribbon",ribbonText));
+ if(isSponsored&&paidTierName){
+  artwork.append(textNode("span","live-card-seal "+badge,paidTierName.toUpperCase()));
+ }else if(editorialFeatured&&editorialSeal){
+  artwork.append(textNode("span","live-card-seal editorial "+badge,editorialSeal.toUpperCase()));
  }
  const body=document.createElement("div");body.className="card-body";
  const meta=document.createElement("div");meta.className="card-meta";
  const categoryName=(item.category||"Discovery").replaceAll("-"," ");
  meta.append(textNode("span","card-type",categoryName));
  if(isSponsored){
-  meta.append(textNode("span","live-tier-badge "+(badge||"quick"),tierName||"FEATURED"));
+  meta.append(textNode("span","live-tier-badge "+(badge||"quick"),paidTierName||"FEATURED"));
+ }else if(editorialFeatured&&editorialSeal){
+  meta.append(textNode("span","live-tier-badge editorial "+badge,editorialSeal.toUpperCase()));
  }
  const title=textNode("h3","");
  const titleLink=textNode("a","",item.name||"Untitled discovery");titleLink.href=detail;title.append(titleLink);
  const description=textNode("p","",item.description||"An approved public discovery.");
  const foot=document.createElement("div");foot.className="card-foot";
- foot.append(textNode("span","",isSponsored?"Priority paid placement":"Organic discovery"));
+ foot.append(textNode("span","",isSponsored?"Priority paid placement":editorialFeatured?"Editorially featured":"Organic discovery"));
  const destination=safeHttpUrl(item.url);
  if(destination){
   const outbound=textNode("a","live-outbound-link","Visit website ↗");
@@ -110,6 +118,11 @@ function renderRealListing(listing) {
   const badge=String(listing.promotion.badge||"").toLowerCase();
   const promo=textNode("div","detail-promotion-label tier-"+badge,"SPONSORED · "+(names[badge]||"Featured"));
   content.append(promo);
+ }
+ if(listing.is_featured&&!listing.promotion?.sponsored){
+  const names={editor_pick:"Editor's Pick",quick:"Quick Highlight",blue:"Blue Spotlight",gold:"Gold Spotlight",diamond:"Diamond Spotlight"};
+  const badge=String(listing.featured_badge||"").toLowerCase();
+  content.append(textNode("div","detail-promotion-label editorial "+(badge||"editor_pick"),(names[badge]||"Editorially Featured").toUpperCase()));
  }
  content.append(textNode("h1","",listing.name));
  if(listing.tagline)content.append(textNode("p","detail-tagline",listing.tagline));
@@ -195,14 +208,19 @@ async function loadPublicCatalog() {
   if(!response.ok||!payload.ok)throw new Error(ownerErrorMessage(new Error(payload?.error?.message||payload?.error?.code||""),"Discover catalogue unavailable"));
   const organic=Array.isArray(payload.organic)?payload.organic:[];
   const featured=Array.isArray(payload.featured)?payload.featured:[];
+  const editorialFeatured=Array.isArray(payload.editorial_featured)?payload.editorial_featured:[];
   total=Number(payload.total_organic??organic.length)||0;
   featuredGrids.forEach(target=>{
    target.replaceChildren();target.setAttribute("aria-busy","false");
-   if(featured.length)featured.forEach(item=>target.append(renderCatalogCard(item,true)));
+   const placements=[
+    ...featured.map(item=>({item,sponsored:true})),
+    ...editorialFeatured.map(item=>({item,sponsored:false}))
+   ];
+   if(placements.length)placements.forEach(entry=>target.append(renderCatalogCard(entry.item,entry.sponsored)));
    else{
     const empty=textNode("div","featured-empty","");
     empty.append(textNode("strong","","Featured products will appear here"));
-    empty.append(textNode("p","","Approved paid campaigns are shown first. There are no active paid placements for this filter yet."));
+    empty.append(textNode("p","","Manually selected editorial highlights and verified paid campaigns will appear here."));
     target.append(empty);
    }
   });
