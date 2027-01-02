@@ -152,7 +152,7 @@ export async function handleSitemapRoute(request, env, pathname) {
         "SELECT c.slug FROM directory_categories c WHERE c.is_active=1 AND EXISTS(" +
         "SELECT 1 FROM directory_sites s WHERE s.category_slug=c.slug AND s.status='published') ORDER BY c.sort_order,c.name"
       ).all();
-      const staticPaths = ["/explore/", "/collections/", "/pricing/", "/about/", "/help/", "/privacy/", "/terms/"];
+      const staticPaths = ["/explore/", "/products/", "/recent/", "/collections/", "/pricing/", "/about/", "/help/", "/privacy/", "/terms/"];
       const entries = staticPaths.map(function (path) { return sitemapEntry(SITE_ORIGIN + path); }).concat(
         (categories.results || []).map(function (row) {
           return sitemapEntry(SITE_ORIGIN + "/category/" + encodeURIComponent(row.slug) + "/");
@@ -298,9 +298,22 @@ export function applyProductMetadata(html, row, canonical) {
   return pattern.test(html) ? html.replace(pattern, script) : html.replace("</head>", script + "\n</head>");
 }
 export function applySiteMetadata(html, canonical, privatePage) {
-  const title = "Nexauren Discover — Discover something better";
-  const description = "Discover useful products, thoughtful tools, independent businesses and ideas worth exploring.";
-  return applySocialMetadata(html, {canonical:canonical,title:title,description:description,image:SOCIAL_IMAGE,
+  const pathname = (() => { try { return new URL(canonical).pathname; } catch { return "/"; } })();
+  const pageMetadata = {
+    "/products/": {
+      title: "All Approved Products | Nexauren Discover",
+      description: "Browse the complete Nexauren Discover catalogue of approved products, tools, apps and independent services."
+    },
+    "/recent/": {
+      title: "Recently Added Products | Nexauren Discover",
+      description: "Explore the newest approved products recently added to the Nexauren Discover catalogue."
+    }
+  };
+  const metadata = pageMetadata[pathname] || {
+    title: "Nexauren Discover — Discover something better",
+    description: "Discover useful products, thoughtful tools, independent businesses and ideas worth exploring."
+  };
+  return applySocialMetadata(html, {canonical:canonical,title:metadata.title,description:metadata.description,image:SOCIAL_IMAGE,
     imageAlt:"Nexauren Discover — Discover useful products, thoughtful tools and independent projects",language:"en",privatePage:privatePage});
 }
 export function missingProductResponse() {
