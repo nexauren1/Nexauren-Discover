@@ -470,6 +470,17 @@ async function handleAction(node,action) {
   }
   if (action==="close-modal") { rootNode.querySelector("[data-admin-modal]")?.remove(); return; }
   if (action==="detail") { await showDiscoveryDetail(node.dataset.id); return; }
+  if (action==="manage-featured") {
+    currentTab="featured";
+    rootNode.querySelectorAll(".admin-nav [data-admin-tab]").forEach(item=>item.classList.toggle("active",item.dataset.adminTab==="featured"));
+    await loadTab("featured");
+    return;
+  }
+  if (action==="product-page") {
+    discoveryFilters.page=Math.max(1,Number(node.dataset.page)||1);
+    await loadTab("discoveries");
+    return;
+  }
   if (action==="edit-draft") { await editDraft(node.dataset.id); return; }
   if (action==="moderate") {
     const decision = node.dataset.decision;
@@ -564,8 +575,19 @@ async function handleAction(node,action) {
 }
 async function handleForm(form,kind) {
   const values = Object.fromEntries(new FormData(form).entries());
-  if (kind==="discovery-filter") { discoveryFilters.query=String(values.q || "").trim(); discoveryFilters.status=String(values.status || "all"); await loadTab("discoveries"); return; }
+  if (kind==="discovery-filter") { discoveryFilters.query=String(values.q || "").trim(); discoveryFilters.status=String(values.status || "all"); discoveryFilters.page=1; await loadTab("discoveries"); return; }
   if (kind==="user-filter") { userSearch=String(values.q || "").trim(); await loadTab("users"); return; }
+  if (kind==="product-feature") {
+    const featured=Object.prototype.hasOwnProperty.call(values,"is_featured");
+    const order=Number(values.featured_order||100);
+    await request("/products/"+encodeURIComponent(form.dataset.id)+"/featured",{
+      method:"POST",
+      body:{is_featured:featured,featured_badge:featured?String(values.featured_badge||""):"",featured_order:featured?order:0}
+    });
+    toast(featured?"Featured highlight saved.":"Product removed from Featured.");
+    await loadTab("featured");
+    return;
+  }
   if (kind==="category") {
     await request("/categories",{method:"POST",body:{
       name_en:values.name_en,name_pt:values.name_pt,slug:values.slug || undefined,icon:values.icon || ""
