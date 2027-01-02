@@ -2,11 +2,26 @@ import {categories,collections} from "../data.js?v=20270101-startup-repair-2";
 import {esc} from "../utils.js?v=20270101-startup-repair-2";
 import {pageIntro,categoryCard,emptyState} from "../components.js?v=20270101-startup-repair-2";
 
-function catalogSection(title,description,kind="organic"){
+function catalogSection(title,description,kind="organic",options={}){
+  const limit=Number(options.limit)||0;
+  const categoryAttribute=options.categoryFilter?' data-category-filter="'+esc(options.categoryFilter)+'"':'';
+  const limitAttribute=limit>0?' data-catalog-limit="'+limit+'"':'';
+  const viewAllAttribute=options.viewAllHref?' data-catalog-view-all="'+esc(options.viewAllHref)+'"':'';
+  const viewAll=options.viewAllHref?'<a class="text-link catalog-section-action" href="'+esc(options.viewAllHref)+'">'+esc(options.linkText||"Load products ↗")+'</a>':'';
   return '<section class="section container catalog-section">'+
     '<div class="section-head"><div><div class="eyebrow">'+(kind==="featured"?"PRIORITY DISCOVERIES":"THE DISCOVER CATALOGUE")+'</div>'+
-    '<h2>'+esc(title)+'</h2><p>'+esc(description)+'</p></div></div>'+
-    '<div class="'+(kind==="featured"?"featured-track":"discovery-grid live-catalog-grid")+'" data-catalog-'+kind+' aria-busy="true"></div>'+
+    '<h2>'+esc(title)+'</h2><p>'+esc(description)+'</p></div>'+viewAll+'</div>'+
+    '<div class="'+(kind==="featured"?"featured-track":"discovery-grid live-catalog-grid")+'" data-catalog-'+kind+limitAttribute+categoryAttribute+viewAllAttribute+' aria-busy="true"></div>'+
+    '</section>';
+}
+
+function recentProductsSection(limit=10,categoryFilter="",viewAllHref="/recent/"){
+  const categoryAttribute=categoryFilter?' data-category-filter="'+esc(categoryFilter)+'"':'';
+  return '<section class="section container catalog-section recent-products-section">'+
+    '<div class="section-head"><div><div class="eyebrow">JUST ARRIVED</div><h2>New products</h2>'+
+    '<p>Recently approved products from across the catalogue.</p></div>'+
+    '<a class="text-link catalog-section-action" href="'+esc(viewAllHref)+'">View all recent products ↗</a></div>'+
+    '<div class="discovery-grid live-catalog-grid" data-catalog-recent data-catalog-limit="'+limit+'"'+categoryAttribute+' aria-busy="true"></div>'+
     '</section>';
 }
 
@@ -34,12 +49,13 @@ function home(){
     '</div><div class="float-note top"><span class="proof-icon">✳</span><span><strong>Verified discoveries</strong><small>Selected for usefulness</small></span></div><div class="float-note bottom"><span class="proof-icon">↗</span><span><strong>Promoted transparently</strong><small>Sponsored means sponsored</small></span></div></div></section>'+
     '<div class="container signal-row"><div><b>01</b> Useful over viral</div><div><b>02</b> New voices welcome</div><div><b>03</b> Clear sponsored labels</div><div class="signal-end">MADE FOR THE CURIOUS ✳</div></div>'+
     catalogSection("Featured discoveries","Paid campaigns appear first in this clearly labelled priority space.","featured")+
-    catalogSection("Explore the catalogue","Approved products ranked by measured interest, quality and relevance.","organic")+
+    catalogSection("Explore the catalogue","A short selection of approved products, ranked by relevance and real performance.","organic",{limit:6,viewAllHref:"/products/",linkText:"Load products ↗"})+
     '<section class="section container"><div class="section-head"><div><div class="eyebrow">BROWSE THE CATALOGUE</div><h2>Explore by category</h2><p>Choose a subject and find products that fit.</p></div><a class="text-link" href="/explore/">All discoveries ↗</a></div>'+
       '<div class="category-grid" data-category-grid>'+categories.slice(0,8).map(categoryCard).join("")+'</div></section>'+
     '<section class="section container"><div class="section-head"><div><div class="eyebrow">CURATED STARTING POINTS</div><h2>Explore a collection</h2><p>Useful themes that make the catalogue easier to navigate.</p></div><a class="text-link" href="/collections/">All collections ↗</a></div>'+
       '<div class="collection-grid">'+collections.slice(0,3).map((item,index)=>'<a class="editorial-card" href="/collection/'+esc(item.slug)+'/"><div class="editorial-art"><span>COLLECTION · 0'+(index+1)+'</span><strong>'+esc(item.title)+'</strong></div><div class="editorial-card-body"><h3>'+esc(item.title)+'</h3><p>'+esc(item.desc)+'</p></div></a>').join("")+'</div></section>'+
     '<section class="container promo-band"><div><div class="eyebrow">FOR MAKERS, FOUNDERS & TEAMS</div><h2>Built something worth discovering?</h2><p>Claim your listing, understand your performance and promote it with transparent campaign options.</p></div><a class="button button-primary" href="/studio/">Open Owner Studio ↗</a></section>'+
+    recentProductsSection(10)+
   '</main>';
 }
 
@@ -53,20 +69,46 @@ function explore(){
     '<button class="button button-primary">Apply filters</button><a class="button button-secondary" href="/explore/">Reset</a>'+
   '</form>'+
   '<section class="section catalog-section explore-featured"><div class="section-head"><div><div class="eyebrow">SPONSORED · MAXIMUM PAID PRIORITY</div><h2>Featured discoveries</h2><p>Premium campaigns lead the page. Every paid listing is clearly labelled.</p></div></div><div class="featured-track" data-catalog-featured aria-busy="true"></div></section>'+
-  '<section class="section catalog-section"><div class="section-head"><div><div class="eyebrow">JUST ARRIVED</div><h2>New products</h2><p>Recently approved products from across the catalogue.</p></div></div><div class="discovery-grid live-catalog-grid" data-catalog-recent aria-busy="true"></div></section>'+
-  '<section class="section catalog-section explore-organic"><div class="section-head"><div><div class="eyebrow">ORGANIC DISCOVERY</div><h2 data-catalog-count>Loading approved discoveries…</h2><p>Normal listings follow the featured section and are ranked by real performance and quality.</p></div></div><div class="discovery-grid live-catalog-grid" data-catalog-organic aria-busy="true"></div></section></main>';
+  '<section class="section catalog-section explore-organic"><div class="section-head"><div><div class="eyebrow">ORGANIC DISCOVERY</div><h2 data-catalog-count>Loading approved discoveries…</h2><p>Browse a concise selection of normal listings. Open the full catalogue to see every approved product.</p></div><a class="text-link catalog-section-action" href="/products/">Load products ↗</a></div><div class="discovery-grid live-catalog-grid" data-catalog-organic data-catalog-limit="6" data-catalog-view-all="/products/" aria-busy="true"></div></section>'+
+  recentProductsSection(10)+
+  '</main>';
 }
 
 function categoryPage(slug){
   const category=categories.find(item=>item.slug===slug);
   if(!category)return notFound();
+  const productsHref="/products/?category="+encodeURIComponent(slug);
+  const recentHref="/recent/?category="+encodeURIComponent(slug);
   return pageIntro("CATEGORY","Explore "+category.name,category.desc)+
     '<main class="container">'+
     '<section class="section catalog-section"><div class="section-head"><div><div class="eyebrow">SPONSORED IN THIS CATEGORY</div><h2>Featured in '+esc(category.name)+'</h2></div></div><div class="featured-track" data-catalog-featured data-category-filter="'+esc(slug)+'" aria-busy="true"></div></section>'+
-    '<section class="section catalog-section"><div class="section-head"><div><div class="eyebrow">JUST ARRIVED</div><h2>New in '+esc(category.name)+'</h2></div></div><div class="discovery-grid live-catalog-grid" data-catalog-recent data-category-filter="'+esc(slug)+'" aria-busy="true"></div></section>'+
-    '<section class="section catalog-section"><div class="section-head"><div><div class="eyebrow">APPROVED LISTINGS</div><h2 data-catalog-count>'+esc(category.name)+'</h2><p>Organic results are ranked separately from paid placements.</p></div></div><div class="discovery-grid live-catalog-grid" data-catalog-organic data-category-filter="'+esc(slug)+'" aria-busy="true"></div></section>'+
+    catalogSection("Approved listings","Organic results are ranked separately from paid placements.","organic",{limit:6,categoryFilter:slug,viewAllHref:productsHref,linkText:"Load products ↗"})+
+    recentProductsSection(10,slug,recentHref)+
     '<section class="section"><div class="section-head"><div><h2>More categories</h2></div><a class="text-link" href="/explore/">Open all filters ↗</a></div><div class="category-grid">'+categories.filter(item=>item.slug!==slug).slice(0,6).map(categoryCard).join("")+'</div></section></main>';
 }
+
+
+function productsPage(){
+  const params=new URLSearchParams(location.search);
+  const query=params.get("q")||"",category=params.get("category")||"",sort=params.get("sort")||"recommended";
+  return pageIntro("THE COMPLETE CATALOGUE","All approved products","Browse the complete Nexauren Discover catalogue. Search, filter and load more listings without mixing sponsored placements into organic results.")+
+    '<main class="container">'+
+    '<form class="filter-panel explore-filter-panel" action="/products/" method="get" role="search">'+
+      '<label class="search-input-wrap"><span class="sr-only">Search all products</span><input class="search-input" name="q" type="search" value="'+esc(query)+'" placeholder="Search all approved products"></label>'+
+      '<label class="filter-select-wrap"><span class="sr-only">Category</span><select name="category"><option value="">All categories</option>'+categories.map(item=>'<option value="'+esc(item.slug)+'" '+(category===item.slug?'selected':'')+'>'+esc(item.name)+'</option>').join("")+'</select></label>'+
+      '<label class="filter-select-wrap"><span class="sr-only">Sort results</span><select name="sort"><option value="recommended" '+(sort==="recommended"?'selected':'')+'>Recommended</option><option value="popular" '+(sort==="popular"?'selected':'')+'>Most visited</option><option value="trending" '+(sort==="trending"?'selected':'')+'>Rising interest</option><option value="newest" '+(sort==="newest"?'selected':'')+'>Newest</option></select></label>'+
+      '<button class="button button-primary">Apply filters</button><a class="button button-secondary" href="/products/">Reset</a>'+
+    '</form>'+
+    '<section class="section catalog-section full-catalogue-section"><div class="section-head"><div><div class="eyebrow">ORGANIC DISCOVERY</div><h2 data-catalog-count>Loading approved products…</h2><p>Every result is an approved listing. Sponsored campaigns remain in their separate Featured area.</p></div></div>'+
+    '<div class="discovery-grid live-catalog-grid" data-catalog-organic data-catalog-limit="24" data-catalog-load-more="true" aria-busy="true"></div></section></main>';
+}
+
+function recentProductsPage(){
+  return pageIntro("JUST ARRIVED","Recently added products","See the newest approved products first, with the full list available below.")+
+    '<main class="container"><section class="section catalog-section full-catalogue-section"><div class="section-head"><div><div class="eyebrow">NEWEST FIRST</div><h2 data-catalog-count>Loading recent products…</h2><p>Only approved public products are shown here.</p></div><a class="text-link" href="/products/">Browse all products ↗</a></div>'+
+    '<div class="discovery-grid live-catalog-grid" data-catalog-organic data-catalog-limit="24" data-catalog-sort="newest" data-catalog-load-more="true" aria-busy="true"></div></section></main>';
+}
+
 
 function listingPage(slug){
   return '<main class="container listing-loading" data-live-listing><div class="page-intro"><div class="eyebrow"><a href="/explore/">Discover</a> / Approved listing</div></div><section class="auth-wrap"><div class="eyebrow">LOADING APPROVED LISTING</div><h1>'+esc(slug.replaceAll("-"," "))+'</h1><p>Checking the live catalogue record…</p></section></main>';
@@ -178,6 +220,8 @@ function notFound(){
 export function renderPublic(path){
  if(path==="/"||path==="")return home();
  if(path==="/explore/")return explore();
+ if(path==="/products/")return productsPage();
+ if(path==="/recent/")return recentProductsPage();
  if(path==="/collections/")return collectionsPage();
  if(path==="/pricing/")return pricing();
  if(path==="/payment/success/")return paymentResult(false);
