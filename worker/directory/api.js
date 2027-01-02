@@ -530,12 +530,22 @@ async function apiRequest(request,env,url,executionContext) {
   if(path==="/api/v2/directory/admin/contacts" && request.method==="GET") {
     try {
       await adminUser(request,env);
-      const result=await env.DB.prepare(
-        "SELECT lower(trim(contact_email)) AS email_key,MIN(trim(contact_email)) AS email,COUNT(*) AS submissions,"+
-        "MAX(submitted_at) AS last_seen,MAX(COALESCE(marketing_opt_in,0)) AS marketing_opt_in,MAX(marketing_opt_in_at) AS marketing_opt_in_at "+
-        "FROM directory_submissions WHERE trim(contact_email)<>'' GROUP BY lower(trim(contact_email)) ORDER BY last_seen DESC,email ASC LIMIT 500"
-      ).all();
-      return json({ok:true,contacts:result.results||[]});
+      const requestedLimit=Number(url.searchParams.get("limit")||100);
+      const requestedOffset=Number(url.searchParams.get("offset")||0);
+      const limit=Number.isFinite(requestedLimit)?Math.max(1,Math.min(100,Math.floor(requestedLimit))):100;
+      const offset=Number.isFinite(requestedOffset)?Math.max(0,Math.min(10000000,Math.floor(requestedOffset))):0;
+      const [result,count]=await Promise.all([
+        env.DB.prepare(
+          "SELECT lower(trim(contact_email)) AS email_key,MIN(trim(contact_email)) AS email,COUNT(*) AS submissions,"+
+          "MAX(submitted_at) AS last_seen,MAX(COALESCE(marketing_opt_in,0)) AS marketing_opt_in,MAX(marketing_opt_in_at) AS marketing_opt_in_at "+
+          "FROM directory_submissions WHERE trim(contact_email)<>'' GROUP BY lower(trim(contact_email)) ORDER BY last_seen DESC,email ASC LIMIT ? OFFSET ?"
+        ).bind(limit,offset).all(),
+        env.DB.prepare("SELECT COUNT(DISTINCT lower(trim(contact_email))) AS total FROM directory_submissions WHERE trim(contact_email)<>''").first()
+      ]);
+      const contacts=result.results||[];
+      const total=Number(count?.total||0);
+      const nextOffset=offset+contacts.length<total?offset+contacts.length:null;
+      return json({ok:true,contacts,total,limit,offset,next_offset:nextOffset});
     }catch(error){return json({error:error.message||"admin_access_required"},error.status||401);}
   }
   if(path==="/api/v2/directory/admin/relations" && request.method==="GET") {
