@@ -2067,6 +2067,61 @@ async function updateRightsRequest(db,user,id,body) {
   await auditAdmin(db,user,"discover.rights.update","rights_request",id,{status});
   return {id,status};
 }
+async function listAdminProducts(db,url) {
+  const query=String(url.searchParams.get("q")||"").trim().slice(0,100);
+  const status=String(url.searchParams.get("status")||"all").trim().toLowerCase();
+  const allowedStatuses=new Set(["all","published","hidden","featured","unfeatured"]);
+  if(!allowedStatuses.has(status))fail(400,"invalid_product_status");
+  const page=Math.max(1,Math.min(10000,Number(url.searchParams.get("page")||1)));
+  const limit=Math.max(1,Math.min(100,Number(url.searchParams.get("limit")||50)));
+  const where=["1=1"],params=[];
+  if(status==="published"||status==="hidden"){where.push("s.status=?");params.push(status);}
+  if(status==="featured"){where.push("s.status='published'","s.is_featured=1");}
+  if(status==="unfeatured"){where.push("s.status='published'","s.is_featured=0");}
+  if(query){
+    const pattern="%"+query+"%";
+    where.push("(s.website_name LIKE ? OR s.website_url LIKE ? OR s.short_description LIKE ? OR s.description LIKE ? OR s.category_slug LIKE ? OR s.tags_json LIKE ?)");
+    params.push(pattern,pattern,pattern,pattern,pattern,pattern);
+  }
+  const filter=where.join(" AND ");
+  const [count,items]=await Promise.all([
+    db.prepare("SELECT COUNT(*) AS total FROM directory_sites s WHERE "+filter).bind(...params).first(),
+    db.prepare("SELECT s.id,s.slug,s.website_name,s.website_url,s.category_slug,s.description,"+
+      "s.tagline,s.short_description,s.favicon_url,s.image_url,s.language_code,s.status,"+
+      "s.published_at,s.updated_at,s.is_featured,s.featured_order,s.featured_badge,"+
+      "s.source_submission_id,s.source_discovery_id "+
+      "FROM directory_sites s WHERE "+filter+
+      " ORDER BY CASE WHEN s.status='published' AND s.is_featured=1 THEN 0 ELSE 1 END,"+
+      "CASE WHEN s.is_featured=1 THEN s.featured_order ELSE 999999 END,"+
+      "s.published_at DESC,s.website_name COLLATE NOCASE ASC LIMIT ? OFFSET ?")
+      .bind(...params,limit,(page-1)*limit).all()
+  ]);
+  const total=Number(count?.total||0);
+  const rows=resultRows(items);
+  return {items:rows,total,page,limit,has_more:page*limit<total};
+}
+
+async function setAdminProductFeatured(db,user,id,body) {
+  const item=await db.prepare("SELECT id,website_name,status FROM directory_sites WHERE id=? LIMIT 1").bind(id).first();
+  if(!item)fail(404,"product_not_found");
+  const featured=body.is_featured===true;
+  if(featured&&item.status!=="published")fail(409,"only_published_products_can_be_featured");
+  const badge=String(body.featured_badge||"").trim().toLowerCase();
+  const allowedBadges=new Set(["","editor_pick","quick","blue","gold","diamond"]);
+  if(!allowedBadges.has(badge))fail(422,"invalid_featured_badge");
+  const requestedOrder=body.featured_order===undefined||body.featured_order===""?100:Number(body.featured_order);
+  if(featured&&(!Number.isInteger(requestedOrder)||requestedOrder<1||requestedOrder>9999))fail(422,"invalid_featured_order");
+  const featuredOrder=featured?requestedOrder:0;
+  const featuredBadge=featured?badge:"";
+  await db.prepare("UPDATE directory_sites SET is_featured=?,featured_order=?,featured_badge=?,"+
+    "updated_at=CURRENT_TIMESTAMP WHERE id=?")
+    .bind(featured?1:0,featuredOrder,featuredBadge,id).run();
+  await auditAdmin(db,user,"discover.product.feature","directory_site",id,{
+    website_name:item.website_name,is_featured:featured,featured_order:featuredOrder,featured_badge:featuredBadge
+  });
+  return {id,is_featured:featured,featured_order:featuredOrder,featured_badge:featuredBadge};
+}
+
 async function listAdminDiscoveries(db,url) {
   const status=url.searchParams.get("status")||"all";
   const query=(url.searchParams.get("q")||"").trim().slice(0,100);
@@ -2483,6 +2538,15 @@ async function handleAdminRoutes(request,env,url,db,path) {
   if(request.method==="GET"&&path==="/admin/discoveries") {
     requirePermission(membership,"read");
     return response(await listAdminDiscoveries(db,url));
+  }
+  if(request.method==="GET"&&path==="/admin/products") {
+    requirePermission(membership,"read");
+    return response(await listAdminProducts(db,url));
+  }
+  const adminProductFeaturedMatch=path.match(/^\/admin\/products\/([A-Za-z0-9_-]{1,100})\/featured$/);
+  if(request.method==="POST"&&adminProductFeaturedMatch) {
+    requirePermission(membership,"featured");
+    return response({product:await setAdminProductFeatured(db,user,adminProductFeaturedMatch[1],await readJson(request))});
   }
   const permanentDeleteMatch=path.match(/^\/admin\/discoveries\/([a-f0-9-]+)\/permanent$/i);
   if(request.method==="DELETE"&&permanentDeleteMatch) {

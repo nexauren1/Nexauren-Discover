@@ -109,6 +109,7 @@ async function organicListings(db, limit = 48, filters = {}) {
   const offset = Math.max(0, Math.min(100000, Number(filters.offset) || 0));
   const result = await db.prepare(
     "SELECT s.id,s.slug,s.website_name,s.website_url,s.category_slug,s.description,s.tagline,s.short_description,s.long_description,s.favicon_url,s.image_url,s.published_at," +
+    "s.is_featured,s.featured_order,s.featured_badge," +
     "COUNT(DISTINCT CASE WHEN e.event_type='listing_view' THEN COALESCE(e.visitor_hash,e.id) END) AS views_30," +
     "SUM(CASE WHEN e.event_type='listing_impression' THEN 1 ELSE 0 END) AS impressions_30," +
     "COUNT(DISTINCT CASE WHEN e.event_type='listing_view' AND e.created_at>=datetime('now','-7 days') THEN COALESCE(e.visitor_hash,e.id) END) AS views_7," +
@@ -161,7 +162,11 @@ async function organicListings(db, limit = 48, filters = {}) {
       category: site.category_slug,
       description: site.short_description || site.description,
       image: site.image_url || site.favicon_url || null,
-      badge: null,
+      badge: String(site.featured_badge || ""),
+      featured_badge: String(site.featured_badge || ""),
+      featured_order: Number(site.featured_order) || 0,
+      is_featured: Number(site.is_featured) === 1,
+      editorial_featured: Number(site.is_featured) === 1,
       sponsored: false,
       organic_score: Math.round(score * 100) / 100,
       confidence: measuredEvents >= 20 ? "measured" : "insufficient_data",
@@ -179,6 +184,12 @@ async function organicListings(db, limit = 48, filters = {}) {
   });
 
   ranked.sort((a, b) => {
+    const editorialPriority = Number(b.is_featured) - Number(a.is_featured);
+    if (editorialPriority) return editorialPriority;
+    if (a.is_featured && b.is_featured) {
+      const orderDifference = Number(a.featured_order || 999999) - Number(b.featured_order || 999999);
+      if (orderDifference) return orderDifference;
+    }
     if (sort === "newest") return String(b.published_at || "").localeCompare(String(a.published_at || ""));
     if (sort === "popular") {
       const viewDifference = Number(b.metrics?.valid_views_30d || 0) - Number(a.metrics?.valid_views_30d || 0);
@@ -233,6 +244,28 @@ async function featuredCampaigns(db, limit = 8, filters = {}) {
   }));
 }
 
+async function editorialFeaturedListings(db, limit = 12, filters = {}) {
+  const query=String(filters.query||"").trim().slice(0,80);
+  const category=String(filters.category||"").trim().slice(0,60);
+  const result=await db.prepare(
+    "SELECT s.id,s.slug,s.website_name,s.website_url,s.category_slug,s.short_description,s.description,"+
+    "s.image_url,s.favicon_url,s.published_at,s.featured_badge,s.featured_order "+
+    "FROM directory_sites s WHERE s.status='published' AND s.is_featured=1 "+
+    "AND (?='' OR s.category_slug=?) "+
+    "AND (?='' OR instr(lower(s.website_name),lower(?))>0 OR instr(lower(s.short_description),lower(?))>0 "+
+    "OR instr(lower(s.description),lower(?))>0 OR instr(lower(s.tags_json),lower(?))>0) "+
+    "ORDER BY s.featured_order ASC,s.published_at DESC LIMIT ?"
+  ).bind(category,category,query,query,query,query,query,Math.max(1,Math.min(24,limit))).all();
+  return (result.results||[]).map(row=>({
+    id:row.id,site_id:row.id,slug:row.slug,name:row.website_name,url:row.website_url,
+    category:row.category_slug,description:row.short_description||row.description,
+    image:row.image_url||row.favicon_url||null,
+    badge:String(row.featured_badge||""),featured_badge:String(row.featured_badge||""),
+    featured_order:Number(row.featured_order)||0,is_featured:true,editorial_featured:true,
+    sponsored:false,published_at:row.published_at
+  }));
+}
+
 async function catalog(request, env, url) {
   const rawLimit = Number.parseInt(url.searchParams.get("limit") || "48", 10);
   const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(48, rawLimit)) : 48;
@@ -247,14 +280,16 @@ async function catalog(request, env, url) {
     "AND (?='' OR s.category_slug=?) " +
     "AND (?='' OR instr(lower(s.website_name),lower(?))>0 OR instr(lower(s.description),lower(?))>0 OR instr(lower(s.tags_json),lower(?))>0)"
   ).bind(category, category, query, query, query, query).first();
-  const [featured, organic] = await Promise.all([
+  const [featured, editorialFeatured, organic] = await Promise.all([
     featuredCampaigns(env.DB, 8, { query, category }),
+    editorialFeaturedListings(env.DB, 12, { query, category }),
     organicListings(env.DB, limit, { query, category, sort, offset })
   ]);
   const totalOrganic = Number(count?.total || 0);
   return json({
     ok: true,
     featured,
+    editorial_featured: editorialFeatured,
     organic,
     total_organic: totalOrganic,
     limit,
@@ -277,7 +312,8 @@ async function listingDetail(env, url) {
   const id = String(url.searchParams.get("id") || "").trim().slice(0, 80);
   if (!slug && !id) return fail("listing_reference_required", 422, "A public listing ID or slug is required.");
   const statement = "SELECT id,slug,website_name,website_url,category_slug,description,tagline,short_description,long_description," +
-    "favicon_url,image_url,language_code,pricing_model,platforms_json,gallery_json,features_json,tags_json,published_at " +
+    "favicon_url,image_url,language_code,pricing_model,platforms_json,gallery_json,features_json,tags_json,published_at," +
+    "is_featured,featured_order,featured_badge " +
     "FROM directory_sites WHERE status='published' AND " + (id ? "id=?" : "slug=?") + " LIMIT 1";
   const row = await env.DB.prepare(statement).bind(id || slug).first();
   if (!row) return fail("listing_not_found", 404, "This approved discovery could not be found.");
@@ -322,6 +358,9 @@ async function listingDetail(env, url) {
       favicon: row.favicon_url || null, language: row.language_code,
       pricing_model: row.pricing_model, platforms, gallery, features, tags,
       published_at: row.published_at, verified_status: "approved",
+      is_featured:Number(row.is_featured)===1,
+      featured_badge:String(row.featured_badge||""),
+      featured_order:Number(row.featured_order)||0,
       related,
       promotion: promotion ? {
         campaign_id: promotion.id,

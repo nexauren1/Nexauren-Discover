@@ -1211,3 +1211,20 @@ body:before{
   .header-actions{gap:8px}
   .header-submit{min-height:38px;padding-inline:12px;font-size:11px}
 }
+
+
+/* Admin-selected editorial highlights are distinct from sponsored campaigns. */
+.editorial-featured-card{border-color:rgba(120,157,202,.35);box-shadow:0 0 0 1px rgba(120,157,202,.06),0 13px 32px rgba(16,39,68,.12)}
+.editorial-featured-card.editorial-tier-blue{border-color:rgba(91,187,255,.72);box-shadow:0 0 0 1px rgba(91,187,255,.12),0 0 26px rgba(54,153,237,.11)}
+.editorial-featured-card.editorial-tier-gold{border-color:rgba(235,190,76,.7);box-shadow:0 0 0 1px rgba(235,190,76,.1),0 0 26px rgba(235,190,76,.09)}
+.editorial-featured-card.editorial-tier-diamond{border-color:rgba(157,230,255,.78);box-shadow:0 0 0 1px rgba(157,230,255,.13),0 0 30px rgba(86,205,255,.11)}
+.live-card-seal.editorial{border-color:#91a9c6;color:#d8e8fa;box-shadow:0 0 18px rgba(120,157,202,.2)}
+.live-card-seal.editorial.quick{border-color:#9aa8bb;color:#d2dce8}
+.live-card-seal.editorial.blue,.live-tier-badge.editorial.blue{border-color:#66C2FF;color:#C4ECFF;background:rgba(47,140,225,.1)}
+.live-card-seal.editorial.gold,.live-tier-badge.editorial.gold{border-color:#EAC15D;color:#FFE3A3;background:rgba(235,190,76,.1);box-shadow:0 0 18px rgba(235,190,76,.18)}
+.live-card-seal.editorial.diamond,.live-tier-badge.editorial.diamond{border-color:#B2F0FF;color:#E0FAFF;background:rgba(113,219,255,.1);box-shadow:0 0 20px rgba(113,219,255,.18)}
+.live-tier-badge.editorial{background:rgba(120,157,202,.08);border-color:rgba(120,157,202,.5);color:#D8E8FA}
+.detail-promotion-label.editorial{border-color:rgba(120,157,202,.55);background:rgba(120,157,202,.09);color:#D8E8FA;box-shadow:0 0 18px rgba(120,157,202,.12)}
+.detail-promotion-label.editorial:before{background:#A9C9EC}
+.detail-promotion-label.editorial.gold{border-color:#EAC15D;background:rgba(235,190,76,.1);color:#FFE3A3}
+.detail-promotion-label.editorial.diamond{border-color:#A5E9FF;background:rgba(119,217,255,.1);color:#E0FAFF}
