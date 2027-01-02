@@ -228,14 +228,35 @@ async function loadAdminOperations(token){
     }).join(""):'<div class="admin-empty"><h3>No unmatched searches</h3><p>New search terms will appear here as demand is recorded.</p></div>';
   }catch(error){list.innerHTML='<p class="form-message is-error">'+escapeHtml(error.message||"Could not load search analytics.")+'</p>';}
 }
-async function loadAdminContacts(token){
+async function loadAdminContacts(token,append=false){
   const node=document.querySelector("#admin-contacts");if(!node)return;
-  node.innerHTML='<tr><td colspan="4">Loading contacts…</td></tr>';
+  const countNode=document.querySelector("#admin-contact-count");
+  const moreButton=document.querySelector("#admin-contacts-more");
+  const offset=append?Number(node.dataset.nextOffset||0):0;
+  if(!append)node.innerHTML='<tr><td colspan="4">Loading contacts…</td></tr>';
+  if(countNode&&!append)countNode.textContent="Loading the contact registry…";
+  if(moreButton){moreButton.disabled=true;if(append)moreButton.textContent="Loading…";}
   try{
-    const data=await api("/admin/contacts",{headers:{authorization:"Bearer "+token}});
-    const contacts=data.contacts||[];
-    node.innerHTML=contacts.length?contacts.map(item=>'<tr><td>'+escapeHtml(item.email||"")+'</td><td>'+Number(item.submissions||0)+'</td><td>'+escapeHtml(item.last_seen||"—")+'</td><td><span class="admin-consent '+(Number(item.marketing_opt_in)===1?"yes":"no")+'">'+(Number(item.marketing_opt_in)===1?"Opted in":"Editorial only")+'</span></td></tr>').join(""):'<tr><td colspan="4">No contact records yet.</td></tr>';
-  }catch(error){node.innerHTML='<tr><td colspan="4">'+escapeHtml(error.message||"Could not load contacts.")+'</td></tr>';}
+    const data=await api("/admin/contacts?limit=100&offset="+offset,{headers:{authorization:"Bearer "+token}});
+    const contacts=Array.isArray(data.contacts)?data.contacts:[];
+    const rows=contacts.map(item=>'<tr><td>'+escapeHtml(item.email||"")+'</td><td>'+Number(item.submissions||0)+'</td><td>'+escapeHtml(item.last_seen||"—")+'</td><td><span class="admin-consent '+(Number(item.marketing_opt_in)===1?"yes":"no")+'">'+(Number(item.marketing_opt_in)===1?"Opted in":"Editorial only")+'</span></td></tr>').join("");
+    if(append){if(rows)node.insertAdjacentHTML("beforeend",rows);}
+    else node.innerHTML=rows||'<tr><td colspan="4">No contact records yet.</td></tr>';
+    const total=Math.max(0,Number(data.total??contacts.length));
+    const shown=Math.min(total,offset+contacts.length);
+    const nextOffset=data.next_offset;
+    node.dataset.nextOffset=nextOffset==null?"":String(nextOffset);
+    if(countNode)countNode.textContent="Showing "+shown.toLocaleString()+" of "+total.toLocaleString()+" unique contact emails";
+    if(moreButton){
+      moreButton.hidden=nextOffset==null;
+      moreButton.disabled=false;
+      moreButton.textContent="Load more contacts";
+    }
+  }catch(error){
+    if(!append)node.innerHTML='<tr><td colspan="4">'+escapeHtml(error.message||"Could not load contacts.")+'</td></tr>';
+    if(countNode)countNode.textContent=append?"More contacts could not be loaded. Use Refresh to try again.":"The contact registry could not be loaded.";
+    if(moreButton){moreButton.hidden=!append;moreButton.disabled=false;moreButton.textContent="Retry loading contacts";}
+  }
 }
 async function loadAdminRelations(token){
   const siteSelect=document.querySelector("#relation-site"),relatedSelect=document.querySelector("#relation-related-site"),list=document.querySelector("#admin-relation-list");
@@ -330,6 +351,8 @@ async function initAdmin(){
       if(activeToken)void loadAdminPanel(panel,activeToken);
     }));
     document.querySelectorAll("[data-refresh-panel]").forEach(button=>button.addEventListener("click",()=>{if(activeToken)void loadAdminPanel(button.dataset.refreshPanel,activeToken);}));
+    const moreContactsButton=document.querySelector("#admin-contacts-more");
+    if(moreContactsButton)moreContactsButton.addEventListener("click",()=>{if(activeToken)void loadAdminContacts(activeToken,true);});
     const relationForm=document.querySelector("#admin-relation-form");
     if(relationForm)relationForm.addEventListener("submit",async event=>{
       event.preventDefault();if(!activeToken||!relationForm.reportValidity())return;
