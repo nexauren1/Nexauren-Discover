@@ -48,7 +48,7 @@ function home(){
       '<div class="board-grid"><div class="board-tile"><i>01 / BUILD</i><b>Build better</b><small>Tools for real work</small></div><div class="board-tile"><i>02 / CREATE</i><b>Create more</b><small>Room for new ideas</small></div><div class="board-tile"><i>03 / GROW</i><b>Grow clearly</b><small>Find your next step</small></div></div>'+
     '</div><div class="float-note top"><span class="proof-icon">✳</span><span><strong>Verified discoveries</strong><small>Selected for usefulness</small></span></div><div class="float-note bottom"><span class="proof-icon">↗</span><span><strong>Promoted transparently</strong><small>Sponsored means sponsored</small></span></div></div></section>'+
     '<div class="container signal-row"><div><b>01</b> Useful over viral</div><div><b>02</b> New voices welcome</div><div><b>03</b> Clear sponsored labels</div><div class="signal-end">MADE FOR THE CURIOUS ✳</div></div>'+
-    catalogSection("Featured discoveries","Paid campaigns appear first in this clearly labelled priority space.","featured")+
+    catalogSection("Featured discoveries","Paid campaigns lead this section. Editorial selections follow and are always labelled separately.","featured")+
     catalogSection("Explore the catalogue","A short selection of approved products, ranked by relevance and real performance.","organic",{limit:6,viewAllHref:"/products/",linkText:"Load products ↗"})+
     '<section class="section container"><div class="section-head"><div><div class="eyebrow">BROWSE THE CATALOGUE</div><h2>Explore by category</h2><p>Choose a subject and find products that fit.</p></div><a class="text-link" href="/explore/">All discoveries ↗</a></div>'+
       '<div class="category-grid" data-category-grid>'+categories.slice(0,8).map(categoryCard).join("")+'</div></section>'+
@@ -68,7 +68,7 @@ function explore(){
     '<label class="filter-select-wrap"><span class="sr-only">Sort results</span><select name="sort"><option value="recommended" '+(sort==="recommended"?'selected':'')+'>Recommended</option><option value="popular" '+(sort==="popular"?'selected':'')+'>Most visited</option><option value="trending" '+(sort==="trending"?'selected':'')+'>Rising interest</option><option value="newest" '+(sort==="newest"?'selected':'')+'>Newest</option></select></label>'+
     '<button class="button button-primary">Apply filters</button><a class="button button-secondary" href="/explore/">Reset</a>'+
   '</form>'+
-  '<section class="section catalog-section explore-featured"><div class="section-head"><div><div class="eyebrow">SPONSORED · MAXIMUM PAID PRIORITY</div><h2>Featured discoveries</h2><p>Premium campaigns lead the page. Every paid listing is clearly labelled.</p></div></div><div class="featured-track" data-catalog-featured aria-busy="true"></div></section>'+
+  '<section class="section catalog-section explore-featured"><div class="section-head"><div><div class="eyebrow">PAID + EDITORIAL PICKS</div><h2>Featured discoveries</h2><p>Paid campaigns appear first. Editorial highlights are clearly distinguished from sponsored placements.</p></div></div><div class="featured-track" data-catalog-featured aria-busy="true"></div></section>'+
   '<section class="section catalog-section explore-organic"><div class="section-head"><div><div class="eyebrow">ORGANIC DISCOVERY</div><h2 data-catalog-count>Loading approved discoveries…</h2><p>Browse a concise selection of normal listings. Open the full catalogue to see every approved product.</p></div><a class="text-link catalog-section-action" href="/products/">Load products ↗</a></div><div class="discovery-grid live-catalog-grid" data-catalog-organic data-catalog-limit="6" data-catalog-view-all="/products/" aria-busy="true"></div></section>'+
   recentProductsSection(10)+
   '</main>';
@@ -81,7 +81,7 @@ function categoryPage(slug){
   const recentHref="/recent/?category="+encodeURIComponent(slug);
   return pageIntro("CATEGORY","Explore "+category.name,category.desc)+
     '<main class="container">'+
-    '<section class="section catalog-section"><div class="section-head"><div><div class="eyebrow">SPONSORED IN THIS CATEGORY</div><h2>Featured in '+esc(category.name)+'</h2></div></div><div class="featured-track" data-catalog-featured data-category-filter="'+esc(slug)+'" aria-busy="true"></div></section>'+
+    '<section class="section catalog-section"><div class="section-head"><div><div class="eyebrow">FEATURED IN THIS CATEGORY</div><h2>Featured in '+esc(category.name)+'</h2></div></div><div class="featured-track" data-catalog-featured data-category-filter="'+esc(slug)+'" aria-busy="true"></div></section>'+
     catalogSection("Approved listings","Organic results are ranked separately from paid placements.","organic",{limit:6,categoryFilter:slug,viewAllHref:productsHref,linkText:"Load products ↗"})+
     recentProductsSection(10,slug,recentHref)+
     '<section class="section"><div class="section-head"><div><h2>More categories</h2></div><a class="text-link" href="/explore/">Open all filters ↗</a></div><div class="category-grid">'+categories.filter(item=>item.slug!==slug).slice(0,6).map(categoryCard).join("")+'</div></section></main>';
@@ -126,7 +126,7 @@ function collectionPage(slug){
   if(!item)return notFound();
   return pageIntro("CURATED COLLECTION",item.title,item.desc)+
     '<main class="container">'+
-    '<section class="section catalog-section"><div class="section-head"><div><div class="eyebrow">SPONSORED IN THIS COLLECTION</div><h2>Featured discoveries</h2></div></div><div class="featured-track" data-catalog-featured data-category-filter="'+esc(item.category)+'" aria-busy="true"></div></section>'+
+    '<section class="section catalog-section"><div class="section-head"><div><div class="eyebrow">FEATURED IN THIS COLLECTION</div><h2>Featured discoveries</h2></div></div><div class="featured-track" data-catalog-featured data-category-filter="'+esc(item.category)+'" aria-busy="true"></div></section>'+
     '<section class="section catalog-section"><div class="section-head"><div><div class="eyebrow">APPROVED CATALOGUE</div><h2>Explore this topic</h2></div></div><div class="discovery-grid live-catalog-grid" data-catalog-organic data-category-filter="'+esc(item.category)+'" aria-busy="true"></div></section></main>';
 }
 
