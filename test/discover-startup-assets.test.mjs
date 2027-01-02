@@ -20,7 +20,7 @@ const modules = [
 ];
 
 test("Discover uses the previously verified working app entry point", () => {
-  assert.ok(index.includes('<script type="module" src="/js/app.js?v=20270102-admin-products-featured-1"></script>'));
+  assert.ok(index.includes('<script type="module" src="/js/app.js?v=20270102-catalog-layout-seals-1"></script>'));
   assert.ok(!index.includes('/js/runtime-20270101-3/app.js'));
 });
 

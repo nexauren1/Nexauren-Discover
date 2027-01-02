@@ -110,7 +110,7 @@ jobs:
           node --check rebuild-site/js/pages/studio.js
           node --check rebuild-site/js/pages/admin.js
           for file in rebuild-site/js/runtime-20270101-3/*.js rebuild-site/js/runtime-20270101-3/pages/*.js; do node --check "$file"; done
-          node --test test/discover-v2-contract.test.mjs test/auth-budget-privacy-contract.test.mjs test/paypal-sandbox-contract.test.mjs test/discover-startup-assets.test.mjs
+          node --test test/discover-v2-contract.test.mjs test/auth-budget-privacy-contract.test.mjs test/paypal-sandbox-contract.test.mjs test/discover-startup-assets.test.mjs test/public-catalog-layout.test.mjs
 
       - name: Install Wrangler
         run: npm install --global wrangler@4
@@ -159,7 +159,7 @@ jobs:
           if (!html.includes("Discover something better") || html.includes("noindex,nofollow")) {
             failures.push("The public Explore app shell is missing or marked noindex.");
           }
-          const appEntry = "/js/app.js?v=20270102-admin-products-featured-1";
+          const appEntry = "/js/app.js?v=20270102-catalog-layout-seals-1";
           if (!html.includes('<script type="module" src="' + appEntry + '"></script>')) {
             failures.push("The Explore page does not reference the verified working app entry point.");
           }

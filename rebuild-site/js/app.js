@@ -1,4 +1,4 @@
-import {renderPublic} from "./pages/public.js?v=20270101-startup-repair-2";
+import {renderPublic} from "./pages/public.js?v=20270102-catalog-layout-seals-1";
 import {renderStudio} from "./pages/studio.js?v=20270102-owner-product-edit-1";
 import {renderAccount} from "./pages/account.js?v=20270101-startup-repair-2";
 import {renderAdmin,initAdmin} from "./pages/admin.js?v=20270102-admin-products-featured-1";
@@ -68,13 +68,8 @@ function renderCatalogCard(item,isSponsored=false) {
   image.src=imageUrl;image.alt="";image.loading="lazy";image.decoding="async";
   artwork.append(image);
  }
- const ribbonText=isSponsored?"SPONSORED":editorialFeatured?"EDITORIAL FEATURE":item.confidence==="measured"?"MEASURED INTEREST":"APPROVED DISCOVERY";
+ const ribbonText=isSponsored?"SPONSORED":editorialFeatured?"EDITORIAL":item.confidence==="measured"?"MEASURED INTEREST":"APPROVED DISCOVERY";
  artwork.append(textNode("span","live-card-ribbon",ribbonText));
- if(isSponsored&&paidTierName){
-  artwork.append(textNode("span","live-card-seal "+badge,paidTierName.toUpperCase()));
- }else if(editorialFeatured&&editorialSeal){
-  artwork.append(textNode("span","live-card-seal editorial "+badge,editorialSeal.toUpperCase()));
- }
  const body=document.createElement("div");body.className="card-body";
  const meta=document.createElement("div");meta.className="card-meta";
  const categoryName=(item.category||"Discovery").replaceAll("-"," ");
@@ -182,8 +177,9 @@ async function loadPublicCatalog() {
  const params=new URLSearchParams(location.search);
  const query=params.get("q")||"";
  const category=filterGrid.dataset.categoryFilter||params.get("category")||"";
- const sort=params.get("sort")||"recommended";
- const pageSize=48;
+ const sort=filterGrid.dataset.catalogSort||params.get("sort")||"recommended";
+ const requestedPageSize=Number(filterGrid.dataset.catalogLimit||48);
+ const pageSize=Number.isFinite(requestedPageSize)?Math.max(1,Math.min(48,Math.floor(requestedPageSize))):48;
  const makeUrl=offset=>{
   const url=new URL("/api/catalog",location.origin);
   if(query)url.searchParams.set("q",query);
@@ -236,31 +232,34 @@ async function loadPublicCatalog() {
    });
   }
   if(organicGrids.length){
+   const actionTarget=organicGrids[organicGrids.length-1];
    moreWrap=document.createElement("div");moreWrap.className="catalog-load-more-wrap";
-   moreButton=document.createElement("button");moreButton.type="button";moreButton.className="button button-secondary catalog-load-more";moreButton.textContent="Load more products";
-   moreButton.hidden=offset>=total;moreWrap.append(moreButton);
-   organicGrids[organicGrids.length-1].insertAdjacentElement("afterend",moreWrap);
-   moreButton.addEventListener("click",async()=>{
-    if(loadingMore||offset>=total)return;
-    loadingMore=true;moreButton.disabled=true;moreButton.textContent="Loading products…";
-    try{
-     const nextResponse=await fetch(makeUrl(offset),{headers:{accept:"application/json"},cache:"no-store"});
-     const nextPayload=await nextResponse.json().catch(()=>({}));
-     if(!nextResponse.ok||!nextPayload.ok)throw new Error("More products could not be loaded.");
-     const nextItems=Array.isArray(nextPayload.organic)?nextPayload.organic:[];
-     renderOrganic(nextItems,true);
-     offset+=nextItems.length;
-     total=Number(nextPayload.total_organic??total)||total;
-     if(count)count.textContent=total+" approved products";
-     moreButton.hidden=offset>=total||nextItems.length===0;
-     initDiscoverAnalytics(document);
-    }catch{
-     moreButton.textContent="Try loading more";
-    }finally{
-     loadingMore=false;moreButton.disabled=false;
-     if(!moreButton.hidden&&moreButton.textContent!=="Try loading more")moreButton.textContent="Load more products";
-    }
-   });
+   if(actionTarget.dataset.catalogLoadMore==="true"){
+    moreButton=document.createElement("button");moreButton.type="button";moreButton.className="button button-secondary catalog-load-more";moreButton.textContent="Load more products";
+    moreButton.hidden=offset>=total;moreWrap.append(moreButton);
+    moreButton.addEventListener("click",async()=>{
+     if(loadingMore||offset>=total)return;
+     loadingMore=true;moreButton.disabled=true;moreButton.textContent="Loading products…";
+     try{
+      const nextResponse=await fetch(makeUrl(offset),{headers:{accept:"application/json"},cache:"no-store"});
+      const nextPayload=await nextResponse.json().catch(()=>({}));
+      if(!nextResponse.ok||!nextPayload.ok)throw new Error("More products could not be loaded.");
+      const nextItems=Array.isArray(nextPayload.organic)?nextPayload.organic:[];
+      renderOrganic(nextItems,true);
+      offset+=nextItems.length;
+      total=Number(nextPayload.total_organic??total)||total;
+      if(count)count.textContent=total+" approved products";
+      moreButton.hidden=offset>=total||nextItems.length===0;
+      initDiscoverAnalytics(document);
+     }catch{
+      moreButton.textContent="Try loading more";
+     }finally{
+      loadingMore=false;moreButton.disabled=false;
+      if(!moreButton.hidden&&moreButton.textContent!=="Try loading more")moreButton.textContent="Load more products";
+     }
+    });
+    actionTarget.insertAdjacentElement("afterend",moreWrap);
+   }
   }
   initDiscoverAnalytics(document);
  }catch(error){
@@ -285,7 +284,8 @@ async function loadRecentProducts(){
   const category=target.dataset.categoryFilter||params.get("category")||"";
   if(query)url.searchParams.set("q",query);
   if(category)url.searchParams.set("category",category);
-  url.searchParams.set("sort","newest");url.searchParams.set("limit","8");url.searchParams.set("offset","0");
+  const recentLimit=Number(target.dataset.catalogLimit||10);
+  url.searchParams.set("sort","newest");url.searchParams.set("limit",String(Number.isFinite(recentLimit)?Math.max(1,Math.min(24,Math.floor(recentLimit))):10));url.searchParams.set("offset","0");
   try{
    const response=await fetch(url,{headers:{accept:"application/json"},cache:"no-store"});
    const payload=await response.json().catch(()=>({}));
