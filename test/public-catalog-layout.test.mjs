@@ -17,6 +17,8 @@ test("Explore shows featured first, a compact organic catalogue second, and rece
   assert.ok(explore.indexOf("data-catalog-organic") < explore.indexOf("recentProductsSection(10)"));
   assert.match(explore, /data-catalog-limit="6"/);
   assert.match(explore, /href="\/products\/">Load products/);
+  assert.match(explore, /PAID \+ EDITORIAL PICKS/);
+  assert.doesNotMatch(explore, /SPONSORED · MAXIMUM PAID PRIORITY/);
 });
 
 test("recent products preview displays ten items and links to its full newest-first page", () => {
